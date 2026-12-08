@@ -50,6 +50,7 @@ class Spec:
     collections: tuple[str, ...] = ()  # many-to-many relationships: members added and removed
     parent: tuple[str, str] | None = None  # (type, attribute with its id)
     users_only: bool = False  # only changes users make (a worker's heartbeat isn't one)
+    type_attr: str | None = None  # the type is this attribute's value (a Library entry's kind: collection, role)
 
 
 ALWAYS_IGNORED = frozenset({"id", "created_at", "updated_at"})
@@ -73,6 +74,16 @@ SPECS: dict[type, Spec] = {
                 "inspected_at",
             }
         ),
+    ),
+    m.LibraryNamespace: Spec("namespace", ignore=frozenset({"avatar", "avatar_type"})),  # avatar_sha256 tells
+    m.LibraryCollection: Spec(
+        "collection",
+        ignore=frozenset({"latest_version", "description", "tags", "kind"}),
+        parent=("namespace", "namespace_id"),
+        type_attr="kind",
+    ),
+    m.LibraryRemoteSource: Spec(
+        "remote_source", ignore=frozenset({"sync_job_id", "sync_status", "sync_error", "synced_at"})
     ),
     m.Inventory: Spec("inventory"),
     m.Host: Spec("host", ignore=frozenset({"manual"}), parent=("inventory", "inventory_id")),
@@ -281,7 +292,8 @@ def _updates(obj, spec: Spec) -> dict:
 
 def _object_record(session: Session, obj, action: str, changes: dict) -> Record:
     spec = SPECS[type(obj)]
-    r = Record(f"{spec.type}.{action}", spec.type, str(obj.id), _name(obj), changes, obj=obj)
+    kind = str(getattr(obj, spec.type_attr) or spec.type) if spec.type_attr else spec.type
+    r = Record(f"{kind}.{action}", kind, str(obj.id), _name(obj), changes, obj=obj)
     if spec.parent:
         r.parent_type, pid = spec.parent[0], getattr(obj, spec.parent[1])
         r.parent_id = str(pid) if pid else None
@@ -318,6 +330,8 @@ def _subscription_name(session: Session, r: Record) -> None:
             ("template", m.Template),
             ("project", m.Project),
             ("inventory", m.Inventory),
+            ("namespace", m.LibraryNamespace),
+            ("remote_source", m.LibraryRemoteSource),
         ):
             if (oid := getattr(sub, f"{kind}_id", None)) is not None:
                 target = session.get(model, oid)
@@ -329,7 +343,7 @@ def _subscription_name(session: Session, r: Record) -> None:
 def _owner_of(session: Session, obj) -> tuple[str | None, str | None]:
     """The page a schedule or notification subscription belongs to, for its history (its Schedules or
     Notifications tab): a source's schedule its inventory's; the organization's subscriptions have none, as grants."""
-    for kind in ("team", "folder", "template", "project", "inventory"):
+    for kind in ("team", "folder", "template", "project", "inventory", "namespace", "remote_source"):
         if (value := getattr(obj, f"{kind}_id", None)) is not None:
             return kind, str(value)
     if (source_id := getattr(obj, "inventory_source_id", None)) is not None:
@@ -350,6 +364,7 @@ SCOPES = {
     "inventory": m.Inventory,
     "project": m.Project,
     "execution_environment": m.ExecutionEnvironment,
+    "namespace": m.LibraryNamespace,
 }
 
 
@@ -392,6 +407,8 @@ def _resolve_place(session: Session, r: Record) -> None:
             r.organization_id, r.team_id = inv.organization_id, inv.team_id
         elif r.parent_type == "project" and (p := session.get(m.Project, uuid.UUID(r.parent_id))):
             r.organization_id, r.team_id = p.organization_id, p.team_id
+        elif r.parent_type == "namespace" and (ns := session.get(m.LibraryNamespace, uuid.UUID(r.parent_id))):
+            r.organization_id, r.team_id = ns.organization_id, ns.team_id
 
 
 def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
@@ -405,6 +422,8 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
     if new:
         if job.trigger == "cli":
             return []  # a test run is recorded once its working copy came (testruns.py: job.test_run)
+        if job.kind == "library_import":
+            return []  # recorded as the version's publication (library_jobs.py)
         if job.kind == "project_sync":
             r = Record(
                 "project.synced",
@@ -430,6 +449,14 @@ def _job_records(session: Session, job: m.Job, new: bool) -> list[Record]:
                     )
                     if v
                 },
+            )
+        elif job.kind == "library_sync":
+            r = Record(
+                "remote_source.synced",
+                "remote_source",
+                str(job.library_remote_source_id),
+                job.template_name,
+                {"trigger": job.trigger},
             )
         elif job.kind == "inventory_sync":
             r = Record(

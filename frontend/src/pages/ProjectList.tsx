@@ -7,10 +7,6 @@ import {
   EmptyState,
   EmptyStateBody,
   Flex,
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
   PageSection,
   SearchInput,
   Title,
@@ -23,20 +19,21 @@ import {
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, can, type Job, type Project, shortCommit } from "../api";
-import { ChartCard, Legend, ShareBar, useChartTokens } from "../charts";
-import { ActivityCard } from "../components/ActivityCard";
 import { CreateFirst } from "../components/CreateFirst";
 import { FilterSelect } from "../components/FilterSelect";
 import { formatAgo, formatTime } from "../components/format";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { StateCell } from "../components/ProjectStatus";
 import { RowActions } from "../components/RowActions";
+import { SyncAllModal } from "../components/SyncAllModal";
+import { SyncCharts } from "../components/SyncCharts";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
@@ -54,77 +51,6 @@ import "./project-list.css";
 const STATE_ORDER: ProjectState[] = ["failed", "syncing", "never", "synced", "local"];
 
 const mayRun = (p: Project) => p.kind === "git" && can(p, "use") && projectState(p) !== "syncing";
-
-/** "Sync all" and "Sync … selected": the projects the user may sync and that aren't syncing, listed before they
- * start; skipped: the git projects left out (syncing, or not the user's to sync). */
-function SyncAllModal({
-  projects,
-  skipped,
-  onClose,
-  onDone,
-}: {
-  projects: Project[];
-  skipped: number;
-  onClose: () => void;
-  onDone: (failed: string[]) => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  async function run() {
-    setBusy(true);
-    const results = await Promise.allSettled(
-      projects.map((p) => api.post<Job>(`/projects/${p.id}/sync`, {})),
-    );
-    const failed = results.flatMap((r, i) =>
-      r.status === "rejected"
-        ? [
-            `${projects[i].name}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`,
-          ]
-        : [],
-    );
-    onDone(failed);
-  }
-  // The count is in the title only ("Sync N projects" in title, heading and button said it thrice). The dialog
-  // blueprint (AGENTS.md, "Dialogs"): buttons at the right, Cancel then the action.
-  return (
-    <Modal variant="small" isOpen onClose={onClose} aria-labelledby="sync-all-title">
-      <ModalHeader
-        labelId="sync-all-title"
-        title={
-          <span className="glodrik-dialog-head">
-            Projects to sync <span className="glodrik-count-chip">{projects.length}</span>
-          </span>
-        }
-      />
-      <ModalBody className="glodrik-dialog-body">
-        <ul className="glodrik-panel glodrik-dialog-list" aria-label="Projects to sync">
-          {projects.map((p) => (
-            <li key={p.id}>
-              <GitIcon className={toneClass("automation")} aria-hidden />
-              <span className="glodrik-strong glodrik-break">{p.name}</span>
-              <span className="glodrik-dialog-chip glodrik-chip glodrik-mono glodrik-break">
-                {branchLabel(p)}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {skipped > 0 && (
-          <p className="glodrik-muted">
-            {skipped} more {skipped === 1 ? "is" : "are"} left out: already syncing or not yours to
-            sync.
-          </p>
-        )}
-      </ModalBody>
-      <ModalFooter className="glodrik-dialog-footer">
-        <Button variant="secondary" onClick={onClose} isDisabled={busy}>
-          Cancel
-        </Button>
-        <Button icon={<SyncIcon />} onClick={() => void run()} isLoading={busy} isDisabled={busy}>
-          Sync all
-        </Button>
-      </ModalFooter>
-    </Modal>
-  );
-}
 
 /** When the latest sync started, whatever came of it (its result is the status column). */
 function LastSyncCell({ p }: { p: Project }) {
@@ -314,11 +240,19 @@ export function ProjectsPage() {
                 Sync all
               </Button>
             )}
-            {mayCreate && <Button onClick={() => navigate("/projects/new")}>New project</Button>}
+            {mayCreate && (
+              <Button icon={<PlusIcon />} onClick={() => navigate("/projects/new")}>
+                New project
+              </Button>
+            )}
           </Flex>
         </Flex>
         {all.length > 0 && (
-          <ProjectCharts
+          <SyncCharts
+            title="Project source status"
+            label="Projects"
+            activity="/projects/sync-activity"
+            groupBy="project"
             counts={shownCounts}
             hasLocal={counts.local > 0}
             only={shown.map((p) => p.id)}
@@ -566,8 +500,12 @@ export function ProjectsPage() {
       )}
       {syncAll && (
         <SyncAllModal
-          projects={syncAll.projects}
+          title="Projects to sync"
+          items={syncAll.projects}
           skipped={syncAll.skipped}
+          icon={<GitIcon className={toneClass("automation")} aria-hidden />}
+          chip={branchLabel}
+          start={(p) => api.post<Job>(`/projects/${p.id}/sync`, {})}
           onClose={() => setSyncAll(null)}
           onDone={(failed) => {
             setSyncAll(null);
@@ -578,65 +516,5 @@ export function ProjectsPage() {
         />
       )}
     </>
-  );
-}
-
-/** Above the list, for the projects the search and filters leave: their states as one bar, its legend setting the
- * status filter; and their syncs of the last 7 days per day by result (GET /api/projects/sync-activity), loaded
- * again on each live update except while syncs run, and once they're done (refresh). */
-function ProjectCharts({
-  counts,
-  hasLocal,
-  only,
-  states,
-  onState,
-  refresh,
-  orgId,
-}: {
-  counts: Record<ProjectState, number>;
-  hasLocal: boolean;
-  only: string[];
-  states: string[];
-  onState: (s: ProjectState) => void;
-  refresh: unknown;
-  orgId: string | undefined;
-}) {
-  const t = useChartTokens();
-  const colors: Record<ProjectState, string> = {
-    synced: t.success,
-    syncing: t.progress,
-    failed: t.danger,
-    never: t.neutral,
-    local: t.local,
-  };
-  const parts = (["synced", "syncing", "failed", "never", "local"] as ProjectState[])
-    .filter((st) => st !== "local" || hasLocal) // also at 0 under a status filter, to switch to it
-    .map((st) => ({ key: st, label: STATE_LABELS[st], color: colors[st], value: counts[st] }));
-  return (
-    <div className="glodrik-stats-row glodrik-stats-row-two glodrik-page-charts">
-      <ChartCard title="Project source status">
-        <div className="glodrik-share">
-          <ShareBar
-            parts={parts}
-            label="Projects by state"
-            onPartClick={(k) => onState(k as ProjectState)}
-          />
-          <Legend
-            direction="row"
-            label="Projects by state: filter the list"
-            selected={states}
-            items={parts}
-            onSelect={(k) => onState(k as ProjectState)}
-          />
-        </div>
-      </ChartCard>
-      <ActivityCard
-        title="Sync activity"
-        path="/projects/sync-activity"
-        orgId={orgId}
-        refresh={refresh}
-        only={only}
-      />
-    </div>
   );
 }

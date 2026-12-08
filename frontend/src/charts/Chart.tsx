@@ -34,6 +34,7 @@ export interface ChartTokens {
   progress: string;
   blue: string;
   admin: string;
+  library: string;
   success: string;
   danger: string;
   error: string;
@@ -71,6 +72,7 @@ function read(): ChartTokens {
     progress: v("--glodrik-progress"),
     blue: v("--glodrik-kind-automation"),
     admin: v("--glodrik-kind-admin"),
+    library: v("--glodrik-kind-library"),
     success: v("--glodrik-chart-success"),
     danger: v("--glodrik-chart-failure"),
     error: v("--glodrik-chart-error"),

@@ -19,7 +19,6 @@ import {
   ToggleGroupItem,
 } from "@patternfly/react-core";
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
-import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useContext, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -49,6 +48,7 @@ import { ShareSummary } from "../components/ShareSummary";
 import { StatusLabel } from "../components/StatusLabel";
 import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
+import { tonedIcon } from "../kindIcons";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
 import "./overview.css";
@@ -457,7 +457,7 @@ export function OverviewPage() {
       </PageSection>
       {noAccess ? (
         <PageSection isFilled className="glodrik-overview">
-          <EmptyState titleText="No access yet" headingLevel="h2" icon={UsersIcon}>
+          <EmptyState titleText="No access yet" headingLevel="h2" icon={tonedIcon("team")}>
             <EmptyStateBody>
               You don't have access to any team yet. Ask an admin of your organization or team.
             </EmptyStateBody>

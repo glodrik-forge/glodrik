@@ -32,7 +32,7 @@ export function ActivityCard({
   noun?: string;
   refresh?: unknown;
   only?: string[];
-  groupBy?: "project" | "inventory";
+  groupBy?: "project" | "inventory" | "source";
   /** Nothing to count (a place that holds nothing, such as the organization's own top level): empty days, no request. */
   none?: boolean;
 }) {

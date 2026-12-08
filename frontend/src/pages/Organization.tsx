@@ -45,7 +45,7 @@ import { CountTiles } from "../components/CountTiles";
 import { CredentialLink } from "../components/CredentialIcon";
 import { DefaultCredentials } from "../components/DefaultCredentials";
 import { Card, Row } from "../components/DetailCard";
-import { GalaxyServers } from "../components/GalaxyServers";
+import { GalaxyServers, LIBRARY_SERVER, LibraryServerLink } from "../components/GalaxyServers";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { NotificationsTab } from "../components/NotificationsCard";
@@ -55,7 +55,7 @@ import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
 import { VaultCredentialList } from "../components/VaultCredentialsPick";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { KIND_ICONS, KIND_TONES, toneClass, tonedIcon } from "../kindIcons";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
 import { countTiles, roleOf } from "../organization";
@@ -108,10 +108,12 @@ export function OrganizationPage() {
   if (!org) {
     return (
       <PageSection isFilled>
-        <EmptyState titleText="No organization" headingLevel="h1" icon={KIND_ICONS.organization}>
+        <EmptyState titleText="No organization" headingLevel="h1" icon={tonedIcon("organization")}>
           {me?.is_admin ? (
             <EmptyStateFooter>
-              <Button onClick={() => navigate("/organization/new")}>New organization</Button>
+              <Button icon={<PlusIcon />} onClick={() => navigate("/organization/new")}>
+                New organization
+              </Button>
             </EmptyStateFooter>
           ) : (
             <EmptyStateBody>You aren't a member of any organization yet.</EmptyStateBody>
@@ -338,7 +340,7 @@ function OrganizationDefaults({
           {org.galaxy_credential_ids.length ? (
             <span className="glodrik-card-list">
               {org.galaxy_credential_ids.map((id) => (
-                <span key={id}>{link(id)}</span>
+                <span key={id}>{id === LIBRARY_SERVER ? <LibraryServerLink /> : link(id)}</span>
               ))}
             </span>
           ) : (

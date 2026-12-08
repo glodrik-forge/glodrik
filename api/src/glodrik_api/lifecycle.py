@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
-from . import environments, inventories, queue, telemetry
+from . import environments, inventories, library_jobs, queue, telemetry
 from . import models as m
 
 log = logging.getLogger("glodrik.lifecycle")
@@ -40,6 +40,7 @@ class Finished:
     synced: dict | None = None  # {"project_id", "revision", "source"} after a successful sync
     cancel: str | None = None  # a running job whose worker is to stop it
     sync_again: uuid.UUID | None = None  # a project pushed to while it synced: the caller syncs it again
+    files: list[str] = field(default_factory=list)  # Library files nothing holds any more: removed after the commit
 
 
 def finish(
@@ -62,6 +63,8 @@ def finish(
     synced_branch: str | None = None,
     inventory: dict | None = None,
     inventory_partial: bool = False,
+    library: dict | None = None,
+    settings=None,
 ) -> Finished:
     """job is locked by the caller and still pending or running."""
     done = Finished()
@@ -76,6 +79,12 @@ def finish(
     environments.ran_digest(session, job, ee_digest)  # another digest than the inspected one: inspected again
     if job.kind == "inventory_sync":
         _finish_inventory_sync(session, job, inventory, inventory_partial, done)
+        return done
+    if job.kind == "library_import":
+        library_jobs.finish_import(session, job, library)
+        return done
+    if job.kind == "library_sync":
+        done.files = library_jobs.finish_sync(session, settings, job, library)
         return done
     if job.kind != "project_sync":
         return done

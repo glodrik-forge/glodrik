@@ -28,7 +28,6 @@ import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
-import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useContext, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -57,7 +56,7 @@ import { useListKeys } from "../components/useListKeys";
 import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
-import { KIND_ICONS, toneClass } from "../kindIcons";
+import { KIND_ICONS, toneClass, tonedIcon } from "../kindIcons";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
@@ -458,13 +457,13 @@ export function TemplatesPage() {
         )}
         {noTeams ? (
           me?.is_admin ? (
-            <EmptyState titleText="No teams yet" headingLevel="h2" icon={UsersIcon}>
+            <EmptyState titleText="No teams yet" headingLevel="h2" icon={tonedIcon("team")}>
               <EmptyStateBody>
                 Templates belong to teams. Create one on the Organization page.
               </EmptyStateBody>
             </EmptyState>
           ) : (
-            <EmptyState titleText="No access yet" headingLevel="h2" icon={UsersIcon}>
+            <EmptyState titleText="No access yet" headingLevel="h2" icon={tonedIcon("team")}>
               <EmptyStateBody>
                 You don't have access to any team yet. Ask an admin of your organization or team.
               </EmptyStateBody>

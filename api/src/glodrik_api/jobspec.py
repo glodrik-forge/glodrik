@@ -13,6 +13,7 @@ goes in is added to `used`, which the spec's route records as the job's
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -63,7 +64,7 @@ def _note(used: set[uuid.UUID], *creds: m.Credential | None) -> None:
     used.update(c.id for c in creds if c is not None)
 
 
-def build_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> dict:
+def build_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID], public_url: str | None = None) -> dict:
     """A project sync: the git URL, the job's branch (the project's when the sync was created, or a
     template's), the source control credential, the submodule and LFS options, the proxy with its
     credential, the extra CAs or skipping the certificate check. Nothing else."""
@@ -83,7 +84,7 @@ def build_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> 
         proxy = {"url": pc.url, "username": pc.username or None, "password": login.get("password")}
     ca = project.ca_credential.certificates if project.ca_credential is not None else None
     _note(used, project.ca_credential)
-    galaxy = galaxy_servers(session, project.organization_id, secret_key, used)
+    galaxy = galaxy_servers(session, job, secret_key, used, public_url)
     return {
         "version": SPEC_VERSION,
         "kind": "project_sync",
@@ -106,17 +107,130 @@ def build_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> 
     }
 
 
-def galaxy_servers(session, organization_id, secret_key: bytes, used: set[uuid.UUID]) -> list[dict]:
+def galaxy_servers(
+    session, job: m.Job, secret_key: bytes, used: set[uuid.UUID], public_url: str | None = None
+) -> list[dict]:
     """The organization's Galaxy and Automation Hub servers, in order, for ansible-galaxy: a project sync's and a
-    test run's requirements files."""
+    test run's requirements files. The organization's own Library ("library") with a token of the job's
+    (library_token), while Glodrik knows its public address. ansible-galaxy skips a server it can't reach or that
+    lacks a collection."""
+    from .galaxy import library_token, library_url
+
     out = []
-    org = session.get(m.Organization, organization_id)
+    org = session.get(m.Organization, job.organization_id)
     for cid in org.galaxy_credential_ids if org else []:
+        if cid == "library":
+            if public_url:
+                out.append(
+                    {"url": library_url(public_url, org), "auth_url": None, "token": library_token(secret_key, job.id)}
+                )
+            continue
         c = session.get(m.Credential, uuid.UUID(str(cid)))
         if c is not None and c.kind == "galaxy":
             _note(used, c)
             out.append({"url": c.url, "auth_url": c.auth_url, "token": _secrets(secret_key, c).get("password")})
     return out
+
+
+def build_library_import(session, job: m.Job) -> dict:
+    """The Library's import of a collection or role version (docs: design/library.md#getting-content-in): which
+    tarball (the worker fetches it from GET /api/internal/jobs/{id}/library-artifact) and what it claims to be."""
+    v = session.scalars(
+        select(m.LibraryCollectionVersion).where(m.LibraryCollectionVersion.import_job_id == job.id)
+    ).first()
+    c = session.get(m.LibraryCollection, v.collection_id) if v is not None else None
+    ns = session.get(m.LibraryNamespace, c.namespace_id) if c is not None else None
+    if v is None or c is None or ns is None:
+        raise SpecError("the collection version was deleted")
+    return {
+        "version": SPEC_VERSION,
+        "kind": "library_import",
+        "job_id": str(job.id),
+        "timeout": job.timeout_seconds,
+        "collection": {
+            "kind": c.kind,
+            "namespace": ns.name,
+            "name": c.name,
+            "version": v.version,
+            "sha256": v.sha256,
+        },
+    }
+
+
+def _branch_of(project) -> str | None:
+    """A project's branch, if it names one that looks like a branch."""
+    from .schemas import GIT_BRANCH_RE
+
+    b = project.branch
+    return b if b and GIT_BRANCH_RE.match(b) and not re.fullmatch(r"[0-9a-f]{7,40}", b) else None
+
+
+def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> dict:
+    """A remote source's sync (docs: design/library.md#remote-sources-and-syncing): the server with its token, or
+    the git repository with its source control credential (a project's, if the source names one), the proxy and
+    CAs as for a project sync, what to sync with the filters, and what the Library has already."""
+    from .library_jobs import avatars, have, synced
+
+    src = session.get(m.LibraryRemoteSource, job.library_remote_source_id) if job.library_remote_source_id else None
+    if src is None:
+        raise SpecError("the remote source no longer exists")
+    # A git source with a project connects as the project's syncs do.
+    conn: m.LibraryRemoteSource | m.Project = src
+    if src.kind == "git" and src.project_id is not None:
+        project = session.get(m.Project, src.project_id)
+        if project is None or project.kind != "git":
+            raise SpecError("the remote source's project no longer exists or isn't a git project")
+        conn = project
+    token = auth_url = git = None
+    if (c := conn.credential) is not None:
+        _note(used, c)
+        secret = _secrets(secret_key, c)
+        if src.kind == "git":
+            git = {"kind": c.kind, "username": c.username or None, **secret}
+        else:
+            token, auth_url = secret.get("password"), c.auth_url
+    proxy = None
+    if (pc := conn.proxy_credential) is not None:
+        _note(used, pc)
+        proxy = {"url": pc.url, "username": pc.username or None, "password": _secrets(secret_key, pc).get("password")}
+    _note(used, conn.ca_credential)
+    return {
+        "version": SPEC_VERSION,
+        "kind": "library_sync",
+        "job_id": str(job.id),
+        "timeout": job.timeout_seconds,
+        "source": {
+            "kind": src.kind,
+            "url": conn.url,
+            "token": token,
+            "auth_url": auth_url,
+            "git_credential": git,
+            "proxy": proxy,
+            "ca_certificates": conn.ca_credential.certificates if conn.ca_credential is not None else None,
+            "skip_tls_verify": conn.skip_tls_verify,
+            "proxy_direct": conn.proxy_direct and conn.proxy_credential is None,
+            "collections": src.collections,
+            "roles": src.roles,
+            "git_mode": src.git_mode,
+            "git_tag": src.git_tag,
+            # A project's branch when the source names none (a project's may be a tag or commit: then the
+            # repository's default branch).
+            "git_branch": (src.git_branch or (_branch_of(conn) if conn is not src else None))
+            if src.git_mode == "branch"
+            else None,
+            "version_regex": src.version_regex,
+            "latest_count": src.latest_count,
+            "ansible_version": src.ansible_version,
+            "prereleases": src.prereleases,
+            "dependencies": src.dependencies,
+        },
+        "have": have(session, src),
+        "have_roles": have(session, src, "role"),
+        "synced": synced(session, src),
+        "synced_roles": synced(session, src, "role"),
+        "avatars": avatars(session, src),
+        "git_seen": src.git_seen if src.kind == "git" else {},
+    }
 
 
 def _commit(session, job: m.Job) -> dict:
@@ -324,11 +438,18 @@ def unknown_delegates(session, t: m.Template | Plan) -> list[str]:
     return sorted(plain - names - {"all", "ungrouped", "localhost"})
 
 
-def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = None) -> dict:
-    """The job's spec; the credentials it holds are added to used."""
+def build(
+    session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = None, public_url: str | None = None
+) -> dict:
+    """The job's spec; the credentials it holds are added to used. public_url: Glodrik's address, where jobs
+    reach the organization's Library."""
     used = set() if used is None else used
     if job.kind == "project_sync":
-        return build_sync(session, job, secret_key, used)
+        return build_sync(session, job, secret_key, used, public_url)
+    if job.kind == "library_import":
+        return build_library_import(session, job)
+    if job.kind == "library_sync":
+        return build_library_sync(session, job, secret_key, used)
     if job.kind == "inventory_sync":
         return build_inventory_sync(session, job, secret_key, used)
     t = plan(session, job)
@@ -391,7 +512,7 @@ def build(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = 
         if (job.external or {}).get("install_requirements"):
             project |= {
                 "install_requirements": True,
-                "galaxy": galaxy_servers(session, job.organization_id, secret_key, used),
+                "galaxy": galaxy_servers(session, job, secret_key, used, public_url),
             }
     elif job.project_revision is not None:
         project = _commit(session, job)

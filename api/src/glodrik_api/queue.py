@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Job queues and event stream in Valkey.
 
-- <prefix>:worker:<name>: the jobs the API assigned to that worker ({"job_id": ...},
+- <prefix>:worker:<name>: the jobs the API assigned to that worker ({"job_id": ..., "kind": ...},
   see dispatch.py). The worker reads it as the consumer group "workers" and
   acknowledges an entry when the job is done, so a job of a crashed worker
   stays pending in the group.
@@ -82,8 +82,9 @@ def ensure_groups(v: valkey.Valkey, keys: Keys) -> None:
             raise
 
 
-def assign(v: valkey.Valkey, keys: Keys, worker: str, job_id: str) -> None:
-    v.xadd(keys.worker(worker), {"job_id": job_id})
+def assign(v: valkey.Valkey, keys: Keys, worker: str, job_id: str, kind: str) -> None:
+    """The job on the worker's queue; with its kind, so the worker runs Library jobs beside the others."""
+    v.xadd(keys.worker(worker), {"job_id": job_id, "kind": kind})
 
 
 SYNCED_MAXLEN = 10_000  # workers only need the recent ones; a missing commit is copied at job start

@@ -5,6 +5,7 @@ The scheduler runs with a chosen "now" (schedules.run_due), so nothing waits for
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 
 import pytest
@@ -224,3 +225,41 @@ def test_syncs(api, inv, state):
         {"name": "x", "inventory_source_id": src["id"], "timezone": "UTC", "rule": DAILY, "limit": "web"},
         expect=422,
     )
+
+
+def test_remote_source_syncs(api, state):
+    """A remote source's sync, on its Schedules tab; skipped while one runs and when it names nothing."""
+    src = api.post(
+        "/remote-sources",
+        {"name": f"Hub {uuid.uuid4().hex[:8]}", "url": "https://galaxy.example.com/", "roles": [{"name": "acme.web"}]},
+    )
+    sch = api.post(
+        "/schedules",
+        {
+            "name": "Nightly",
+            "remote_source_id": src["id"],
+            "timezone": "UTC",
+            "rule": {"frequency": "hours", "start": "2030-01-01T00:00"},
+        },
+    )
+    assert (sch["target_type"], sch["target_id"], sch["remote_source_id"]) == ("remote_source", src["id"], src["id"])
+    assert [x["id"] for x in api.get(f"/schedules?remote_source={src['id']}")] == [sch["id"]]
+    history = api.get(f"/remote-sources/{src['id']}/history?topic=schedules")["items"]
+    assert sch["id"] in {e["object_id"] for e in history}
+    run_due(state, at("2030-01-01T00:00:05"))
+    job = api.get(f"/jobs/{api.get(f'/schedules/{sch["id"]}')['last_job']['id']}")
+    assert (job["kind"], job["trigger"], job["schedule_id"]) == ("library_sync", "schedule", sch["id"])
+    api.patch(f"/schedules/{sch['id']}", {"overlap": "run"})
+    run_due(state, at("2030-01-01T01:00:05"))
+    assert "already running" in api.get(f"/schedules/{sch['id']}")["last_error"]
+    api.post(f"/jobs/{job['id']}/cancel", {}, expect=200)
+    api.patch(f"/remote-sources/{src['id']}", {"roles": []})
+    run_due(state, at("2030-01-01T02:00:05"))
+    assert "names no collections or roles" in api.get(f"/schedules/{sch['id']}")["last_error"]
+    api.post(
+        "/schedules",
+        {"name": "x", "remote_source_id": src["id"], "timezone": "UTC", "rule": DAILY, "limit": "web"},
+        expect=422,
+    )
+    api.delete(f"/remote-sources/{src['id']}")  # its schedules go with it
+    api.get(f"/schedules/{sch['id']}", expect=404)

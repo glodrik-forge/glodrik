@@ -1,15 +1,15 @@
 /* SPDX-FileCopyrightText: 2026 René Koch */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The projects list's own look (ProjectList.tsx). The page frame, panel and table header are on every page
+/* The projects list's own look (ProjectList.tsx), which the remote sources list shares (RemoteSources.tsx). The page frame, panel and table header are on every page
    (app.css), the colours in theme.css. */
 
 /* Above the list: sync health and sync activity (ProjectCharts). */
 
 /* Rows: an icon for git or a directory, the name with the repository's path (a failed sync: app.css). */
-.glodrik-projects .pf-v6-c-table__td {
+:is(.glodrik-projects, .glodrik-remote-sources) .pf-v6-c-table__td {
   vertical-align: middle;
 }
-.glodrik-projects {
+:is(.glodrik-projects, .glodrik-remote-sources) {
   --pf-v6-c-table--cell--PaddingBlockStart: 0.875rem;
   --pf-v6-c-table--cell--PaddingBlockEnd: 0.875rem;
 }
@@ -18,31 +18,36 @@
 }
 /* The repository or directory and the commit: the table's text size (mono is 12 px elsewhere), the whole path
    on hover (title) and on the project's page. The path may use the column's whole width. */
-.glodrik-projects :is(.glodrik-project-source, .glodrik-project-commit) {
+:is(.glodrik-projects, .glodrik-remote-sources)
+  :is(.glodrik-project-source, .glodrik-project-commit) {
   font-size: var(--pf-t--global--font--size--body--default);
 }
 /* Fixed columns (app.css .glodrik-fixed-table): the project takes what the others leave, its path cut to fit. */
-.glodrik-projects .glodrik-col-revision {
+.glodrik-remote-sources .glodrik-col-type {
+  --glodrik-col: 9.5rem; /* "Git repository" */
+}
+:is(.glodrik-projects, .glodrik-remote-sources) .glodrik-col-revision {
   --glodrik-col: 14rem;
 }
-.glodrik-projects .glodrik-col-last-sync {
+:is(.glodrik-projects, .glodrik-remote-sources) .glodrik-col-last-sync {
   --glodrik-col: 10rem;
 } /* room for the sort icon */
-.glodrik-projects .glodrik-col-sync-status {
-  --glodrik-col: 8.5rem;
+:is(.glodrik-projects, .glodrik-remote-sources) .glodrik-col-sync-status {
+  --glodrik-col: 10rem; /* "Never synced" with its icon */
 }
-.glodrik-projects :is(.glodrik-col-revision, .glodrik-col-last-sync, .glodrik-col-sync-status) {
+:is(.glodrik-projects, .glodrik-remote-sources)
+  :is(.glodrik-col-type, .glodrik-col-revision, .glodrik-col-last-sync, .glodrik-col-sync-status) {
   width: var(--glodrik-col);
   --pf-v6-c-table--cell--MinWidth: var(--glodrik-col);
   --pf-v6-c-table--cell--MaxWidth: none;
 }
-.glodrik-projects .glodrik-sync-progress .glodrik-ellipsis {
+:is(.glodrik-projects, .glodrik-remote-sources) .glodrik-sync-progress .glodrik-ellipsis {
   max-width: 15rem;
 }
 .glodrik-project-name > .glodrik-name-link {
   font-size: var(--pf-t--global--font--size--body--lg);
 }
-.glodrik-projects .glodrik-danger-text {
+:is(.glodrik-projects, .glodrik-remote-sources) .glodrik-danger-text {
   color: var(--glodrik-danger);
 }
 .glodrik-project-revision {
@@ -54,10 +59,10 @@
   color: var(--glodrik-muted);
 }
 
-.glodrik-projects .glodrik-sync-progress {
+:is(.glodrik-projects, .glodrik-remote-sources) .glodrik-sync-progress {
   max-width: 13rem;
 }
-.glodrik-projects .glodrik-bar {
+:is(.glodrik-projects, .glodrik-remote-sources) .glodrik-bar {
   height: 5px;
 }
 

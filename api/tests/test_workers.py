@@ -588,3 +588,31 @@ def test_jobs_prefer_workers_reaching_their_gateways(api, client, worker, copier
                 s.get(m.Job, uuid.UUID(j["id"])).status = "canceled"
             s.execute(delete(m.GatewayCheck).where(m.GatewayCheck.gateway_id == uuid.UUID(outer)))
             s.commit()
+
+
+def test_library_settings(api, client, worker):
+    """A worker taking syncs reports its Library capacity; an admin's choice reaches it with the heartbeat's
+    answer, null goes back to its CPUs; workers that only run playbooks have none."""
+    name = f"sync-{uid()}"
+    report = {"cpus": 8, "jobs": 2, "threads": 4, "locked": ["threads"]}
+    first = beat(client, worker, name, role="syncs", library=report)
+    assert (first["library_jobs"], first["library_threads"]) == (None, None)
+    me = next(x for x in api.get("/workers") if x["name"] == name)
+    assert me["library"] == report and (me["library_jobs"], me["library_threads"]) == (None, None)
+
+    out = api.patch(f"/workers/{me['id']}", {"library_jobs": 3, "library_threads": 6})
+    assert (out["library_jobs"], out["library_threads"]) == (3, 6)
+    answer = beat(client, worker, name, role="syncs", library=report)
+    assert (answer["library_jobs"], answer["library_threads"]) == (3, 6)
+    api.patch(f"/workers/{me['id']}", {"library_jobs": 0}, expect=422)
+    api.patch(f"/workers/{me['id']}", {"library_threads": 65}, expect=422)
+    out = api.patch(f"/workers/{me['id']}", {"library_jobs": None})  # back to the CPUs; threads stay
+    assert (out["library_jobs"], out["library_threads"]) == (None, 6)
+    beat(client, worker, name, role="syncs", library={**report, "locked": ["jobs"]})
+    assert next(x for x in api.get("/workers") if x["name"] == name)["library"]["locked"] == ["jobs"]
+
+    playbooks = f"play-{uid()}"
+    beat(client, worker, playbooks)
+    other = next(x for x in api.get("/workers") if x["name"] == playbooks)
+    assert other["library"] is None
+    api.patch(f"/workers/{other['id']}", {"library_jobs": 2}, expect=409)

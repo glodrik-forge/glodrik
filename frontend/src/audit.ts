@@ -26,11 +26,19 @@ export const OBJECT_TYPES: Record<string, string> = {
   notifier: "Notifier",
   notification_subscription: "Notification",
   execution_environment: "Execution environment",
+  namespace: "Namespace",
+  collection: "Collection",
+  role: "Role",
+  remote_source: "Remote source",
   settings: "Settings",
 };
 export const typeLabel = (t: string) => OBJECT_TYPES[t] ?? t;
 
 const VERBS: Record<string, string> = {
+  published: "Published",
+  deprecated: "Deprecated",
+  undeprecated: "No longer deprecated",
+  version_deleted: "Version deleted",
   created: "Created",
   updated: "Changed",
   deleted: "Deleted",
@@ -63,6 +71,14 @@ export function objectLink(e: AuditEntry): string | null {
       return `/projects/${e.object_id}`;
     case "execution_environment":
       return `/environments/${e.object_id}`;
+    case "namespace":
+      return `/library/namespaces/${e.object_id}`;
+    case "collection":
+      return `/library/collections/${e.object_id}`;
+    case "role":
+      return `/library/roles/${e.object_id}`;
+    case "remote_source":
+      return `/library/remote-sources/${e.object_id}`;
     case "inventory":
       return `/inventories/${e.object_id}`;
     case "host":

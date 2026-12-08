@@ -59,6 +59,14 @@ export const TYPE_ROLES: Partial<Record<ScopeType, { role: Role; help: string }[
     { role: "editor", help: "Use, and changes its settings and deletes it." },
     { role: "admin", help: "Editor, and manages who has access and its webhook secrets." },
   ],
+  namespace: [
+    { role: "viewer", help: "Sees its collections and installs them." },
+    {
+      role: "editor",
+      help: "Viewer, and publishes, uploads, deprecates and deletes collections, roles and versions.",
+    },
+    { role: "admin", help: "Editor, and manages who has access." },
+  ],
 };
 
 export const SCOPE_LABELS: Record<ScopeType, string> = {
@@ -71,6 +79,7 @@ export const SCOPE_LABELS: Record<ScopeType, string> = {
   inventory: "Inventory",
   project: "Project",
   execution_environment: "Execution environment",
+  namespace: "Namespace",
 };
 
 const who = principalName;
@@ -481,7 +490,9 @@ export function PermissionsView({
                 {
                   key: "assignments",
                   label: "Assignments",
-                  color: { automation: t.blue, infra: t.teal, admin: t.admin }[tone],
+                  color: { automation: t.blue, infra: t.teal, library: t.library, admin: t.admin }[
+                    tone
+                  ],
                   data: shownRoles.map((r) => all.filter((g) => g.role === r).length),
                 },
               ]}

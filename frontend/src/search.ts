@@ -14,6 +14,9 @@ export const KIND_LABELS: Record<SearchKind, string> = {
   host: "Hosts",
   credential: "Credentials",
   execution_environment: "Environments",
+  namespace: "Namespaces",
+  collection: "Collections",
+  role: "Roles",
   job: "Jobs",
 };
 
@@ -38,6 +41,12 @@ export function hitLink(kind: SearchKind, hit: SearchHit): string {
       return `/credentials/${hit.id}`;
     case "execution_environment":
       return `/environments/${hit.id}`;
+    case "namespace":
+      return `/library/namespaces/${hit.id}`;
+    case "collection":
+      return `/library/collections/${hit.id}`;
+    case "role":
+      return `/library/roles/${hit.id}`;
     case "job":
       return `/jobs/${hit.id}`;
   }
@@ -50,6 +59,8 @@ export function allLink(kind: SearchKind, q: string): string | null {
     project: "/projects",
     inventory: "/inventories",
     credential: "/credentials",
+    collection: "/library/collections",
+    role: "/library/roles",
     job: "/jobs",
   }[kind as string];
   return page ? `${page}?q=${encodeURIComponent(q.trim())}` : null;

@@ -36,6 +36,14 @@
   border-block-end: 0;
   padding-block: 1rem 0.25rem;
 }
+.glodrik-card-title-icon {
+  display: flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--sm);
+}
+.glodrik-card-title-icon > svg {
+  flex: none;
+}
 .glodrik-card-rows {
   display: grid;
   grid-template-columns: minmax(7.5rem, max-content) minmax(0, 1fr);

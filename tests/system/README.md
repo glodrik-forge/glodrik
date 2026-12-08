@@ -43,6 +43,7 @@ plays a controller elsewhere in `test_external_runs.py`.
 | `test_sources.py` | Syncing inventory from sources |
 | `test_external_runs.py` | The `glodrik.report` collection reporting runs from elsewhere |
 | `test_cli.py` | The CLI downloaded from the backend: tokens, test runs, their requirements files, Ctrl-C |
+| `test_library.py` | The Library with the real ansible-galaxy: publishing, the import job, installing collections and roles (with a role's dependency, through the v1 API and signed downloads), a tampered tarball |
 | `test_telemetry.py` | OpenTelemetry export and the metrics store |
 | `test_ui.py` | The UI in Chromium through the frontend's nginx: every page's main paths, and what nginx forwards |
 

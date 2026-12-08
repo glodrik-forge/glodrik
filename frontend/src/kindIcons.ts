@@ -3,14 +3,18 @@
 /** One icon and one colour (tone) per kind of object, wherever a kind is shown: the navigation, search and
  * content. A kind's icon and tone are chosen here only, so they can't differ between places. */
 
+import ArchiveIcon from "@patternfly/react-icons/dist/esm/icons/archive-icon";
 import BellIcon from "@patternfly/react-icons/dist/esm/icons/bell-icon";
+import BookIcon from "@patternfly/react-icons/dist/esm/icons/book-icon";
 import BoxesIcon from "@patternfly/react-icons/dist/esm/icons/boxes-icon";
 import BuildingIcon from "@patternfly/react-icons/dist/esm/icons/building-icon";
 import CertificateIcon from "@patternfly/react-icons/dist/esm/icons/certificate-icon";
 import ClipboardListIcon from "@patternfly/react-icons/dist/esm/icons/clipboard-list-icon";
+import CloudDownloadAltIcon from "@patternfly/react-icons/dist/esm/icons/cloud-download-alt-icon";
 import CloudIcon from "@patternfly/react-icons/dist/esm/icons/cloud-icon";
 import CodeIcon from "@patternfly/react-icons/dist/esm/icons/code-icon";
 import CubeIcon from "@patternfly/react-icons/dist/esm/icons/cube-icon";
+import CubesIcon from "@patternfly/react-icons/dist/esm/icons/cubes-icon";
 import DesktopIcon from "@patternfly/react-icons/dist/esm/icons/desktop-icon";
 import EnvelopeIcon from "@patternfly/react-icons/dist/esm/icons/envelope-icon";
 import ExchangeAltIcon from "@patternfly/react-icons/dist/esm/icons/exchange-alt-icon";
@@ -32,17 +36,20 @@ import UserFriendsIcon from "@patternfly/react-icons/dist/esm/icons/user-friends
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
 import UsersIcon from "@patternfly/react-icons/dist/esm/icons/users-icon";
 import WarehouseIcon from "@patternfly/react-icons/dist/esm/icons/warehouse-icon";
+import { type ComponentType, createElement } from "react";
 import type { CredentialKind, Notifier, SearchKind } from "./api";
 
 /** The colour families (theme.css --glodrik-kind-*): blue for automation (what runs), teal for infrastructure
- * (where and with what it runs), neutral silver for administration and utilities. */
-export type KindTone = "automation" | "infra" | "admin";
+ * (where and with what it runs), copper for the Library (the content jobs install), neutral silver for
+ * administration and utilities. */
+export type KindTone = "automation" | "infra" | "library" | "admin";
 
 /** The kinds with an icon: the searchable ones, schedules (their form's title), notifiers, the organization, its
  * teams and groups, and users. */
 export type IconKind =
   | SearchKind
   | "schedule"
+  | "remote_source"
   | "notifier"
   | "gateway"
   | "organization"
@@ -55,6 +62,10 @@ export const KIND_TONES: Record<IconKind, KindTone> = {
   project: "automation",
   job: "automation",
   schedule: "automation",
+  namespace: "library",
+  collection: "library",
+  role: "library",
+  remote_source: "library",
   inventory: "infra",
   host: "infra",
   credential: "infra",
@@ -82,6 +93,10 @@ export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
   execution_environment: CubeIcon,
   job: PlayIcon,
   schedule: CalendarIcon,
+  namespace: BookIcon,
+  collection: ArchiveIcon,
+  role: CubesIcon,
+  remote_source: CloudDownloadAltIcon,
   notifier: BellIcon,
   gateway: RouteIcon,
   organization: BuildingIcon,
@@ -93,6 +108,24 @@ export const KIND_ICONS: Record<IconKind, typeof CubeIcon> = {
 /** One icon per notifier type, wherever a notifier shows (its page, links, menus, lists, a place's Notifications
  * tab): generic icons, not the services' logos (their brand rules forbid recolouring them). In the infrastructure
  * tone, like the kind; the navigation has the kind's bell. */
+type Toned = ComponentType<{ className?: string }>;
+
+/** A kind's icon in its tone, as the navigation shows it, for what takes an icon component and colours it
+ * itself otherwise (EmptyState's icon). One component per kind, made once. */
+const toned = (kind: IconKind): Toned => {
+  const Icon = KIND_ICONS[kind];
+  const tone = toneClass(KIND_TONES[kind]);
+  return (props) =>
+    createElement(Icon, {
+      ...props,
+      className: props.className ? `${props.className} ${tone}` : tone,
+    });
+};
+const TONED_ICONS = Object.fromEntries(
+  (Object.keys(KIND_ICONS) as IconKind[]).map((kind) => [kind, toned(kind)]),
+) as Record<IconKind, Toned>;
+export const tonedIcon = (kind: IconKind): Toned => TONED_ICONS[kind];
+
 export const NOTIFIER_ICONS: Record<Notifier["kind"], typeof CubeIcon> = {
   email: EnvelopeIcon,
   teams: UsersIcon,
@@ -104,6 +137,8 @@ export const notifierIcon = (kind?: string) =>
 /** A run's icon and tone wherever it shows (a jobs list's row, a job's heading, the cancel dialog): a sync has the
  * sync icon (an inventory's in the infrastructure tone), every other run the job's. */
 export function runIcon(j: { kind: string }): { Icon: typeof CubeIcon; tone: KindTone } {
+  if (j.kind === "library_import") return { Icon: ArchiveIcon, tone: KIND_TONES.collection };
+  if (j.kind === "library_sync") return { Icon: SyncAltIcon, tone: KIND_TONES.remote_source };
   if (j.kind === "project_sync" || j.kind === "inventory_sync") {
     return {
       Icon: SyncAltIcon,

@@ -212,6 +212,31 @@ export async function download(path: string, filename: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Sends a file as the request's body (a collection tarball to the Library; PUT: a namespace's icon), with the
+ * API's error if it fails. */
+export async function upload<T>(
+  path: string,
+  file: Blob,
+  signal?: AbortSignal,
+  method: "POST" | "PUT" = "POST",
+): Promise<T> {
+  const r = await fetch(`/api${path}`, {
+    method,
+    headers: {
+      ...REQUEST_HEADER,
+      "Content-Type":
+        method === "PUT" ? file.type || "application/octet-stream" : "application/gzip",
+    },
+    body: file,
+    signal,
+  });
+  if (r.status === 401) setAuth("out");
+  const data = await r.json().catch(() => null);
+  if (r.status === 413) throw new ApiError(413, errorMessage(data, 413) || "The file is too large");
+  if (!r.ok) throw new ApiError(r.status, errorMessage(data, r.status));
+  return data as T;
+}
+
 export const api = {
   get: <T>(path: string, signal?: AbortSignal) => request<T>("GET", path, undefined, signal),
   post: <T>(path: string, body: unknown, signal?: AbortSignal) =>
@@ -326,7 +351,8 @@ export type ScopeType =
   | "gateway"
   | "inventory"
   | "project"
-  | "execution_environment";
+  | "execution_environment"
+  | "namespace";
 
 export interface Grant {
   id: string;
@@ -516,7 +542,7 @@ export interface Rule {
   weekdays_of_month: { nth: number; weekday: Weekday }[];
   end: string | null;
 }
-export type ScheduleTarget = "template" | "project" | "inventory_source";
+export type ScheduleTarget = "template" | "project" | "inventory_source" | "remote_source";
 export interface Schedule {
   id: string;
   organization_id: string;
@@ -531,6 +557,7 @@ export interface Schedule {
   template_id: string | null;
   project_id: string | null;
   inventory_source_id: string | null;
+  remote_source_id: string | null;
   enabled: boolean;
   timezone: string;
   rule: Rule;
@@ -640,7 +667,13 @@ export interface Job {
   number: number;
   /** playbook, project_sync (template_name is then the project's name) or inventory_sync (template_name:
    * "inventory / source"). */
-  kind: "playbook" | "project_sync" | "inventory_sync" | "external";
+  kind:
+    | "playbook"
+    | "project_sync"
+    | "inventory_sync"
+    | "external"
+    | "library_import"
+    | "library_sync";
   /** What started it: a user's launch or sync, a relaunch, a push (webhook), a launch that syncs first. */
   trigger: JobTrigger;
   schedule_id: string | null;
@@ -686,6 +719,10 @@ export interface Job {
   /** An inventory sync's source, and what it changed. */
   inventory_source_id?: string | null;
   inventory_changes?: InventoryChanges | null;
+  /** The Library's jobs: an import's namespace, a sync's remote source and what it brought. */
+  library_namespace_id?: string | null;
+  library_remote_source_id?: string | null;
+  library_result?: LibrarySyncResult | null;
   launched_by: string | null;
   status: JobStatus;
   limit: string | null;
@@ -1079,7 +1116,7 @@ export interface EnvironmentWorker {
 export interface ProjectUse {
   id: string;
   name: string;
-  kind: "template" | "inventory_source";
+  kind: "template" | "inventory_source" | "remote_source";
   path: string;
   inventory_id: string | null;
 }
@@ -1350,7 +1387,9 @@ export type SubscriptionScope =
   | "folder"
   | "template"
   | "project"
-  | "inventory";
+  | "inventory"
+  | "namespace"
+  | "remote_source";
 export interface Notifier extends Owned {
   id: string;
   name: string;
@@ -1472,6 +1511,9 @@ export type SearchKind =
   | "host"
   | "credential"
   | "execution_environment"
+  | "namespace"
+  | "collection"
+  | "role"
   | "job";
 export interface SearchHit {
   id: string;
@@ -1491,4 +1533,153 @@ export interface SearchGroup {
 export interface SearchResult {
   q: string;
   groups: SearchGroup[];
+}
+
+/** The Library (docs: design/library.md): namespaces, collections and roles, their versions, remote sources. */
+export interface NamespaceLink {
+  name: string;
+  url: string;
+}
+export interface Namespace extends Owned {
+  id: string;
+  name: string;
+  description: string;
+  links: NamespaceLink[];
+  /** Filled by remote sources' syncs, not by publishing. */
+  synced: boolean;
+  /** Its icon's SHA-256 (NamespaceAvatar); null: none. */
+  avatar_sha256: string | null;
+  /** Where the icon came from: uploaded, or a sync's copy of the remote source's. */
+  avatar_source: "upload" | "sync" | null;
+  created_at: string;
+  collection_count: number;
+  role_count: number;
+  latest_at: string | null;
+}
+/** A collection or a role (kind) of the Library. */
+export interface Collection extends Owned {
+  id: string;
+  kind: "collection" | "role";
+  namespace_id: string;
+  namespace: string;
+  name: string;
+  /** The highest imported version; null while nothing is imported. */
+  latest_version: string | null;
+  description: string;
+  tags: string[];
+  deprecated: boolean;
+  synced: boolean;
+  /** The namespace's icon's SHA-256; null: none. */
+  namespace_avatar: string | null;
+  version_count: number;
+  created_at: string;
+  updated_at: string;
+}
+/** A role in a collection's latest version: name and description are the role's, the rest the collection's. */
+export interface CollectionRole extends Collection {
+  collection_id: string;
+  collection: string;
+}
+export type VersionState = "importing" | "ok" | "failed";
+export type VersionSource = "publish" | "upload" | "sync";
+export interface CollectionVersion {
+  id: string;
+  collection_id: string;
+  version: string;
+  state: VersionState;
+  source: VersionSource;
+  sha256: string;
+  size: number;
+  requires_ansible: string | null;
+  import_job_id: string | null;
+  import_error: string | null;
+  published_by: string | null;
+  remote_source_id: string | null;
+  remote_source_name: string | null;
+  created_at: string;
+  imported_at: string | null;
+}
+export interface CollectionDetail extends Collection {
+  versions: CollectionVersion[];
+}
+export interface LibraryContent {
+  content_type: string;
+  name: string;
+  description: string;
+}
+export interface Dependency {
+  name: string;
+  version: string;
+  collection_id: string | null;
+  satisfied: boolean;
+}
+export interface CollectionVersionDetail extends CollectionVersion {
+  manifest: Record<string, unknown>;
+  readme: string;
+  contents: LibraryContent[];
+  dependencies: Dependency[];
+}
+export interface CollectionUse {
+  project_id: string;
+  project_name: string;
+  version: string | null;
+  synced_at: string | null;
+}
+export interface Dependent {
+  collection_id: string;
+  name: string;
+  version: string;
+  requires: string;
+}
+export interface RemoteCollection {
+  name: string;
+  version: string | null;
+}
+/** A role to sync: ns.role or a whole namespace, and one version (a tag) or all by the filters. A git source's
+ * has no version but may have a path: the role's directory, or the directory of a namespace's roles. */
+export interface RemoteRole extends RemoteCollection {
+  path?: string | null;
+}
+export interface RemoteSource extends Owned {
+  id: string;
+  name: string;
+  description: string;
+  /** galaxy: a Galaxy server; git: a repository with roles, its tags or a branch's commits the versions. */
+  kind: "galaxy" | "git";
+  /** A git source's project, whose connection it uses (url empty then). */
+  project_id: string | null;
+  url: string;
+  credential_id: string | null;
+  proxy_credential_id: string | null;
+  ca_credential_id: string | null;
+  skip_tls_verify: boolean;
+  proxy_direct: boolean;
+  collections: RemoteCollection[];
+  roles: RemoteRole[];
+  /** git: the versions are the tags (all the filters pick, or git_tag) or a branch's commits (git_branch, else
+   * the project's branch or the default one). */
+  git_mode: "tags" | "branch";
+  git_tag: string | null;
+  git_branch: string | null;
+  version_regex: string | null;
+  latest_count: number | null;
+  ansible_version: string | null;
+  prereleases: boolean;
+  dependencies: boolean;
+  timeout_seconds: number;
+  sync_job_id: string | null;
+  sync_status: JobStatus | null;
+  sync_error: string | null;
+  synced_at: string | null;
+  /** The list's: when the latest sync started (while it waits: was asked). */
+  sync_started_at?: string | null;
+  created_at: string;
+}
+export interface LibrarySyncResult {
+  imported: number;
+  failed: number;
+  refused: number;
+  /** Versions the source brought that its filters no longer pick, deleted by the sync. */
+  removed?: number;
+  collections: string[];
 }

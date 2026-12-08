@@ -267,8 +267,9 @@ class OrganizationIn(In):
 class OrganizationPatch(Patch):
     name: DisplayName | None = None
     description: str | None = None
-    # Galaxy and Automation Hub servers in order: credentials of kind galaxy (docs: design/projects.md).
-    galaxy_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
+    # Galaxy and Automation Hub servers in order: credentials of kind galaxy (docs: design/projects.md), and
+    # "library" for the organization's own Library (docs: design/library.md#installing).
+    galaxy_credential_ids: list[uuid.UUID | Literal["library"]] | None = Field(default=None, max_length=20)
     # The machine credential for hosts that get none from host, groups, template or team (null: none).
     default_credential_id: uuid.UUID | None = None
     # Vault credentials for every job of the organization, each vault ID once (docs: design/vault.md).
@@ -283,7 +284,7 @@ class OrganizationOut(Out):
     id: uuid.UUID
     name: str
     description: str
-    galaxy_credential_ids: list[uuid.UUID] = []
+    galaxy_credential_ids: list[uuid.UUID | Literal["library"]] = []
     default_credential_id: uuid.UUID | None = None
     default_vault_credential_ids: list[uuid.UUID] = []
     created_at: datetime
@@ -352,10 +353,281 @@ class OwnerOut(Out):
     access: Access = []
 
 
+# --- the Library (docs: design/library.md) -----------------------------------------
+
+# Galaxy's rule for namespace and collection names: lowercase letters, digits and _, starting with a letter.
+GALAXY_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+GalaxyName = Annotated[str, AfterValidator(_match(GALAXY_NAME_RE, "name (lowercase letters, digits and _)"))]
+
+
+class NamespaceLink(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=63)]
+    url: Annotated[str, Field(max_length=2000, pattern=r"^https?://\S+$")]
+
+
+NamespaceLinks = Annotated[list[NamespaceLink], Field(max_length=10)]
+
+
+class NamespaceIn(OwnerIn, In):
+    name: GalaxyName
+    description: Description = ""
+    links: NamespaceLinks = []
+
+
+class NamespacePatch(OwnerPatch, Patch):
+    """The name can't change: installs and requirements files name it."""
+
+    description: Description | None = None
+    links: NamespaceLinks | None = None
+
+
+class NamespaceOut(OwnerOut):
+    """collection_count, role_count and latest_at (its newest imported version) for the list."""
+
+    id: uuid.UUID
+    name: str
+    description: str
+    links: list[NamespaceLink]
+    created_at: datetime
+    synced: bool = False  # filled by remote sources' syncs, not by publishing
+    avatar_sha256: str | None = None  # its icon's (GET /namespaces/{id}/avatar?v=...); None: none
+    avatar_source: str | None = None  # upload or sync
+    collection_count: int = 0
+    role_count: int = 0
+    latest_at: datetime | None = None
+
+
+class CollectionOut(OwnerOut):
+    """A collection or role (kind) of the Library, with its namespace's owner and access; latest_version None:
+    nothing imported."""
+
+    id: uuid.UUID
+    kind: Literal["collection", "role"] = "collection"
+    namespace_id: uuid.UUID
+    namespace: str
+    name: str
+    latest_version: str | None
+    description: str
+    tags: list[str]
+    deprecated: bool
+    synced: bool = False
+    namespace_avatar: str | None = None  # the namespace's icon's SHA-256
+    version_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class CollectionRoleOut(CollectionOut):
+    """A role in a collection's latest version: name and description are the role's, the rest the
+    collection's."""
+
+    collection_id: uuid.UUID
+    collection: str
+
+
+class CollectionVersionOut(Out):
+    id: uuid.UUID
+    collection_id: uuid.UUID
+    version: str
+    state: str  # importing, ok, failed
+    source: str  # publish, upload, sync
+    sha256: str
+    size: int
+    requires_ansible: str | None
+    import_job_id: uuid.UUID | None
+    import_error: str | None
+    published_by: str | None
+    remote_source_id: uuid.UUID | None
+    remote_source_name: str | None
+    created_at: datetime
+    imported_at: datetime | None
+
+
+class CollectionDetailOut(CollectionOut):
+    versions: list[CollectionVersionOut] = []
+
+
+class DependencyOut(BaseModel):
+    name: str  # namespace.name
+    version: str  # the range, as the manifest has it; a role's version or "*"
+    collection_id: uuid.UUID | None = None  # in this organization's Library, and visible
+    satisfied: bool = False  # by a version there
+
+
+class CollectionVersionDetailOut(CollectionVersionOut):
+    """A version's page: the manifest's collection_info, the README, contents (without their documentation:
+    GET …/docs/{content_type}/{name}), its dependencies."""
+
+    manifest: dict
+    readme: str
+    contents: list[dict]
+    dependencies: list[DependencyOut] = []
+
+
+class CollectionPatch(Patch):
+    deprecated: bool | None = None
+
+
+class UsedByOut(BaseModel):
+    """A project whose last sync installed a version of the collection (its catalog)."""
+
+    project_id: uuid.UUID
+    project_name: str
+    version: str | None
+    synced_at: datetime | None
+
+
+class DependentOut(BaseModel):
+    collection_id: uuid.UUID
+    name: str
+    version: str  # the dependent's latest version
+    requires: str  # its range
+
+
+VERSION_RANGE_RE = re.compile(r"^(\*|[<>=!]{0,2}\s*[0-9][0-9A-Za-z.+-]*)(\s*,\s*[<>=!]{0,2}\s*[0-9][0-9A-Za-z.+-]*)*$")
+GALAXY_FQCN_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}(\.[a-z][a-z0-9_]{1,63})?$")
+
+
+def _regex(v: str | None) -> str | None:
+    if v is not None:
+        try:
+            re.compile(v)
+        except re.error as e:
+            raise ValueError(f"invalid regular expression: {e}") from None
+    return v
+
+
+class RemoteCollection(BaseModel):
+    """What to sync, as in a requirements.yml: a collection (namespace.name) or a whole namespace, and a range."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, AfterValidator(_match(GALAXY_FQCN_RE, "collection (namespace or namespace.name)"))]
+    version: Annotated[str, AfterValidator(_match(VERSION_RANGE_RE, "version range"))] | None = None
+
+
+RemoteCollections = Annotated[list[RemoteCollection], Field(max_length=500)]
+ROLE_FQCN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(\.[A-Za-z0-9][A-Za-z0-9_-]{0,63})?$")
+ROLE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
+
+
+GIT_PATH_RE = re.compile(r"^(?!.*(^|/)\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
+GIT_BRANCH_RE = re.compile(r"^(?!.*\.\.)(?!/)(?!-)[A-Za-z0-9._/-]{1,255}(?<!/)(?<!\.lock)$")
+
+
+class RemoteRole(BaseModel):
+    """A role to sync (namespace.name) or a whole namespace's, and a version: one tag, or all (the filters). A git
+    source's has no version but may have a path: the role's directory, or the directory of a namespace's roles."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, AfterValidator(_match(ROLE_FQCN_RE, "role (namespace or namespace.name)"))]
+    version: Annotated[str, AfterValidator(_match(ROLE_VERSION_RE, "version"))] | None = None
+    path: (
+        Annotated[str, Field(max_length=255), AfterValidator(_match(GIT_PATH_RE, "path in the repository"))] | None
+    ) = None
+
+
+RemoteRoles = Annotated[list[RemoteRole], Field(max_length=500)]
+VersionRegex = Annotated[str, Field(min_length=1, max_length=255), AfterValidator(_regex)]
+AnsibleVersion = Annotated[str, Field(pattern=r"^[0-9]+\.[0-9]+(\.[0-9]+)?$")]
+GALAXY_URL_RE = re.compile(r"^https?://[^\s]+$")
+# A Galaxy server's URL, a git repository's (GIT_URL_RE), or "" for a git source with a project: the route checks
+# which by the source's kind.
+RemoteUrl = Annotated[str, Field(max_length=2048)]
+RemoteKind = Literal["galaxy", "git"]
+GitMode = Literal["tags", "branch"]
+GitTag = Annotated[str, AfterValidator(_match(ROLE_VERSION_RE, "tag"))]
+GitBranch = Annotated[str, AfterValidator(_match(GIT_BRANCH_RE, "branch"))]
+
+
+class RemoteSourceIn(OwnerIn, In):
+    """kind galaxy: a Galaxy server's url and a galaxy credential; git: a repository with roles, through a git
+    project (project_id) or its own url and source control credential, its versions the tags (git_mode tags, all
+    the filters pick or git_tag) or a branch's commits (git_mode branch, git_branch or the default branch). The
+    kind can't change."""
+
+    name: DisplayName
+    description: Description = ""
+    kind: RemoteKind = "galaxy"
+    project_id: uuid.UUID | None = None
+    url: RemoteUrl = ""
+    credential_id: uuid.UUID | None = None
+    proxy_credential_id: uuid.UUID | None = None
+    ca_credential_id: uuid.UUID | None = None
+    skip_tls_verify: bool = False
+    proxy_direct: bool = False
+    collections: RemoteCollections = []
+    roles: RemoteRoles = []
+    git_mode: GitMode = "tags"
+    git_tag: GitTag | None = None
+    git_branch: GitBranch | None = None
+    version_regex: VersionRegex | None = None
+    latest_count: Annotated[int, Field(ge=1, le=1000)] | None = None
+    ansible_version: AnsibleVersion | None = None
+    prereleases: bool = False
+    dependencies: bool = True
+    timeout_seconds: Annotated[int, Field(ge=0, le=86400)] = 3600
+
+
+class RemoteSourcePatch(OwnerPatch, Patch):
+    name: DisplayName | None = None
+    description: Description | None = None
+    project_id: uuid.UUID | None = None
+    url: RemoteUrl | None = None
+    credential_id: uuid.UUID | None = None
+    proxy_credential_id: uuid.UUID | None = None
+    ca_credential_id: uuid.UUID | None = None
+    skip_tls_verify: bool | None = None
+    proxy_direct: bool | None = None
+    collections: RemoteCollections | None = None
+    roles: RemoteRoles | None = None
+    git_mode: GitMode | None = None
+    git_tag: GitTag | None = None
+    git_branch: GitBranch | None = None
+    version_regex: VersionRegex | None = None
+    latest_count: Annotated[int, Field(ge=1, le=1000)] | None = None
+    ansible_version: AnsibleVersion | None = None
+    prereleases: bool | None = None
+    dependencies: bool | None = None
+    timeout_seconds: Annotated[int, Field(ge=0, le=86400)] | None = None
+
+
+class RemoteSourceOut(OwnerOut):
+    id: uuid.UUID
+    name: str
+    description: str
+    kind: str
+    project_id: uuid.UUID | None
+    url: str
+    credential_id: uuid.UUID | None
+    proxy_credential_id: uuid.UUID | None
+    ca_credential_id: uuid.UUID | None
+    skip_tls_verify: bool
+    proxy_direct: bool
+    collections: list[RemoteCollection]
+    roles: list[RemoteRole] = []
+    git_mode: str = "tags"
+    git_tag: str | None = None
+    git_branch: str | None = None
+    version_regex: str | None
+    latest_count: int | None
+    ansible_version: str | None
+    prereleases: bool
+    dependencies: bool
+    timeout_seconds: int
+    sync_job_id: uuid.UUID | None
+    sync_status: str | None
+    sync_error: str | None
+    synced_at: datetime | None
+    sync_started_at: datetime | None = None  # the list's: when the latest sync started (while it waits: was asked)
+    created_at: datetime
+
+
 # --- groups and grants ------------------------------------------------------------
 
 ROLE_PATTERN = "^(viewer|use|operator|tester|editor|admin)$"
-SCOPE_PATTERN = "^(organization|team|folder|template|credential|gateway|inventory|project|execution_environment)$"
+SCOPE_PATTERN = (
+    "^(organization|team|folder|template|credential|gateway|inventory|project|execution_environment|namespace)$"
+)
 
 
 DirectoryGroups = Annotated[list[Annotated[str, Field(min_length=1, max_length=255)]], Field(max_length=50)]
@@ -690,14 +962,14 @@ class EnvironmentWorker(BaseModel):
 class ProjectUse(BaseModel):
     id: uuid.UUID
     name: str
-    kind: str  # template or inventory_source
-    path: str  # a template's playbook, an inventory source's path in the project
+    kind: str  # template, inventory_source or remote_source
+    path: str  # a template's playbook, an inventory source's path in the project, a remote source's role
     inventory_id: uuid.UUID | None = None  # an inventory source's
 
 
 class ProjectUsage(BaseModel):
     uses: list[ProjectUse]
-    hidden: int = 0  # templates and inventory sources the user can't see
+    hidden: int = 0  # templates, inventory sources and remote sources the user can't see
 
 
 class InventoryUse(BaseModel):
@@ -1278,6 +1550,10 @@ class JobOut(Out):
     inventory_source_id: uuid.UUID | None = None
     # An inventory sync's: hosts_added, hosts_changed, hosts_removed, groups_added, … and warnings.
     inventory_changes: dict[str, Any] | None = None
+    # The Library's jobs: an import's namespace, a sync's remote source and what it brought (library_jobs.py).
+    library_namespace_id: uuid.UUID | None = None
+    library_remote_source_id: uuid.UUID | None = None
+    library_result: dict[str, Any] | None = None
     launched_by: str | None
     status: str
     limit: str | None
@@ -1440,7 +1716,7 @@ def _zone(v: str) -> str:
 TimeZone = Annotated[str, Field(max_length=64), AfterValidator(_zone)]
 Recipients = Annotated[list[MailAddress], Field(max_length=50)]
 NotifyEvent = Literal["started", "succeeded", "failed", "not_started"]
-ScopeType = Literal["organization", "team", "folder", "template", "project", "inventory"]
+ScopeType = Literal["organization", "team", "folder", "template", "project", "inventory", "namespace", "remote_source"]
 
 
 WebhookUrl = Annotated[str, Field(min_length=8, max_length=2000, pattern=r"^https?://\S+$")]
@@ -1557,13 +1833,14 @@ Overlap = Literal["skip", "run"]
 
 class ScheduleIn(In):
     """One target: a template (with limit, extra variables and survey answers, as a launch takes them), a git
-    project's sync or an inventory source's sync. rule: recurrence.py; timezone: an IANA name."""
+    project's sync, an inventory source's or a remote source's sync. rule: recurrence.py; timezone: an IANA name."""
 
     name: DisplayName
     description: Description = ""
     template_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
     inventory_source_id: uuid.UUID | None = None
+    remote_source_id: uuid.UUID | None = None
     enabled: bool = True
     timezone: str
     rule: dict[str, Any]
@@ -1588,8 +1865,8 @@ class SchedulePatch(Patch):
 
 
 class ScheduleOut(Out):
-    """target_type: template, project or inventory_source; text: the rule in plain words; owner: whose rights
-    it runs with; last_error: why the last due run started no job, until one starts."""
+    """target_type: template, project, inventory_source or remote_source; text: the rule in plain words; owner: whose
+    rights it runs with; last_error: why the last due run started no job, until one starts."""
 
     id: uuid.UUID
     organization_id: uuid.UUID
@@ -1603,6 +1880,7 @@ class ScheduleOut(Out):
     template_id: uuid.UUID | None
     project_id: uuid.UUID | None
     inventory_source_id: uuid.UUID | None
+    remote_source_id: uuid.UUID | None = None
     enabled: bool
     timezone: str
     rule: dict[str, Any]
@@ -1819,6 +2097,18 @@ WorkerName = Annotated[str, AfterValidator(_match(WORKER_NAME_RE, "worker name")
 WorkerSource = Annotated[str, Field(max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")]
 
 
+LIBRARY_MAX = 64  # Library jobs at a time, or versions at once, a worker may be given
+
+
+class WorkerLibrary(BaseModel):
+    """What a worker taking syncs reports of its Library capacity; locked: set in its environment."""
+
+    cpus: int = Field(ge=1, le=4096)
+    jobs: int = Field(ge=1, le=LIBRARY_MAX)
+    threads: int = Field(ge=1, le=LIBRARY_MAX)
+    locked: list[Literal["jobs", "threads"]] = []
+
+
 class HeartbeatIn(In):
     role: str = Field(pattern="^(all|syncs|playbooks)$")
     source: WorkerSource | None = None
@@ -1827,6 +2117,7 @@ class HeartbeatIn(In):
     images: list[WorkerImage] | None = Field(default=None, max_length=1000)  # None: not reported
     # Its checks of the gateways the last answer named (None: not reported).
     gateway_checks: list[GatewayCheckIn] | None = Field(default=None, max_length=1000)
+    library: WorkerLibrary | None = None  # a worker taking syncs
 
 
 class HeartbeatOut(Out):
@@ -1836,6 +2127,8 @@ class HeartbeatOut(Out):
     resync: bool
     self_heal: bool
     self_heal_minutes: int
+    library_jobs: int | None = None  # an admin's choice; None: from the CPUs. The worker's environment wins.
+    library_threads: int | None = None
     inspect: list[uuid.UUID] = []
     # Where to send OpenTelemetry's signals (the settings page's): {endpoint, headers}; the worker's own OTEL_*
     # variables win.
@@ -2109,6 +2402,9 @@ class WorkerOut(Out):
     down_reason: str | None
     self_heal: bool
     self_heal_minutes: int
+    library_jobs: int | None
+    library_threads: int | None
+    library: WorkerLibrary | None  # as the worker reports it
     resync_requested_at: datetime | None
     registered_at: datetime
     last_seen_at: datetime
@@ -2121,6 +2417,9 @@ class WorkerPatch(Patch):
     enabled: bool | None = None
     self_heal: bool | None = None
     self_heal_minutes: int | None = Field(default=None, ge=1, le=1440)
+    # A worker taking syncs: Library jobs at a time, versions each imports at once; null: from its CPUs.
+    library_jobs: int | None = Field(default=None, ge=1, le=LIBRARY_MAX)
+    library_threads: int | None = Field(default=None, ge=1, le=LIBRARY_MAX)
 
 
 class ComponentOut(Out):
@@ -2223,6 +2522,9 @@ class FinishIn(In):
     # inventory syncs: ansible-inventory --list --export, applied by the API (inventories.apply)
     inventory: dict[str, Any] | None = None
     inventory_partial: bool = False  # files of it didn't parse
+    # the Library's import (ok, error, requires_ansible, readme, contents, docs) or sync ({versions: [{name,
+    # version, sha256, size, manifest, import}], warnings}): library_jobs.py
+    library: dict[str, Any] | None = None
 
 
 # --- audit log ---------------------------------------------------------------------

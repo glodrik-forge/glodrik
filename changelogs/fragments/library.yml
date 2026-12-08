@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+major_changes:
+  - The Library, each organization's own Galaxy server for collections. Namespaces belong to a team or the
+    organization; editors publish with ``ansible-galaxy collection publish`` or upload in the UI, and an import job
+    checks each version in the management EE without network and reads its README, contents and documentation.
+    ``ansible-galaxy`` installs with a personal API token; collection pages show the README, contents with their
+    documentation, dependencies, versions, the import log and the projects that installed them.
+  - Remote sources copy collections from other Galaxy servers (galaxy.ansible.com, Automation Hub, another Glodrik)
+    into the Library, with version ranges, a version pattern, the latest versions only, an ansible-core version and
+    dependencies. A sync is a job; it removes the versions it brought that the filters no longer pick, and keeps
+    those the server no longer lists.
+  - Standalone roles in the Library, installed with ``ansible-galaxy role install`` with the roles they depend on.
+    Editors upload a role's tarball with its name and version, remote sources copy roles from galaxy.ansible.com or
+    another Glodrik; roles have their own list and pages with the README, argument specs, dependencies and versions.
+    The list of roles also shows the roles in collections, each opening in its collection's contents.
+  - Namespaces have icons, shown beside them and their collections and roles. Editors upload PNG, JPEG, GIF, WebP or
+    SVG images of up to 512 KB; syncs copy the icons of the namespaces they fill from the remote source, unless one
+    was uploaded. The Library's Galaxy API lists namespaces with their icons, so another Glodrik's sync copies them
+    too.
+minor_changes:
+  - The Library is the first entry of a new organization's Galaxy servers, and existing organizations get it in
+    front of theirs; project syncs and CLI test runs install from it with a token of their own that sees what the
+    project's owner may use.
+  - The settings page has the largest Library upload (``GLODRIK_LIBRARY_MAX_MB``, default 100);
+    ``GLODRIK_LIBRARY_DIR`` is where the tarballs are kept. The Podman installer adds the volume ``glodrik-library``.
+  - Workers run Library jobs beside their other jobs, several at a time (``GLODRIK_WORKER_LIBRARY_JOBS``), and each
+    downloads and imports several versions at once (``GLODRIK_WORKER_LIBRARY_THREADS``); both default to what the
+    worker's CPUs allow and can be set per worker in Topology, where the environment variables win.
+  - READMEs show like on GitHub, as far as they can without HTML or images from elsewhere, with tables with or
+    without outer pipes, nested lists, indented code and ``:emoji:`` shortcodes; badges and images show their alt
+    text, HTML tags are dropped.
+...

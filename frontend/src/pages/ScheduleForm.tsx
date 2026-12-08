@@ -29,6 +29,7 @@ import {
   type InventorySource,
   type Named,
   type Project,
+  type RemoteSource,
   type Rule,
   type Schedule,
   type ScheduleTarget,
@@ -143,13 +144,15 @@ export function ScheduleFormPage() {
     ? { kind: s.target_type, id: s.target_id, inventory: s.inventory_id ?? "" }
     : params.get("project")
       ? { kind: "project", id: params.get("project")!, inventory: "" }
-      : params.get("inventory")
-        ? {
-            kind: "inventory_source",
-            id: params.get("source") ?? "",
-            inventory: params.get("inventory")!,
-          }
-        : { kind: "template", id: params.get("template") ?? "", inventory: "" };
+      : params.get("remote_source")
+        ? { kind: "remote_source", id: params.get("remote_source")!, inventory: "" }
+        : params.get("inventory")
+          ? {
+              kind: "inventory_source",
+              id: params.get("source") ?? "",
+              inventory: params.get("inventory")!,
+            }
+          : { kind: "template", id: params.get("template") ?? "", inventory: "" };
   // Opened from an object's Schedules tab (a new one with its target, an edit with ?from=tab): the way back is that tab.
   const origin: Origin | null = s
     ? params.get("from") === "tab"
@@ -159,11 +162,13 @@ export function ScheduleFormPage() {
       : null
     : params.get("project")
       ? { kind: "project", id: params.get("project")! }
-      : params.get("inventory")
-        ? { kind: "inventory", id: params.get("inventory")! }
-        : params.get("template")
-          ? { kind: "template", id: params.get("template")! }
-          : null;
+      : params.get("remote_source")
+        ? { kind: "remote_source", id: params.get("remote_source")! }
+        : params.get("inventory")
+          ? { kind: "inventory", id: params.get("inventory")! }
+          : params.get("template")
+            ? { kind: "template", id: params.get("template")! }
+            : null;
   return (
     <ScheduleForm
       key={id ?? "new"}
@@ -176,12 +181,18 @@ export function ScheduleFormPage() {
 }
 
 /** The object whose Schedules tab the form was opened from. */
-type Origin = { kind: "template" | "project" | "inventory"; id: string };
-const ORIGINS = {
+type Origin = { kind: "template" | "project" | "inventory" | "remote_source"; id: string };
+/** path: the pages; api: where the object loads, if not there. */
+const ORIGINS: Record<Origin["kind"], { path: string; label: string; api?: string }> = {
   template: { path: "/templates", label: "Templates" },
   project: { path: "/projects", label: "Projects" },
   inventory: { path: "/inventories", label: "Inventories" },
-} as const;
+  remote_source: {
+    path: "/library/remote-sources",
+    label: "Remote sources",
+    api: "/remote-sources",
+  },
+};
 
 function ScheduleForm({
   schedule,
@@ -217,6 +228,13 @@ function ScheduleForm({
     (sig) =>
       kind === "inventory_source" && !schedule
         ? api.get<Named[]>(`/inventories?${org}`, sig)
+        : Promise.resolve([]),
+    [kind, org],
+  );
+  const remotes = useLoad(
+    (sig) =>
+      kind === "remote_source" && !schedule
+        ? api.get<RemoteSource[]>(`/remote-sources?${org}`, sig)
         : Promise.resolve([]),
     [kind, org],
   );
@@ -346,7 +364,10 @@ function ScheduleForm({
     (sig) =>
       origin
         ? api
-            .get<{ name: string }>(`${ORIGINS[origin.kind].path}/${origin.id}`, sig)
+            .get<{ name: string }>(
+              `${ORIGINS[origin.kind].api ?? ORIGINS[origin.kind].path}/${origin.id}`,
+              sig,
+            )
             .then((o) => o.name)
         : Promise.resolve(undefined),
     [origin?.kind, origin?.id],
@@ -436,6 +457,7 @@ function ScheduleForm({
                       { value: "template", label: "Launch a template" },
                       { value: "project", label: "Sync a project" },
                       { value: "inventory_source", label: "Sync an inventory source" },
+                      { value: "remote_source", label: "Sync a remote source" },
                     ]}
                   />
                 )}
@@ -481,6 +503,27 @@ function ScheduleForm({
                     placeholder="Choose a project"
                     options={(projects.data ?? [])
                       .filter((x) => x.kind === "git" && can(x, "use"))
+                      .map((x) => ({ value: x.id, label: x.name }))}
+                  />
+                </FormGroup>
+              )}
+              {!schedule && kind === "remote_source" && (
+                <FormGroup
+                  label="Remote source"
+                  isRequired
+                  fieldId="s-remote-source"
+                  className="glodrik-form-wide"
+                  labelHelp={
+                    <FieldHelp label="Remote source">Remote sources you may use.</FieldHelp>
+                  }
+                >
+                  <MenuSelect
+                    id="s-remote-source"
+                    value={targetId}
+                    onChange={setTargetId}
+                    placeholder="Choose a remote source"
+                    options={(remotes.data ?? [])
+                      .filter((x) => can(x, "use"))
                       .map((x) => ({ value: x.id, label: x.name }))}
                   />
                 </FormGroup>

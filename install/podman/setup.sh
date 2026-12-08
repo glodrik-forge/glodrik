@@ -109,6 +109,7 @@ GLODRIK_SECRET_KEY=$GLODRIK_SECRET_KEY
 GLODRIK_CA_KEY=/etc/glodrik/ca/user_ca
 GLODRIK_MANAGEMENT_EE=$REGISTRY/glodrik-management-ee:latest
 GLODRIK_URL=$GLODRIK_URL
+GLODRIK_LIBRARY_DIR=/var/lib/glodrik/library
 EOF
 cat > "$config/worker.env" << EOF
 GLODRIK_API_URL=http://glodrik-api:8000
@@ -129,7 +130,7 @@ systemctl --user enable -q glodrik-proxy.socket
 # Nothing may use the database while it is migrated. The worker first: it lets its job finish.
 systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api
 # systemd doesn't notice when someone removes these with podman; a restart creates what is missing.
-systemctl --user restart glodrik-network glodrik-postgres-volume glodrik-valkey-volume
+systemctl --user restart glodrik-network glodrik-postgres-volume glodrik-valkey-volume glodrik-library-volume
 gateway=$(podman network inspect glodrik --format '{{(index .Subnets 0).Gateway}}')
 echo "resolver $gateway valid=5s ipv6=off;" > "$config/resolver.conf"
 # The users of the proxy, frontend and Valkey containers read these. On the host, nobody else gets into $config (0700).

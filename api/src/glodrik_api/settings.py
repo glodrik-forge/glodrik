@@ -153,6 +153,7 @@ FIELDS: tuple[Field, ...] = (
     Field("worker_offline_seconds", "GLODRIK_WORKER_OFFLINE_SECONDS", "number", 60.0, 30, 86400),
     Field("no_worker_timeout_seconds", "GLODRIK_NO_WORKER_TIMEOUT_SECONDS", "number", 3600.0, 0, 30 * 86400),
     Field("test_run_max_mb", "GLODRIK_TEST_RUN_MAX_MB", "number", 50.0, 1, 1024),
+    Field("library_max_mb", "GLODRIK_LIBRARY_MAX_MB", "number", 100.0, 1, 10240),
     Field("event_retention_days", "GLODRIK_EVENT_RETENTION_DAYS", "integer", 90, 0, 3650),
     Field("commit_retention_days", "GLODRIK_COMMIT_RETENTION_DAYS", "integer", 90, 0, 3650),
     Field("mask_patterns", "GLODRIK_MASK_PATTERNS", "patterns", []),
@@ -239,6 +240,10 @@ class Settings:
     # sync, the project's commit and those of unfinished jobs); older ones may go (retention.py). 0 keeps all.
     commit_retention_days: int = 90
     test_run_max_mb: float = 50.0  # the largest working copy a test run may upload (compressed)
+    # The Library (docs: design/library.md): the largest collection tarball, and the directory its tarballs are
+    # stored in, by SHA-256 (shared by every API instance); none: nothing can be published.
+    library_max_mb: float = 100.0
+    library_dir: Path | None = None
     # The admins' own masking patterns, besides the worker's built-in detectors (worker: mask.py); in every job spec.
     mask_patterns: tuple[str, ...] = ()
     # Where the API and the workers send OpenTelemetry's signals (telemetry.py): an OTLP/HTTP base address and its
@@ -268,12 +273,14 @@ class Settings:
             raise SettingsError("GLODRIK_SECRET_KEY must be 32 bytes, base64-encoded")
 
         ca = os.environ.get("GLODRIK_CA_KEY")
+        library = os.environ.get("GLODRIK_LIBRARY_DIR")
         base = cls(
             database_url=need("GLODRIK_DATABASE_URL"),
             valkey_url=need("GLODRIK_VALKEY_URL"),
             worker_token=worker,
             secret_key=key,
             ca_key=Path(ca) if ca else None,
+            library_dir=Path(library) if library else None,
             management_ee=os.environ.get("GLODRIK_MANAGEMENT_EE") or None,
             valkey_prefix=os.environ.get("GLODRIK_VALKEY_PREFIX", "glodrik"),
             maintenance_interval=float(os.environ.get("GLODRIK_MAINTENANCE_INTERVAL", "5")),

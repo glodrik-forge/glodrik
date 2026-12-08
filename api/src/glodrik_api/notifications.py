@@ -103,7 +103,7 @@ def place_scopes(session, kind: str, obj) -> dict[str, list]:
         return {"organization_id": [obj.id]}
     if kind == "team":
         return {"organization_id": [obj.organization_id], "team_id": [obj.id]}
-    if kind in ("project", "inventory"):
+    if kind in ("project", "inventory", "namespace", "remote_source"):
         org = obj.organization_id
     else:  # always a team's
         org = session.get(m.Team, obj.team_id).organization_id
@@ -119,8 +119,8 @@ def place_scopes(session, kind: str, obj) -> dict[str, list]:
 
 def job_scopes(session, job: m.Job) -> dict[str, list]:
     """The places whose subscriptions a job's events go to: its organization and team, and its template
-    with the template's folders now (a playbook job), its project (a project sync) or inventory (an
-    inventory sync)."""
+    with the template's folders now (a playbook job), its project (a project sync), inventory (an
+    inventory sync), the Library's namespace (an import) or remote source (its sync)."""
     scopes: dict[str, list] = {
         "organization_id": [job.organization_id],
         "team_id": [job.team_id] if job.team_id else [],
@@ -129,6 +129,10 @@ def job_scopes(session, job: m.Job) -> dict[str, list]:
         scopes["project_id"] = [job.project_id]
     elif job.kind == "inventory_sync" and job.inventory_id:
         scopes["inventory_id"] = [job.inventory_id]
+    elif job.kind == "library_import" and job.library_namespace_id:
+        scopes["namespace_id"] = [job.library_namespace_id]
+    elif job.kind == "library_sync" and job.library_remote_source_id:
+        scopes["remote_source_id"] = [job.library_remote_source_id]
     elif job.template_id:
         for k, v in _template_scopes(session, session.get(m.Template, job.template_id)).items():
             scopes[k] = list({*scopes.get(k, []), *v})
@@ -145,6 +149,8 @@ def schedule_scopes(session, sch: m.Schedule) -> dict[str, list]:
     elif sch.inventory_source_id and (src := session.get(m.InventorySource, sch.inventory_source_id)):
         inv = session.get(m.Inventory, src.inventory_id)
         scopes.update({"inventory_id": [src.inventory_id], "team_id": [inv.team_id] if inv and inv.team_id else []})
+    elif sch.remote_source_id and (rs := session.get(m.LibraryRemoteSource, sch.remote_source_id)):
+        scopes.update({"remote_source_id": [rs.id], "team_id": [rs.team_id] if rs.team_id else []})
     return scopes
 
 

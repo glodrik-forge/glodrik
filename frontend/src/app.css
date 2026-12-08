@@ -1138,6 +1138,16 @@ tr:focus-within .glodrik-row-chevron {
     display: none;
   }
 }
+/* Details that need the room (a collection's README and documentation): the list narrows to its names and
+   types, the details take the rest. */
+@media (min-width: 1151px) {
+  .glodrik-details-split.glodrik-details-wide {
+    grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
+  }
+  .glodrik-details-wide .glodrik-split-hide {
+    display: none;
+  }
+}
 @media (max-width: 1150px) {
   .glodrik-details-split {
     grid-template-columns: minmax(0, 1fr);
@@ -1361,6 +1371,19 @@ pre.glodrik-mail-preview {
   height: 0.7em;
   margin-inline-end: 0.6rem;
   vertical-align: -0.02em;
+}
+/* A Library namespace's icon (components/NamespaceAvatar.tsx): any picture, fit into the icon's square. */
+.glodrik-ns-avatar {
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+  border-radius: var(--pf-t--global--border--radius--small);
+  vertical-align: middle;
+}
+.glodrik-kind-title-icon.glodrik-ns-avatar {
+  width: 0.9em;
+  height: 0.9em;
+  vertical-align: -0.12em;
 }
 
 /* Count tiles that choose what the list below shows (the Content tab's kinds, the Notifications tab's events):

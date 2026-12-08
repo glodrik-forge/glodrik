@@ -75,6 +75,9 @@ describe("audit log labels", () => {
       ),
     ).toBe("/inventories/i1/hosts/h1");
     expect(objectLink(entry({ object_type: "credential" }))).toBeNull();
+    expect(
+      objectLink(entry({ action: "role.published", object_type: "role", object_id: "r1" })),
+    ).toBe("/library/roles/r1");
   });
 
   it("tells an object's history in sentences", () => {

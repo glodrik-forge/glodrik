@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The Library's collection tarballs (GLODRIK_LIBRARY_DIR); the rest of the Library is in the database.
+[Volume]
+VolumeName=glodrik-library

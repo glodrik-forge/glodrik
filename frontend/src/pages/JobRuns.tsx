@@ -1033,8 +1033,14 @@ function RunRow({
         : "Project sync"
       : j.kind === "inventory_sync"
         ? `Inventory sync ${j.template_name}`
-        : j.template_name;
-  const again = done && !external && !testRun;
+        : j.kind === "library_import"
+          ? `Import ${j.template_name}`
+          : j.kind === "library_sync"
+            ? `Library sync ${j.template_name}`
+            : j.template_name;
+  // The Library's jobs start again from their own pages (an upload, Sync now), not from here.
+  const library = j.kind === "library_import" || j.kind === "library_sync";
+  const again = done && !external && !testRun && !library;
   // The row's one icon: stop or cancel what hasn't finished, else run it again (AGENTS.md, "Row actions").
   const main = external
     ? false

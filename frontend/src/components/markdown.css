@@ -1,0 +1,86 @@
+/* SPDX-FileCopyrightText: 2026 René Koch */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* A README (Markdown.tsx): the app's sizes (14 body, 16 headings) and its mono font for code. */
+.glodrik-markdown {
+  font-size: var(--pf-t--global--font--size--body--default);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.glodrik-markdown > * + * {
+  margin-top: var(--pf-t--global--spacer--md);
+}
+.glodrik-markdown :is(h2, h3, h4, h5, h6) {
+  font-size: var(--pf-t--global--font--size--heading--h4);
+  font-weight: var(--pf-t--global--font--weight--heading--default);
+  margin-top: var(--pf-t--global--spacer--lg);
+}
+.glodrik-markdown :is(ul, ol) {
+  padding-left: var(--pf-t--global--spacer--lg);
+}
+.glodrik-markdown ul {
+  list-style: disc;
+}
+.glodrik-markdown ol {
+  list-style: decimal;
+}
+.glodrik-markdown code {
+  font-family: var(--pf-t--global--font--family--mono);
+  background: var(--pf-t--global--background--color--secondary--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  padding: 0 0.25em;
+}
+.glodrik-markdown pre {
+  background: var(--pf-t--global--background--color--secondary--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  padding: var(--pf-t--global--spacer--sm) var(--pf-t--global--spacer--md);
+  overflow-x: auto;
+}
+.glodrik-markdown pre code {
+  padding: 0;
+  background: none;
+}
+.glodrik-markdown blockquote {
+  border-left: 3px solid var(--pf-t--global--border--color--default);
+  padding-left: var(--pf-t--global--spacer--md);
+  color: var(--pf-t--global--text--color--subtle);
+}
+.glodrik-markdown-table {
+  overflow-x: auto;
+}
+.glodrik-markdown table {
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+.glodrik-markdown :is(th, td) {
+  border: 1px solid var(--pf-t--global--border--color--default);
+  padding: var(--pf-t--global--spacer--xs) var(--pf-t--global--spacer--sm);
+  text-align: left;
+}
+.glodrik-markdown a {
+  color: var(--pf-t--global--text--color--link--default);
+}
+/* An image's alt text: badges and screenshots aren't loaded. */
+.glodrik-markdown-image {
+  display: inline-block;
+  font-size: var(--pf-t--global--font--size--body--sm);
+  line-height: 1.4;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--small);
+  padding: 0 var(--pf-t--global--spacer--xs);
+  margin: 1px 0;
+  color: var(--pf-t--global--text--color--subtle);
+}
+.glodrik-markdown a .glodrik-markdown-image {
+  color: var(--pf-t--global--text--color--link--default);
+}
+.glodrik-markdown li > :is(ul, ol, p, pre) {
+  margin-top: var(--pf-t--global--spacer--xs);
+}
+/* A <details> fold, closed until its summary is clicked, as GitHub and GitLab show it. */
+.glodrik-markdown summary {
+  cursor: pointer;
+  font-weight: var(--pf-t--global--font--weight--body--bold);
+}
+.glodrik-markdown details > :not(summary) {
+  margin-top: var(--pf-t--global--spacer--sm);
+}

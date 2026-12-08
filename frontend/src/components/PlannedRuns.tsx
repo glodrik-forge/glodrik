@@ -32,6 +32,7 @@ const TONES: Record<ScheduleTarget, string> = {
   template: "automation",
   project: "automation",
   inventory_source: "infra",
+  remote_source: "library",
 };
 
 /** The days' planned runs: loaded for the list's scope (query, as GET /schedules takes it). */

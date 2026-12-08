@@ -374,6 +374,31 @@ def run_sync(
             shutil.rmtree(jobdir, ignore_errors=True)
 
 
+def run_library(
+    spec,
+    api,
+    keep_jobdir: bool = False,
+    stream=None,
+    on_event: Callable[[dict], None] | None = None,
+    canceled: Callable[[], bool] | None = None,
+    threads: int = 1,
+):
+    """The Library's import or sync (library.py): no broker, the management EE; threads versions at once."""
+    from . import library
+
+    root = job_root()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    jobdir = root / spec.job_id
+    jobdir.mkdir(mode=0o700)
+    try:
+        return library.run(
+            spec, jobdir, EE_UID, api, stream=stream, on_event=on_event, canceled=canceled, threads=threads
+        )
+    finally:
+        if not keep_jobdir:
+            shutil.rmtree(jobdir, ignore_errors=True)
+
+
 def run_inventory_sync(
     spec: InventorySyncSpec,
     keep_jobdir: bool = False,

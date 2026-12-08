@@ -47,7 +47,7 @@ import {
   STATES,
   stateOf,
 } from "../environments";
-import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { KIND_ICONS, KIND_TONES, toneClass, tonedIcon } from "../kindIcons";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
 
@@ -191,7 +191,11 @@ export function EnvironmentsPage() {
           <Alert variant="danger" isInline title={ees.error ?? error} className="pf-v6-u-mb-md" />
         )}
         {ees.data && !all.length ? (
-          <EmptyState titleText="No execution environments yet" headingLevel="h2" icon={EnvIcon}>
+          <EmptyState
+            titleText="No execution environments yet"
+            headingLevel="h2"
+            icon={tonedIcon("execution_environment")}
+          >
             {mayCreate && <CreateFirst what="execution environment" />}
           </EmptyState>
         ) : (

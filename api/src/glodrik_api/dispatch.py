@@ -122,9 +122,10 @@ def dispatch(
                 and job.no_worker_since is not None
                 and now - job.no_worker_since >= limit
             ]
+            kinds = {str(job.id): job.kind for job in jobs}
             session.commit()
             for name, job_id in assigned:
-                queue.assign(v, keys, name, job_id)
+                queue.assign(v, keys, name, job_id, kinds[str(job_id)])
             for done in ended:
                 lifecycle.publish(v, keys, done)
             total += len(assigned)
@@ -159,6 +160,9 @@ def _assign(
                 ).first()
             preferred = [w for w in candidates if w.name == last_sync_worker[job.project_id]]
             candidates = preferred or candidates
+        elif job.kind in ("library_import", "library_sync"):  # the Library's work, as syncs (library.py)
+            candidates = [w for w in live if w.role in SYNCS]
+            reason = "no online worker takes syncs"
         else:
             candidates = [w for w in live if w.role in PLAYBOOKS]
             reason = "no online worker takes playbooks"

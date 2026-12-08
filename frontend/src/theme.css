@@ -88,6 +88,7 @@
   --glodrik-kind-automation: #1768ba; /* projects, templates, jobs, schedules, automation content */
   --glodrik-kind-infra: #127a7a; /* inventories, hosts, credentials, execution environments, notifiers */
   --glodrik-kind-admin: #5f6a72; /* overview, administration */
+  --glodrik-kind-library: #a85a24; /* the Library: namespaces, collections, roles, remote sources (copper) */
   --glodrik-danger: #bd3039;
   /* Danger buttons (Delete …): Glodrik's red with white text in both themes. */
   --glodrik-danger-fill: #bd3039;
@@ -213,6 +214,7 @@
   --glodrik-kind-automation: #5aa7ff;
   --glodrik-kind-infra: #4fc1c1;
   --glodrik-kind-admin: #c4cad0;
+  --glodrik-kind-library: #e39a5f;
   --glodrik-danger: #ff6865;
   --glodrik-danger-fill: #c9343d; /* darker than the text red: white on it stays readable */
   --glodrik-danger-fill-hover: #b02c34;
@@ -587,6 +589,9 @@ body {
 }
 .glodrik-tone-admin {
   color: var(--glodrik-kind-admin);
+}
+.glodrik-tone-library {
+  color: var(--glodrik-kind-library);
 }
 /* The Content tab's count tiles (pages/project-detail.css): the chosen one in the automation tone. */
 .glodrik-tile {

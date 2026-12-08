@@ -202,7 +202,7 @@ REFS = (
         "galaxy_credential_ids",
         "credential",
         _organization,
-        ids=lambda o: [uuid.UUID(str(x)) for x in (o.galaxy_credential_ids or [])],
+        ids=lambda o: [uuid.UUID(str(x)) for x in (o.galaxy_credential_ids or []) if x != "library"],
     ),
 )
 

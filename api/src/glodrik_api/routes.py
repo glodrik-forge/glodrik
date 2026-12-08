@@ -45,6 +45,7 @@ from . import (
     gateway_checks,
     inventories,
     jobspec,
+    library_jobs,
     lifecycle,
     mail,
     metrics_store,
@@ -640,7 +641,8 @@ def _worker(session, request: Request, id: uuid.UUID) -> s.WorkerOut:
 def update_worker(id: uuid.UUID, body: s.WorkerPatch, session: SessionDep, request: Request, _: AdminUser):
     """enabled: false takes the worker out (disabled, no new jobs; running ones finish); true puts it back,
     online, or down while one of its copies is failed. self_heal, self_heal_minutes: a down worker resyncs on
-    its own every so many minutes."""
+    its own every so many minutes. library_jobs, library_threads: a worker taking syncs runs so many Library jobs
+    at a time, each importing so many versions at once; null: from its CPUs. Its environment wins."""
     worker = get_or_404(session, m.Worker, id)
     if body.enabled is False:
         worker.state = "disabled"
@@ -655,6 +657,11 @@ def update_worker(id: uuid.UUID, body: s.WorkerPatch, session: SessionDep, reque
         worker.self_heal = body.self_heal
     if body.self_heal_minutes is not None:
         worker.self_heal_minutes = body.self_heal_minutes
+    library = {"library_jobs", "library_threads"} & body.model_fields_set
+    if library and worker.role not in ("all", "syncs"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "only workers that take syncs run Library jobs")
+    for field in library:
+        setattr(worker, field, getattr(body, field))
     commit(session)
     request.app.state.dispatcher.wake()
     return _worker(session, request, id)
@@ -684,7 +691,8 @@ def delete_worker(id: uuid.UUID, session: SessionDep, request: Request, _: Admin
 
 @admin.post("/organizations", response_model=s.OrganizationOut, status_code=201)
 def create_organization(body: s.OrganizationIn, session: SessionDep, request: Request, _: AdminUser):
-    org = m.Organization(id=uuid.uuid4(), **body.model_dump())
+    # The organization's own Library comes first in its Galaxy servers (docs: design/library.md#installing).
+    org = m.Organization(id=uuid.uuid4(), galaxy_credential_ids=[LIBRARY_SERVER], **body.model_dump())
     session.add(org)
     commit(session)
     environments.ensure_built_in(session, request.app.state.settings.management_ee, org.id)
@@ -874,8 +882,10 @@ def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: Sessi
         ids = body.galaxy_credential_ids
         if len(set(ids)) != len(ids):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "galaxy_credential_ids: listed twice")
-        current = {uuid.UUID(str(x)) for x in org.galaxy_credential_ids}
+        current = {uuid.UUID(str(x)) for x in org.galaxy_credential_ids if x != LIBRARY_SERVER}
         for cid in ids:
+            if isinstance(cid, str):  # LIBRARY_SERVER
+                continue
             cred = use_ref(
                 session, acc, "credential", cid, "galaxy_credential_ids", id, current=cid if cid in current else None
             )
@@ -1342,7 +1352,8 @@ def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID,
 
 
 DUPLICATE_GRANT = "this user, group or team already has a role here; change that one"
-SHAREABLE = ("credential", "gateway", "inventory", "project", "execution_environment")
+LIBRARY_SERVER = "library"  # the organization's own Library in its Galaxy servers (galaxy_credential_ids)
+SHAREABLE = ("credential", "gateway", "inventory", "project", "execution_environment", "namespace")
 
 
 def _share_check(
@@ -1353,8 +1364,8 @@ def _share_check(
     if scope_type not in SHAREABLE:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "grantee_team_id: only credentials, gateways, inventories, projects and execution "
-            "environments are shared with teams",
+            "grantee_team_id: only credentials, gateways, inventories, projects, execution environments and "
+            "Library namespaces are shared with teams",
         )
     if role != "use":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "grantee_team_id: a team gets use, nothing else")
@@ -2766,7 +2777,7 @@ def sync_source(
 
 
 TASK_START = "playbook_on_task_start"
-SYNC_KINDS = ("project_sync", "inventory_sync")
+SYNC_KINDS = ("project_sync", "inventory_sync", "library_sync")
 
 
 def _task_starts(session, job_id: uuid.UUID) -> int:
@@ -2841,8 +2852,9 @@ def _project_entries(ids: list[str], topic: HistoryTopic | None = None):
     return parts if topic else or_(own, parts)
 
 
-def _sync_started(session, projects: list[m.Project]) -> list[m.Project]:
-    """Sets sync_started_at: when each project's latest sync started (while it waits: was requested)."""
+def _sync_started[T: (m.Project, m.LibraryRemoteSource)](session, projects: list[T]) -> list[T]:
+    """Sets sync_started_at: when each project's (or remote source's) latest sync started (while it waits: was
+    requested)."""
     ids = [p.sync_job_id for p in projects if p.sync_job_id]
     times = (
         {
@@ -3064,8 +3076,8 @@ def get_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 @admin.get("/projects/{id}/usage", response_model=s.ProjectUsage)
 def project_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    """The templates and inventory sources that use it: those the user can see, and how many others there are.
-    While any does, it can't be deleted."""
+    """The templates, inventory sources and the Library's remote sources that use it: those the user can see, and
+    how many others there are. While any does, it can't be deleted."""
     project = _owned(session, acc, "project", id, VIEW)
     uses: list[s.ProjectUse] = []
     hidden = 0
@@ -3091,6 +3103,16 @@ def project_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
                     inventory_id=inv.id,
                 )
             )
+        else:
+            hidden += 1
+    for rs in session.scalars(
+        select(m.LibraryRemoteSource)
+        .where(m.LibraryRemoteSource.project_id == project.id)
+        .order_by(m.LibraryRemoteSource.name)
+    ):
+        if VIEW in acc.owned("remote_source", rs):
+            role = ", ".join(r["name"] for r in rs.roles[:3]) + (", …" if len(rs.roles) > 3 else "")
+            uses.append(s.ProjectUse(id=rs.id, name=rs.name, kind="remote_source", path=role))
         else:
             hidden += 1
     return s.ProjectUsage(uses=uses, hidden=hidden)
@@ -4670,6 +4692,17 @@ def relaunch(
         raise HTTPException(status.HTTP_409_CONFLICT, "an external run ran elsewhere: Glodrik can't launch it again")
     if job.trigger == "cli":
         raise HTTPException(status.HTTP_409_CONFLICT, "a test run's working copy is gone: run it again with the CLI")
+    if job.kind == "library_import":
+        raise HTTPException(status.HTTP_409_CONFLICT, "an import runs once: upload or publish the version again")
+    if job.kind == "library_sync":
+        from .library import sync_remote_source
+
+        if job.library_remote_source_id is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "the remote source no longer exists")
+        again = sync_remote_source(job.library_remote_source_id, request, found, session, acc)
+        again.trigger = "relaunch"
+        commit(session)
+        return again
     if job.kind == "inventory_sync":
         src = session.get(m.InventorySource, job.inventory_source_id) if job.inventory_source_id else None
         if src is None:
@@ -5902,6 +5935,10 @@ def start_job(id: uuid.UUID, body: s.StartIn, session: SessionDep):
         src = session.get(m.InventorySource, job.inventory_source_id, with_for_update=True)
         if src is not None and src.sync_job_id == job.id:
             src.sync_status = "running"
+    if job.kind == "library_sync" and job.library_remote_source_id is not None:
+        remote = session.get(m.LibraryRemoteSource, job.library_remote_source_id, with_for_update=True)
+        if remote is not None and remote.sync_job_id == job.id:
+            remote.sync_status = "running"
     commit(session)
     telemetry.JOB_WAIT.record((job.started_at - job.created_at).total_seconds(), {"kind": job.kind})
     return job
@@ -6047,10 +6084,14 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
         synced_branch=body.synced_branch,
         inventory=body.inventory,
         inventory_partial=body.inventory_partial,
+        library=body.library,
+        settings=request.app.state.settings,
     )
     if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
         _sync_job(session, project, None, launched_by="push (during the last sync)", trigger="webhook")
     commit(session)
+    for sha in done.files:
+        library_jobs.remove_file(request.app.state.settings, sha)
     lifecycle.publish(request.app.state.valkey, request.app.state.keys, done)
     if done.released or done.sync_again:
         _dispatch(request)
@@ -6060,8 +6101,8 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
 @internal.post("/workers/{name}/heartbeat", response_model=s.HeartbeatOut)
 def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDep, request: Request):
     """Registers the worker or updates it, with its checks of the gateways (gateway_checks.py). The answer says its
-    state, whether to resync (once per request by an admin), its self-healing setting and, for workers taking
-    playbooks, the gateways to check."""
+    state, whether to resync (once per request by an admin), its self-healing setting, its Library jobs and threads
+    as an admin chose them and, for workers taking playbooks, the gateways to check."""
     now = datetime.now(UTC)
     worker = session.scalars(select(m.Worker).where(m.Worker.name == name).with_for_update()).first()
     new = worker is None
@@ -6078,6 +6119,7 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
     if body.gateway_checks:
         session.flush()  # a new worker's row, for its checks
         gateway_checks.record(session, worker, body.gateway_checks, now)
+    worker.library = body.library.model_dump() if body.library is not None else None
     resync = worker.resync_requested_at is not None
     worker.resync_requested_at = None
     inspect = environments.claim(session, worker, now)
@@ -6090,6 +6132,8 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
         resync=resync,
         self_heal=worker.self_heal,
         self_heal_minutes=worker.self_heal_minutes,
+        library_jobs=worker.library_jobs,
+        library_threads=worker.library_threads,
         inspect=inspect,
         telemetry={"endpoint": settings.otlp_endpoint, "headers": settings.otlp_headers},
         gateways=gateway_checks.targets(session) if body.role in dispatch.PLAYBOOKS else [],
@@ -6205,7 +6249,8 @@ def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
     job = get_or_404(session, m.Job, id)
     used: set[uuid.UUID] = set()
     try:
-        spec = jobspec.build(session, job, request.app.state.settings.secret_key, used)
+        settings = request.app.state.settings
+        spec = jobspec.build(session, job, settings.secret_key, used, settings.public_url)
     except jobspec.SpecError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
     spec["mask_patterns"] = list(request.app.state.settings.mask_patterns)  # the worker masks with them too
@@ -6230,6 +6275,8 @@ SUBSCRIPTION_SCOPES = {
     "template": m.Template,
     "project": m.Project,
     "inventory": m.Inventory,
+    "namespace": m.LibraryNamespace,
+    "remote_source": m.LibraryRemoteSource,
 }
 
 
@@ -6450,7 +6497,7 @@ def _scope_caps(session, acc, scope_type: str, obj) -> frozenset[str]:
 def _scope_org(session, scope_type: str, obj) -> uuid.UUID:
     if scope_type == "organization":
         return obj.id
-    if scope_type in ("team", "project", "inventory"):
+    if scope_type in ("team", "project", "inventory", "namespace", "remote_source"):
         return obj.organization_id
     return session.get(m.Team, obj.team_id).organization_id
 
@@ -6553,8 +6600,8 @@ def delete_subscription(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 # --- schedules ---------------------------------------------------------------------
-# docs: design/schedules.md. A schedule launches a template (run on it) or syncs a project or an inventory
-# source (use on it), with the rights of its owner, the user who created or last changed it.
+# docs: design/schedules.md. A schedule launches a template (run on it) or syncs a project, an inventory
+# source or a remote source (use on it), with the rights of its owner, the user who created or last changed it.
 
 # A due run later than this (the API was down) is skipped rather than started late.
 MISSED_AFTER = timedelta(hours=1)
@@ -6566,18 +6613,26 @@ def _schedule_target(session, sch: m.Schedule):
         return "template", session.get(m.Template, sch.template_id)
     if sch.project_id:
         return "project", session.get(m.Project, sch.project_id)
+    if sch.remote_source_id:
+        return "remote_source", session.get(m.LibraryRemoteSource, sch.remote_source_id)
     return "inventory_source", session.get(m.InventorySource, sch.inventory_source_id)
 
 
 def _target_caps(acc, session, kind: str, obj) -> frozenset[str]:
     if kind == "template":
         return acc.template(obj)
-    if kind == "project":
-        return acc.owned("project", obj)
+    if kind in ("project", "remote_source"):
+        return acc.owned(kind, obj)
     return acc.owned("inventory", session.get(m.Inventory, obj.inventory_id))
 
 
-MANAGE = {"template": RUN, "project": USE, "inventory_source": USE}
+MANAGE = {"template": RUN, "project": USE, "inventory_source": USE, "remote_source": USE}
+SCHEDULE_TARGETS: dict[str, Any] = {
+    "template": m.Template,
+    "project": m.Project,
+    "inventory_source": m.InventorySource,
+    "remote_source": m.LibraryRemoteSource,
+}
 
 
 def _schedule(session, acc, id: uuid.UUID, cap: str | None = None) -> tuple[m.Schedule, str, Any, frozenset]:
@@ -6668,17 +6723,22 @@ def list_schedules(
     template: uuid.UUID | None = None,
     project: uuid.UUID | None = None,
     inventory: uuid.UUID | None = None,
+    remote_source: uuid.UUID | None = None,
 ):
     """The schedules whose target the user sees, soonest first (paused ones last). project: its syncs'
-    schedules; inventory: its sources'."""
+    schedules; inventory: its sources'; remote_source: its syncs'."""
     key = request.app.state.settings.secret_key
     return [
         _schedule_out(session, acc, sch, key, kind, obj, caps)
-        for sch, kind, obj, caps in _visible_schedules(session, acc, organization, template, project, inventory)
+        for sch, kind, obj, caps in _visible_schedules(
+            session, acc, organization, template, project, inventory, remote_source
+        )
     ]
 
 
-def _visible_schedules(session, acc, organization, template, project, inventory, enabled_only: bool = False):
+def _visible_schedules(
+    session, acc, organization, template, project, inventory, remote_source=None, enabled_only: bool = False
+):
     """The schedules of the list's scope whose target the user sees, with the target and the user's rights on it."""
     stmt = select(m.Schedule)
     if enabled_only:
@@ -6689,6 +6749,8 @@ def _visible_schedules(session, acc, organization, template, project, inventory,
         stmt = stmt.where(m.Schedule.template_id == template)
     if project:
         stmt = stmt.where(m.Schedule.project_id == project)
+    if remote_source:
+        stmt = stmt.where(m.Schedule.remote_source_id == remote_source)
     if inventory:
         stmt = stmt.where(
             m.Schedule.inventory_source_id.in_(
@@ -6718,6 +6780,7 @@ def planned_runs(
     template: uuid.UUID | None = None,
     project: uuid.UUID | None = None,
     inventory: uuid.UUID | None = None,
+    remote_source: uuid.UUID | None = None,
 ):
     """The planned runs of the list's enabled schedules (the scope as for GET /schedules) from now or start,
     whichever is later, until end (at most 14 days on): per schedule its runs, at most 500 (more: there are more)."""
@@ -6729,7 +6792,9 @@ def planned_runs(
         )
     after = max(start - timedelta(microseconds=1), datetime.now(UTC))
     out = []
-    for sch, *_ in _visible_schedules(session, acc, organization, template, project, inventory, enabled_only=True):
+    for sch, *_ in _visible_schedules(
+        session, acc, organization, template, project, inventory, remote_source, enabled_only=True
+    ):
         runs: list[datetime] = []
         at = recurrence.next_after(sch.rule, sch.timezone, after)
         more = False
@@ -6762,24 +6827,16 @@ def preview_schedule(body: s.SchedulePreviewIn):
 
 @admin.post("/schedules", response_model=s.ScheduleOut, status_code=201)
 def create_schedule(body: s.ScheduleIn, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep):
-    """Needs run on the template, or use on the project or the inventory source's inventory."""
+    """Needs run on the template, or use on the project, the inventory source's inventory or the remote source."""
     key = request.app.state.settings.secret_key
-    targets = [
-        (k, v)
-        for k, v in (
-            ("template", body.template_id),
-            ("project", body.project_id),
-            ("inventory_source", body.inventory_source_id),
-        )
-        if v is not None
-    ]
+    targets = [(k, v) for k in SCHEDULE_TARGETS if (v := getattr(body, f"{k}_id")) is not None]
     if len(targets) != 1:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "one of template_id, project_id and inventory_source_id"
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "one of template_id, project_id, inventory_source_id and remote_source_id",
         )
     kind, target_id = targets[0]
-    models: dict[str, Any] = {"template": m.Template, "project": m.Project, "inventory_source": m.InventorySource}
-    obj: Any = get_or_404(session, models[kind], target_id)
+    obj: Any = get_or_404(session, SCHEDULE_TARGETS[kind], target_id)
     caps = _target_caps(acc, session, kind, obj)
     need(caps, MANAGE[kind], kind.replace("_", " "))
     if kind == "project" and obj.kind != "git":
@@ -6787,9 +6844,9 @@ def create_schedule(body: s.ScheduleIn, session: SessionDep, request: Request, f
     org = (
         obj.team.organization_id
         if kind == "template"
-        else obj.organization_id
-        if kind == "project"
         else get_or_404(session, m.Inventory, obj.inventory_id).organization_id
+        if kind == "inventory_source"
+        else obj.organization_id
     )
     sch = m.Schedule(
         id=uuid.uuid4(),
@@ -6901,6 +6958,16 @@ def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None
                     error = "skipped a run: a sync of the project was already running"
                 else:
                     job = _sync_job(session, obj, owner, trigger="schedule")
+            elif kind == "remote_source":
+                from .library_jobs import sync_job
+
+                session.refresh(obj, with_for_update=True)
+                if obj.sync_status in ("pending", "running"):
+                    error = "skipped a run: a sync of the remote source was already running"
+                elif not obj.collections and not obj.roles:
+                    error = "the remote source names no collections or roles to sync"
+                else:
+                    job = sync_job(session, obj, owner, trigger="schedule")
             else:
                 session.refresh(obj, with_for_update=True)
                 if obj.sync_status in ("pending", "running"):

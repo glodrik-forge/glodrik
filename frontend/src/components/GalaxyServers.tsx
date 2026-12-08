@@ -3,7 +3,8 @@
 // The Organization page's Galaxy servers tab (docs: design/projects.md): the Galaxy and Automation Hub servers syncs
 // install projects' requirements from, in order, as one list like the other tabs (how they're used beside the
 // toolbar, Add Galaxy server at its end). They're credentials of the type Galaxy the organization owns or is shared;
-// organization admins add, order and remove them.
+// organization admins add, order and remove them. The entry "library" is the organization's own Library (docs:
+// design/library.md#installing), first for new organizations; jobs reach it with a token of their own.
 
 import {
   Alert,
@@ -30,13 +31,29 @@ import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
 import { api, type Credential, can, type Organization } from "../api";
+import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
+import { libraryUrl } from "../library";
 import { whyNot } from "../owners";
 import { ConfirmModal, DialogObject } from "./ConfirmModal";
 import { CredentialIcon, CredentialLink, credentialOption } from "./CredentialIcon";
+import { KindLink } from "./DetailCard";
 import { MenuSelect } from "./FormCard";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
 import { useLoad } from "./useLoad";
+
+/** The Library's entry in galaxy_credential_ids. */
+export const LIBRARY_SERVER = "library";
+const LibraryIcon = KIND_ICONS.collection;
+
+/** The Library as a server's name: a link to its collections. */
+export function LibraryServerLink() {
+  return (
+    <KindLink kind="collection" to="/library/collections">
+      Library
+    </KindLink>
+  );
+}
 
 export function GalaxyServers({ org, onChange }: { org: Organization; onChange: () => void }) {
   const creds = useLoad(
@@ -54,7 +71,9 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
   );
   // The organization's own Galaxy servers: others are offered greyed out, with why.
   const addable = Object.values(byId).filter((c) => !ids.includes(c.id) && can(c, "use"));
-  const name = (id: string) => byId[id]?.name ?? "a credential not visible to you";
+  const libraryMissing = !ids.includes(LIBRARY_SERVER);
+  const name = (id: string) =>
+    id === LIBRARY_SERVER ? "Library" : (byId[id]?.name ?? "a credential not visible to you");
 
   async function save(next: string[]) {
     setError(null);
@@ -84,7 +103,7 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
             </ToolbarItem>
             {admin && (
               <ToolbarItem align={{ default: "alignEnd" }}>
-                {addable.some((c) => !whyNot(c, null)) ? (
+                {libraryMissing || addable.some((c) => !whyNot(c, null)) ? (
                   <Button variant="secondary" icon={<PlusIcon />} onClick={() => setAdding(true)}>
                     Add Galaxy server
                   </Button>
@@ -130,21 +149,29 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
                       {i + 1}
                     </Td>
                     <Td dataLabel="Server">
-                      {c ? (
+                      {id === LIBRARY_SERVER ? (
+                        <LibraryServerLink />
+                      ) : c ? (
                         <CredentialLink c={c} />
                       ) : (
                         <span className="glodrik-muted">{name(id)}</span>
                       )}
                     </Td>
                     <Td dataLabel="URL">
-                      {c?.url ? (
+                      {id === LIBRARY_SERVER ? (
+                        <span className="glodrik-mono glodrik-break">
+                          {libraryUrl(window.location.origin, org.name)}
+                        </span>
+                      ) : c?.url ? (
                         <span className="glodrik-mono glodrik-break">{c.url}</span>
                       ) : (
                         <span className="glodrik-muted">–</span>
                       )}
                     </Td>
                     <Td dataLabel="Token">
-                      {c ? (
+                      {id === LIBRARY_SERVER ? (
+                        "One per job"
+                      ) : c ? (
                         c.has_password ? (
                           "Stored"
                         ) : (
@@ -193,6 +220,7 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
       {adding && (
         <AddServerModal
           addable={addable}
+          library={libraryMissing}
           onClose={() => setAdding(false)}
           onAdd={async (id) => {
             await api.patch(`/organizations/${org.id}`, { galaxy_credential_ids: [...ids, id] });
@@ -216,13 +244,24 @@ export function GalaxyServers({ org, onChange }: { org: Organization; onChange: 
             onChange();
           }}
         >
-          <DialogObject
-            label="Server"
-            icon={<CredentialIcon kind="galaxy" />}
-            name={name(removing)}
-            detail={byId[removing]?.url}
-          />
-          <p>Syncs no longer install requirements from it. The credential stays.</p>
+          {removing === LIBRARY_SERVER ? (
+            <>
+              <DialogObject kind="collection" label="Server" name="Library" />
+              <p>
+                Syncs and jobs no longer install requirements from the Library. Its content stays.
+              </p>
+            </>
+          ) : (
+            <>
+              <DialogObject
+                label="Server"
+                icon={<CredentialIcon kind="galaxy" />}
+                name={name(removing)}
+                detail={byId[removing]?.url}
+              />
+              <p>Syncs no longer install requirements from it. The credential stays.</p>
+            </>
+          )}
         </ConfirmModal>
       )}
     </>
@@ -239,7 +278,8 @@ function GalaxyHelp() {
         <p>
           Project syncs install the collections and roles of their requirements files from these
           servers, trying them in this order. Without any, they use galaxy.ansible.com. A server is
-          a credential of the type Galaxy that the organization owns or that's shared with it.
+          the organization's Library or a credential of the type Galaxy that the organization owns
+          or that's shared with it.
         </p>
       }
     >
@@ -253,14 +293,19 @@ function GalaxyHelp() {
 /** Adding a server at the end of the list, on the dialog blueprint. */
 function AddServerModal({
   addable,
+  library,
   onClose,
   onAdd,
 }: {
   addable: Credential[];
+  /** The Library isn't in the list: offered first. */
+  library: boolean;
   onClose: () => void;
   onAdd: (id: string) => Promise<void>;
 }) {
-  const [value, setValue] = useState(addable.find((c) => !whyNot(c, null))?.id ?? "");
+  const [value, setValue] = useState(
+    library ? LIBRARY_SERVER : (addable.find((c) => !whyNot(c, null))?.id ?? ""),
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -289,15 +334,26 @@ function AddServerModal({
       <ModalBody className="glodrik-dialog-body">
         <Form id="galaxy-add-form" onSubmit={add}>
           {error && <Alert variant="danger" isInline title={error} />}
-          <FormGroup label="Galaxy credential" isRequired fieldId="galaxy-server">
+          <FormGroup label="Server" isRequired fieldId="galaxy-server">
             <MenuSelect
               id="galaxy-server"
               value={value}
               onChange={setValue}
               filter={addable.length > 10}
-              options={addable.map((c) =>
-                credentialOption(c, `${c.name}: ${c.url}`, whyNot(c, null)),
-              )}
+              options={[
+                ...(library
+                  ? [
+                      {
+                        value: LIBRARY_SERVER,
+                        label: "Library: the organization's own",
+                        icon: (
+                          <LibraryIcon className={toneClass(KIND_TONES.collection)} aria-hidden />
+                        ),
+                      },
+                    ]
+                  : []),
+                ...addable.map((c) => credentialOption(c, `${c.name}: ${c.url}`, whyNot(c, null))),
+              ]}
             />
           </FormGroup>
         </Form>

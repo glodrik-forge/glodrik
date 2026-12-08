@@ -61,6 +61,7 @@ import { useLatest } from "../components/useLatest";
 import { useLoad } from "../components/useLoad";
 import { VarsView } from "../components/VarsField";
 import { runIcon } from "../kindIcons";
+import { syncResultText } from "../library";
 import { MeContext } from "../me";
 import { streamEvents } from "../sse";
 import { SECRET } from "../survey";
@@ -214,7 +215,7 @@ function OutputFilters({
 }
 
 /** Live output, restarted whenever the filter changes. */
-function Output({
+export function Output({
   jobId,
   filter,
   finished,
@@ -687,7 +688,8 @@ export function JobPage() {
   useBreadcrumb([{ label: j ? `${j.template_name} #${j.number}` : "…" }]);
   const hostRows = hosts.data ?? [];
   const taskRows = tasks.data ?? [];
-  const sync = j?.kind === "project_sync" || j?.kind === "inventory_sync";
+  const sync =
+    j?.kind === "project_sync" || j?.kind === "inventory_sync" || j?.kind === "library_sync";
   const external = j?.kind === "external" || j?.trigger === "cli";
   const t = template.data ?? undefined;
   const p = project.data ?? undefined;
@@ -713,6 +715,22 @@ export function JobPage() {
       Inventory:{" "}
       {inv ? headLink(`/inventories/${inv.id}`, inv.name) : headLink(null, j.template_name)}
       {!j.inventory_source_id && " (source deleted)"}
+    </>
+  ) : j.kind === "library_import" ? (
+    <>
+      Namespace:{" "}
+      {headLink(
+        j.library_namespace_id ? `/library/namespaces/${j.library_namespace_id}` : null,
+        j.template_name.split(".")[0],
+      )}
+    </>
+  ) : j.kind === "library_sync" ? (
+    <>
+      Remote source:{" "}
+      {headLink(
+        j.library_remote_source_id ? `/library/remote-sources/${j.library_remote_source_id}` : null,
+        `${j.template_name}${j.library_remote_source_id ? "" : " (deleted)"}`,
+      )}
     </>
   ) : (
     <>
@@ -757,7 +775,9 @@ export function JobPage() {
         ? can(p, "use")
         : j.kind === "inventory_sync"
           ? can(inv, "use")
-          : can(t, "run"));
+          : j.kind === "library_import" || j.kind === "library_sync"
+            ? true
+            : can(t, "run"));
   const timeoutRow = j && (
     <Row term="Timeout">
       {j.timeout_seconds ? formatSeconds(j.timeout_seconds) : none("no limit")}
@@ -872,6 +892,7 @@ export function JobPage() {
                 </Button>
               )}
               {((j.kind === "project_sync" && can(p, "use")) ||
+                (j.kind === "library_sync" && j.library_remote_source_id) ||
                 (j.kind === "inventory_sync" && j.inventory_source_id && can(inv, "use"))) && (
                 <Button icon={<RedoIcon />} onClick={() => void relaunch()}>
                   Sync again
@@ -956,7 +977,9 @@ export function JobPage() {
                 j.status === "failed"
                   ? sync
                     ? "Why the sync failed"
-                    : "Why it failed"
+                    : j.kind === "library_import"
+                      ? "Why the import failed"
+                      : "Why it failed"
                   : j.kind === "external"
                     ? "The run ended without its result"
                     : "The job couldn't run"
@@ -979,6 +1002,29 @@ export function JobPage() {
               ) : j.kind === "project_sync" ? (
                 <Card title="Sync">
                   {commitRows}
+                  {eeRow}
+                  {timeoutRow}
+                </Card>
+              ) : j.kind === "library_import" ? (
+                <Card title="Import">
+                  <Row term="Version">
+                    <span className="glodrik-mono">{j.template_name}</span>
+                  </Row>
+                  {eeRow}
+                  {timeoutRow}
+                </Card>
+              ) : j.kind === "library_sync" ? (
+                <Card title="Sync">
+                  <Row term="Versions">
+                    {j.library_result ? syncResultText(j.library_result) : none("–")}
+                  </Row>
+                  {j.library_result && j.library_result.collections.length > 0 && (
+                    <Row term="Collections">
+                      <span className="glodrik-mono glodrik-break">
+                        {j.library_result.collections.join(", ")}
+                      </span>
+                    </Row>
+                  )}
                   {eeRow}
                   {timeoutRow}
                 </Card>

@@ -307,6 +307,72 @@ class InventorySyncSpec:
         return out
 
 
+@dataclass
+class LibraryImportSpec:
+    """The Library's import of a collection or role version (kind "library_import", docs: design/library.md):
+    the tarball the worker fetches from the API, checked in the management EE without network."""
+
+    job_id: str
+    namespace: str
+    name: str
+    version: str
+    sha256: str
+    content: str = "collection"  # or role
+    timeout: int = 0
+    mask_patterns: list[str] = field(default_factory=list)
+
+    def secrets(self) -> list[str]:
+        return []
+
+
+@dataclass
+class LibrarySyncSpec:
+    """A remote source's sync (kind "library_sync"): what to copy from a Galaxy server (kind "galaxy"),
+    collections and roles, or the roles in a git repository (kind "git", git_credential the source control
+    credential; roles {name, path}; the versions its tags, git_mode "tags", all or git_tag, or a branch's commits,
+    git_mode "branch", git_branch or the default branch; git_seen what the last sync found at each version), with
+    its filters, what the Library has already ({"ns.name": [versions]}, have_roles the same of roles) and what this
+    source brought ({"ns.name": {version: requires_ansible}}, synced_roles the same of roles) and the icons of the
+    namespaces the sync may set ({namespace: SHA-256 or None})."""
+
+    job_id: str
+    url: str
+    collections: list[dict]
+    kind: str = "galaxy"
+    git_credential: ScmCredential | None = None
+    roles: list[dict] = field(default_factory=list)
+    git_mode: str = "tags"
+    git_tag: str | None = None
+    git_branch: str | None = None
+    git_seen: dict[str, dict] = field(default_factory=dict)
+    token: str | None = None
+    auth_url: str | None = None
+    proxy: Proxy | None = None
+    ca_certificates: str | None = None
+    skip_tls_verify: bool = False
+    proxy_direct: bool = False
+    version_regex: str | None = None
+    latest_count: int | None = None
+    ansible_version: str | None = None
+    prereleases: bool = False
+    dependencies: bool = True
+    have: dict[str, list[str]] = field(default_factory=dict)
+    have_roles: dict[str, list[str]] = field(default_factory=dict)
+    synced: dict[str, dict[str, str | None]] = field(default_factory=dict)
+    synced_roles: dict[str, dict[str, str | None]] = field(default_factory=dict)
+    avatars: dict[str, str | None] = field(default_factory=dict)
+    timeout: int = 0
+    mask_patterns: list[str] = field(default_factory=list)
+
+    def secrets(self) -> list[str]:
+        out = [self.token] if self.token else []
+        if self.git_credential is not None:
+            out += self.git_credential.secrets()
+        if self.proxy is not None and self.proxy.password:
+            out.append(self.proxy.password)
+        return out
+
+
 # --- parsing -----------------------------------------------------------------
 
 
@@ -363,9 +429,13 @@ PROXY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
 HTTP_URL_RE = re.compile(r"^https?://[^\s]{1,300}$")
 
 
-def parse_any(data: dict) -> JobSpec | SyncSpec | InventorySyncSpec:
+def parse_any(data: dict) -> JobSpec | SyncSpec | InventorySyncSpec | LibraryImportSpec | LibrarySyncSpec:
     if isinstance(data, dict) and data.get("kind") == "project_sync":
         return parse_sync(data)
+    if isinstance(data, dict) and data.get("kind") == "library_import":
+        return parse_library_import(data)
+    if isinstance(data, dict) and data.get("kind") == "library_sync":
+        return parse_library_sync(data)
     if isinstance(data, dict) and data.get("kind") == "inventory_sync":
         return parse_inventory_sync(data)
     return parse(data)
@@ -523,19 +593,7 @@ def parse_sync(data: dict) -> SyncSpec:
     branch = _optional_str(p, "branch", "project")
     if branch is not None and not REF_RE.match(branch):
         raise SpecError(f"project: invalid branch {branch!r}")
-    cred = None
-    if (c := p.get("credential")) is not None:
-        where = "project credential"
-        if not isinstance(c, dict) or c.get("kind") != "scm":
-            raise SpecError(f"{where}: must be a source control credential")
-        cred = ScmCredential(
-            username=_optional_str(c, "username", where),
-            password=_optional_str(c, "password", where),
-            ssh_private_key=_optional_str(c, "ssh_private_key", where),
-            ssh_key_passphrase=_optional_str(c, "ssh_key_passphrase", where),
-        )
-        if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
-            raise SpecError(f"{where}: ssh_private_key is not a private key")
+    cred = _scm_credential(p.get("credential"), "project credential")
     proxy = _proxy(p.get("proxy"), "project proxy")
     cas = _cas(p, "project")
     galaxy = _galaxy(p.get("galaxy"), "project")
@@ -555,6 +613,183 @@ def parse_sync(data: dict) -> SyncSpec:
         mask_patterns=_mask_patterns(data),
         install_requirements=_bool(p, "install_requirements", "project"),
         galaxy=galaxy,
+    )
+
+
+GALAXY_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+GALAXY_FQCN_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}(\.[a-z][a-z0-9_]{1,63})?$")
+SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]{1,100})?$")
+RANGE_RE = re.compile(r"^[0-9A-Za-z.,<>=!*+ -]{1,100}$")
+# A role's namespace, name (Galaxy's also have capitals and hyphens) and version (a tag).
+ROLE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+ROLE_FQCN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(\.[A-Za-z0-9][A-Za-z0-9_-]{0,63})?$")
+ROLE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
+GIT_PATH_RE = re.compile(r"^(?!.*(^|/)\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")  # as the API's
+GIT_BRANCH_RE = re.compile(r"^(?!.*\.\.)(?!/)(?!-)[A-Za-z0-9._/-]{1,255}(?<!/)(?<!\.lock)$")
+
+
+def parse_library_import(data: dict) -> LibraryImportSpec:
+    if data.get("version") != SPEC_VERSION:
+        raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
+    c = data.get("collection")
+    if not isinstance(c, dict):
+        raise SpecError("collection is required")
+    content = c.get("kind", "collection")
+    if content not in ("collection", "role"):
+        raise SpecError(f"collection: invalid kind {content!r}")
+    role = content == "role"
+    for key in ("namespace", "name"):
+        _name(c.get(key), f"collection {key}", ROLE_NAME_RE if role else GALAXY_NAME_RE)
+    version, sha = _str(c, "version", "collection"), _str(c, "sha256", "collection")
+    if not (ROLE_VERSION_RE if role else SEMVER_RE).match(version):
+        raise SpecError(f"collection: invalid version {version!r}")
+    if not SHA256_RE.match(sha):
+        raise SpecError("collection: invalid sha256")
+    return LibraryImportSpec(
+        job_id=_name(data.get("job_id"), "job_id"),
+        namespace=c["namespace"],
+        name=c["name"],
+        version=version,
+        sha256=sha,
+        content=content,
+        timeout=_timeout(data),
+        mask_patterns=_mask_patterns(data),
+    )
+
+
+def _scm_credential(c, where: str) -> ScmCredential | None:
+    """A source control credential: a project's, or a git remote source's."""
+    if c is None:
+        return None
+    if not isinstance(c, dict) or c.get("kind") != "scm":
+        raise SpecError(f"{where}: must be a source control credential")
+    cred = ScmCredential(
+        username=_optional_str(c, "username", where),
+        password=_optional_str(c, "password", where),
+        ssh_private_key=_optional_str(c, "ssh_private_key", where),
+        ssh_key_passphrase=_optional_str(c, "ssh_key_passphrase", where),
+    )
+    if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
+        raise SpecError(f"{where}: ssh_private_key is not a private key")
+    return cred
+
+
+def parse_library_sync(data: dict) -> LibrarySyncSpec:
+    if data.get("version") != SPEC_VERSION:
+        raise SpecError(f"unsupported spec version {data.get('version')!r}, expected {SPEC_VERSION}")
+    src = data.get("source")
+    if not isinstance(src, dict):
+        raise SpecError("source is required")
+    kind = src.get("kind", "galaxy")
+    if kind not in ("galaxy", "git"):
+        raise SpecError(f"source: invalid kind {kind!r}")
+    url = _str(src, "url", "source")
+    if not (URL_RE if kind == "git" else HTTP_URL_RE).match(url):
+        raise SpecError(f"source: invalid URL {url!r}")
+    auth_url = _optional_str(src, "auth_url", "source")
+    if auth_url is not None and not HTTP_URL_RE.match(auth_url):
+        raise SpecError(f"source: invalid auth_url {auth_url!r}")
+    entries = src.get("collections") or []
+    if not isinstance(entries, list) or len(entries) > 500:
+        raise SpecError("source: collections must be a list of at most 500")
+    collections = []
+    for e in entries:
+        if not isinstance(e, dict) or not isinstance(e.get("name"), str) or not GALAXY_FQCN_RE.match(e["name"]):
+            raise SpecError(f"source: invalid collection {e!r}")
+        version = e.get("version")
+        if version is not None and (not isinstance(version, str) or not RANGE_RE.match(version)):
+            raise SpecError(f"source: invalid version range {version!r}")
+        collections.append({"name": e["name"], "version": version})
+    entries = src.get("roles") or []
+    if not isinstance(entries, list) or len(entries) > 500:
+        raise SpecError("source: roles must be a list of at most 500")
+    roles = []
+    for e in entries:
+        if not isinstance(e, dict) or not isinstance(e.get("name"), str) or not ROLE_FQCN_RE.match(e["name"]):
+            raise SpecError(f"source: invalid role {e!r}")
+        version = e.get("version")
+        if version is not None and (not isinstance(version, str) or not ROLE_VERSION_RE.match(version)):
+            raise SpecError(f"source: invalid role version {version!r}")
+        path = e.get("path")
+        if path is not None and (not isinstance(path, str) or not GIT_PATH_RE.match(path)):
+            raise SpecError(f"source: invalid role path {path!r}")
+        roles.append({"name": e["name"], "version": version, "path": path})
+    git_mode = src.get("git_mode") or "tags"
+    if git_mode not in ("tags", "branch"):
+        raise SpecError(f"source: invalid git_mode {git_mode!r}")
+    git_tag = _optional_str(src, "git_tag", "source")
+    if git_tag is not None and not ROLE_VERSION_RE.match(git_tag):
+        raise SpecError(f"source: invalid git_tag {git_tag!r}")
+    git_branch = _optional_str(src, "git_branch", "source")
+    if git_branch is not None and not GIT_BRANCH_RE.match(git_branch):
+        raise SpecError(f"source: invalid git_branch {git_branch!r}")
+    git_seen = data.get("git_seen") or {}
+    if not isinstance(git_seen, dict) or not all(
+        isinstance(k, str) and isinstance(v, dict) and isinstance(v.get("roles"), list) for k, v in git_seen.items()
+    ):
+        raise SpecError("spec: git_seen must map versions to what a sync found")
+    regex = _optional_str(src, "version_regex", "source")
+    if regex is not None:
+        try:
+            re.compile(regex)
+        except re.error as e:
+            raise SpecError(f"source: invalid version_regex: {e}") from None
+    latest = src.get("latest_count")
+    if latest is not None and (not isinstance(latest, int) or isinstance(latest, bool) or not 1 <= latest <= 1000):
+        raise SpecError("source: invalid latest_count")
+    ansible = _optional_str(src, "ansible_version", "source")
+    if ansible is not None and not re.match(r"^[0-9]+\.[0-9]+(\.[0-9]+)?$", ansible):
+        raise SpecError("source: invalid ansible_version")
+    have, have_roles = data.get("have") or {}, data.get("have_roles") or {}
+    for known in (have, have_roles):
+        if not isinstance(known, dict) or not all(
+            isinstance(k, str) and isinstance(v, list) and all(isinstance(x, str) for x in v) for k, v in known.items()
+        ):
+            raise SpecError("spec: have and have_roles must map names to versions")
+    synced, synced_roles = data.get("synced") or {}, data.get("synced_roles") or {}
+    for known in (synced, synced_roles):
+        if not isinstance(known, dict) or not all(
+            isinstance(k, str)
+            and isinstance(v, dict)
+            and all(isinstance(x, str) and (r is None or isinstance(r, str)) for x, r in v.items())
+            for k, v in known.items()
+        ):
+            raise SpecError("spec: synced and synced_roles must map names to versions and their requires_ansible")
+    avatars = data.get("avatars") or {}
+    if not isinstance(avatars, dict) or not all(
+        isinstance(k, str) and (v is None or isinstance(v, str)) for k, v in avatars.items()
+    ):
+        raise SpecError("spec: avatars must map namespaces to SHA-256s")
+    proxy = _proxy(src.get("proxy"), "source proxy")
+    return LibrarySyncSpec(
+        job_id=_name(data.get("job_id"), "job_id"),
+        kind=kind,
+        git_credential=_scm_credential(src.get("git_credential"), "source credential"),
+        url=url,
+        collections=collections,
+        roles=roles,
+        git_mode=git_mode,
+        git_tag=git_tag,
+        git_branch=git_branch,
+        git_seen=git_seen,
+        token=_optional_str(src, "token", "source"),
+        auth_url=auth_url,
+        proxy=proxy,
+        ca_certificates=_cas(src, "source"),
+        skip_tls_verify=_bool(src, "skip_tls_verify", "source"),
+        proxy_direct=_bool(src, "proxy_direct", "source") and proxy is None,
+        version_regex=regex,
+        latest_count=latest,
+        ansible_version=ansible,
+        prereleases=_bool(src, "prereleases", "source"),
+        dependencies=src.get("dependencies", True) is True,
+        have=have,
+        have_roles=have_roles,
+        synced=synced,
+        synced_roles=synced_roles,
+        avatars=avatars,
+        timeout=_timeout(data),
+        mask_patterns=_mask_patterns(data),
     )
 
 

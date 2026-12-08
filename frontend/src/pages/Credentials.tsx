@@ -51,7 +51,7 @@ import {
   secretLabel,
   USE_KINDS,
 } from "../credentials";
-import { KIND_ICONS } from "../kindIcons";
+import { tonedIcon } from "../kindIcons";
 import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
 
@@ -125,7 +125,6 @@ export function CredentialsPage() {
     set(chosen.length === 1 && chosen[0] === k ? [] : [k]);
   const mayCreate =
     owners.teams.some((t) => can(t, "edit")) || owners.organizations.some((o) => can(o, "edit"));
-  const Icon = KIND_ICONS.credential;
 
   useListKeys({
     table: "table.glodrik-credentials",
@@ -179,7 +178,11 @@ export function CredentialsPage() {
           <Alert variant="danger" isInline title={creds.error} className="pf-v6-u-mb-md" />
         )}
         {creds.data && !all.length ? (
-          <EmptyState titleText="No credentials yet" headingLevel="h2" icon={Icon}>
+          <EmptyState
+            titleText="No credentials yet"
+            headingLevel="h2"
+            icon={tonedIcon("credential")}
+          >
             {mayCreate && <CreateFirst what="credential" />}
           </EmptyState>
         ) : (
