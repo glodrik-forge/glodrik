@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A collection's or role's page (docs: design/library.md#a-collections-page): a version picker at the top switches
 // Details, Contents and Dependencies to another version; Versions lists them all, Import log is the selected
-// version's import job, Used by the projects whose last sync installed it, Permissions its namespace's. A role's
-// Contents is the role with its argument specs, its Dependencies the roles its meta/main.yml names.
+// version's import job, Used by the projects whose last sync installed it, Permissions its namespace's. A role has
+// no Contents (it would only be the role itself; its README is on Details), its Dependencies are the roles its
+// meta/main.yml names.
 
 import {
   Alert,
@@ -112,10 +113,12 @@ export function CollectionPage() {
   const owners = useOwners();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab: TabKey = TABS.find((t) => t === params.get("tab")) ?? "details";
   const loaded = useLoad((s) => api.get<CollectionDetail>(`/collections/${id}`, s), [id]);
   const c = loaded.data;
   const kind = c?.kind ?? "collection";
+  const tab: TabKey =
+    TABS.find((t) => t === params.get("tab") && !(t === "contents" && kind === "role")) ??
+    "details";
   const noun = kindNoun(kind);
   const fqcn = c ? `${c.namespace}.${c.name}` : "";
   useBreadcrumb([{ label: fqcn || "…" }]);
@@ -312,7 +315,9 @@ export function CollectionPage() {
             aria-label={kind === "role" ? "Role" : "Collection"}
           >
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
-            <Tab eventKey="contents" title={<TabTitleText>Contents</TabTitleText>} />
+            {kind === "collection" && (
+              <Tab eventKey="contents" title={<TabTitleText>Contents</TabTitleText>} />
+            )}
             <Tab eventKey="dependencies" title={<TabTitleText>Dependencies</TabTitleText>} />
             <Tab eventKey="versions" title={<TabTitleText>Versions</TabTitleText>} />
             <Tab eventKey="import" title={<TabTitleText>Import log</TabTitleText>} />
@@ -371,12 +376,11 @@ export function CollectionPage() {
         {c && version && tab === "contents" && (
           <Contents
             key={version.id}
-            kind={kind}
             fqcn={fqcn}
             versionId={version.id}
             contents={detail.data?.contents ?? []}
             selected={params.get("content")}
-            onSelect={(content) => go({ content: content ?? (kind === "role" ? "" : null) })}
+            onSelect={(content) => go({ content })}
           />
         )}
         {c && version && tab === "dependencies" && (
@@ -619,14 +623,12 @@ function Details({
 const contentKey = (item: LibraryContent) => `${item.content_type}/${item.name}`;
 
 function Contents({
-  kind,
   fqcn,
   versionId,
   contents,
   selected,
   onSelect,
 }: {
-  kind: Collection["kind"];
   fqcn: string;
   versionId: string;
   contents: LibraryContent[];
@@ -636,10 +638,7 @@ function Contents({
   const [search, setSearch] = useState("");
   const docsPanel = useRef<HTMLDivElement>(null);
   useListKeys({ table: 'table[aria-label="Contents"]', search: "#library-content-search" });
-  const open =
-    selected === null && kind === "role"
-      ? contents[0]
-      : contents.find((item) => contentKey(item) === selected);
+  const open = contents.find((item) => contentKey(item) === selected);
   const openKey = open ? contentKey(open) : null;
   const q = search.trim().toLowerCase();
   const order = Object.keys(CONTENT_TYPES);
@@ -764,7 +763,6 @@ function Contents({
             versionId={versionId}
             fqcn={fqcn}
             item={open}
-            standalone={kind === "role"}
             onClose={() => onSelect(null)}
           />
         </div>

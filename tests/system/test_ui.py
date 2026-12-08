@@ -1101,8 +1101,8 @@ def test_library_content_link_on_mobile(page, ui, api):
 def test_library_versions_and_roles(page, ui, api):
     """A collection's versions sort by every column and page; one being imported can't be deleted, nor the
     collection then. The Roles list tells standalone roles from those in collections; a standalone role is
-    deprecated and deleted from its row. The charts' legends above the Roles and Namespaces lists set their
-    filters."""
+    deprecated and deleted from its row, and its page has no Contents. The charts' legends above the Roles and
+    Namespaces lists set their filters."""
     org = api.team["organization_id"]
     collection_id = str(uuid.uuid4())
     versions = [
@@ -1230,6 +1230,12 @@ def test_library_versions_and_roles(page, ui, api):
         namespaces = page.get_by_role("grid", name="Namespaces")
         expect(namespaces.get_by_role("row").filter(has_text="community")).to_have_count(1)
         expect(namespaces.get_by_role("row").filter(has_text="acme")).to_have_count(0)
+
+        # A standalone role's page has no Contents: it would only be the role itself.
+        page.goto(f"{ui}/library/roles/{standalone['id']}?tab=contents")
+        tabs = page.get_by_role("tablist")
+        expect(tabs.get_by_role("tab", name="Details")).to_have_attribute("aria-selected", "true")
+        expect(tabs.get_by_role("tab", name="Contents")).to_have_count(0)
     finally:
         for pattern in routes:
             page.unroute(pattern)

@@ -123,13 +123,10 @@ export function ContentDocs({
   versionId,
   fqcn,
   item,
-  standalone = false,
   onClose,
 }: {
   versionId: string;
   fqcn: string;
-  /** A standalone role: the item is the role itself, its name is the fqcn. */
-  standalone?: boolean;
   item: { content_type: string; name: string; description: string };
   onClose: () => void;
 }) {
@@ -165,9 +162,7 @@ export function ContentDocs({
       <header className="glodrik-event-head">
         <Title headingLevel="h2" size="lg" className="glodrik-playbook-title">
           <Icon className={toneClass("library")} aria-hidden />
-          <span className="glodrik-mono glodrik-break">
-            {standalone ? fqcn : `${fqcn}.${item.name}`}
-          </span>
+          <span className="glodrik-mono glodrik-break">{`${fqcn}.${item.name}`}</span>
         </Title>
         <Button
           variant="plain"
