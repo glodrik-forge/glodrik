@@ -4,7 +4,7 @@
 Description=Glodrik's database
 
 [Container]
-Image=quay.io/hummingbird/postgresql:18
+Image=quay.io/hummingbird/postgresql:19
 ContainerName=glodrik-postgres
 HostName=glodrik-postgres
 Network=glodrik.network

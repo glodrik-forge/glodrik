@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+breaking_changes:
+  - Glodrik's database runs on PostgreSQL 19 instead of 18. PostgreSQL 19 can't open an 18 database, so before
+    updating a Podman install, save the database with ``pg_dump`` and put it back afterwards, as the install guide's
+    "Update" section describes; without that, ``glodrik-postgres`` doesn't start after the update.
+...
