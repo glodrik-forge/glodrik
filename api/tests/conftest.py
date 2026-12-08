@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests run against the dev PostgreSQL and Valkey (dev/dev.py up).
 
-Each test session creates its own database and drops it afterwards.
+Each test session creates its own database and Valkey prefix and drops them afterwards, so sessions run side by
+side: pytest -n auto runs one per CPU (pytest-xdist), as CI does.
 """
 
 from __future__ import annotations
@@ -42,7 +43,14 @@ def database_url() -> str:
     url = base.set(database=name).render_as_string(hide_password=False)
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.attributes["url"] = url
-    command.upgrade(cfg, "head")
+    # One migration at a time across parallel sessions: migrations create and drop roles, which belong to the
+    # whole server, not the session's database.
+    with admin.connect() as c:
+        c.execute(text("SELECT pg_advisory_lock(hashtext('glodrik.test_migrations'))"))
+        try:
+            command.upgrade(cfg, "head")
+        finally:
+            c.execute(text("SELECT pg_advisory_unlock(hashtext('glodrik.test_migrations'))"))
     yield url
     with admin.connect() as c:
         c.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
@@ -85,6 +93,17 @@ def monkeypatch_session():
     mp = pytest.MonkeyPatch()
     yield mp
     mp.undo()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _cheap_password_hashing(monkeypatch_session):
+    """Argon2id with the least work: tests create and sign in many users, and the real profile (64 MiB, 3 passes)
+    costs about 30 ms each time. The format and the checks stay the same."""
+    from argon2 import PasswordHasher
+
+    from glodrik_api import auth
+
+    monkeypatch_session.setattr(auth, "_hasher", PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))
 
 
 @pytest.fixture(scope="session")

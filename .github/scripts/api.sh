@@ -12,4 +12,5 @@ python3 -m venv /opt/lint
 .venv/bin/pip install --quiet --no-deps -e .
 /opt/lint/bin/pip install --quiet --require-hashes -r ../requirements-lint.txt
 /opt/lint/bin/mypy --python-executable .venv/bin/python
-.venv/bin/pytest
+# One test session per CPU, each with its own database; a test file stays in one session (its module fixtures).
+.venv/bin/pytest -n auto --dist loadfile

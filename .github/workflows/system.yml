@@ -1,7 +1,11 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# The system and UI tests, for ci.yml and release.yml.
+# The system and UI tests, for ci.yml and release.yml: in six jobs side by side, each with its own stack, about
+# the same time each. test_projects.py is split by its tests' names, the UI tests by file (they build on each other
+# in one browser page per file), the other files in two groups. The second of each pair takes what the first doesn't
+# name, so new tests run there. The images they run are built all at once before the tests; with `cache` (ci.yml),
+# each comes from GitHub's cache while its files and the week are the same. Releases build them fresh.
 name: System tests
 
 "on":
@@ -11,16 +15,46 @@ name: System tests
         description: The commit or tag to test. Empty - the one the caller runs for.
         type: string
         default: ""
+      cache:
+        description: Keep the built images in GitHub's cache, by their files and the week.
+        type: boolean
+        default: false
 
 permissions: {}
 
 jobs:
   system:
-    name: System and UI tests
+    name: System tests (${{ matrix.part.name }})
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: projects 1
+            tests: tests/system/test_projects.py
+            select: proxy_ca_submodules_and_lfs or workers_copy or ssh_project or timeouts or links_out
+          - name: projects 2
+            tests: tests/system/test_projects.py
+            select: not (proxy_ca_submodules_and_lfs or workers_copy or ssh_project or timeouts or links_out)
+          - name: UI 1
+            tests: tests/system/test_ui.py
+            ui: true
+          - name: UI 2
+            tests: tests/system/test_ui_admin.py
+            ui: true
+            sso: true
+          - name: the rest 1
+            tests: >-
+              tests/system/test_cli.py tests/system/test_environments.py
+              tests/system/test_vault.py tests/system/test_telemetry.py
+          - name: the rest 2
+            tests: >-
+              tests/system --ignore=tests/system/test_projects.py --ignore-glob=tests/system/test_ui*.py
+              --ignore=tests/system/test_cli.py --ignore=tests/system/test_environments.py
+              --ignore=tests/system/test_vault.py --ignore=tests/system/test_telemetry.py
     defaults:
       run:
         shell: bash
@@ -43,15 +77,106 @@ jobs:
           worker/.venv/bin/pip install --quiet --no-deps -e worker
           python -m venv tests/.venv
           tests/.venv/bin/pip install --quiet --require-hashes -r tests/system/requirements.txt
-          tests/.venv/bin/playwright install --with-deps chromium
+      - name: Install the browser
+        if: matrix.part.ui
+        run: tests/.venv/bin/playwright install --with-deps chromium
+      # Keycloak only for test_ui_admin.py: single sign-on is its.
       - name: Start the development services
-        run: python dev/dev.py up
-      - name: Build the images the tests run
+        env:
+          SSO: ${{ matrix.part.sso }}
         run: |
-          podman build -q -t localhost/glodrik-management-ee:test management-ee
-          podman build -q -t localhost/glodrik-broker:latest broker
-          podman build -q -t localhost/glodrik-frontend:latest frontend
+          if [[ $SSO == true ]]; then python dev/dev.py up; else python dev/dev.py up --no-sso; fi
+      # The cache keys: an image's files without its docs, and the week, so the base images don't get old.
+      - name: The week
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Cached management EE
+        id: management-ee
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/management-ee.tar.zst
+          key: >-
+            image-management-ee-${{ steps.week.outputs.week }}-${{ hashFiles('management-ee/**',
+            '!management-ee/*.md') }}
+      - name: Cached broker
+        id: broker
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/broker.tar.zst
+          key: image-broker-${{ steps.week.outputs.week }}-${{ hashFiles('broker/**', '!broker/*.md') }}
+      - name: Cached backend
+        id: api
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/api.tar.zst
+          key: >-
+            image-api-${{ steps.week.outputs.week }}-${{ hashFiles('api/Containerfile', 'api/requirements.txt',
+            'api/pyproject.toml', 'api/alembic.ini', 'api/src/**', 'api/migrations/**', 'cli/src/**', 'LICENSE',
+            '.containerignore') }}
+      - name: Cached worker
+        id: worker
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/worker.tar.zst
+          key: >-
+            image-worker-${{ steps.week.outputs.week }}-${{ hashFiles('worker/Containerfile',
+            'worker/requirements.txt', 'worker/pyproject.toml', 'worker/src/**', 'LICENSE', '.containerignore') }}
+      - name: Cached frontend
+        id: frontend
+        if: inputs.cache && matrix.part.ui
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/frontend.tar.zst
+          key: image-frontend-${{ steps.week.outputs.week }}-${{ hashFiles('frontend/**', '!frontend/*.md') }}
+      - name: Build or load the images, all at once
+        env:
+          UI: ${{ matrix.part.ui }}
+        run: |
+          images=(management-ee broker api worker)
+          if [[ $UI == true ]]; then images+=(frontend); fi
+          .github/scripts/images.sh ~/images "${images[@]}"
+      # Saved only by the job that built them; the same key from another job at once is a harmless warning.
+      - name: Keep the management EE
+        if: inputs.cache && steps.management-ee.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/management-ee.tar.zst
+          key: ${{ steps.management-ee.outputs.cache-primary-key }}
+      - name: Keep the broker
+        if: inputs.cache && steps.broker.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/broker.tar.zst
+          key: ${{ steps.broker.outputs.cache-primary-key }}
+      - name: Keep the backend
+        if: inputs.cache && steps.api.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/api.tar.zst
+          key: ${{ steps.api.outputs.cache-primary-key }}
+      - name: Keep the worker
+        if: inputs.cache && steps.worker.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/worker.tar.zst
+          key: ${{ steps.worker.outputs.cache-primary-key }}
+      - name: Keep the frontend
+        if: inputs.cache && matrix.part.ui && steps.frontend.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/frontend.tar.zst
+          key: ${{ steps.frontend.outputs.cache-primary-key }}
       - name: pytest, with the backend and the worker in their images
-        run: GLODRIK_TEST_IMAGES=1 tests/.venv/bin/pytest tests/system
+        env:
+          TESTS: ${{ matrix.part.tests }}
+          SELECT: ${{ matrix.part.select }}
+        run: |
+          read -ra tests <<< "$TESTS"  # paths and their options
+          if [[ -n $SELECT ]]; then tests+=(-k "$SELECT"); fi
+          GLODRIK_TEST_IMAGES=1 GLODRIK_TEST_IMAGES_BUILT=1 tests/.venv/bin/pytest "${tests[@]}"
 
 ...

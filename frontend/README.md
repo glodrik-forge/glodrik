@@ -28,7 +28,8 @@ Run `npm test` for the Vitest suite and `npm run build` to type-check and write 
 - Live output uses server-sent events. [`src/sse.ts`](src/sse.ts) handles reconnects and resumes from the last
   event received.
 
-Playwright tests live in [`tests/system/test_ui.py`](../tests/system/test_ui.py). They run the frontend
+Playwright tests live in [`tests/system/test_ui.py`](../tests/system/test_ui.py) and
+[`test_ui_admin.py`](../tests/system/test_ui_admin.py). They run the frontend
 container against a test API. See the [system test guide](../tests/system/README.md) for setup.
 
 ## :package: Build and run the container

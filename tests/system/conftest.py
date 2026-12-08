@@ -20,6 +20,7 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pytest
 
@@ -33,6 +34,8 @@ from otlp import Receiver  # noqa: E402 - the API's tests' OTLP receiver
 
 WORKER = REPOS / "worker"
 BROKER = REPOS / "broker"
+FRONTEND = REPOS / "frontend"
+FRONTEND_IMAGE = "localhost/glodrik-frontend:latest"
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
 # Glodrik's management EE (management-ee/), for syncs and extracting commits; the jobs' EE too, unless GLODRIK_EE
 # names another image.
@@ -44,6 +47,17 @@ PULL_EE = os.environ.get("GLODRIK_PULL_EE")
 
 # Set: the backend and the worker run in their images (api/ and worker/Containerfile) instead of as processes.
 IN_IMAGES = bool(os.environ.get("GLODRIK_TEST_IMAGES"))
+# Set: the images are built already, from this checkout (CI builds or loads them all at once): none is built here.
+IMAGES_BUILT = bool(os.environ.get("GLODRIK_TEST_IMAGES_BUILT"))
+
+
+def build_image(tag: str, *args: str, cwd: Path | None = None) -> None:
+    """podman build -t tag args, unless the images are built already (then it must be there)."""
+    if IMAGES_BUILT:
+        if subprocess.run(["podman", "image", "exists", tag]).returncode != 0:
+            pytest.exit(f"GLODRIK_TEST_IMAGES_BUILT is set, but {tag} isn't there", returncode=2)
+        return
+    subprocess.run(["podman", "build", "-q", "-t", tag, *args], cwd=cwd, check=True, capture_output=True)
 
 
 def dev_env() -> dict[str, str]:
@@ -91,12 +105,7 @@ class Images:
 
     def __init__(self, env: dict[str, str], tmp: Path) -> None:
         for part in ("api", "worker"):
-            subprocess.run(
-                ["podman", "build", "-q", "-t", f"localhost/glodrik-{part}:test", "-f", f"{part}/Containerfile", "."],
-                cwd=REPOS,
-                check=True,
-                capture_output=True,
-            )
+            build_image(f"localhost/glodrik-{part}:test", "-f", f"{part}/Containerfile", ".", cwd=REPOS)
         jobs = Path(os.environ.get("XDG_RUNTIME_DIR") or tmp) / "glodrik" / "jobs"
         jobs.mkdir(parents=True, exist_ok=True)
         socket_dir = tmp / "podman"
@@ -137,7 +146,7 @@ def stack(tmp_path_factory):
             "GLODRIK_DATABASE_URL": env["GLODRIK_DATABASE_URL"].rsplit("/", 1)[0] + f"/{db}",
             "GLODRIK_VALKEY_PREFIX": f"glodrik-sys-{uuid.uuid4().hex[:8]}",
             "GLODRIK_API_URL": f"http://127.0.0.1:{port}",
-            # Where test_ui.py serves the UI: single sign-on sends the browser back there.
+            # Where the UI tests serve the UI: single sign-on sends the browser back there.
             "GLODRIK_URL": f"http://127.0.0.1:{ui_port}",
             # The backend signs gateway certificates; the worker gets no CA.
             "GLODRIK_CA_KEY": str(user_ca(tmp_path_factory)),
@@ -153,12 +162,8 @@ def stack(tmp_path_factory):
         }
     )
     full_env = {**os.environ, **env}
-    subprocess.run(
-        ["podman", "build", "-q", "-t", MANAGEMENT_EE, str(REPOS / "management-ee")], check=True, capture_output=True
-    )
-    subprocess.run(
-        ["podman", "build", "-q", "-t", "localhost/glodrik-broker:latest", str(BROKER)], check=True, capture_output=True
-    )
+    build_image(MANAGEMENT_EE, str(REPOS / "management-ee"))
+    build_image("localhost/glodrik-broker:latest", str(BROKER))
     images = Images(env, tmp_path_factory.mktemp("images")) if IN_IMAGES else None
 
     def command(part: str, *args: str) -> list[str]:
@@ -329,3 +334,116 @@ class Client:
 @pytest.fixture(scope="session")
 def api(stack) -> Client:
     return Client(stack)
+
+
+# The UI tests' (test_ui*.py): each file runs the frontend's image and a browser of its own.
+
+
+@pytest.fixture(scope="module")
+def ui_port(stack):
+    return stack["ui_port"]  # the API's GLODRIK_URL
+
+
+@pytest.fixture(scope="module")
+def ui_name():
+    """The frontend container's name and host name: what the topology shows for it."""
+    return f"glodrik-ui-test-{uuid.uuid4().hex[:6]}"
+
+
+@pytest.fixture(scope="module")
+def ui(api, ui_port, ui_name, tmp_path_factory):
+    """The frontend container on the host network, forwarding /api to the test API; its reporter every 2 s, through
+    nginx's internal server on a free port."""
+    build_image(FRONTEND_IMAGE, str(FRONTEND))
+    port = ui_port
+    internal = free_port()
+    conf = tmp_path_factory.mktemp("nginx")
+    (conf / "nginx.conf").write_text(
+        (FRONTEND / "nginx" / "nginx.conf")
+        .read_text()
+        .replace("listen 8080;", f"listen 127.0.0.1:{port};")
+        .replace("listen 127.0.0.1:8081;", f"listen 127.0.0.1:{internal};")
+    )
+    (conf / "api-upstream.conf").write_text(f"upstream glodrik_api {{ server 127.0.0.1:{urlparse(api.url).port}; }}\n")
+    name = ui_name
+    subprocess.run(
+        [
+            "podman",
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            name,
+            "--hostname",
+            name,
+            "--network",
+            "host",
+            "-e",
+            f"GLODRIK_FRONTEND_STATUS_URL=http://127.0.0.1:{internal}",
+            "-e",
+            "GLODRIK_METRICS_INTERVAL=2",
+            "-v",
+            f"{conf / 'nginx.conf'}:/etc/nginx/nginx.conf:ro,Z",
+            "-v",
+            f"{conf / 'api-upstream.conf'}:/etc/nginx/glodrik/api-upstream.conf:ro,Z",
+            FRONTEND_IMAGE,
+        ],
+        check=True,
+        capture_output=True,
+    )
+    url = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(50):
+            try:
+                urllib.request.urlopen(f"{url}/api/health", timeout=2)
+                break
+            except OSError:
+                time.sleep(0.2)
+        yield url
+    finally:
+        subprocess.run(["podman", "rm", "-f", "-t", "2", name], capture_output=True)
+
+
+@pytest.fixture(scope="module")
+def resources(api):
+    """A team of its own, with an inventory and a project."""
+    n = uuid.uuid4().hex[:6]
+    team = api.call("POST", "/teams", {"organization_id": api.team["organization_id"], "name": f"UI {n}"})
+    owner = {"team_id": team["id"]}
+    inv = api.call("POST", "/inventories", {"name": f"ui-{n}", **owner})
+    api.call("POST", f"/inventories/{inv['id']}/hosts", {"name": "unused", "address": "192.0.2.1"})
+    proj = api.call("POST", "/projects", {"name": f"ui-{n}", "path": str(HERE / "project"), **owner})
+    return {
+        "n": n,
+        "team": team["name"],
+        "inventory": inv["name"],
+        "project": proj["name"],
+        "team_id": team["id"],
+        "inventory_id": inv["id"],
+        "project_id": proj["id"],
+    }
+
+
+@pytest.fixture(scope="module")
+def page(ui, api):
+    """A browser page on the UI, one per test file; its console errors in page.problems."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch()
+        pg = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()  # tabs: context.new_page()
+        pg.set_default_timeout(15000)
+        # Console errors (CSP violations among them) and uncaught exceptions. Failed
+        # requests are left out: the tests cause a 401 and a 409 on purpose.
+        pg.problems = []
+        pg.on(
+            "console",
+            lambda m: (
+                pg.problems.append(m.text)
+                if m.type == "error" and not m.text.startswith("Failed to load resource")
+                else None
+            ),
+        )
+        pg.on("pageerror", lambda e: pg.problems.append(str(e)))
+        pg.goto(ui)
+        yield pg
+        browser.close()

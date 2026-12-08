@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "httpx2"]
+test = ["pytest", "pytest-xdist", "httpx2"]
 
 [build-system]
 requires = ["setuptools>=77"]
