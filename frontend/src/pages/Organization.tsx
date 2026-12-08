@@ -111,7 +111,9 @@ export function OrganizationPage() {
         <EmptyState titleText="No organization" headingLevel="h1" icon={tonedIcon("organization")}>
           {me?.is_admin ? (
             <EmptyStateFooter>
-              <Button onClick={() => navigate("/organization/new")}>New organization</Button>
+              <Button icon={<PlusIcon />} onClick={() => navigate("/organization/new")}>
+                New organization
+              </Button>
             </EmptyStateFooter>
           ) : (
             <EmptyStateBody>You aren't a member of any organization yet.</EmptyStateBody>

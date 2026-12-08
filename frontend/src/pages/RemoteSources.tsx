@@ -20,6 +20,7 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
@@ -239,7 +240,7 @@ export function RemoteSourcesPage() {
               </Button>
             )}
             {mayCreate && (
-              <Button onClick={() => navigate("/library/remote-sources/new")}>
+              <Button icon={<PlusIcon />} onClick={() => navigate("/library/remote-sources/new")}>
                 New remote source
               </Button>
             )}

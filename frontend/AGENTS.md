@@ -165,7 +165,7 @@ only layout and padding.
 ## Page frame
 
 - Every page: `PageSection`s on the page backdrop (no PatternFly sheet), a large `h1` with a one-line description
-  below it, the page's actions top right.
+  below it, the page's actions top right. A list's "New …" button is primary with the plus icon (`PlusIcon`).
 - Object pages: the name with its status badge, a description and owner line, the main action plus secondary
   actions, then tabs. **Tabs are in the URL** (`?tab=`), like every other state worth linking.
 - **The way back is the shell's breadcrumb, never a back link** (since 2026-11-27): object and form pages call

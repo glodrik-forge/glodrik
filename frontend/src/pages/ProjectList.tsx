@@ -19,6 +19,7 @@ import {
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import FolderIcon from "@patternfly/react-icons/dist/esm/icons/folder-icon";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
+import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -239,7 +240,11 @@ export function ProjectsPage() {
                 Sync all
               </Button>
             )}
-            {mayCreate && <Button onClick={() => navigate("/projects/new")}>New project</Button>}
+            {mayCreate && (
+              <Button icon={<PlusIcon />} onClick={() => navigate("/projects/new")}>
+                New project
+              </Button>
+            )}
           </Flex>
         </Flex>
         {all.length > 0 && (
