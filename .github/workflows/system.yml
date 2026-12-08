@@ -86,7 +86,7 @@ jobs:
           SSO: ${{ matrix.part.sso }}
         run: |
           if [[ $SSO == true ]]; then python dev/dev.py up; else python dev/dev.py up --no-sso; fi
-      # The cache keys: an image's files, and the week, so the base images don't get old.
+      # The cache keys: an image's files without its docs, and the week, so the base images don't get old.
       - name: The week
         id: week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
@@ -96,14 +96,16 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/images/management-ee.tar.zst
-          key: image-management-ee-${{ steps.week.outputs.week }}-${{ hashFiles('management-ee/**') }}
+          key: >-
+            image-management-ee-${{ steps.week.outputs.week }}-${{ hashFiles('management-ee/**',
+            '!management-ee/*.md') }}
       - name: Cached broker
         id: broker
         if: inputs.cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/images/broker.tar.zst
-          key: image-broker-${{ steps.week.outputs.week }}-${{ hashFiles('broker/**') }}
+          key: image-broker-${{ steps.week.outputs.week }}-${{ hashFiles('broker/**', '!broker/*.md') }}
       - name: Cached backend
         id: api
         if: inputs.cache
@@ -129,7 +131,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/images/frontend.tar.zst
-          key: image-frontend-${{ steps.week.outputs.week }}-${{ hashFiles('frontend/**') }}
+          key: image-frontend-${{ steps.week.outputs.week }}-${{ hashFiles('frontend/**', '!frontend/*.md') }}
       - name: Build or load the images, all at once
         env:
           UI: ${{ matrix.part.ui }}

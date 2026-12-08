@@ -383,12 +383,13 @@ def test_links_out_of_the_project_are_refused(api, git, inventory):
         },
     )
     job = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    git.commit("4", remove=("escape",))  # the next tests' commits without it, whichever runs next
     assert job["status"] == "error" and "escape" in job["error"], job
 
 
 def test_update_on_launch_and_template_branch(api, git, inventory):
     """Launches sync first and run the commit fetched; a template's branch leaves the project alone."""
-    main1 = git.commit("5", remove=("escape",))
+    main1 = git.commit("5")
     cred = api.call(
         "POST",
         "/credentials",
@@ -855,7 +856,7 @@ def test_workers_copy_the_sync_workers_clone(api, git, inventory, second_worker)
     jobs go to it once the stack's worker is disabled. A copy failing all attempts takes it down, its job
     waits with a reason, and a resync brings it back and runs the job."""
     log = second_worker["log"]
-    git.commit("9", remove=("escape",))
+    git.commit("9")
     cred = api.call(
         "POST",
         "/credentials",
@@ -1007,7 +1008,6 @@ def test_requirements_become_a_content_commit(api, git, inventory, tmp_path):
             "collections/requirements.yml": f"collections:\n  - name: {files_url}/test-demo-latest.tar.gz\n    type: url\n",  # noqa: E501
             "roles/requirements.yml": f"- src: {files_url}/myrole.tar.gz\n  name: myrole\n",
         },
-        remove=("escape",),
     )
     cred = api.call(
         "POST",

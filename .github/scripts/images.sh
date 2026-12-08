@@ -23,11 +23,11 @@ tag() {
 }
 
 one() {
-  local name=$1 file="$dir/$1.tar.zst" image
+  local name=$1 file="$dir/$1.tar.zst" image start=$SECONDS
   image=$(tag "$name")
   if [[ -f $file ]]; then
     zstd -dc "$file" | podman load -q
-    echo "$name: loaded from the cache"
+    echo "$name: loaded from the cache in $((SECONDS - start)) s"
     return
   fi
   case $name in
@@ -36,7 +36,7 @@ one() {
     *) podman build -q -t "$image" "$name" ;;
   esac
   podman save "$image" | zstd -q -T0 -3 -o "$file"
-  echo "$name: built"
+  echo "$name: built in $((SECONDS - start)) s"
 }
 
 names=("$@")
