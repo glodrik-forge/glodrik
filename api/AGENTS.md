@@ -24,9 +24,11 @@ Adds to the [repository's rules](../AGENTS.md). What the API does, its settings,
 ```sh
 ../dev/dev.py up                                  # PostgreSQL, Valkey and Keycloak
 set -a; . ~/.local/state/glodrik-dev/env; set +a
-.venv/bin/pytest                                  # a throwaway database per run
+.venv/bin/pytest -n auto --dist loadfile          # a throwaway database per session, one session per CPU
 mypy --python-executable .venv/bin/python         # mypy from requirements-lint.txt
 ```
 
 Set up `.venv` as `README.md` says. Run single test files while working (`.venv/bin/pytest tests/test_jobs.py`), the
-whole suite once at the end. Changes that reach the worker or the UI also need the system tests (`../tests/AGENTS.md`).
+whole suite once at the end, side by side as above (CI runs it so). Tests in different files may share a session:
+one that registers workers or reads organization-wide lists cleans up after itself or uses an organization of its
+own. Changes that reach the worker or the UI also need the system tests (`../tests/AGENTS.md`).

@@ -22,7 +22,7 @@ python3.15 -m venv .venv && .venv/bin/pip install -e '.[test]'
 .venv/bin/python -m glodrik_api            # http://127.0.0.1:8000/api/docs
 ```
 
-Run `.venv/bin/pytest` from this directory in a separate terminal with the development environment loaded.
+Run `.venv/bin/pytest` from this directory in a separate terminal with the development environment loaded; `.venv/bin/pytest -n auto --dist loadfile` runs the files side by side, one session per CPU, each with its own database (as CI does).
 The tests use a throwaway database.
 
 ## Where it listens

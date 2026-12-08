@@ -20,6 +20,15 @@ from test_resources import api, setup, uid  # noqa: F401 - fixtures
 SOURCE = "ssh://glodrik@infra01/"
 
 
+@pytest.fixture(autouse=True)
+def _only_w_afterwards(api):  # noqa: F811
+    """The workers a test registers go again: they'd stay online and get other tests' jobs."""
+    yield
+    for x in api.get("/workers"):
+        if x["name"] != "w":
+            api.delete(f"/workers/{x['id']}")
+
+
 def beat(client, worker, name, role="playbooks", **extra) -> dict:
     r = client.post(f"/api/internal/workers/{name}/heartbeat", json={"role": role, **extra}, headers=worker)
     assert r.status_code == 200, r.text

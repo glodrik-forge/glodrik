@@ -25,4 +25,6 @@ tests/.venv/bin/pytest tests/system/test_projects.py      # the files the change
 tests/.venv/bin/pytest tests/system                       # all, once at the end of a change that needs it
 ```
 
-They take a while and need rootless podman: run the files that cover the change while working.
+They take a while and need rootless podman: run the files that cover the change while working. CI runs them in three
+jobs side by side (`.github/workflows/system.yml`): `test_projects.py`, `test_ui.py` and the rest; a new file goes
+with the rest unless that job gets much longer than the others.

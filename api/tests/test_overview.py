@@ -9,13 +9,38 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import update
 
 from glodrik_api import models as m
-from test_projects import git, scm  # noqa: F401 - fixtures
-from test_resources import api, setup  # noqa: F401 - fixtures
+from test_resources import api, uid  # noqa: F401 - fixtures
 
 WEEK = datetime(2021, 3, 1, tzinfo=UTC)  # a Monday
+
+
+@pytest.fixture
+def git(api):  # noqa: F811
+    """A git project and its template in an organization of their own: what needs attention there is theirs
+    alone, whichever tests run in the same session."""
+    org = api.post("/organizations", {"name": f"Overview {uid()}"})
+    team = {"team_id": api.post("/teams", {"organization_id": org["id"], "name": "Ops"})["id"]}
+    inv = api.post("/inventories", {"name": f"inv-{uid()}", **team})
+    ee = api.post("/execution-environments", {"name": f"ee-{uid()}", "image": "ee:latest", **team})
+    project = api.post(
+        "/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/infra.git", "branch": "main", **team}
+    )
+    template = api.post(
+        "/templates",
+        {
+            "name": f"git-{uid()}",
+            "project_id": project["id"],
+            "playbook": "site.yml",
+            "inventory_id": inv["id"],
+            "execution_environment_id": ee["id"],
+            **team,
+        },
+    )
+    return {"project": project, "template": template}
 
 
 def add(client, git, status, at, took=60.0, kind="playbook", failed_task=None, error=None):

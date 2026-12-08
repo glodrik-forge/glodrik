@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# The system and UI tests, for ci.yml and release.yml.
+# The system and UI tests, for ci.yml and release.yml: in three jobs side by side, each with its own stack (the
+# UI tests build on each other in one browser page, so each file stays whole). About the same time each.
 name: System tests
 
 "on":
@@ -16,11 +17,21 @@ permissions: {}
 
 jobs:
   system:
-    name: System and UI tests
+    name: System tests (${{ matrix.part.name }})
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: projects
+            tests: tests/system/test_projects.py
+          - name: UI
+            tests: tests/system/test_ui.py
+          - name: the rest
+            tests: tests/system --ignore=tests/system/test_projects.py --ignore=tests/system/test_ui.py
     defaults:
       run:
         shell: bash
@@ -43,15 +54,20 @@ jobs:
           worker/.venv/bin/pip install --quiet --no-deps -e worker
           python -m venv tests/.venv
           tests/.venv/bin/pip install --quiet --require-hashes -r tests/system/requirements.txt
-          tests/.venv/bin/playwright install --with-deps chromium
+      - name: Install the browser
+        if: matrix.part.name == 'UI'
+        run: tests/.venv/bin/playwright install --with-deps chromium
       - name: Start the development services
         run: python dev/dev.py up
       - name: Build the images the tests run
         run: |
           podman build -q -t localhost/glodrik-management-ee:test management-ee
           podman build -q -t localhost/glodrik-broker:latest broker
-          podman build -q -t localhost/glodrik-frontend:latest frontend
       - name: pytest, with the backend and the worker in their images
-        run: GLODRIK_TEST_IMAGES=1 tests/.venv/bin/pytest tests/system
+        env:
+          TESTS: ${{ matrix.part.tests }}
+        run: |
+          read -ra tests <<< "$TESTS"  # a path and its options
+          GLODRIK_TEST_IMAGES=1 tests/.venv/bin/pytest "${tests[@]}"
 
 ...
