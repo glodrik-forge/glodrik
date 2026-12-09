@@ -63,7 +63,7 @@ import { VarsView } from "../components/VarsField";
 import { runIcon } from "../kindIcons";
 import { syncResultText } from "../library";
 import { MeContext } from "../me";
-import { outputRows } from "../outputLines";
+import { outputRows, paint } from "../outputLines";
 import { streamEvents } from "../sse";
 import { SECRET } from "../survey";
 import { pathLabel } from "../tree";
@@ -254,7 +254,7 @@ export function Output({
   // A task's error with "\n" in its message: a click on it shows the line breaks, another hides them.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const rows = useMemo(() => outputRows(events, expanded), [events, expanded]);
-  const lines = useMemo(() => rows.map((r) => r.text), [rows]);
+  const lines = useMemo(() => rows.map(paint), [rows]);
   const rowAt = (target: EventTarget) => {
     const item = (target as Element).closest?.(".pf-v6-c-log-viewer__list-item");
     const number = Number(item?.querySelector(".pf-v6-c-log-viewer__index")?.textContent);
@@ -273,6 +273,7 @@ export function Output({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the text stays readable either way */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above */}
       <div
+        className="glodrik-output"
         onMouseMove={(e) => {
           const key = rowAt(e.target)?.key;
           e.currentTarget.style.cursor = key ? "pointer" : "";
@@ -298,6 +299,7 @@ export function Output({
           height={600}
           theme="dark"
           isTextWrapped
+          useAnsiClasses
           scrollToRow={follow ? lines.length : undefined}
         />
       </div>

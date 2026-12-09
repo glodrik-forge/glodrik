@@ -165,6 +165,11 @@ def test_job_tabs_and_filters(page):
     page.get_by_role("row").filter(has_text=re.compile("successful", re.I)).first.get_by_role("link").first.click()
     output = page.locator(".pf-v6-c-log-viewer")
     expect(output).to_contain_text("greeting=servus", timeout=30000)
+    # Results in their colours, as Ansible shows them; in the recap only the counts above 0.
+    expect(output.locator(".ansi-green-fg", has_text="ok: [localhost]").first).to_be_visible()
+    recap = output.locator(".pf-v6-c-log-viewer__list-item", has_text="ok=2")
+    expect(recap.locator(".ansi-green-fg", has_text="ok=2")).to_be_visible()
+    expect(recap.locator("[class*=ansi-]", has_text="failed=0")).to_have_count(0)
     # The results donut (Glodrik's chart kit): drawn, with its legend and the total in the middle.
     donut = page.locator(".glodrik-donut")
     expect(donut.get_by_role("img", name=re.compile("Task results"))).to_be_visible()
@@ -273,6 +278,7 @@ def test_task_error_line_breaks(page, ui, api, resources):
     lines = page.locator(".pf-v6-c-log-viewer__list-item")
     fatal = lines.filter(has_text="fatal: [localhost]: FAILED!")
     expect(fatal).to_contain_text(r"failing on purpose\nfor the job pages", timeout=30000)
+    expect(fatal.locator(".ansi-red-fg")).to_be_visible()
     expect(lines.filter(has_text=re.compile(r'^\d+for the job pages"\}$'))).to_have_count(0)
     fatal.click()
     expect(lines.filter(has_text=re.compile(r'^\d+for the job pages"\}$'))).to_have_count(1)

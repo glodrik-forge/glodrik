@@ -125,6 +125,14 @@
   --glodrik-chart-error: var(--glodrik-chart-dark-danger);
   --glodrik-result-skipped: var(--glodrik-kind-automation);
   --glodrik-result-ignored: var(--glodrik-chart-teal);
+  /* A job's output (job.css): always on the log viewer's dark background, so the dark theme's values in both. */
+  --glodrik-output-ok: #65b76b;
+  --glodrik-output-changed: #f0b450;
+  --glodrik-output-failed: #ff6865;
+  --glodrik-output-unreachable: #c4525a;
+  --glodrik-output-skipped: #5aa7ff;
+  --glodrik-output-ignored: #4fc1c1;
+  --glodrik-output-warning: var(--glodrik-output-changed);
   /* Comparing runs: an output line the other run doesn't have. */
   --glodrik-compare-marked-bg: var(--glodrik-result-changed-bg);
   /* The audit log's categories. */

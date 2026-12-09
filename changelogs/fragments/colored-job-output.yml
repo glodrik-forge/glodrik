@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - >-
+      A job's output shows task results in their colours, as the results' badges do: ok green, changed amber,
+      failed red, unreachable dark red, skipped blue and ignored teal; warnings amber and errors red. The recap
+      colours each count above 0 and each host by its worst result. Jobs that already ran show their colours too.
+...
