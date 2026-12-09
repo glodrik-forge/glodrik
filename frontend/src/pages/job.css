@@ -7,3 +7,25 @@
 .glodrik-output-task {
   width: 13rem;
 }
+/* The output's colours (outputLines.ts paints the lines in ANSI colours; the log viewer makes them classes). */
+.glodrik-output .ansi-green-fg {
+  color: var(--glodrik-output-ok);
+}
+.glodrik-output .ansi-yellow-fg {
+  color: var(--glodrik-output-changed);
+}
+.glodrik-output .ansi-red-fg {
+  color: var(--glodrik-output-failed);
+}
+.glodrik-output .ansi-bright-red-fg {
+  color: var(--glodrik-output-unreachable);
+}
+.glodrik-output .ansi-blue-fg {
+  color: var(--glodrik-output-skipped);
+}
+.glodrik-output .ansi-cyan-fg {
+  color: var(--glodrik-output-ignored);
+}
+.glodrik-output .ansi-bright-yellow-fg {
+  color: var(--glodrik-output-warning);
+}
