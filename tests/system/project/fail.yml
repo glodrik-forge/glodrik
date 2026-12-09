@@ -5,5 +5,5 @@
   tasks:
     - name: Fail
       ansible.builtin.fail:
-        msg: failing on purpose
+        msg: "failing on purpose\nfor the job pages"
 ...

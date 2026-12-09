@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - >-
+      A job's output shows a task result's message with its line breaks when you click its line, such as a failed
+      task's ``"msg": "first\nsecond"``; another click shows it as one line again.
+...

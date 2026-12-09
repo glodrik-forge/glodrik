@@ -63,6 +63,7 @@ import { VarsView } from "../components/VarsField";
 import { runIcon } from "../kindIcons";
 import { syncResultText } from "../library";
 import { MeContext } from "../me";
+import { outputRows } from "../outputLines";
 import { streamEvents } from "../sse";
 import { SECRET } from "../survey";
 import { pathLabel } from "../tree";
@@ -250,10 +251,15 @@ export function Output({
     return () => ctl.abort();
   }, [jobId, query]);
 
-  const lines = useMemo(
-    () => events.flatMap((e) => (e.stdout ? e.stdout.split(/\r?\n/) : [])),
-    [events],
-  );
+  // A task's error with "\n" in its message: a click on it shows the line breaks, another hides them.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const rows = useMemo(() => outputRows(events, expanded), [events, expanded]);
+  const lines = useMemo(() => rows.map((r) => r.text), [rows]);
+  const rowAt = (target: EventTarget) => {
+    const item = (target as Element).closest?.(".pf-v6-c-log-viewer__list-item");
+    const number = Number(item?.querySelector(".pf-v6-c-log-viewer__index")?.textContent);
+    return number ? rows[number - 1] : undefined;
+  };
   const placeholder = deleted
     ? "(the output was deleted after the retention period; the summaries remain)"
     : finished
@@ -264,14 +270,37 @@ export function Output({
   return (
     <>
       {error && <Alert variant="warning" isInline title={`Live output stopped: ${error}`} />}
-      <LogViewer
-        data={lines.length ? lines : [placeholder]}
-        hasLineNumbers
-        height={600}
-        theme="dark"
-        isTextWrapped
-        scrollToRow={follow ? lines.length : undefined}
-      />
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the text stays readable either way */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above */}
+      <div
+        onMouseMove={(e) => {
+          const key = rowAt(e.target)?.key;
+          e.currentTarget.style.cursor = key ? "pointer" : "";
+          e.currentTarget.title = key
+            ? expanded.has(key)
+              ? "Hide line breaks"
+              : "Show line breaks"
+            : "";
+        }}
+        onClick={(e) => {
+          const key = rowAt(e.target)?.key;
+          if (!key || window.getSelection()?.toString()) return;
+          setExpanded((prev) => {
+            const next = new Set(prev);
+            if (!next.delete(key)) next.add(key);
+            return next;
+          });
+        }}
+      >
+        <LogViewer
+          data={lines.length ? lines : [placeholder]}
+          hasLineNumbers
+          height={600}
+          theme="dark"
+          isTextWrapped
+          scrollToRow={follow ? lines.length : undefined}
+        />
+      </div>
     </>
   );
 }

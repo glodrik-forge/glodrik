@@ -253,6 +253,34 @@ def test_job_page_shows_who_launched(page, api):
     expect(page.get_by_role("region", name="Run")).to_contain_text(f"Launched by{api.username}")  # the Run card
 
 
+def test_task_error_line_breaks(page, ui, api, resources):
+    """A failed task's message with "\\n" in the output: a click on its line shows the line breaks, another hides
+    them."""
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Fails {resources['n']}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "inventory_id": resources["inventory_id"],
+            "playbook": "fail.yml",
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    job = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    page.goto(f"{ui}/jobs/{job['id']}")
+    lines = page.locator(".pf-v6-c-log-viewer__list-item")
+    fatal = lines.filter(has_text="fatal: [localhost]: FAILED!")
+    expect(fatal).to_contain_text(r"failing on purpose\nfor the job pages", timeout=30000)
+    expect(lines.filter(has_text=re.compile(r'^\d+for the job pages"\}$'))).to_have_count(0)
+    fatal.click()
+    expect(lines.filter(has_text=re.compile(r'^\d+for the job pages"\}$'))).to_have_count(1)
+    expect(fatal).not_to_contain_text(r"\n")
+    lines.filter(has_text=re.compile(r'^\d+for the job pages"\}$')).click()
+    expect(fatal).to_contain_text(r"failing on purpose\nfor the job pages")
+
+
 def test_compare_runs(page, ui, api, resources):
     """Two runs of a template: the job page compares with the run before, the page shows the extra variable that
     differs, the grid with all results, and a cell's output of both runs with the differing line marked; two runs
