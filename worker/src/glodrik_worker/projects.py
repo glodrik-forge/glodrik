@@ -44,7 +44,8 @@ from urllib.parse import quote
 
 import yaml
 
-from . import catalog, tags
+from . import catalog, containers, images, tags
+from .containers import podman
 from .mask import Masker
 from .spec import REF_RE, UUID_RE, SpecError, Submodule, SyncSpec, submodule_path
 
@@ -90,10 +91,6 @@ class MissingCommit(ProjectError):
 
 class SourceMissing(ProjectError):
     """The sync worker has no clone of the project: the project needs a sync, the copying worker is fine."""
-
-
-def podman() -> str:
-    return os.environ.get("GLODRIK_PODMAN", "podman")
 
 
 # Glodrik's management EE (management-ee/ in the repository), tagged like the broker image until releases
@@ -262,7 +259,7 @@ def sync_command(spec: SyncSpec, eedir: Path, cache: Path, ee_uid: int) -> list[
         "--rm",
         "--name",
         f"glodrik-job-{spec.job_id}-sync",
-        "--pull=never",
+        containers.OWN_IMAGE_PULL,
         *direct,
         "--userns",
         f"keep-id:uid={ee_uid},gid={ee_uid}",
@@ -316,7 +313,7 @@ def _run_sync(
     on_event: Callable[[dict], None] | None = None,
     canceled: Callable[[], bool] | None = None,
 ) -> SyncResult:
-    from .runner import EventFollower, Stopper, _copy_masked, image_digest
+    from .runner import EventFollower, Stopper, _copy_masked
 
     cache = project_cache(spec.project_id)
     eedir = jobdir / "ee"
@@ -326,12 +323,7 @@ def _run_sync(
         secrets.append(quote(spec.proxy.password, safe=""))  # as it appears in the proxy URL
     masker = Masker(secrets, spec.mask_patterns)
     follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
-    proc = subprocess.Popen(
-        sync_command(spec, eedir, cache, ee_uid),
-        stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
-        stderr=subprocess.STDOUT,
-        text=stream is not None,
-    )
+    proc = containers.start(sync_command(spec, eedir, cache, ee_uid), jobdir, stream)
     copier = None
     if stream is not None:
         copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker), daemon=True)
@@ -378,8 +370,10 @@ def _run_sync(
             found = catalog.scan(cache / "repo", cache / ".install" if content else None)
             tags.add(found["playbooks"], cache, ee_uid, management_ee(), podman(), bool(content), spec.job_id)
             playbooks = [pb["path"] for pb in found["playbooks"]]
-    else:
+    elif status_file.exists():
         error = sync_failure_reason(follower.events)
+    else:
+        error = containers.failure(jobdir, proc.returncode, masker)
     shutil.rmtree(cache / ".install", ignore_errors=True)  # listed above; the content commit has it
     ok = status == "successful"
     return SyncResult(
@@ -388,7 +382,7 @@ def _run_sync(
         events=follower.events,
         revision=revision if ok else None,
         playbooks=playbooks,
-        ee_digest=image_digest(management_ee()),
+        ee_digest=images.digest(management_ee()),
         submodules=submodules or [],
         content=content if ok else None,
         error=error,
@@ -589,7 +583,7 @@ def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, wha
         "-i",
         "--network",
         "none",
-        "--pull=never",
+        containers.OWN_IMAGE_PULL,
         "--userns",
         f"keep-id:uid={ee_uid},gid={ee_uid}",
         "--env",
@@ -737,7 +731,7 @@ def ee_command(cache: Path, ee_uid: int, argv: list[str]) -> list[str]:
         "-i",
         "--network",
         "none",
-        "--pull=never",
+        containers.OWN_IMAGE_PULL,
         "--userns",
         f"keep-id:uid={ee_uid},gid={ee_uid}",
         "--env",

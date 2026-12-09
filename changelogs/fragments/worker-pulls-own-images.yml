@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+bugfixes:
+  - >-
+      Workers pull the connection broker's and the management EE's images again when they are missing, for example
+      after ``podman image prune -a``; before, every job and sync failed with podman exit status 125.
+  - >-
+      When podman can't start a job's, a sync's or a Library job's container, the error shows podman's own message,
+      such as a missing image or a registry it can't reach, instead of only its exit status.
+...

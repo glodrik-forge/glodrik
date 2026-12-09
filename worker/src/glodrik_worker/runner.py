@@ -35,12 +35,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import gatecheck, projects, telemetry
+from . import containers, gatecheck, projects, telemetry
 from . import images as images_mod
 from . import requirements as requirements_mod
 from . import scope as scope_mod
 from . import upload as upload_mod
 from . import vault as vault_mod
+from .containers import podman
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
 from .jobdir import (
     BROKER_ROOT,
@@ -63,10 +64,6 @@ BROKER_UID = 65532
 EE_USERNS = f"keep-id:uid={EE_UID},gid={EE_UID}"
 BROKER_USERNS = f"keep-id:uid={BROKER_UID},gid={BROKER_UID}"
 BROKER_READY_TIMEOUT = 120
-
-
-def podman() -> str:
-    return os.environ.get("GLODRIK_PODMAN", "podman")
 
 
 def broker_image() -> str:
@@ -209,11 +206,6 @@ def delegates_cmd(spec: JobSpec, eedir: Path) -> list[str] | None:
     if pattern is None:
         return None
     return _in_ee(spec, eedir) + ["ansible", "-i", f"{EE_ROOT}/inventory/hosts.json", "--list-hosts", "--", pattern]
-
-
-def image_digest(image: str) -> str | None:
-    r = subprocess.run([podman(), "image", "inspect", "--format", "{{.Digest}}", image], capture_output=True, text=True)
-    return (r.stdout.strip() or None) if r.returncode == 0 else None
 
 
 class EventFollower:
@@ -511,14 +503,14 @@ def run(
         shared.mkdir(mode=0o700)
 
         # 3. Broker, then the EE in the broker's network namespace.
-        subprocess.run(
+        containers.run(
             [
                 podman(),
                 "run",
                 "-d",
                 "--name",
                 broker,
-                "--pull=never",
+                containers.OWN_IMAGE_PULL,
                 "--userns",
                 BROKER_USERNS,
                 "--user",
@@ -531,8 +523,7 @@ def run(
                 f"{shared}:{SHARED_ROOT}:Z",
                 broker_image(),
             ],
-            check=True,
-            capture_output=True,
+            "starting the connection broker",
         )
         broker_status = wait_for_broker(broker, shared)
 
@@ -549,7 +540,7 @@ def run(
                 broker_status=broker_status,
                 warnings=warnings,
             )
-        proc = subprocess.Popen(
+        proc = containers.start(
             [
                 podman(),
                 "run",
@@ -579,9 +570,8 @@ def run(
                 spec.playbook,
                 *(["--limit", spec.limit] if spec.limit else []),
             ],
-            stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
-            stderr=subprocess.STDOUT,
-            text=stream is not None,
+            jobdir,
+            stream,
         )
         copier = None
         if stream is not None:
@@ -611,10 +601,11 @@ def run(
             rc=rc,
             status=status,
             events=follower.events,
-            ee_digest=image_digest(spec.ee_image),
+            ee_digest=images_mod.digest(spec.ee_image),
             scope=sorted(planned),
             broker_status=broker_status,
-            error=stopper.error(spec.timeout),
+            error=stopper.error(spec.timeout)
+            or (None if status_file.exists() else containers.failure(jobdir, proc.returncode, masker)),
             warnings=warnings,
         )
     finally:

@@ -62,7 +62,7 @@ from typing import Any
 
 import valkey
 
-from . import gatecheck, images, metricpoints, preview, projects, runner, telemetry
+from . import containers, gatecheck, images, metricpoints, preview, projects, runner, telemetry
 from .mask import Masker
 from .spec import InventorySyncSpec, JobSpec, LibraryImportSpec, LibrarySyncSpec, Registry, SyncSpec, parse_any
 
@@ -672,7 +672,7 @@ class Inspector(threading.Thread):
                 registry,
                 workdir,
                 [
-                    runner.podman(),
+                    containers.podman(),
                     "run",
                     "--rm",
                     "--network",

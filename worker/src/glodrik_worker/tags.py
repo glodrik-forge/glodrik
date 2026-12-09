@@ -19,6 +19,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from .containers import OWN_IMAGE_PULL
 from .jobdir import CONTENT_DIR, DEFAULT_COLLECTIONS, DEFAULT_ROLES
 
 BATCH_TIMEOUT = 180
@@ -104,7 +105,7 @@ def command(
         name,
         "--network",
         "none",
-        "--pull=never",
+        OWN_IMAGE_PULL,
         "--userns",
         f"keep-id:uid={ee_uid},gid={ee_uid}",
         "-v",
