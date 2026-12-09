@@ -18,7 +18,7 @@ EnvironmentFile=%h/.config/glodrik/worker.env
 SecurityLabelType=container_engine_t
 Unmask=ALL
 AddDevice=/dev/net/tun
-Tmpfs=/run/glodrik:rw,mode=0700,U
+Tmpfs=/run/user/65532:rw,mode=0700,U
 Volume=glodrik-worker.volume:/var/lib/glodrik
 # Logins for pulling Glodrik's own images (setup.sh copies them from ~/.config/containers/auth.json).
 Volume=%h/.config/glodrik/registry-auth.json:/etc/glodrik/registry-auth.json:ro,Z

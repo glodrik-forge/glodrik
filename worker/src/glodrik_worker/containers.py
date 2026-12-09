@@ -38,10 +38,10 @@ class PodmanError(subprocess.SubprocessError):
 
 def message(text: str, lines: int = 3) -> str:
     """The last lines of a container's output, on one line; podman's own last "Error:" line if it has one (not the
-    retries before it)."""
+    retries before it), with up to lines more after it (pasta's reason follows "pasta failed with exit code 1:")."""
     said = [line.strip() for line in text.strip().splitlines() if line.strip()]
-    errors = [line for line in said if line.startswith("Error: ")]
-    return errors[-1] if errors else " ".join(said[-lines:])
+    errors = [i for i, line in enumerate(said) if line.startswith("Error: ")]
+    return " ".join(said[errors[-1] : errors[-1] + 1 + lines] if errors else said[-lines:])
 
 
 def run(cmd: list[str], what: str, **kwargs) -> subprocess.CompletedProcess[str]:

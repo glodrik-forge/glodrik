@@ -110,7 +110,7 @@ WORKER_CONTAINER = [
     "--device",
     "/dev/net/tun",
     "--tmpfs",
-    "/run/glodrik:rw,mode=0700,U",
+    "/run/user/65532:rw,mode=0700,U",
 ]
 
 

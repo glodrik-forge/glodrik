@@ -32,6 +32,8 @@ def podman_fails(monkeypatch, tmp_path):
 def test_message_is_podmans_error_not_its_retries():
     assert containers.message(GONE) == "Error: localhost/glodrik-management-ee:latest: image not known"
     assert containers.message("one\n\ntwo\nthree\nfour\n") == "two three four"
+    pasta = "Error: pasta failed with exit code 1:\nNo routable interface\n"
+    assert containers.message(pasta) == "Error: pasta failed with exit code 1: No routable interface"
 
 
 def test_run_raises_with_podmans_message(podman_fails):

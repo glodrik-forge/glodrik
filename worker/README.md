@@ -21,7 +21,7 @@ GLODRIK_DEV_CA=/path/to/user_ca .venv/bin/python -m glodrik_worker run spec.json
 |---|---|
 | `GLODRIK_DEV_CA` | Development CA key for standalone `run`. With `serve`, the API signs gateway certificates. |
 | `GLODRIK_BROKER_IMAGE` | Default `localhost/glodrik-broker:latest` |
-| `GLODRIK_JOB_ROOT` | Default `$XDG_RUNTIME_DIR/glodrik/jobs`, a tmpfs (in the image: `/run/glodrik/jobs`) |
+| `GLODRIK_JOB_ROOT` | Default `$XDG_RUNTIME_DIR/glodrik/jobs`, a tmpfs (in the image: `/run/user/65532/glodrik/jobs`) |
 | `GLODRIK_EE_UID` | The EE's UID, default 1000. The broker runs as 65532; both map to the worker's own user. |
 | `GLODRIK_PODMAN` | Default `podman` |
 
@@ -76,7 +76,7 @@ broker, the management EE) and the projects' clones are in a volume:
 ```sh
 podman run -d --name glodrik-worker --env-file worker.env --network host \
     --security-opt label=type:container_engine_t --security-opt unmask=ALL --device /dev/net/tun \
-    --tmpfs /run/glodrik:rw,mode=0700,U -v glodrik-worker:/var/lib/glodrik \
+    --tmpfs /run/user/65532:rw,mode=0700,U -v glodrik-worker:/var/lib/glodrik \
     localhost/glodrik-worker:latest
 ```
 
@@ -86,8 +86,8 @@ podman run -d --name glodrik-worker --env-file worker.env --network host \
 - `unmask=ALL`: podman inside masks the paths of `/proc` and `/sys` for its containers itself, and can't over the
   outer podman's masks.
 - `/dev/net/tun` for pasta, the jobs' network.
-- `/run/glodrik` (a tmpfs) is `XDG_RUNTIME_DIR`: the job directories (secrets included, `GLODRIK_JOB_ROOT`) and
-  podman's runtime files.
+- `/run/user/65532` (a tmpfs) is `XDG_RUNTIME_DIR`: the job directories (secrets included, `GLODRIK_JOB_ROOT`) and
+  podman's runtime files. The usual place, which AppArmor's profile for pasta (Ubuntu) allows its network namespaces in.
 - `/var/lib/glodrik`: podman's storage (`storage.conf`) and the clones (`GLODRIK_PROJECT_CACHE`).
 - The container's processes run under catatonit, which collects the processes podman leaves behind.
 - The jobs' containers share the worker's UTS namespace (`containers.conf`): inside a rootless container, they can't

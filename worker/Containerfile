@@ -23,9 +23,9 @@ RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 
      || echo 'glodrik:x:65532:65532:Glodrik worker:/var/lib/glodrik:/usr/sbin/nologin' >> /rootfs/etc/passwd) \
  && (grep -q ':65532:' /rootfs/etc/group || echo 'glodrik:x:65532:' >> /rootfs/etc/group) \
  && printf 'glodrik:1:65531\nglodrik:65533:3\n' | tee /rootfs/etc/subuid > /rootfs/etc/subgid \
- && mkdir -p /rootfs/var/lib/glodrik /rootfs/run/glodrik \
- && chown 65532:65532 /rootfs/var/lib/glodrik /rootfs/run/glodrik \
- && chmod 700 /rootfs/var/lib/glodrik /rootfs/run/glodrik
+ && mkdir -p /rootfs/var/lib/glodrik /rootfs/run/user/65532 \
+ && chown 65532:65532 /rootfs/var/lib/glodrik /rootfs/run/user/65532 \
+ && chmod 700 /rootfs/var/lib/glodrik /rootfs/run/user/65532
 COPY worker/containers.conf worker/storage.conf /rootfs/etc/containers/
 COPY worker/requirements.txt /tmp/requirements.txt
 RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
@@ -42,7 +42,7 @@ LABEL org.opencontainers.image.title="glodrik-worker" \
       org.opencontainers.image.description="Glodrik's worker" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 PYTHONUNBUFFERED=1 \
-    HOME=/var/lib/glodrik XDG_RUNTIME_DIR=/run/glodrik GLODRIK_JOB_ROOT=/run/glodrik/jobs \
+    HOME=/var/lib/glodrik XDG_RUNTIME_DIR=/run/user/65532 GLODRIK_JOB_ROOT=/run/user/65532/glodrik/jobs \
     GLODRIK_PROJECT_CACHE=/var/lib/glodrik/projects
 USER 65532:65532
 # The init that comes with podman: it collects the processes the inner podman leaves behind (conmon, pasta).
