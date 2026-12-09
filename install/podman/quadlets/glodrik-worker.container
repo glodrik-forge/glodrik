@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 [Unit]
 Description=Glodrik's worker
-Requires=podman.socket glodrik-valkey.service
-After=podman.socket glodrik-valkey.service glodrik-api.service
+Requires=glodrik-valkey.service
+After=glodrik-valkey.service glodrik-api.service
 Wants=glodrik-api.service
 
 [Container]
@@ -12,23 +12,21 @@ ContainerName=glodrik-worker
 HostName=glodrik-worker
 Network=glodrik.network
 EnvironmentFile=%h/.config/glodrik/worker.env
-# The worker starts the jobs' containers through this user's podman (worker/README.md, "In a container").
-# SELinux otherwise keeps containers away from the socket.
-UserNS=keep-id:uid=65532,gid=65532
-SecurityLabelDisable=true
-Volume=%t/podman:/run/podman
-# The same path inside as outside: podman looks for the jobs' files on the host.
-Volume=%t/glodrik/jobs:%t/glodrik/jobs
-Environment=GLODRIK_JOB_ROOT=%t/glodrik/jobs
-Volume=%h/.local/share/glodrik/projects:%h/.local/share/glodrik/projects
-Environment=GLODRIK_PROJECT_CACHE=%h/.local/share/glodrik/projects
+# The worker starts the jobs' containers with its own rootless podman, in this container (worker/README.md,
+# "In a container"): SELinux's type for container engines, the paths podman masks (the inner podman masks them
+# itself) and /dev/net/tun for the jobs' networks.
+SecurityLabelType=container_engine_t
+Unmask=ALL
+AddDevice=/dev/net/tun
+Tmpfs=/run/glodrik:rw,mode=0700,U
+Volume=glodrik-worker.volume:/var/lib/glodrik
+# Logins for pulling Glodrik's own images (setup.sh copies them from ~/.config/containers/auth.json).
+Volume=%h/.config/glodrik/registry-auth.json:/etc/glodrik/registry-auth.json:ro,Z
+Environment=REGISTRY_AUTH_FILE=/etc/glodrik/registry-auth.json
 # A stop lets the running job finish, for at most 5 minutes.
 StopTimeout=300
 
 [Service]
-# The first start with a new image can take minutes: podman copies it for the user mapping.
-TimeoutStartSec=900
-ExecStartPre=/usr/bin/mkdir -p %t/glodrik/jobs %h/.local/share/glodrik/projects
 Restart=always
 TimeoutStopSec=330
 

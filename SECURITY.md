@@ -33,6 +33,4 @@ that build.
 
 These are known and don't need a report:
 
-- The worker uses the host's podman socket to run jobs. Whoever takes over the worker container can therefore control
-  the host's containers. A worker without the socket is planned.
 - `install/podman/setup.sh` creates a self-signed certificate. It's meant for trying Glodrik, not for production.

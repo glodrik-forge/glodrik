@@ -9,6 +9,8 @@
 !worker/pyproject.toml
 !worker/requirements.txt
 !worker/src
+!worker/containers.conf
+!worker/storage.conf
 !cli/src
 **/__pycache__
 **/*.egg-info
