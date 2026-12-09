@@ -75,7 +75,7 @@ NETBOX = export(
             "ansible_port": 2222,
             "role": "web",
             "ansible_user": "root",
-            "ansible_connection": "local",
+            "ansible_connection": "ssh",
         },
         "db1.example.com": {"ansible_host": "10.0.0.21", "role": "db"},
     },
@@ -95,7 +95,10 @@ def test_sync_adds_hosts_and_groups(api, inv, db):
     src = add_source(api, inv, "netbox")
     changes = sync(db, src["id"], NETBOX)
     assert (changes.hosts_added, changes.groups_added) == (2, 2)
-    assert any("ansible_connection, ansible_user" in w for w in changes.warnings)
+    assert any(
+        "web1.example.com: ignored ansible_connection, ansible_user; ansible_connection only as local" in w
+        for w in changes.warnings
+    )
 
     hosts = hosts_by_name(api, inv)
     web = hosts["web1.example.com"]
@@ -813,8 +816,31 @@ def test_inventory_vars_come_first(api, inv, db, client, worker):
 
 
 def test_reserved_variables_are_listed(api):
-    names = api.get("/variables/reserved")
+    reserved = api.get("/variables/reserved")
+    names = reserved["names"]
     assert "ansible_user" in names and "ansible_connection" in names and names == sorted(names)
+    assert reserved["allowed"] == {"ansible_connection": "local"}
+
+
+def test_sync_keeps_a_local_connection(api, inv, db):
+    """A source's ansible_connection: local stays (as ansible-core 2.19 and later mark it, too); no warning."""
+    src = add_source(api, inv, "local")
+    changes = sync(db, src["id"], export({"localhost": {"ansible_connection": {"__ansible_unsafe": "local"}}}, {}))
+    assert changes.warnings == []
+    assert hosts_by_name(api, inv)["localhost"]["vars"] == {"ansible_connection": {"__ansible_unsafe": "local"}}
+
+
+def test_local_connection_is_the_one_allowed(api, inv):
+    """ansible_connection: local (the host runs in the EE) on hand-made hosts and groups; no other value."""
+    host = api.post(
+        f"/inventories/{inv['id']}/hosts",
+        {"name": "localhost", "address": "127.0.0.1", "vars": {"ansible_connection": "local"}},
+    )
+    assert host["vars"] == {"ansible_connection": "local"}
+    r = api.post(
+        f"/inventories/{inv['id']}/groups", {"name": "here", "vars": {"ansible_connection": "ssh"}}, expect=422
+    )
+    assert "ansible_connection only as local" in str(r)
 
 
 LOGINS = {

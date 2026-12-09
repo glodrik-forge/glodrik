@@ -41,4 +41,20 @@
       ansible.builtin.debug:
         msg: "{{ glodrik_inventory.stderr_lines }}"
       when: glodrik_inventory.stderr | default('') | length > 0
+
+    # ansible-inventory writes variables untemplated: addresses and ports that are templates, such as
+    # ansible_host: "{{ qemu_vm_ip }}", are rendered with each host's own variables, in Ansible's Python.
+    - name: Render templated addresses
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ glodrik_addresses.script }}"]
+        stdin: "{{ glodrik_addresses.request | to_json }}"
+        chdir: /runner/project
+      environment: "{{ lookup('ansible.builtin.file', '/runner/secrets/environment.json') | from_json }}"
+      register: glodrik_addresses_out
+      changed_when: false
+
+    - name: Addresses that couldn't be rendered
+      ansible.builtin.debug:
+        msg: "{{ (glodrik_addresses_out.stdout_lines | last | from_json).unresolved }}"
+      when: (glodrik_addresses_out.stdout_lines | last | from_json).unresolved | length > 0
 ...

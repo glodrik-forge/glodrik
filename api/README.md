@@ -116,7 +116,7 @@ locks the corresponding field. The other options can only be set in the environm
 
 **Owners:** credentials, gateways, inventories and projects belong to a team (`team_id`), or to the whole organization (`organization_id` alone, `team_id` null). Creating one needs `team_id` or `organization_id`. A `PATCH` with `team_id` moves it to another team of the same organization, or with `null` to the organization. Folders and templates always belong to a team: at a team's top level they need `team_id`, otherwise they take their parent folder's team. Moving a folder to another team takes its subfolders and templates along. Names are unique per owner, so every team can have its own "prod". References never cross organizations: a host's credential and gateway, a gateway's `via_id`, and a template's project and inventory must be in the same organization (another team's objects are fine until grants exist). Lists take `?organization=` and `?team=` filters; templates also `?folder=top&team=` for a team's top level. Jobs record the template's organization and team at launch.
 
-Validation matches the worker's job spec rules: host and group names, addresses, and no connection variables such as `ansible_host` or `ansible_password` in variables. Deleting something still referenced answers 409.
+Validation matches the worker's job spec rules: host and group names, addresses, and no connection variables such as `ansible_host` or `ansible_password` in variables, except `ansible_connection: local` (the host runs in the execution environment). `GET /api/variables/reserved` lists them for the UI, with that one allowed value. Deleting something still referenced answers 409.
 
 ## Queue and events
 

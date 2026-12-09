@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - >-
+      Inventory syncs render addresses and ports that are templates of the host's own variables, such as
+      ``ansible_host: "{{ qemu_vm_ip }}"`` with ``qemu_vm_ip`` in ``host_vars``, as Ansible does on the command line;
+      before, such an address was left out with a warning. One that can't be rendered, such as one with an undefined
+      variable, is still left out, with the reason in the sync's output.
+  - >-
+      Hosts, groups and inventories may set ``ansible_connection: local``, from a source or by hand; such a host runs
+      in the execution environment. Other values of Glodrik's connection variables are still refused.
+...

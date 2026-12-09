@@ -210,7 +210,7 @@ def test_users_without_grants_get_nothing(client, make_user, admin, default_team
                 elif r.status_code == 200 and method == "get" and template == "/api/job-runs/export":
                     assert len(r.text.strip().splitlines()) == 1, r.text  # the header only
                 elif r.status_code == 200 and method == "get" and template == "/api/variables/reserved":
-                    assert "ansible_user" in r.json(), r.text  # Glodrik's fixed list, the same for everyone
+                    assert "ansible_user" in r.json()["names"], r.text  # Glodrik's fixed list, the same for everyone
                 elif r.status_code == 200 and method == "get":
                     assert r.json() == [], (method, path, r.text)  # a list, and empty
                 else:

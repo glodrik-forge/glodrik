@@ -2082,11 +2082,11 @@ def _counted(session, invs: list[m.Inventory]) -> list[m.Inventory]:
     return invs
 
 
-@admin.get("/variables/reserved", response_model=list[str])
+@admin.get("/variables/reserved", response_model=s.ReservedVarsOut)
 def reserved_variables(_: AccessDep):
     """The variables Glodrik sets itself (connections through credentials and gateways), which hosts, groups,
-    inventories and templates can't set; the UI flags them while they're typed."""
-    return sorted(s.RESERVED_VARS)
+    inventories and templates can't set, except with their allowed value; the UI flags them while they're typed."""
+    return s.ReservedVarsOut(names=sorted(s.RESERVED_VARS), allowed=s.ALLOWED_VALUES)
 
 
 @admin.get("/inventories", response_model=list[s.InventoryOut])

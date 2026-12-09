@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from conftest import EE
+
 LOGIN = ("prod", "s3cret-of-the-server")  # the user's name is part of a host's: it must not be masked
 
 
@@ -131,3 +133,53 @@ def test_wrong_password(api, server):
     job, hosts, _, output = sync(api, "foreman", server, {"use_reports_api": False}, password="wrong-password")
     assert (job["status"], job["error"], hosts) == ("failed", "Authentication failed", {})
     assert "wrong-password" not in output
+
+
+def test_templated_addresses_and_a_local_host(api, tmp_path):
+    """A project's inventory as written for the CLI: an address and a port that are templates of the host's own
+    variables (host_vars/vm1/*.yml) are rendered in the sync, the variable stays one; an undefined one is left out
+    with a warning. A host with ansible_connection: local keeps it, and a job runs it in the EE."""
+    d = tmp_path / "kvm"
+    (d / "host_vars" / "vm1").mkdir(parents=True)
+    (d / "hosts.yml").write_text(
+        "all:\n  hosts:\n    localhost:\n      ansible_connection: local\n    vm1: {}\n"
+        "    vm2:\n      ansible_host: '{{ missing_ip }}'\n"
+    )
+    (d / "host_vars" / "vm1" / "connection.yml").write_text(
+        'ansible_host: "{{ qemu_vm_ip }}"\nansible_port: "{{ 2200 + 22 }}"\n'
+    )
+    (d / "host_vars" / "vm1" / "libvirt.yml").write_text("qemu_vm_ip: 192.0.2.10\n")
+    (d / "local.yml").write_text(
+        "- hosts: localhost\n  gather_facts: false\n  tasks:\n    - ansible.builtin.command: id -un\n"
+    )
+    n = uuid.uuid4().hex[:6]
+    project = api.call("POST", "/projects", {"name": f"kvm-{n}", "path": str(d)})
+    inv = api.call("POST", "/inventories", {"name": f"kvm-{n}"})
+    src = api.call(
+        "POST", f"/inventories/{inv['id']}/sources", {"name": "kvm", "project_id": project["id"], "path": "hosts.yml"}
+    )
+    job = api.wait_finished(api.call("POST", f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})["id"])
+    assert job["status"] == "successful", job
+    hosts = {h["name"]: h for h in api.call("GET", f"/inventories/{inv['id']}/hosts")}
+    vm1 = hosts["vm1"]
+    assert (vm1["address"], vm1["port"], vm1["vars"]) == ("192.0.2.10", 2222, {"qemu_vm_ip": "192.0.2.10"}), vm1
+    assert hosts["vm2"]["address"] == "vm2"  # its name, as for a host without an address
+    assert job["warnings"] == ["host vm2: ignored address '{{ missing_ip }}'"], job["warnings"]
+    assert hosts["localhost"]["vars"] in (
+        {"ansible_connection": "local"},
+        {"ansible_connection": {"__ansible_unsafe": "local"}},
+    )
+
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"local-{n}",
+            "project_id": project["id"],
+            "playbook": "local.yml",
+            "inventory_id": inv["id"],
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    run = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    assert run["status"] == "successful", run

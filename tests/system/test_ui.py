@@ -1415,7 +1415,11 @@ def test_inventories(page, api, resources):
     page.get_by_label("Description").fill("Made by the UI test")
     # Its direct variables for group_vars/all are part of the form; encrypted values as Ansible writes them.
     vault = "!vault |\n  $ANSIBLE_VAULT;1.1;AES256\n  6162636465\n"
-    page.get_by_role("textbox", name="Variables").fill(f"region: lab\ndb_password: {vault}")
+    # Glodrik's connection variables are flagged while typed; ansible_connection only as local (runs in the EE).
+    page.get_by_role("textbox", name="Variables").fill("ansible_connection: ssh")
+    expect(page.get_by_text("ansible_connection can only be local here")).to_be_visible()
+    expect(page.get_by_role("button", name="Save changes")).to_be_disabled()
+    page.get_by_role("textbox", name="Variables").fill(f"ansible_connection: local\nregion: lab\ndb_password: {vault}")
     page.get_by_role("button", name="Save changes").click()
     expect(page.get_by_text("Made by the UI test")).to_be_visible()
     # Details first: what it holds, each count opening its tab, and its recent changes as on every details page.
