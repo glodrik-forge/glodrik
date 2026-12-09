@@ -99,34 +99,67 @@ def sign_in(url: str, username: str, password: str) -> str:
         return json.loads(r.read())["token"]
 
 
+# The worker's container as install/podman/quadlets/glodrik-worker.container runs it: its own podman starts the jobs'
+# containers, with its storage in a volume. Without SELinux's type for container engines: it can't read the
+# checkout's files where they can't be relabeled (a shared folder), and CI has no SELinux.
+WORKER_CONTAINER = [
+    "--security-opt",
+    "label=disable",
+    "--security-opt",
+    "unmask=ALL",
+    "--device",
+    "/dev/net/tun",
+    "--tmpfs",
+    "/run/user/65532:rw,mode=0700,U",
+]
+
+
 class Images:
-    """The backend's and the worker's images, as a deployment on one host runs them. The host's rootless podman
-    starts the jobs' containers, through a socket of the tests' own."""
+    """The backend's and the worker's images, as a deployment on one host runs them. The worker gets the images
+    built here (broker, management EE, the jobs' EE) loaded into its own podman's storage."""
 
     def __init__(self, env: dict[str, str], tmp: Path) -> None:
         for part in ("api", "worker"):
             build_image(f"localhost/glodrik-{part}:test", "-f", f"{part}/Containerfile", ".", cwd=REPOS)
-        jobs = Path(os.environ.get("XDG_RUNTIME_DIR") or tmp) / "glodrik" / "jobs"
-        jobs.mkdir(parents=True, exist_ok=True)
-        socket_dir = tmp / "podman"
-        socket_dir.mkdir()
-        self.sock = socket_dir / "podman.sock"
-        self.service = subprocess.Popen(["podman", "system", "service", "--time=0", f"unix://{self.sock}"])
         self.env_file = tmp / "images.env"
-        own = {**env, "GLODRIK_JOB_ROOT": str(jobs)}
+        own = dict(env)
         own.pop("GLODRIK_COLLECTION_DIR", None)  # the image's own, pinned version: that's what's tested here
         self.env_file.write_text("".join(f"{k}={v}\n" for k, v in own.items()))
-        # What the jobs' containers mount is on the host: the same paths in the worker's container.
-        self.paths = [str(tmp.parent), str(jobs), str(REPOS)]
+        # The same paths as on the host, owned by this user: the tests' files (the worker's clones, the Library's
+        # tarballs, keys) and the local projects.
+        self.paths = [str(tmp.parent), str(HERE / "project")]
+        self.worker = f"glodrik-test-worker-{uuid.uuid4().hex[:8]}"
+        self.volume = self.worker
+        built = dict.fromkeys([env["GLODRIK_BROKER_IMAGE"], MANAGEMENT_EE, EE])
+        save = subprocess.Popen(["podman", "save", "-q", "-m", *built], stdout=subprocess.PIPE)
+        load = self.command("worker", "podman", "load", "-q", stdin=True)
+        try:
+            subprocess.run(load, stdin=save.stdout, check=True, capture_output=True)
+            assert save.wait() == 0
+        except BaseException:
+            self.remove()
+            raise
 
-    def command(self, part: str, *args: str) -> list[str]:
-        cmd = ["podman", "run", "--rm", "--network", "host", "--userns", "keep-id:uid=65532,gid=65532"]
-        cmd += ["--security-opt", "label=disable", "--env-file", str(self.env_file)]
-        for path in self.paths:
-            cmd += ["-v", f"{path}:{path}"]
+    def command(self, part: str, *args: str, stdin: bool = False) -> list[str]:
+        cmd = ["podman", "run", "--rm", *(["-i"] if stdin else []), "--network", "host"]
+        cmd += ["--userns", "keep-id:uid=65532,gid=65532", "--env-file", str(self.env_file)]
         if part == "worker":
-            cmd += ["-v", f"{self.sock.parent}:/run/podman"]
+            cmd += [*WORKER_CONTAINER, "-v", f"{self.volume}:/var/lib/glodrik"]
+            cmd += ["--name", self.worker] if args[-1] == "serve" else []
+            # The test servers listen on this machine: the address the jobs' pasta sends to it. Without this, the
+            # worker's own /etc/hosts (from --network host: 127.0.0.1) would reach the jobs' containers.
+            cmd += ["--add-host", "host.containers.internal:169.254.1.2"]
+        else:
+            cmd += ["--security-opt", "label=disable"]
+        cmd += [a for path in self.paths for a in ("-v", f"{path}:{path}")]
         return [*cmd, f"localhost/glodrik-{part}:test", *args]
+
+    def podman(self) -> list[str]:
+        """The podman that runs the jobs' containers: the worker's."""
+        return ["podman", "exec", self.worker, "podman"]
+
+    def remove(self) -> None:
+        subprocess.run(["podman", "volume", "rm", "-f", self.volume], capture_output=True)
 
 
 @pytest.fixture(scope="session")
@@ -212,6 +245,7 @@ def stack(tmp_path_factory):
             "logs": logs,
             "db": db,
             "project_cache": Path(env["GLODRIK_PROJECT_CACHE"]),
+            "podman": images.podman() if images is not None else ["podman"],
             "worker": worker,
             "env": full_env,
             "rsync_port": rsync_port,
@@ -227,8 +261,7 @@ def stack(tmp_path_factory):
             except subprocess.TimeoutExpired:
                 proc.kill()
         if images is not None:
-            images.service.terminate()
-            images.service.wait(30)
+            images.remove()
         subprocess.run([*psql, f'DROP DATABASE "{db}" WITH (FORCE)'], capture_output=True)
         prefix = env["GLODRIK_VALKEY_PREFIX"]
         subprocess.run(
@@ -258,6 +291,7 @@ class Client:
         self.url, self.token, self.logs, self.db = stack["url"], stack["token"], stack["logs"], stack["db"]
         self.project_cache = stack["project_cache"]
         self.worker, self.env, self.rsync_port = stack["worker"], stack["env"], stack["rsync_port"]
+        self.podman = stack["podman"]  # the one the stack's worker runs the jobs' containers with
         self.username, self.password = ADMIN, stack["password"]
 
     @property

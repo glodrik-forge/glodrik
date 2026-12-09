@@ -18,8 +18,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Callable
 
+from . import containers, runner
 from . import images as images_mod
-from . import runner
 from .jobdir import EE_ROOT, render_ee
 from .mask import MASK, NOT_SECRET, SECRET_NAME, Masker
 from .spec import JobSpec, host_groups
@@ -131,8 +131,8 @@ def run_preview(spec: JobSpec, host: str, on_copy: Callable[..., None] | None = 
         except ValueError:
             out = None
         if not isinstance(out, dict) or not isinstance(out.get("plays"), list):
-            tail = (r.stderr or r.stdout).strip().splitlines()[-3:]
-            raise PreviewError(masker.text("Ansible's variables couldn't be worked out in the EE: " + " ".join(tail)))
+            why = containers.message(r.stderr or r.stdout)
+            raise PreviewError(masker.text(f"Ansible's variables couldn't be worked out in the EE: {why}"))
         out = mask(out, masker)
         out["warnings"] = [masker.text(w) for w in warnings]
         out["connection"] = connection(spec, host)

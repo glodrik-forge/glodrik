@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from . import containers
 from .jobdir import CONTENT_DIR, EE_ROOT
 from .mask import Masker
 from .projects import galaxy_env
@@ -43,7 +44,8 @@ def find(project: Path) -> dict[str, str]:
 def install_cmd(spec: JobSpec, project: Path, kind: str, path: str, name: str, env: dict[str, str]) -> list[str]:
     """ansible-galaxy in the run's EE with the copy mounted as a job has it; the Galaxy settings by name only,
     their values from podman's environment (so tokens aren't on the command line)."""
-    from .runner import EE_USERNS, podman
+    from .containers import podman
+    from .runner import EE_USERNS
 
     target = f"{EE_ROOT}/project/{CONTENT_DIR}/{kind}"
     return [
@@ -106,8 +108,7 @@ def install(
             limit = "the job's timeout" if spec.timeout and deadline == started + spec.timeout else f"{TIMEOUT} s"
             raise RequirementsError(f"installing {path} took longer than {limit}")
         if proc.returncode != 0:
-            tail = " ".join(line.strip() for line in output.strip().splitlines()[-3:])
-            raise RequirementsError(masker.text(f"installing {path} failed: {tail}"))
+            raise RequirementsError(masker.text(f"installing {path} failed: {containers.message(output)}"))
         done.append(kind)
     return done
 
@@ -115,7 +116,7 @@ def install(
 def _wait(proc: subprocess.Popen, name: str, deadline: float, canceled: Callable[[], bool] | None) -> str | None:
     """Waits for ansible-galaxy; stops its container past the deadline or when the job is canceled (asked at most
     once a second). None, "timeout" or "canceled"."""
-    from .runner import podman
+    from .containers import podman
 
     last_check = float("-inf")
     try:

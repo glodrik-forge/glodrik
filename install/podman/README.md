@@ -14,9 +14,7 @@ pre-releases.
 
 ## :wrench: Install
 
-As root: create the user `glodrik` and open the port. The worker starts the jobs' containers through
-this user's podman socket. **Whoever takes over the worker can do everything this user can, and so read the secret key
-and all stored credentials.** Use the user for nothing else.
+As root: create the user `glodrik` and open the port. Use the user for nothing else.
 
 ```sh
 dnf install podman git openssl
@@ -39,6 +37,7 @@ the first user, `admin` (at least 12 characters). Then open `https://glodrik.exa
 
 If GHCR requires authentication, sign in as the `glodrik` user before running the installer. Use
 `podman login ghcr.io --authfile ~/.config/containers/auth.json` with a GitHub token that has `read:packages`.
+`setup.sh` gives this login to the worker too, which pulls the images it runs jobs with itself.
 
 ## The certificate
 
@@ -163,11 +162,12 @@ podman volume import glodrik-library glodrik-library.tar
 
 ```sh
 systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api glodrik-postgres glodrik-valkey
-systemctl --user stop glodrik-network glodrik-postgres-volume glodrik-valkey-volume glodrik-library-volume
+systemctl --user stop glodrik-network glodrik-postgres-volume glodrik-valkey-volume glodrik-library-volume \
+  glodrik-worker-volume
 systemctl --user disable glodrik-proxy.socket
 rm ~/.config/containers/systemd/glodrik* ~/.config/systemd/user/glodrik-proxy.socket
 systemctl --user daemon-reload
-podman volume rm glodrik-postgres glodrik-valkey glodrik-library
+podman volume rm glodrik-postgres glodrik-valkey glodrik-library glodrik-worker
 podman network rm glodrik
-rm -r ~/.config/glodrik ~/.local/share/glodrik
+rm -rf ~/.config/glodrik ~/.local/share/glodrik
 ```

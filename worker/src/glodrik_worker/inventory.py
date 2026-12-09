@@ -21,14 +21,13 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import subprocess
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
-from . import projects
+from . import containers, images, projects
 from . import vault as vault_mod
 from .jobdir import EE_ROOT, callbacks_env, content_paths, vault_args, write_vaults
 from .mask import Masker
@@ -209,6 +208,12 @@ def render(spec: InventorySyncSpec, eedir: Path, fill_project: Callable[[Path], 
     )
 
 
+def pull_flag(spec: InventorySyncSpec) -> str:
+    """The source's EE was pulled as its policy says (runner.run_inventory_sync); the management EE comes back when
+    missing."""
+    return "--pull=never" if spec.ee_image else containers.OWN_IMAGE_PULL
+
+
 def command(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> list[str]:
     return [
         projects.podman(),
@@ -216,7 +221,7 @@ def command(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> list[str]:
         "--rm",
         "--name",
         f"glodrik-job-{spec.job_id}-inventory",
-        "--pull=never",
+        pull_flag(spec),
         "--userns",
         f"keep-id:uid={ee_uid},gid={ee_uid}",
         "-v",
@@ -241,7 +246,7 @@ def ee_cmd(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> list[str]:
         "-i",
         "--network",
         "none",
-        "--pull=never",
+        pull_flag(spec),
         "--userns",
         f"keep-id:uid={ee_uid},gid={ee_uid}",
         "-v",
@@ -278,7 +283,7 @@ def run(
     on_event: Callable[[dict], None] | None = None,
     canceled: Callable[[], bool] | None = None,
 ) -> InventorySyncResult:
-    from .runner import EventFollower, Stopper, _copy_masked, image_digest
+    from .runner import EventFollower, Stopper, _copy_masked
 
     eedir = jobdir / "ee"
     render(spec, eedir, fill_project)
@@ -291,12 +296,7 @@ def run(
     stopper = Stopper(f"glodrik-job-{spec.job_id}-inventory", spec.timeout, canceled, grace=5)
     if stopper.asked():
         return InventorySyncResult(rc=1, status="canceled", ee_digest=None)
-    proc = subprocess.Popen(
-        command(spec, eedir, ee_uid),
-        stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
-        stderr=subprocess.STDOUT,
-        text=stream is not None,
-    )
+    proc = containers.start(command(spec, eedir, ee_uid), jobdir, stream)
     copier = None
     if stream is not None:
         copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker), daemon=True)
@@ -317,14 +317,17 @@ def run(
     status_file, rc_file = artifacts / "status", artifacts / "rc"
     status = status_file.read_text().strip() if status_file.exists() else "error"
     rc = int(rc_file.read_text().strip()) if rc_file.exists() else proc.returncode or 1
-    digest = image_digest(ee_image(spec))
+    digest = images.digest(ee_image(spec))
     if stopper.reason is not None:
         status, rc = stopper.status(status, rc)
         return InventorySyncResult(rc=rc, status=status, ee_digest=digest, error=stopper.error(spec.timeout))
     if status != "successful":
-        return InventorySyncResult(
-            rc=rc, status=status, ee_digest=digest, error=failure_reason(follower.events), warnings=warnings
+        why = (
+            failure_reason(follower.events)
+            if status_file.exists()
+            else containers.failure(jobdir, proc.returncode, masker)
         )
+        return InventorySyncResult(rc=rc, status=status, ee_digest=digest, error=why, warnings=warnings)
     if (eedir / "out" / "inventory.json").exists():
         vault_mod.seal(spec, eedir, ee_cmd(spec, eedir, ee_uid), OUTPUT)
     data, error = read_result(eedir / "out" / "inventory.json")

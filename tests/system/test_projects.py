@@ -743,7 +743,7 @@ def test_cancel(api, git, inventory):
     assert time.monotonic() - started < 30
     assert api.call("GET", f"/jobs/{waiting['id']}")["status"] == "canceled"
     assert api.call("GET", f"/projects/{project['id']}")["sync_status"] == "canceled"
-    names = subprocess.run(["podman", "ps", "-a", "--format", "{{.Names}}"], capture_output=True, text=True).stdout
+    names = subprocess.run([*api.podman, "ps", "-a", "--format", "{{.Names}}"], capture_output=True, text=True).stdout
     assert sync_id not in names
 
     # Synced again: the cancel left nothing behind in the clone.
@@ -761,7 +761,7 @@ def test_cancel(api, git, inventory):
     done = api.wait_finished(job["id"])
     assert (done["status"], done["canceled_by"]) == ("canceled", "admin"), done
     assert time.monotonic() - started < 40
-    names = subprocess.run(["podman", "ps", "-a", "--format", "{{.Names}}"], capture_output=True, text=True).stdout
+    names = subprocess.run([*api.podman, "ps", "-a", "--format", "{{.Names}}"], capture_output=True, text=True).stdout
     assert job["id"] not in names
 
 

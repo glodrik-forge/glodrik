@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
-from . import projects
+from . import containers, images, projects
 from .jobdir import EE_ROOT
 from .mask import Masker
 from .projects import _write, proxy_url
@@ -77,7 +77,7 @@ def command(job_id: str, eedir: Path, ee_uid: int, name: str, network: bool, pro
         "--rm",
         "--name",
         name,
-        "--pull=never",
+        containers.OWN_IMAGE_PULL,
         *isolation,
         *direct,
         "--userns",
@@ -113,12 +113,7 @@ def _run(
     stopper = Stopper(name, timeout, canceled, grace=5)
     if stopper.asked():
         return "canceled", 1, [], None
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE if stream is not None else subprocess.DEVNULL,
-        stderr=subprocess.STDOUT,
-        text=stream is not None,
-    )
+    proc = containers.start(cmd, eedir.parent, stream)
     if stream is not None:
         import threading
 
@@ -139,6 +134,8 @@ def _run(
     if stopper.reason is not None:
         status, rc = stopper.status(status, rc)
         error = stopper.error(timeout)
+    elif not (artifacts / "status").exists():
+        error = containers.failure(eedir.parent, proc.returncode, masker)
     return status, rc, follower.events, error
 
 
@@ -180,7 +177,6 @@ def run_import(
     threads: int = 1,
 ) -> LibraryResult:
     """fetch(path) writes the version's tarball there."""
-    from .runner import image_digest
 
     eedir = jobdir / "ee"
     filename = f"{spec.namespace}-{spec.name}-{spec.version}.tar.gz"
@@ -211,7 +207,7 @@ def run_import(
         )
     finally:
         subprocess.run([projects.podman(), "rm", "-f", "-t", "5", name], capture_output=True)
-    digest = image_digest(projects.management_ee())
+    digest = images.digest(projects.management_ee())
     result = _imports(eedir, entries)[0]
     if error is not None:
         return LibraryResult(rc, status, digest, None, error)
@@ -265,10 +261,9 @@ def run_sync(
 ) -> LibraryResult:
     """send(sha256, path) hands a downloaded tarball to the API. threads: versions imported at once; downloads
     and sends use at least DOWNLOADS[0] and at most DOWNLOADS[1]."""
-    from .runner import image_digest
 
     masker = Masker(spec.secrets(), spec.mask_patterns)
-    digest = image_digest(projects.management_ee())
+    digest = images.digest(projects.management_ee())
     down = jobdir / "download"
     loading = min(max(threads, DOWNLOADS[0]), DOWNLOADS[1])
     render(down, "sync", {"glodrik_ca": spec.ca_certificates is not None, "glodrik_threads": loading})

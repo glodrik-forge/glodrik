@@ -18,7 +18,7 @@ from importlib import resources
 from pathlib import Path
 
 from . import telemetry
-from .projects import podman
+from .containers import PodmanError, message, podman
 from .spec import Registry
 
 INSPECT = resources.files(__package__).joinpath("scripts", "ee_inspect.sh")
@@ -30,7 +30,7 @@ def pull_timeout() -> int:
     return int(os.environ.get("GLODRIK_PULL_TIMEOUT", "1800"))
 
 
-class PullError(Exception):
+class PullError(PodmanError):
     pass
 
 
@@ -85,7 +85,7 @@ def ensure(image: str, pull: str, registry: Registry | None, workdir: Path) -> b
             auth.unlink(missing_ok=True)
     if r.returncode != 0:
         telemetry.IMAGE_PULLS.add(1, {"result": "failed"})
-        why = " ".join((r.stderr or r.stdout).strip().splitlines()[-2:])
+        why = message(r.stderr or r.stdout)
         raise PullError(f"pulling {image} failed: {why}")
     telemetry.IMAGE_PULLS.add(1, {"result": "pulled"})
     return True
@@ -136,7 +136,7 @@ def inspect(image: str, pull: str, registry: Registry | None, workdir: Path, run
     except subprocess.TimeoutExpired:
         raise InspectError(f"the inspection took longer than {INSPECT_TIMEOUT} seconds") from None
     if r.returncode != 0:
-        why = " ".join((r.stderr or r.stdout).strip().splitlines()[-2:])
+        why = message(r.stderr or r.stdout)
         raise InspectError(f"the image didn't run the inspection: {why}")
     found = parse_inspection(r.stdout)
     found["digest"] = digest(image)

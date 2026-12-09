@@ -40,7 +40,7 @@ systemctl --user show-environment > /dev/null 2>&1 \
 
 if [[ $pull == yes ]]; then
   say "Pulling the images"
-  for image in api worker broker frontend management-ee; do
+  for image in api worker frontend; do
     podman pull -q "$REGISTRY/glodrik-$image:latest" > /dev/null \
       || die "can't pull glodrik-$image; while the images are private: podman login ghcr.io"
   done
@@ -50,13 +50,9 @@ if [[ $pull == yes ]]; then
 fi
 
 # Podman copies an image once for each user mapping it runs with, when its first container is created. Done here, so
-# that neither a service's start nor the first job has to wait for it.
+# that the API's start doesn't have to wait for it.
 say "Preparing the images (the first time, this takes a few minutes)"
-prepare() { podman rm "$(podman create --userns "keep-id:uid=$2,gid=$2" "$1")" > /dev/null; }
-for image in api worker broker; do
-  prepare "$REGISTRY/glodrik-$image:latest" 65532
-done
-prepare "$REGISTRY/glodrik-management-ee:latest" 1000
+podman rm "$(podman create --userns keep-id:uid=65532,gid=65532 "$REGISTRY/glodrik-api:latest")" > /dev/null
 
 mkdir -p "$config/ca" "$config/tls" "$quadlets"
 chmod 700 "$config"
@@ -118,6 +114,12 @@ GLODRIK_WORKER_TOKEN=$GLODRIK_WORKER_TOKEN
 GLODRIK_BROKER_IMAGE=$REGISTRY/glodrik-broker:latest
 GLODRIK_MANAGEMENT_EE=$REGISTRY/glodrik-management-ee:latest
 EOF
+# The worker pulls the broker and the management EE itself, with this user's logins.
+if [[ -e $HOME/.config/containers/auth.json ]]; then
+  cp "$HOME/.config/containers/auth.json" "$config/registry-auth.json"
+else
+  echo '{}' > "$config/registry-auth.json"
+fi
 cp "$here/nginx.conf" "$here/api-upstream.conf" "$config/"
 cp "$here"/quadlets/* "$quadlets/"
 mkdir -p "$HOME/.config/systemd/user"
@@ -125,17 +127,25 @@ cp "$here/glodrik-proxy.socket" "$HOME/.config/systemd/user/"
 
 say "Starting the database"
 systemctl --user daemon-reload
-systemctl --user enable -q --now podman.socket
 systemctl --user enable -q glodrik-proxy.socket
 # Nothing may use the database while it is migrated. The worker first: it lets its job finish.
 systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api
 # systemd doesn't notice when someone removes these with podman; a restart creates what is missing.
-systemctl --user restart glodrik-network glodrik-postgres-volume glodrik-valkey-volume glodrik-library-volume
+systemctl --user restart glodrik-network glodrik-postgres-volume glodrik-valkey-volume glodrik-library-volume \
+  glodrik-worker-volume
 gateway=$(podman network inspect glodrik --format '{{(index .Subnets 0).Gateway}}')
 echo "resolver $gateway valid=5s ipv6=off;" > "$config/resolver.conf"
 # The users of the proxy, frontend and Valkey containers read these. On the host, nobody else gets into $config (0700).
 chmod 755 "$config/tls"
-chmod 644 "$config"/tls/tls.* "$config"/{nginx,api-upstream,resolver,valkey}.conf
+chmod 644 "$config"/tls/tls.* "$config"/{nginx,api-upstream,resolver,valkey}.conf "$config/registry-auth.json"
+# Before 0.1.0, the worker kept the projects' clones on the host.
+old=$HOME/.local/share/glodrik/projects
+if [[ -d $old ]]; then
+  say "Moving the projects' clones into the worker's volume"
+  podman run --rm --user 0 -v glodrik-worker:/var/lib/glodrik -v "$old:/old:ro,z" "$REGISTRY/glodrik-worker:latest" \
+    rsync -a --chown=65532:65532 /old/ /var/lib/glodrik/projects/
+  mv "$old" "$old.moved"
+fi
 systemctl --user restart glodrik-postgres glodrik-valkey
 
 api=(podman run --rm --network glodrik --env-file "$config/api.env" "$REGISTRY/glodrik-api:latest")
@@ -156,6 +166,13 @@ fi
 
 say "Starting Glodrik"
 systemctl --user start "${services[@]}"
+if [[ $pull == yes ]]; then
+  say "Pulling the worker's images"
+  for image in broker management-ee; do
+    podman exec glodrik-worker podman pull -q "$REGISTRY/glodrik-$image:latest" > /dev/null \
+      || die "the worker can't pull glodrik-$image; while the images are private: podman login ghcr.io --authfile ~/.config/containers/auth.json, then setup.sh again"
+  done
+fi
 for _ in $(seq 60); do
   if curl -fsk --max-time 5 -o /dev/null https://127.0.0.1:8443/api/health; then
     say "Glodrik is ready: $GLODRIK_URL (user admin)"

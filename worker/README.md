@@ -21,7 +21,7 @@ GLODRIK_DEV_CA=/path/to/user_ca .venv/bin/python -m glodrik_worker run spec.json
 |---|---|
 | `GLODRIK_DEV_CA` | Development CA key for standalone `run`. With `serve`, the API signs gateway certificates. |
 | `GLODRIK_BROKER_IMAGE` | Default `localhost/glodrik-broker:latest` |
-| `GLODRIK_JOB_ROOT` | Default `$XDG_RUNTIME_DIR/glodrik/jobs`, a tmpfs |
+| `GLODRIK_JOB_ROOT` | Default `$XDG_RUNTIME_DIR/glodrik/jobs`, a tmpfs (in the image: `/run/user/65532/glodrik/jobs`) |
 | `GLODRIK_EE_UID` | The EE's UID, default 1000. The broker runs as 65532; both map to the worker's own user. |
 | `GLODRIK_PODMAN` | Default `podman` |
 
@@ -49,7 +49,7 @@ After a crash, it first looks at the entries it had read but not acknowledged; t
 | `GLODRIK_VALKEY_URL`, `GLODRIK_VALKEY_PREFIX` | Queue and event stream; the prefix must match the API's |
 | `GLODRIK_WORKER_NAME` | Default the hostname. The API knows the worker, its copies and its queue by this name, so it should stay the same across restarts; set it for several workers on one machine |
 | `GLODRIK_MANAGEMENT_EE` | EE for project and inventory syncs and for extracting commits, default `localhost/glodrik-management-ee:latest`: Glodrik's management EE, built from `management-ee/` |
-| `GLODRIK_PROJECT_CACHE` | The worker's clones of git projects, default `~/.local/share/glodrik/projects` |
+| `GLODRIK_PROJECT_CACHE` | The worker's clones of git projects, default `~/.local/share/glodrik/projects` (in the image: `/var/lib/glodrik/projects`) |
 | `GLODRIK_WORKER_JOBS` | `all` (default), `syncs` or `playbooks`: which queues the worker takes jobs from |
 | `GLODRIK_WORKER_LIBRARY_JOBS` | Library jobs (imports, remote source syncs) the worker runs at a time, beside its other jobs. Set, it wins and locks the field in **Topology → Workers**; otherwise an admin's choice there (the heartbeat's answer, applied to the next job), else one per 4 CPUs, at least 1 |
 | `GLODRIK_WORKER_LIBRARY_THREADS` | Collection versions each Library job imports at once; as `GLODRIK_WORKER_LIBRARY_JOBS` it wins over the UI; default the CPUs divided by the jobs. An import uses one CPU and about 150 MB while it runs. Downloads and sends use at least 4 and at most 8 at once |
@@ -69,26 +69,31 @@ Plays with `hosts: localhost` run in the EE and need no connection, so `localhos
 podman build -t localhost/glodrik-worker:latest -f worker/Containerfile .    # from the repository's root
 ```
 
-The image has podman's remote client: the host's rootless podman starts the jobs' containers, through its socket
-(`systemctl --user enable --now podman.socket`). Whoever has that socket can do what the host's user can, so this user
-should only run the worker.
-
-The jobs' containers mount files of the worker, and podman looks for them on the host. So the job directory and the
-project cache need the **same path** in the worker's container as on the host:
+The image has podman: the worker starts the jobs' containers with its **own rootless podman, inside its container**.
+It has no access to the host's podman or to the other services' containers. Its images (execution environments, the
+broker, the management EE) and the projects' clones are in a volume:
 
 ```sh
-J=$XDG_RUNTIME_DIR/glodrik/jobs C=$HOME/.local/share/glodrik/projects
-mkdir -p "$J" "$C"
 podman run -d --name glodrik-worker --env-file worker.env --network host \
-    --userns keep-id:uid=65532,gid=65532 --security-opt label=disable \
-    -v "$XDG_RUNTIME_DIR/podman:/run/podman" \
-    -v "$J:$J" -e "GLODRIK_JOB_ROOT=$J" \
-    -v "$C:$C" -e "GLODRIK_PROJECT_CACHE=$C" \
+    --security-opt label=type:container_engine_t --security-opt unmask=ALL --device /dev/net/tun \
+    --tmpfs /run/user/65532:rw,mode=0700,U -v glodrik-worker:/var/lib/glodrik \
     localhost/glodrik-worker:latest
 ```
 
-- `keep-id` makes the worker's user (65532) the host's user, who owns the socket and these directories.
-- `label=disable`: SELinux otherwise keeps containers away from the socket.
+- `label=type:container_engine_t` is SELinux's type for containers that run containers. Inside, SELinux doesn't
+  separate anything: the jobs' containers have the worker's label, and their users map to the worker's user (step 6).
+  They are kept apart from the worker and each other by their namespaces (mounts, processes, network) only.
+- `unmask=ALL`: podman inside masks the paths of `/proc` and `/sys` for its containers itself, and can't over the
+  outer podman's masks.
+- `/dev/net/tun` for pasta, the jobs' network.
+- `/run/user/65532` (a tmpfs) is `XDG_RUNTIME_DIR`: the job directories (secrets included, `GLODRIK_JOB_ROOT`) and
+  podman's runtime files. The usual place, which AppArmor's profile for pasta (Ubuntu) allows its network namespaces in.
+- `/var/lib/glodrik`: podman's storage (`storage.conf`) and the clones (`GLODRIK_PROJECT_CACHE`).
+- The container's processes run under catatonit, which collects the processes podman leaves behind.
+- The jobs' containers share the worker's UTS namespace (`containers.conf`): inside a rootless container, they can't
+  have one of their own.
+- Glodrik's own images are pulled when needed (step 6b), with the logins in `REGISTRY_AUTH_FILE` if set. An image
+  built on the host goes in with `podman save IMAGE | podman exec -i glodrik-worker podman load`.
 - `--network host` reaches a backend on the host's loopback, as in development. On the backend's container network,
   use that network instead.
 
@@ -124,8 +129,9 @@ Once an hour (`GLODRIK_PROJECT_CLEANUP_INTERVAL`), the worker removes clones of 
 3. **Become passwords** of hosts in scope go into the EE's inventory. That's accepted, as in AAP; passwordless sudo is recommended.
 4. **Broker directory:** SSH config, keys and passwords of the hosts in scope, and a new key for the gateways. The worker gets that key's certificate signed. Its key ID lists exactly the addresses of the hosts in scope.
 5. **Broker:** container `glodrik-job-<id>-broker`, rootless, as UID 65532. It opens the masters; the worker waits for `status.json` to report ready.
-6. **EE:** container `glodrik-job-<id>-ee`, as UID 1000, in the broker's network namespace, with the shared directory mounted read-only. An OpenSSH master only serves its own kernel UID, so each container gets its own user namespace (`--userns=keep-id`) mapping its user to the worker's user. A podman pod can't do that, because its containers share one user namespace. Broker and EE share an SELinux level, but no PID namespace or file systems. `ansible-runner` runs in the EE. `ssh` only reuses the broker's masters; for other hosts, `glodrik-no-master` reports why they can't be reached.
+6. **EE:** container `glodrik-job-<id>-ee`, as UID 1000, in the broker's network namespace, with the shared directory mounted read-only. An OpenSSH master only serves its own kernel UID, so each container gets its own user namespace (`--userns=keep-id`) mapping its user to the worker's user. A podman pod can't do that, because its containers share one user namespace. Broker and EE share an SELinux level (each job its own, where podman can set it: not in the worker's image), but no PID namespace or file systems. `ansible-runner` runs in the EE. `ssh` only reuses the broker's masters; for other hosts, `glodrik-no-master` reports why they can't be reached.
 6a. **Images** ([`images.py`](src/glodrik_worker/images.py)): before a job (and an inventory sync with an EE of its own) the worker pulls the image as the spec's `ee_pull` says (`missing`, `always`, `never`; a spec without one: never), logging in with `ee_registry` through an auth file in the job directory (0600, removed after the pull). `GLODRIK_PULL_TIMEOUT` (default 1800 s). A worker that runs playbooks reports its images with the heartbeat and inspects the execution environments the API hands it (`Inspector` in `serve.py`, `scripts/ee_inspect.sh` in the image without network).
+6b. **Glodrik's own images** (`GLODRIK_BROKER_IMAGE`, `GLODRIK_MANAGEMENT_EE`) run with `--pull=missing`: one removed from the machine (`podman image prune -a`) is pulled again when next needed, with the worker's own registry login if any. Execution environments run with `--pull=never` after step 6a. When podman itself fails to start a container (exit status 125 to 127: no image, no storage, no user namespace), the job's, sync's or Library job's error is podman's last `Error:` line, masked ([`containers.py`](src/glodrik_worker/containers.py)); podman's stderr goes to a file in the job directory, outside the containers' mounts. A container's own output never becomes the error.
 7. **Masking:** before an event leaves the worker, every secret of the job's credentials is replaced by `$masked$` in its output and event data. That includes JSON- and repr-escaped, base64 and URL-encoded forms, and each line of a private key. Besides, built-in detectors mask what looks like a secret: private key blocks, AWS access key IDs, GitHub and GitLab tokens, JWTs, bearer and basic authorization, a password in a URL, and the value of anything named like a password, passphrase, secret, token or key (`key=value`, `"key": "value"`, a YAML line, a JSON value under such a key), except Ansible's own placeholders. The spec's `mask_patterns` (the settings page's, Python regular expressions) are masked as well, only their first group's text if they have one; one that doesn't compile fails the job. Event name, counter, uuids and timestamps stay as they are. Error messages and the stdout of `run` are masked too. See `mask.py`. Vault passwords (the spec's `vaults`) go into the EE directory as files with one `--vault-id` each (`env/cmdline`, and the scope's `--list-hosts`); if the project holds vaulted content, `vault.py` decrypts it first in the EE with Ansible's own code (`scripts/vault_scan.py`, with ansible-playbook's Python) and its values are masked too.
 8. **Cleanup:** both containers and both directories are removed.
 

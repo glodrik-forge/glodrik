@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+security_fixes:
+  - The worker no longer uses the host's podman socket. It starts the jobs' containers with its own rootless podman,
+    inside its container, so whoever takes over the worker can no longer control the other services' containers or
+    read the secret key.
+breaking_changes:
+  - The worker's container needs other settings, which the Podman install's Quadlet has (SELinux type
+    ``container_engine_t``, ``unmask=ALL``, ``/dev/net/tun``, the volume ``glodrik-worker``). Its images are in that
+    volume, not on the host; an image built on the host goes in with ``podman save IMAGE | podman exec -i
+    glodrik-worker podman load``. ``setup.sh`` moves the projects' clones from ``~/.local/share/glodrik/projects``
+    into the volume and leaves the old directory as ``projects.moved``, which can then be removed. Glodrik no longer
+    needs ``podman.socket``.
+...

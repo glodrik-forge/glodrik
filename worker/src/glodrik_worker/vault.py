@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
+from . import containers
 from .jobdir import CONTENT_DIR, EE_ROOT
 from .spec import InventorySyncSpec, JobSpec
 
@@ -151,6 +152,5 @@ def _run(spec: JobSpec | InventorySyncSpec, eedir: Path, ee: list[str], request:
     except ValueError, IndexError:
         out = None
     if not isinstance(out, dict) or not isinstance(out.get("values"), list):
-        tail = (r.stderr or r.stdout).strip().splitlines()[-3:]
-        raise VaultScanError(f"{failure}: " + " ".join(tail))
+        raise VaultScanError(f"{failure}: {containers.message(r.stderr or r.stdout)}")
     return out
