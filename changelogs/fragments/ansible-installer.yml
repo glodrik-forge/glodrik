@@ -8,7 +8,8 @@ breaking_changes:
     as it is, with its secrets and data. See the install guide.
 minor_changes:
   - The installer also sets up gateways (inventory group ``glodrik_gateways``), with Glodrik's user CA and port 2222
-    open only for Glodrik's machine.
+    open only for Glodrik's machine. It registers them in Glodrik (``glodrik_gateway_register``), and stops for a
+    gateway on Glodrik's own machine, which Glodrik's containers can't reach.
   - The installer's ``inventory.yml.example`` has the common settings (name, port, user, image registries) and a
     gateway to uncomment.
   - The installer updates the database also when only its version is behind, for example after restoring a backup.

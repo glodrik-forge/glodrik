@@ -12,12 +12,16 @@
   run_once: true
   when: hostvars[glodrik_gateway_glodrik_host]['ansible_facts']['default_ipv4'] is not defined
 
-- name: Choose the addresses allowed to use the gateway
+- name: Note the Glodrik host's address
   ansible.builtin.set_fact:
-    _glodrik_gateway_sources: "{{ glodrik_gateway_allow_from or [_glodrik_gateway_glodrik_address] }}"
-  vars:
     _glodrik_gateway_glodrik_address: >-
       {{ hostvars[glodrik_gateway_glodrik_host]['ansible_facts']['default_ipv4']['address'] }}
+
+- name: Make sure the gateway runs on another machine than Glodrik
+  ansible.builtin.assert:
+    that: _glodrik_gateway_glodrik_address not in ansible_facts['all_ipv4_addresses']
+    fail_msg: Glodrik's workers can't reach a gateway on Glodrik's own machine. Install it on another one.
+    quiet: true
 
 - name: Open the gateway's port
   ansible.builtin.include_role:
@@ -26,7 +30,7 @@
   vars:
     glodrik_runtime_ports:
       - port: 2222
-        sources: "{{ _glodrik_gateway_sources }}"
+        sources: "{{ glodrik_gateway_allow_from or [_glodrik_gateway_glodrik_address] }}"
 
 - name: Download the gateway's container image
   ansible.builtin.include_role:
@@ -48,5 +52,25 @@
       become: true
       become_user: "{{ glodrik_gateway_user }}"
       environment: "{{ glodrik_gateway_environment }}"
+
+- name: Find the Glodrik account on the Glodrik host
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ glodrik_gateway_glodrik_user }}"
+  delegate_to: "{{ glodrik_gateway_glodrik_host }}"
+  when: glodrik_gateway_register | bool
+
+- name: Register the gateway in Glodrik
+  containers.podman.podman_container_exec:
+    name: glodrik-api
+    argv: "{{ glodrik_gateway_register_command }}"
+  delegate_to: "{{ glodrik_gateway_glodrik_host }}"
+  become: true
+  become_user: "{{ glodrik_gateway_glodrik_user }}"
+  environment:
+    XDG_RUNTIME_DIR: /run/user/{{ ansible_facts['getent_passwd'][glodrik_gateway_glodrik_user][1] }}
+  register: _glodrik_gateway_registration
+  changed_when: "'already set up' not in _glodrik_gateway_registration['stdout']"
+  when: glodrik_gateway_register | bool
 
 ...

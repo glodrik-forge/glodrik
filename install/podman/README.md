@@ -74,12 +74,14 @@ podman exec glodrik-api python -m glodrik_api demo-data --remove   # deletes the
 
 ## Gateways
 
-A gateway lets Glodrik reach hosts in a network it has no direct access to. It runs on its own machine in that network.
+A gateway lets Glodrik reach hosts in a network it has no direct access to. It runs on its own machine in that network,
+never on Glodrik's: Glodrik's containers can't reach their own machine's address.
 Uncomment `glodrik_gateways` in `inventory.yml`, replace `gateway.example.com` with that machine's name, and run the
 playbook again.
 
 The playbook creates the user `glodrik` there too, copies the public key of Glodrik's user CA to it (never the private
-key), and starts the gateway on port 2222. If firewalld runs, only Glodrik's machine may reach that port.
+key), and starts the gateway on port 2222. If firewalld runs, only Glodrik's machine may reach that port. Then it
+registers the gateway in Glodrik, owned by the organization `Default`, so the inventories can use it right away.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -87,8 +89,11 @@ key), and starts the gateway on port 2222. If firewalld runs, only Glodrik's mac
 | `glodrik_gateway_glodrik_host` | the first machine in `glodrik` | The Glodrik machine whose user CA the gateway trusts |
 | `glodrik_gateway_user` | `glodrik` | The user that runs the gateway |
 | `glodrik_gateway_pull` | `true` | `false`: use the image that is on the machine |
-
-Then add the gateway in Glodrik with that machine's address and port 2222.
+| `glodrik_gateway_register` | `true` | `false`: don't register the gateway in Glodrik |
+| `glodrik_gateway_name` | the inventory name | The gateway's name in Glodrik |
+| `glodrik_gateway_address` | the machine's default IPv4 address | The address Glodrik's workers reach the gateway at |
+| `glodrik_gateway_organization` | `Default` | The organization that owns the gateway in Glodrik |
+| `glodrik_gateway_team` | empty: the whole organization | The team that owns the gateway in Glodrik |
 
 ## :gear: Manage the services
 

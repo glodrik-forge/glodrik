@@ -42,6 +42,9 @@ glodrik:
 #     glodrik_gateway_user: glodrik
 #     # Addresses that may reach the gateway on port 2222. Empty: only the Glodrik machine.
 #     glodrik_gateway_allow_from: []
+#     # Registered in Glodrik under this name, owned by the organization Default.
+#     glodrik_gateway_register: true
+#     glodrik_gateway_name: "{{ inventory_hostname }}"
 #     glodrik_gateway_image_ghcr_registry: ghcr.io/glodrik-forge
 #     # glodrik_gateway_image_auth_file: /etc/glodrik/auth.json
 

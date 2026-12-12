@@ -26,6 +26,26 @@ argument_specs:
         type: "list"
         required: false
         description: "Addresses allowed to connect to the gateway on port 2222"
+      glodrik_gateway_register:
+        type: "bool"
+        required: false
+        description: "Register the gateway in Glodrik"
+      glodrik_gateway_name:
+        type: "str"
+        required: false
+        description: "The gateway's name in Glodrik"
+      glodrik_gateway_address:
+        type: "str"
+        required: false
+        description: "Address Glodrik's workers reach the gateway at"
+      glodrik_gateway_organization:
+        type: "str"
+        required: false
+        description: "Organization that owns the gateway in Glodrik"
+      glodrik_gateway_team:
+        type: "str"
+        required: false
+        description: "Team of the organization that owns the gateway in Glodrik"
       glodrik_gateway_pull:
         type: "bool"
         required: false
@@ -63,4 +83,8 @@ argument_specs:
         type: "str"
         required: false
         description: "Home directory of the Glodrik account on the Glodrik host"
+      glodrik_gateway_register_command:
+        type: "list"
+        required: false
+        description: "Command that registers the gateway in Glodrik"
 ...

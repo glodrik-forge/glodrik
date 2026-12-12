@@ -21,6 +21,28 @@ glodrik_gateway_glodrik_host: "{{ groups['glodrik'][0] }}"
 # description: IPv4 or IPv6, with or without a prefix length. Leave empty to allow only the Glodrik host's IPv4 address.
 glodrik_gateway_allow_from: []
 
+# title: Register the gateway in Glodrik
+# required: false
+# description: The playbook creates it in Glodrik, or updates its address, so jobs can use it right away.
+glodrik_gateway_register: true
+
+# title: The gateway's name in Glodrik
+# required: false
+glodrik_gateway_name: "{{ inventory_hostname }}"
+
+# title: Address Glodrik's workers reach the gateway at
+# required: false
+glodrik_gateway_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+
+# title: Organization that owns the gateway in Glodrik
+# required: false
+glodrik_gateway_organization: Default
+
+# title: Team of the organization that owns the gateway in Glodrik
+# required: false
+# description: Leave empty for the whole organization.
+glodrik_gateway_team: ""
+
 # title: Download the container image (false uses the image already on the host)
 # required: false
 glodrik_gateway_pull: true

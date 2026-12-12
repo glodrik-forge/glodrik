@@ -21,4 +21,19 @@ glodrik_gateway_glodrik_user: "{{ hostvars[glodrik_gateway_glodrik_host]['glodri
 # required: false
 glodrik_gateway_glodrik_home: /home/{{ glodrik_gateway_glodrik_user }}
 
+# title: Command that registers the gateway in Glodrik
+# required: false
+glodrik_gateway_register_command:
+  - python3.15
+  - -m
+  - glodrik_api
+  - ensure-gateway
+  - "{{ glodrik_gateway_name }}"
+  - --address
+  - "{{ glodrik_gateway_address }}"
+  - --organization
+  - "{{ glodrik_gateway_organization }}"
+  - --team
+  - "{{ glodrik_gateway_team }}"
+
 ...
