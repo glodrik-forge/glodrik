@@ -142,7 +142,6 @@
     fail_msg: Set glodrik_admin_password (or GLODRIK_ADMIN_PASSWORD), at least 12 characters, for the first admin.
     quiet: true
   when: not _glodrik_admin['stat']['exists']
-  no_log: true
 
 - name: Create the initial admin account
   containers.podman.podman_container:
