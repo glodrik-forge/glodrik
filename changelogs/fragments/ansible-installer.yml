@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+breaking_changes:
+  - The Podman install is an Ansible playbook now (``install/podman/playbook.yml``), run from any machine with
+    ``ansible-core`` over SSH or on the Glodrik machine itself; ``setup.sh`` is gone. It also creates the user
+    ``glodrik``, enables lingering and opens port 8443. An install made with ``setup.sh`` is updated by the playbook
+    as it is, with its secrets and data. See the install guide.
+minor_changes:
+  - The installer also sets up gateways (inventory group ``glodrik_gateways``), with Glodrik's user CA and port 2222
+    open only for Glodrik's machine.
+  - The installer's ``inventory.yml`` has the common settings (name, port, user, image registries) and a gateway to
+    uncomment.
+  - The installer updates the database also when only its version is behind, for example after restoring a backup.
+...

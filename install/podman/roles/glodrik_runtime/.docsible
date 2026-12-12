@@ -1,0 +1,15 @@
+aap_hub: null
+automation_kind: null
+category: Ansible
+critical: null
+description: null
+dt_dev: 2026-12-12
+dt_prod: 2026-06-29
+dt_update: 2026-12-12
+git_repo: https://github.com/glodrik-forge/glodrik
+requester: null
+requirements: null
+subCategory: Installation
+time_saving: null
+users: null
+version: 0.1.0

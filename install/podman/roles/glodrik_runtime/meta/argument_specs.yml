@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: Validation of role glodrik_runtime
+    description:
+      - Prepares a host for Glodrik's containers and runs them with rootless podman and Quadlets
+    author:
+      - René Koch
+    options:
+      # defaults/main.yml
+      glodrik_runtime_component:
+        type: "str"
+        required: true
+        description: "Glodrik component that the containers belong to"
+      glodrik_runtime_user:
+        type: "str"
+        required: false
+        description: "Dedicated Linux account that runs the containers"
+      glodrik_runtime_uid:
+        type: "int"
+        required: false
+        description: "User ID of the service account"
+      glodrik_runtime_ports:
+        type: "list"
+        required: false
+        description: "TCP ports to open in firewalld"
+      glodrik_runtime_images:
+        type: "list"
+        required: false
+        description: "Container images to download"
+      glodrik_runtime_pull:
+        type: "bool"
+        required: false
+        description: "Download container images (false uses images already on the host)"
+      glodrik_runtime_image_auth_file:
+        type: "str"
+        required: false
+        description: "Registry credentials file for image downloads"
+      glodrik_runtime_networks:
+        type: "list"
+        required: false
+        description: "Container networks"
+      glodrik_runtime_volumes:
+        type: "list"
+        required: false
+        description: "Persistent storage volumes"
+      glodrik_runtime_volumes_recreate:
+        type: "bool"
+        required: false
+        description: "Remove changed or unlisted storage volumes (deletes their data)"
+      glodrik_runtime_containers:
+        type: "list"
+        required: false
+        description: "Containers"
+      glodrik_runtime_units_changed:
+        type: "bool"
+        required: false
+        description: "Other user units of the component changed and need loading too"
+      # vars/main.yml
+      glodrik_runtime_home:
+        type: "str"
+        required: false
+        description: "Home directory of the service account"
+      glodrik_runtime_environment:
+        type: "dict"
+        required: false
+        description: "Environment for Podman and systemd as the service account"
+      glodrik_runtime_config_dir:
+        type: "str"
+        required: false
+        description: "Directory for the component's settings"
+      glodrik_runtime_quadlet_dir:
+        type: "str"
+        required: false
+        description: "Directory for the container, network and storage definitions"
+      glodrik_runtime_marker:
+        type: "str"
+        required: false
+        description: "Line that marks the component's definitions"
+      glodrik_runtime_lowest_port:
+        type: "str"
+        required: false
+        description: "Lowest port to open"
+      glodrik_runtime_public_ports:
+        type: "str"
+        required: false
+        description: "Ports open to everyone"
+      glodrik_runtime_port_sources:
+        type: "str"
+        required: false
+        description: "Ports with the addresses that may connect to them"
+      glodrik_runtime_images_state:
+        type: "str"
+        required: false
+        description: "File with the image IDs of the last successful run"
+...

@@ -1,0 +1,48 @@
+---
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Glodrik runs on the machine in "glodrik", gateways on the machines in "glodrik_gateways".
+# Edit the values below, then run:
+#   read -rsp "Password for admin: " GLODRIK_ADMIN_PASSWORD && export GLODRIK_ADMIN_PASSWORD
+#   ansible-playbook playbook.yml
+# All settings: roles/glodrik/README.md and roles/glodrik_gateway/README.md
+
+glodrik:
+  hosts:
+    # This machine. For another one, replace localhost with the name or IPv4 address users open Glodrik with
+    # and remove both lines below it.
+    localhost:
+      ansible_connection: local
+      # The name users open Glodrik with, which goes into the HTTPS certificate on the first run.
+      glodrik_name: "{{ ansible_facts['fqdn'] }}"
+  vars:
+    glodrik_port: 8443
+    # If users reach Glodrik by another address, such as through a load balancer.
+    # glodrik_url: https://glodrik.example.com
+
+    # Linux user that runs Glodrik. Use it for nothing else.
+    glodrik_user: glodrik
+
+    # Password of the first user, admin (at least 12 characters), only needed on the first run.
+    # Without it, the playbook uses GLODRIK_ADMIN_PASSWORD.
+    # glodrik_admin_password: "{{ vault_glodrik_admin_password }}"
+
+    # Registries for the images, such as a local Harbor or Quay with copies of them.
+    glodrik_image_ghcr_registry: ghcr.io/glodrik-forge
+    glodrik_image_hummingbird_registry: quay.io/hummingbird
+    # If they need credentials, run podman login as glodrik_user on the Glodrik machine first; the worker
+    # uses that login too. Another credentials file, for the playbook's downloads only:
+    # glodrik_image_auth_file: /etc/glodrik/auth.json
+
+# glodrik_gateways:
+#   hosts:
+#     gateway.example.com:
+#   vars:
+#     glodrik_gateway_user: glodrik
+#     # Addresses that may reach the gateway on port 2222. Empty: only the Glodrik machine.
+#     glodrik_gateway_allow_from: []
+#     glodrik_gateway_image_ghcr_registry: ghcr.io/glodrik-forge
+#     # glodrik_gateway_image_auth_file: /etc/glodrik/auth.json
+
+...

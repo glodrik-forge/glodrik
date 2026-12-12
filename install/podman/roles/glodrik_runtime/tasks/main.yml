@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Install Podman
+  ansible.builtin.package:
+    name:
+      - podman
+      - acl
+    state: present
+
+- name: "Create the service account {{ glodrik_runtime_user }}"
+  ansible.builtin.user:
+    name: "{{ glodrik_runtime_user }}"
+    home: "{{ glodrik_runtime_home }}"
+    shell: /bin/bash
+    create_home: true
+    state: present
+  register: _glodrik_runtime_account
+
+- name: Keep the services running after sign-out
+  ansible.builtin.command: "loginctl enable-linger {{ glodrik_runtime_user }}"
+  args:
+    creates: /var/lib/systemd/linger/{{ glodrik_runtime_user }}
+
+- name: Configure Podman for interactive sign-ins
+  ansible.builtin.template:
+    src: etc/profile.d/podman.sh.j2
+    dest: /etc/profile.d/podman.sh
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create the directories for settings and container definitions
+  ansible.builtin.include_tasks:
+    file: podman_directories.yml
+    apply:
+      become: true
+      become_user: "{{ glodrik_runtime_user }}"
+
+...

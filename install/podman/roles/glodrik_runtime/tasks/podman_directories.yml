@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Create the directories for settings and container definitions
+  ansible.builtin.file:
+    path: "{{ item }}"
+    owner: "{{ glodrik_runtime_user }}"
+    group: "{{ glodrik_runtime_user }}"
+    mode: "0700"
+    state: directory
+  loop:
+    - "{{ glodrik_runtime_config_dir }}"
+    - "{{ glodrik_runtime_quadlet_dir }}"
+
+...

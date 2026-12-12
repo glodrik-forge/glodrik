@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+# title: Home directory of the gateway account
+# required: false
+glodrik_gateway_home: /home/{{ glodrik_gateway_user }}
+
+# title: Environment for Podman and systemd as the gateway account
+# required: false
+glodrik_gateway_environment:
+  XDG_RUNTIME_DIR: /run/user/{{ glodrik_gateway_uid }}
+  DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/{{ glodrik_gateway_uid }}/bus
+
+# title: Glodrik account on the Glodrik host
+# required: false
+glodrik_gateway_glodrik_user: "{{ hostvars[glodrik_gateway_glodrik_host]['glodrik_user'] | default('glodrik') }}"
+
+# title: Home directory of the Glodrik account on the Glodrik host
+# required: false
+glodrik_gateway_glodrik_home: /home/{{ glodrik_gateway_glodrik_user }}
+
+...

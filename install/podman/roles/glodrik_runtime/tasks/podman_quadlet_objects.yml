@@ -1,0 +1,115 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: "Find existing definitions for container {{ _glodrik_runtime_kind ~ 's' }}"
+  ansible.builtin.find:
+    paths: "{{ glodrik_runtime_quadlet_dir }}"
+    patterns: "*.{{ _glodrik_runtime_kind }}"
+    contains: "^{{ glodrik_runtime_marker }}$"
+  register: _glodrik_runtime_quadlet_units
+
+- name: "Configure container {{ _glodrik_runtime_kind ~ 's' }}"
+  ansible.builtin.template:
+    src: "config/containers/systemd/{{ _glodrik_runtime_kind }}.j2"
+    dest: "{{ glodrik_runtime_quadlet_dir }}/{{ item['name'] }}.{{ _glodrik_runtime_kind }}"
+    owner: "{{ glodrik_runtime_user }}"
+    group: "{{ glodrik_runtime_user }}"
+    mode: "0600"
+  loop: "{{ _glodrik_runtime_objects }}"
+  loop_control:
+    label: "{{ item['name'] }}"
+  register: _glodrik_runtime_quadlet_files
+
+- name: "Look for changed or no longer configured {{ _glodrik_runtime_kind ~ 's' }}"
+  ansible.builtin.set_fact:
+    _glodrik_runtime_quadlets_changed: "{{ _glodrik_runtime_written | intersect(_glodrik_runtime_before) }}"
+    _glodrik_runtime_quadlets_obsolete: "{{ _glodrik_runtime_before | difference(_glodrik_runtime_wanted) }}"
+  vars:
+    _glodrik_runtime_files: "{{ _glodrik_runtime_quadlet_units['files'] | map(attribute='path') | map('basename') }}"
+    _glodrik_runtime_before: "{{ _glodrik_runtime_files | map('splitext') | map('first') }}"
+    _glodrik_runtime_wanted: "{{ _glodrik_runtime_objects | map(attribute='name') }}"
+    _glodrik_runtime_written: >-
+      {{ _glodrik_runtime_quadlet_files['results'] | selectattr('changed') | map(attribute='item.name') }}
+
+- name: "Stop services before replacing or removing affected {{ _glodrik_runtime_kind ~ 's' }}"
+  ansible.builtin.systemd_service:
+    name: "{{ item }}-{{ _glodrik_runtime_kind }}.service"
+    scope: user
+    state: stopped
+  loop: "{{ _glodrik_runtime_quadlets_changed + _glodrik_runtime_quadlets_obsolete }}"
+  when: _glodrik_runtime_remove | bool
+
+- name: Remove networks being replaced or retired
+  containers.podman.podman_network:
+    name: "{{ item }}"
+    state: absent
+  loop: "{{ _glodrik_runtime_quadlets_changed + _glodrik_runtime_quadlets_obsolete }}"
+  when:
+    - _glodrik_runtime_remove | bool
+    - _glodrik_runtime_kind == 'network'
+
+- name: Remove storage volumes and their data when replacement is enabled
+  containers.podman.podman_volume:
+    name: "{{ item }}"
+    state: absent
+  loop: "{{ _glodrik_runtime_quadlets_changed + _glodrik_runtime_quadlets_obsolete }}"
+  when:
+    - _glodrik_runtime_remove | bool
+    - _glodrik_runtime_kind == 'volume'
+
+- name: Report storage volumes that keep their existing settings
+  ansible.builtin.debug:
+    msg: >-
+      {{ _glodrik_runtime_quadlets_changed | join(', ') }} changed, but podman keeps their old settings until they are
+      removed, with their data.
+  when:
+    - not _glodrik_runtime_remove | bool
+    - _glodrik_runtime_quadlets_changed | length > 0
+
+- name: "Remove unused definitions for container {{ _glodrik_runtime_kind ~ 's' }}"
+  ansible.builtin.file:
+    path: "{{ glodrik_runtime_quadlet_dir }}/{{ item }}.{{ _glodrik_runtime_kind }}"
+    state: absent
+  loop: "{{ _glodrik_runtime_quadlets_obsolete }}"
+
+- name: Reload service definitions after network or storage changes
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+    scope: user
+  when: _glodrik_runtime_units_changed is any
+  vars:
+    _glodrik_runtime_units_changed:
+      - "{{ _glodrik_runtime_quadlet_files is changed }}"
+      - "{{ _glodrik_runtime_quadlets_obsolete | length > 0 }}"
+
+- name: Check which container networks are available
+  containers.podman.podman_network_info: {}
+  register: _glodrik_runtime_existing_networks
+  when: _glodrik_runtime_kind == 'network'
+
+- name: Check which storage volumes are available
+  containers.podman.podman_volume_info: {}
+  register: _glodrik_runtime_existing_volumes
+  when: _glodrik_runtime_kind == 'volume'
+
+- name: Note which networks and storage volumes exist
+  ansible.builtin.set_fact:
+    _glodrik_runtime_existing: "{{ _glodrik_runtime_network_names + _glodrik_runtime_volume_names }}"
+  vars:
+    _glodrik_runtime_network_names: >-
+      {{ _glodrik_runtime_existing_networks['networks'] | default([]) | map(attribute='name') }}
+    _glodrik_runtime_volume_names: >-
+      {{ _glodrik_runtime_existing_volumes['volumes'] | default([]) | map(attribute='Name') }}
+
+- name: "Start or restore the configured container {{ _glodrik_runtime_kind ~ 's' }}"
+  ansible.builtin.systemd_service:
+    name: "{{ item['name'] }}-{{ _glodrik_runtime_kind }}.service"
+    scope: user
+    state: "{{ 'started' if item['name'] in _glodrik_runtime_existing else 'restarted' }}"
+  loop: "{{ _glodrik_runtime_objects }}"
+  loop_control:
+    label: "{{ item['name'] }}"
+
+...

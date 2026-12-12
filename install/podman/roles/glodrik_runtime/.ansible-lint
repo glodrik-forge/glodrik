@@ -1,0 +1,50 @@
+---
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Strict ansible-lint configuration for rk-it roles, collections and playbook repositories.
+# Paths in exclude_paths are relative to this file.
+
+# Highest built-in profile; every rule of the lower profiles is included.
+profile: production
+
+# Warnings (experimental rules, warn_list) fail the run as well.
+strict: true
+
+# Rules that are not enabled by default.
+enable_list:
+  - args
+  - complexity
+  - empty-string-compare
+  - galaxy-version-incorrect
+  - jinja-template-extension
+  - no-log-password
+  - no-prompting
+  - no-same-owner
+  - role-argument-spec
+  # Fail instead of silently skipping yaml rules if yamllint is missing.
+  - yaml
+
+# Nothing is skipped or only warned about. Add a justified inline `# noqa: <rule>`
+# instead of extending these lists.
+skip_list: []
+warn_list: []
+
+# Loop variables inside roles must be prefixed with the role name, like other role variables.
+loop_var_prefix: "^(__|{role}_)"
+
+# Variable names: lower case, digits and underscores only.
+var_naming_pattern: "^[a-z_][a-z0-9_]*$"
+
+# Maximum number of tasks per block (complexity rule).
+max_block_depth: 20
+
+exclude_paths:
+  - .ansible/
+  - .cache/
+  - .git/
+  - .gitlab/
+  - .vagrant/
+  - changelogs/
+  - docs/
+
+...

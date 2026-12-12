@@ -86,6 +86,9 @@ jobs:
           python -m venv "$RUNNER_TEMP/lint"
           "$RUNNER_TEMP/lint/bin/pip" install --quiet --require-hashes -r requirements-lint.txt
           "$RUNNER_TEMP/lint/bin/antsibull-changelog" release --version="$RELEASE_VERSION"
+      - name: Write the installer roles' README and argument_specs
+        if: ${{ inputs.RELEASE_VERSION }}
+        run: '"$RUNNER_TEMP/lint/bin/python" .github/scripts/role_docs.py write --release'
       - name: Commit, tag and push
         id: release
         if: ${{ inputs.RELEASE_VERSION }}

@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Download the container images
+  containers.podman.podman_image:
+    name: "{{ item }}"
+    auth_file: "{{ glodrik_runtime_image_auth_file | default(omit, true) }}"
+    pull: true
+    force: true
+    state: present
+  loop: "{{ glodrik_runtime_images }}"
+  when: glodrik_runtime_pull | bool
+
+- name: Check which container images are available
+  containers.podman.podman_image_info:
+    name: "{{ glodrik_runtime_images }}"
+  register: _glodrik_runtime_image_infos
+
+- name: Verify all required container images are available
+  ansible.builtin.assert:
+    that: _glodrik_runtime_image_infos['images'] | length == glodrik_runtime_images | length
+    fail_msg: Some required images are not present on the host.
+    quiet: true
+
+- name: Read the image versions of the last successful run
+  ansible.builtin.slurp:
+    src: "{{ glodrik_runtime_images_state }}"
+  register: _glodrik_runtime_last_images
+  failed_when: false
+
+- name: Check whether the container images have changed
+  ansible.builtin.set_fact:
+    _glodrik_runtime_images_now: "{{ _glodrik_runtime_image_ids }}"
+    _glodrik_runtime_images_new: "{{ _glodrik_runtime_image_ids != _glodrik_runtime_image_ids_last }}"
+  vars:
+    _glodrik_runtime_image_ids: "{{ _glodrik_runtime_image_infos['images'] | map(attribute='Id') | join('\n') }}\n"
+    _glodrik_runtime_image_ids_last: "{{ _glodrik_runtime_last_images['content'] | default('') | b64decode }}"
+
+...

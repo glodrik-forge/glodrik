@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Installs or updates Glodrik and its gateways (README.md):
+#   ansible-playbook -i inventory.yml playbook.yml
+
+---
+
+- name: Install and update Glodrik
+  hosts: glodrik
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Include role glodrik_runtime
+      ansible.builtin.include_role:
+        name: glodrik_runtime
+      vars:
+        glodrik_runtime_component: glodrik
+        glodrik_runtime_user: "{{ glodrik_user | default('glodrik') }}"
+
+    - name: Include role glodrik
+      ansible.builtin.include_role:
+        name: glodrik
+      vars:
+        glodrik_uid: "{{ _glodrik_runtime_account['uid'] }}"
+
+- name: Install and update Glodrik gateways
+  hosts: glodrik_gateways
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Include role glodrik_runtime
+      ansible.builtin.include_role:
+        name: glodrik_runtime
+      vars:
+        glodrik_runtime_component: glodrik-gateway
+        glodrik_runtime_user: "{{ glodrik_gateway_user | default('glodrik') }}"
+
+    - name: Include role glodrik_gateway
+      ansible.builtin.include_role:
+        name: glodrik_gateway
+      vars:
+        glodrik_gateway_uid: "{{ _glodrik_runtime_account['uid'] }}"
+
+...

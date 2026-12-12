@@ -1,0 +1,138 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: Validation of role glodrik
+    description:
+      - Installs or updates Glodrik on one machine with rootless podman and Quadlets
+    author:
+      - René Koch
+    options:
+      # defaults/main.yml
+      glodrik_user:
+        type: "str"
+        required: false
+        description: "Dedicated Linux account for running Glodrik"
+      glodrik_uid:
+        type: "str"
+        required: true
+        description: "User ID of the Glodrik account"
+      glodrik_name:
+        type: "str"
+        required: false
+        description: "Hostname or IPv4 address for Glodrik"
+      glodrik_pull:
+        type: "bool"
+        required: false
+        description: "Download container images (false uses images already on the host)"
+      glodrik_admin_password:
+        type: "str"
+        required: false
+        description: "Initial admin password (at least 12 characters)"
+      glodrik_port:
+        type: "int"
+        required: false
+        description: "HTTPS port for Glodrik"
+      glodrik_url:
+        type: "str"
+        required: false
+        description: "Public URL users open to reach Glodrik"
+      glodrik_secrets_driver:
+        type: "str"
+        required: false
+        description: "Podman secret storage driver"
+      glodrik_secrets_driver_opts:
+        type: "dict"
+        required: false
+        description: "Options for the selected secret storage driver"
+      glodrik_image_auth_file:
+        type: "str"
+        required: false
+        description: "Registry credentials file for installer image downloads"
+      glodrik_image_ghcr_registry:
+        type: "str"
+        required: false
+        description: "Registry and repository prefix for Glodrik images"
+      glodrik_image_hummingbird_registry:
+        type: "str"
+        required: false
+        description: "Registry and repository prefix for PostgreSQL, Valkey and nginx images"
+      glodrik_image_postgresql:
+        type: "str"
+        required: false
+        description: "PostgreSQL database image"
+      glodrik_image_valkey:
+        type: "str"
+        required: false
+        description: "Valkey job queue image"
+      glodrik_image_nginx:
+        type: "str"
+        required: false
+        description: "nginx HTTPS proxy image"
+      glodrik_images:
+        type: "list"
+        required: false
+        description: "Container images to download on the Glodrik host"
+      glodrik_image_broker:
+        type: "str"
+        required: false
+        description: "SSH connection broker image for jobs"
+      glodrik_image_management_ee:
+        type: "str"
+        required: false
+        description: "Default execution environment image for sync jobs"
+      glodrik_images_worker:
+        type: "list"
+        required: false
+        description: "Container images to download for the worker"
+      glodrik_container_networks:
+        type: "list"
+        required: false
+        description: "Container networks for Glodrik services"
+      glodrik_container_volumes:
+        type: "list"
+        required: false
+        description: "Persistent storage volumes for Glodrik services"
+      glodrik_container_volumes_recreate:
+        type: "bool"
+        required: false
+        description: "Remove changed or unlisted storage volumes (deletes their data)"
+      glodrik_containers:
+        type: "list"
+        required: false
+        description: "Container settings for Glodrik services"
+      # vars/main.yml
+      glodrik_app_services:
+        type: "list"
+        required: false
+        description: "Glodrik service shutdown order"
+      glodrik_home:
+        type: "str"
+        required: false
+        description: "Home directory of the Glodrik account"
+      glodrik_environment:
+        type: "dict"
+        required: false
+        description: "Environment for Podman and systemd as the Glodrik account"
+      glodrik_tls_subject_alt_name:
+        type: "list"
+        required: false
+        description: "Hostname or IP address on the generated HTTPS certificate"
+      glodrik_network_names:
+        type: "str"
+        required: false
+        description: "Names of Glodrik’s container networks"
+      glodrik_api_container:
+        type: "str"
+        required: false
+        description: "Container settings for the Glodrik API"
+      glodrik_api_networks:
+        type: "str"
+        required: false
+        description: "Names of the networks used by the Glodrik API"
+      glodrik_admin_environment:
+        type: "str"
+        required: false
+        description: "Environment settings used to create the initial admin account"
+...

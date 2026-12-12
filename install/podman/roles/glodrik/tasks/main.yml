@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Install the packages for creating certificates
+  ansible.builtin.package:
+    name: python3-cryptography
+    state: present
+
+- name: Open Glodrik’s port
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: ports
+  vars:
+    glodrik_runtime_ports:
+      - port: "{{ glodrik_port }}"
+
+- name: Download Glodrik’s container images
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: images
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_user: "{{ glodrik_user }}"
+    glodrik_runtime_uid: "{{ glodrik_uid }}"
+    glodrik_runtime_images: "{{ glodrik_images }}"
+    glodrik_runtime_pull: "{{ glodrik_pull }}"
+    glodrik_runtime_image_auth_file: "{{ glodrik_image_auth_file }}"
+
+- name: Set up configuration and certificates
+  ansible.builtin.include_tasks:
+    file: config.yml
+    apply:
+      become: true
+      become_user: "{{ glodrik_user }}"
+      environment: "{{ glodrik_environment }}"
+
+- name: Set up installation secrets
+  ansible.builtin.include_tasks:
+    file: secrets.yml
+    apply:
+      become: true
+      become_user: "{{ glodrik_user }}"
+      environment: "{{ glodrik_environment }}"
+
+- name: Configure and start Glodrik services
+  ansible.builtin.include_tasks:
+    file: containers.yml
+    apply:
+      become: true
+      become_user: "{{ glodrik_user }}"
+      environment: "{{ glodrik_environment }}"
+
+...

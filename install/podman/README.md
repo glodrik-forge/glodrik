@@ -8,40 +8,50 @@ pre-releases.
 
 ## :clipboard: Prerequisites
 
-- A Linux machine (x86_64) with systemd and podman 5.6 or newer. Tested on Red Hat Enterprise Linux 10.3 with podman 6.1.
+- A Linux machine (x86_64) with systemd. Tested on AlmaLinux 10.3 and Red Hat Enterprise Linux 10.3, with podman 6.1.
 - At least 3 GB of memory and 20 GB of free disk space, plus room for the Library's collections (volume `glodrik-library`).
-- `git`, `openssl`, `curl` and `ssh-keygen`.
+- A machine to run the installer from, which can be the same one: `git` and `ansible-core` 2.17 or newer. It signs in to
+  the Glodrik machine over SSH as a user who can use `sudo`, or as root.
 
 ## :wrench: Install
 
-As root: create the user `glodrik` and open the port. Use the user for nothing else.
+Get the installer, a playbook with the roles `glodrik` and `glodrik_gateway` (and `glodrik_runtime`, which both use):
 
 ```sh
-dnf install podman git openssl
-useradd -m glodrik
-loginctl enable-linger glodrik                # its services also run while it isn't signed in
-firewall-cmd --permanent --add-port=8443/tcp  # if firewalld runs
-firewall-cmd --reload
-```
-
-Then sign in as the user:
-
-```sh
-sudo -iu glodrik
 git clone https://github.com/glodrik-forge/glodrik.git
-glodrik/install/podman/setup.sh glodrik.example.com
+cd glodrik/install/podman
 ```
 
-Replace `glodrik.example.com` with the name or IPv4 address users open Glodrik with. `setup.sh` asks for a password for
-the first user, `admin` (at least 12 characters). Then open `https://glodrik.example.com:8443`.
+`inventory.yml` installs Glodrik on the machine you run the playbook on, by its full hostname. For another machine,
+replace `localhost` with the name or IPv4 address users open Glodrik with, and remove the two lines below it. The file
+also has the user, the port, the registries and a gateway to uncomment. Then run the playbook with a password for the
+first user, `admin` (at least 12 characters):
 
-If GHCR requires authentication, sign in as the `glodrik` user before running the installer. Use
+```sh
+read -rsp "Password for admin: " GLODRIK_ADMIN_PASSWORD && export GLODRIK_ADMIN_PASSWORD
+ansible-playbook playbook.yml
+```
+
+Then open Glodrik by that name on port 8443, such as `https://glodrik.example.com:8443`.
+
+The playbook installs podman, creates the user `glodrik` with its services running at boot, opens port 8443 if
+firewalld runs, and starts Glodrik as that user. Use the user for nothing else. Settings, keys and the certificate are
+in its `~/.config/glodrik`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `glodrik_name` | the inventory name | The name or IPv4 address users open Glodrik with, only used on the first run |
+| `glodrik_admin_password` | `GLODRIK_ADMIN_PASSWORD` | The first admin's password, only needed on the first run |
+| `glodrik_user` | `glodrik` | The user that runs Glodrik |
+| `glodrik_pull` | `true` | `false`: use the images that are on the machine |
+
+If GHCR requires authentication, sign in on the machine as the `glodrik` user before running the playbook. Use
 `podman login ghcr.io --authfile ~/.config/containers/auth.json` with a GitHub token that has `read:packages`.
-`setup.sh` gives this login to the worker too, which pulls the images it runs jobs with itself.
+The playbook gives this login to the worker too, which pulls the images it runs jobs with itself.
 
 ## The certificate
 
-`setup.sh` makes a self-signed certificate, so browsers show a warning. To use your own, replace `tls.crt` (with its
+The playbook makes a self-signed certificate, so browsers show a warning. To use your own, replace `tls.crt` (with its
 chain) and `tls.key` in `~/.config/glodrik/tls`, run `chmod 644` on both, then `systemctl --user restart glodrik-proxy`.
 
 ## The first job
@@ -64,28 +74,20 @@ podman exec glodrik-api python -m glodrik_api demo-data --remove   # deletes the
 ## Gateways
 
 A gateway lets Glodrik reach hosts in a network it has no direct access to. It runs on its own machine in that network.
+Uncomment `glodrik_gateways` in `inventory.yml`, replace `gateway.example.com` with that machine's name, and run the
+playbook again.
 
-1. On that machine, as root:
+The playbook creates the user `glodrik` there too, copies the public key of Glodrik's user CA to it (never the private
+key), and starts the gateway on port 2222. If firewalld runs, only Glodrik's machine may reach that port.
 
-   ```sh
-   dnf install podman
-   useradd -m glodrik
-   loginctl enable-linger glodrik
-   ```
+| Variable | Default | Meaning |
+|---|---|---|
+| `glodrik_gateway_allow_from` | empty: Glodrik's machine's default IPv4 address | The addresses that may reach port 2222, as the gateway sees them |
+| `glodrik_gateway_glodrik_host` | the first machine in `glodrik` | The Glodrik machine whose user CA the gateway trusts |
+| `glodrik_gateway_user` | `glodrik` | The user that runs the gateway |
+| `glodrik_gateway_pull` | `true` | `false`: use the image that is on the machine |
 
-2. Open port 2222 there for Glodrik's machine only.
-3. Sign in there with `sudo -iu glodrik`. Copy `~/.config/glodrik/ca/user_ca.pub` from Glodrik's machine to
-   `~/.config/glodrik-gateway/user_ca.pub`, and [`gateway/glodrik-gateway.container`](gateway/glodrik-gateway.container)
-   to `~/.config/containers/systemd/`. Never copy `user_ca`, the private key.
-4. Start it:
-
-   ```sh
-   export XDG_RUNTIME_DIR=/run/user/$(id -u)
-   systemctl --user daemon-reload
-   systemctl --user start glodrik-gateway
-   ```
-
-5. Add the gateway in Glodrik with that machine's address and port 2222.
+Then add the gateway in Glodrik with that machine's address and port 2222.
 
 ## :gear: Manage the services
 
@@ -100,7 +102,7 @@ All commands run as the user `glodrik`. After `sudo -iu glodrik`, first run `exp
 
 Stopping the worker lets a running job finish, for at most 5 minutes.
 
-Settings are on Glodrik's settings page. `setup.sh` writes the files in `~/.config/glodrik` again each time, except
+Settings are on Glodrik's settings page. The playbook writes the files in `~/.config/glodrik` again each time, except
 `secrets.env`, `ca` and `tls`, so changes to the others are lost.
 
 ## Update
@@ -108,27 +110,35 @@ Settings are on Glodrik's settings page. `setup.sh` writes the files in `~/.conf
 Make a backup, then:
 
 ```sh
-git -C ~/glodrik pull
-~/glodrik/install/podman/setup.sh
+git -C glodrik pull
+ansible-playbook -i inventory.yml playbook.yml
 ```
 
-It pulls the new images, updates the database and restarts everything.
+It pulls the new images. If an image or a setting changed, it updates the database and restarts Glodrik. Gateways
+are updated the same way.
 
 When a release moves to a new PostgreSQL major version (its changelog says so), the old database can't be opened by
-the new one: take the database out with the old version, start with an empty one, and put it back. Before the update:
+the new one: take the database out with the old version, start with an empty one, and put it back.
 
-```sh
-podman exec glodrik-postgres pg_dump -U glodrik -Fc glodrik > glodrik.dump
-systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api glodrik-postgres
-podman volume rm glodrik-postgres
-git -C ~/glodrik pull
-~/glodrik/install/podman/setup.sh
-systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api
-podman exec glodrik-postgres dropdb -U glodrik glodrik
-podman exec glodrik-postgres createdb -U glodrik glodrik
-podman exec -i glodrik-postgres pg_restore -U glodrik -d glodrik < glodrik.dump
-~/glodrik/install/podman/setup.sh
-```
+1. On the machine, as `glodrik`:
+
+   ```sh
+   podman exec glodrik-postgres pg_dump -U glodrik -Fc glodrik > glodrik.dump
+   systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api glodrik-postgres
+   podman volume rm glodrik-postgres
+   ```
+
+2. Update as above: `git -C glodrik pull` and the playbook.
+3. On the machine, as `glodrik`:
+
+   ```sh
+   systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api
+   podman exec glodrik-postgres dropdb -U glodrik glodrik
+   podman exec glodrik-postgres createdb -U glodrik glodrik
+   podman exec -i glodrik-postgres pg_restore -U glodrik -d glodrik < glodrik.dump
+   ```
+
+4. Run the playbook again.
 
 ## :floppy_disk: Backup and restore
 
@@ -142,19 +152,28 @@ tar -C ~/.config -czf glodrik-config.tar.gz glodrik
 podman volume export glodrik-library > glodrik-library.tar
 ```
 
-To restore on a new machine, unpack the directory, install as above, and then replace the database:
+To restore on a new machine:
 
-```sh
-mkdir -p ~/.config
-tar -C ~/.config -xzf glodrik-config.tar.gz
-~/glodrik/install/podman/setup.sh
-systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api
-podman exec glodrik-postgres dropdb -U glodrik glodrik
-podman exec glodrik-postgres createdb -U glodrik glodrik
-podman exec -i glodrik-postgres pg_restore -U glodrik -d glodrik < glodrik.dump
-podman volume import glodrik-library glodrik-library.tar
-~/glodrik/install/podman/setup.sh
-```
+1. As root there, create the user: `useradd -m glodrik`.
+2. As `glodrik`, unpack the directory:
+
+   ```sh
+   mkdir -p ~/.config
+   tar -C ~/.config -xzf glodrik-config.tar.gz
+   ```
+
+3. Install as above, with the new machine in the inventory. The playbook keeps the restored secrets.
+4. On the machine, as `glodrik`, replace the database and the Library's files:
+
+   ```sh
+   systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api
+   podman exec glodrik-postgres dropdb -U glodrik glodrik
+   podman exec glodrik-postgres createdb -U glodrik glodrik
+   podman exec -i glodrik-postgres pg_restore -U glodrik -d glodrik < glodrik.dump
+   podman volume import glodrik-library glodrik-library.tar
+   ```
+
+5. Run the playbook again.
 
 ## Remove
 

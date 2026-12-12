@@ -1,0 +1,209 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Configure the Glodrik container networks
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: networks
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_user: "{{ glodrik_user }}"
+    glodrik_runtime_uid: "{{ glodrik_uid }}"
+    glodrik_runtime_networks: "{{ glodrik_container_networks }}"
+
+- name: Configure persistent storage for Glodrik
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: volumes
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_user: "{{ glodrik_user }}"
+    glodrik_runtime_uid: "{{ glodrik_uid }}"
+    glodrik_runtime_volumes: "{{ glodrik_container_volumes }}"
+    glodrik_runtime_volumes_recreate: "{{ glodrik_container_volumes_recreate }}"
+
+- name: Read the container network settings
+  containers.podman.podman_network_info: {}
+  register: _glodrik_network_infos
+
+- name: Configure the web proxies to find Glodrik services
+  ansible.builtin.template:
+    src: etc/nginx/glodrik/resolver.conf.j2
+    dest: "{{ glodrik_home }}/.config/glodrik/resolver-{{ item['name'] }}.conf"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  loop: "{{ _glodrik_network_infos['networks'] | selectattr('name', 'in', glodrik_network_names) }}"
+  loop_control:
+    label: "{{ item['name'] }}"
+  register: _glodrik_resolvers
+
+- name: Configure the Glodrik HTTPS listener
+  ansible.builtin.template:
+    src: config/systemd/user/glodrik-proxy.socket.j2
+    dest: "{{ glodrik_home }}/.config/systemd/user/glodrik-proxy.socket"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  register: _glodrik_socket
+
+- name: Configure the Glodrik containers
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: containers
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_user: "{{ glodrik_user }}"
+    glodrik_runtime_uid: "{{ glodrik_uid }}"
+    glodrik_runtime_containers: "{{ glodrik_containers }}"
+    glodrik_runtime_units_changed: "{{ _glodrik_socket is changed }}"
+
+- name: Check whether the changes require a Glodrik restart
+  ansible.builtin.set_fact:
+    _glodrik_update: "{{ _glodrik_changes is any }}"
+  vars:
+    _glodrik_changes:
+      - "{{ _glodrik_runtime_images_new }}"
+      - "{{ _glodrik_settings_new }}"
+      - "{{ _glodrik_secrets_created is changed }}"
+      - "{{ _glodrik_resolvers is changed }}"
+      - "{{ _glodrik_runtime_containers_new }}"
+      - "{{ _glodrik_socket is changed }}"
+
+- name: Stop Glodrik services before applying the changes
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: stopped
+  loop: "{{ glodrik_app_services }}"
+  when: _glodrik_update | bool
+
+- name: Start the database and job queue
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: "{{ 'restarted' if _glodrik_update | bool else 'started' }}"
+  loop:
+    - glodrik-postgres
+    - glodrik-valkey
+
+- name: Check whether the database needs an update
+  containers.podman.podman_container:
+    name: glodrik-schema-check
+    image: "{{ glodrik_api_container['container']['Image'] }}"
+    network: "{{ glodrik_api_networks }}"
+    env: "{{ glodrik_api_container['container']['Environment'] }}"
+    secrets: "{{ glodrik_api_container['container']['Secret'] }}"
+    command: [alembic, current]
+    detach: false
+    rm: true
+    state: started
+  register: _glodrik_schema
+  changed_when: false
+  when: not _glodrik_update | bool
+
+- name: Note whether the database needs an update
+  ansible.builtin.set_fact:
+    _glodrik_schema_outdated: "{{ _glodrik_schema is not skipped and '(head)' not in _glodrik_schema['stdout'] }}"
+
+- name: Stop Glodrik services before updating the database
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: stopped
+  loop: "{{ glodrik_app_services }}"
+  when: _glodrik_schema_outdated | bool
+
+- name: Update the Glodrik database
+  containers.podman.podman_container:
+    name: glodrik-schema-update
+    image: "{{ glodrik_api_container['container']['Image'] }}"
+    network: "{{ glodrik_api_networks }}"
+    env: "{{ glodrik_api_container['container']['Environment'] }}"
+    secrets: "{{ glodrik_api_container['container']['Secret'] }}"
+    command: [alembic, upgrade, head]
+    detach: false
+    rm: true
+    state: started
+  register: _glodrik_migration
+  changed_when: "'Running upgrade' in _glodrik_migration['stderr']"
+  when: _glodrik_update | bool or _glodrik_schema_outdated | bool
+
+- name: Check whether the initial admin account was already set up
+  ansible.builtin.stat:
+    path: "{{ glodrik_home }}/.config/glodrik/admin-created"
+  register: _glodrik_admin
+
+- name: Validate the password for the initial admin account
+  ansible.builtin.assert:
+    that: glodrik_admin_password | length >= 12
+    fail_msg: Set glodrik_admin_password (or GLODRIK_ADMIN_PASSWORD), at least 12 characters, for the first admin.
+    quiet: true
+  when: not _glodrik_admin['stat']['exists']
+  no_log: true
+
+- name: Create the initial admin account
+  containers.podman.podman_container:
+    name: glodrik-admin
+    image: "{{ glodrik_api_container['container']['Image'] }}"
+    network: "{{ glodrik_api_networks }}"
+    env: "{{ glodrik_admin_environment }}"
+    secrets: "{{ glodrik_api_container['container']['Secret'] }}"
+    command: [python3.15, -m, glodrik_api, ensure-admin, admin]
+    detach: false
+    rm: true
+    state: started
+  when: not _glodrik_admin['stat']['exists']
+  no_log: true
+
+- name: Record that the initial admin setup is complete
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ glodrik_home }}/.config/glodrik/admin-created"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0600"
+
+- name: Start the Glodrik application services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: started
+  loop: "{{ glodrik_app_services | reverse }}"
+
+- name: Enable the HTTPS listener at boot
+  ansible.builtin.systemd_service:
+    name: glodrik-proxy.socket
+    scope: user
+    enabled: true
+    state: started
+
+- name: Download the container images the worker needs
+  containers.podman.podman_container_exec:
+    name: glodrik-worker
+    argv: [podman, pull, -q, "{{ item }}"]
+  loop: "{{ glodrik_images_worker }}"
+  changed_when: false
+  when: glodrik_pull | bool
+
+- name: Wait for Glodrik to respond over HTTPS
+  ansible.builtin.uri:
+    url: https://127.0.0.1:{{ glodrik_port }}/api/health
+    validate_certs: false
+  register: _glodrik_health
+  until: _glodrik_health['status'] == 200
+  retries: 60
+  delay: 2
+
+- name: Record the container images of this successful installation
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: images_record
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_user: "{{ glodrik_user }}"
+    glodrik_runtime_uid: "{{ glodrik_uid }}"
+
+...

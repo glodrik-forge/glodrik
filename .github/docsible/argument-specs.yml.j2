@@ -1,0 +1,67 @@
+{# SPDX-FileCopyrightText: 2026 René Koch #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+argument_specs:
+  main:
+    short_description: Validation of role {{ role.meta.galaxy_info.role_name }}
+    description:
+      - {{ role.meta.galaxy_info.description }}
+    author:
+      - {{ role.meta.galaxy_info.author }}
+    options:
+{% if role.defaults|length > 0 -%}
+{%- for defaultfile in role.defaults | sort(attribute='file') %}
+      # defaults/{{ defaultfile.file }}
+{% set ns = namespace(details_required = false, details_title = false) %}
+{%- for key, details in defaultfile.data.items() -%}
+    {%- if details.required is not none -%}{%- set ns.details_required = true -%}{%- endif -%}
+    {%- if details.title is not none -%}{%- set ns.details_title = true -%}{%- endif -%}
+{%- endfor -%}
+{%- for key, details in defaultfile.data.items() %}
+{%- set var_type = details.value.__class__.__name__ %}
+{%- if '.' not in key %}
+      {{ key }}:
+        type: "{{ var_type }}"
+        required: {{ details.required }}
+        description: "{{ details.title }}"
+{%- if details.choices | default([], true) | length > 3 %}
+        choices:
+{%- for choice in details.choices.split(',') %}
+          - "{{ choice | trim }}"
+{%- endfor -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor %}
+{%- endfor %}
+{%- endif %}
+{% if role.vars|length > 0 -%}
+{%- for varsfile in role.vars | sort(attribute='file') %}
+{% if varsfile.file == "main.yml" %}
+{% set ns = namespace(details_required = false, details_title = false) %}
+{%- for key, details in varsfile.data.items() -%}
+    {%- if details.required is not none -%}{%- set ns.details_required = true -%}{%- endif -%}
+        {%- if details.title is not none -%}{%- set ns.details_title = true -%}{%- endif -%}
+{%- endfor %}
+      # vars/{{ varsfile.file }}
+{% for key, details in varsfile.data.items() %}
+{%- set var_type = details.value.__class__.__name__ %}
+{%- if '.' not in key %}
+      {{ key }}:
+        type: "{{ var_type }}"
+        required: {{ details.required }}
+        description: "{{ details.title }}"
+{%- if details.choices | default([], true) | length > 3 %}
+        choices:
+{%- for choice in details.choices.split(',') %}
+          - "{{ choice | trim }}"
+{%- endfor -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor %}
+{%- endif -%}
+{%- endfor %}
+{%- endif %}
+...

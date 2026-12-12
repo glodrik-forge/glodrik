@@ -29,6 +29,8 @@ AREAS = {
     "yaml": (r"\.ya?ml$", r"^\.yamllint$", LINT),
     "ansible": (
         r"^tests/system/project/",
+        r"^install/",
+        r"^\.github/docsible/",
         r"^worker/.*\.ya?ml$",
         r"^\.ansible-lint$",
         r"^\.yamllint$",

@@ -17,3 +17,9 @@ keywords = [".int", ".lan"]
 description = "Tests"
 targetRules = ["generic-api-key", "jwt", "private-key"]
 paths = ['''(^|/)tests/''']
+
+# The installer's collections, as Ansible publishes them: object identifiers, examples and PEM headers of parsers.
+[[allowlists]]
+description = "Collections"
+targetRules = ["generic-api-key", "private-key"]
+paths = ['''^install/podman/collections/''']

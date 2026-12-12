@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Look up the Glodrik host's address
+  ansible.builtin.setup:
+    gather_subset:
+      - network
+  delegate_to: "{{ glodrik_gateway_glodrik_host }}"
+  delegate_facts: true
+  run_once: true
+  when: hostvars[glodrik_gateway_glodrik_host]['ansible_facts']['default_ipv4'] is not defined
+
+- name: Choose the addresses allowed to use the gateway
+  ansible.builtin.set_fact:
+    _glodrik_gateway_sources: "{{ glodrik_gateway_allow_from or [_glodrik_gateway_glodrik_address] }}"
+  vars:
+    _glodrik_gateway_glodrik_address: >-
+      {{ hostvars[glodrik_gateway_glodrik_host]['ansible_facts']['default_ipv4']['address'] }}
+
+- name: Open the gateway's port
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: ports
+  vars:
+    glodrik_runtime_ports:
+      - port: 2222
+        sources: "{{ _glodrik_gateway_sources }}"
+
+- name: Download the gateway's container image
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: images
+  vars:
+    glodrik_runtime_component: glodrik-gateway
+    glodrik_runtime_user: "{{ glodrik_gateway_user }}"
+    glodrik_runtime_uid: "{{ glodrik_gateway_uid }}"
+    glodrik_runtime_images:
+      - "{{ glodrik_gateway_image }}"
+    glodrik_runtime_pull: "{{ glodrik_gateway_pull }}"
+    glodrik_runtime_image_auth_file: "{{ glodrik_gateway_image_auth_file }}"
+
+- name: Configure and start the gateway
+  ansible.builtin.include_tasks:
+    file: gateway.yml
+    apply:
+      become: true
+      become_user: "{{ glodrik_gateway_user }}"
+      environment: "{{ glodrik_gateway_environment }}"
+
+...

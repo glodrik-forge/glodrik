@@ -1,0 +1,119 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Create Glodrik’s configuration directories
+  ansible.builtin.file:
+    path: "{{ item['path'] }}"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "{{ item['mode'] }}"
+    state: directory
+  loop:
+    - path: "{{ glodrik_home }}/.config/glodrik/ca"
+      mode: "0700"
+    - path: "{{ glodrik_home }}/.config/glodrik/tls"
+      mode: "0755"
+    - path: "{{ glodrik_home }}/.config/systemd/user"
+      mode: "0700"
+  loop_control:
+    label: "{{ item['path'] }}"
+
+- name: Set up the signing key for gateway access
+  community.crypto.openssh_keypair:
+    path: "{{ glodrik_home }}/.config/glodrik/ca/user_ca"
+    type: ed25519
+    comment: glodrik-user-ca
+    regenerate: never
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    state: present
+
+- name: Check for an existing HTTPS certificate
+  ansible.builtin.stat:
+    path: "{{ glodrik_home }}/.config/glodrik/tls/tls.crt"
+  register: _glodrik_certificate
+
+- name: Create the HTTPS certificate key
+  community.crypto.openssl_privatekey:
+    path: "{{ glodrik_home }}/.config/glodrik/tls/tls.key"
+    type: ECC
+    curve: secp256r1
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+    state: present
+  when: not _glodrik_certificate['stat']['exists']
+
+- name: Prepare the HTTPS certificate for the configured hostname
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ glodrik_home }}/.config/glodrik/tls/tls.key"
+    common_name: "{{ glodrik_name }}"
+    subject_alt_name: "{{ glodrik_tls_subject_alt_name }}"
+    extended_key_usage:
+      - serverAuth
+  register: _glodrik_csr
+  when: not _glodrik_certificate['stat']['exists']
+
+- name: Create a self-signed HTTPS certificate
+  community.crypto.x509_certificate:
+    path: "{{ glodrik_home }}/.config/glodrik/tls/tls.crt"
+    csr_content: "{{ _glodrik_csr['csr'] }}"
+    privatekey_path: "{{ glodrik_home }}/.config/glodrik/tls/tls.key"
+    provider: selfsigned
+    selfsigned_not_after: +825d
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+    state: present
+  when: not _glodrik_certificate['stat']['exists']
+
+- name: Check for container registry credentials
+  ansible.builtin.stat:
+    path: "{{ glodrik_home }}/.config/containers/auth.json"
+  register: _glodrik_logins
+
+- name: Configure the worker to use the saved registry credentials
+  ansible.builtin.copy:
+    src: "{{ glodrik_home }}/.config/containers/auth.json"
+    remote_src: true
+    dest: "{{ glodrik_home }}/.config/glodrik/registry-auth.json"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  when: _glodrik_logins['stat']['exists']
+  register: _glodrik_registry_auth
+
+- name: Configure the worker for downloads without registry credentials
+  ansible.builtin.copy:
+    content: "{}\n"
+    dest: "{{ glodrik_home }}/.config/glodrik/registry-auth.json"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  when: not _glodrik_logins['stat']['exists']
+  register: _glodrik_no_registry_auth
+
+- name: Install the web proxy configuration
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ glodrik_home }}/.config/glodrik/{{ item | basename }}"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  loop:
+    - etc/nginx/nginx.conf
+    - etc/nginx/glodrik/api-upstream.conf
+  register: _glodrik_proxy_settings
+
+- name: Check whether the service configuration has changed
+  ansible.builtin.set_fact:
+    _glodrik_settings_new: "{{ _glodrik_settings_written is any }}"
+  vars:
+    _glodrik_settings_written:
+      - "{{ _glodrik_registry_auth is changed }}"
+      - "{{ _glodrik_no_registry_auth is changed }}"
+      - "{{ _glodrik_proxy_settings is changed }}"
+
+...

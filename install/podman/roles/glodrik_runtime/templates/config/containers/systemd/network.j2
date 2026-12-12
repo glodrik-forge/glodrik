@@ -1,0 +1,27 @@
+{# SPDX-FileCopyrightText: 2026 René Koch #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+[Unit]
+Description={{ item['name'] }} network
+{{ glodrik_runtime_marker }}
+
+[Network]
+NetworkName={{ item['name'] }}
+Driver={{ item['driver'] | default('bridge') }}
+{% if item['internal'] | default(false) %}
+Internal=true
+{% endif %}
+{% if item['subnet'] is defined %}
+Subnet={{ item['subnet'] }}
+{% endif %}
+{% if item['gateway'] is defined %}
+Gateway={{ item['gateway'] }}
+{% endif %}
+{% if item['ip_range'] is defined %}
+IPRange={{ item['ip_range'] }}
+{% endif %}
+{% for dns in item['dns'] | default([]) %}
+DNS={{ dns }}
+{% endfor %}
+{% for route in item['routes'] | default([]) %}
+PodmanArgs=--route {{ route }}
+{% endfor %}

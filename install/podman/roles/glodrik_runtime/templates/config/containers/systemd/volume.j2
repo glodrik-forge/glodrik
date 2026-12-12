@@ -1,0 +1,23 @@
+{# SPDX-FileCopyrightText: 2026 René Koch #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+[Unit]
+Description={{ item['name'] }} volume
+{{ glodrik_runtime_marker }}
+
+[Volume]
+VolumeName={{ item['name'] }}
+{% if item['driver'] is defined %}
+Driver={{ item['driver'] }}
+{% endif %}
+{% if item['type'] is defined %}
+Type={{ item['type'] }}
+{% endif %}
+{% if item['device'] is defined %}
+Device={{ item['device'] }}
+{% endif %}
+{% if item['options'] is defined %}
+Options={{ item['options'] }}
+{% endif %}
+{% for label in item['labels'] | default([]) %}
+Label={{ label }}
+{% endfor %}

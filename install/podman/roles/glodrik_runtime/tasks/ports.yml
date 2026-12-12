@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Check whether firewalld is running
+  ansible.builtin.command: firewall-cmd --state
+  register: _glodrik_runtime_firewalld
+  changed_when: false
+  failed_when: false
+
+- name: "Allow unprivileged services to listen on port {{ glodrik_runtime_lowest_port }}"
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_unprivileged_port_start
+    value: "{{ glodrik_runtime_lowest_port }}"
+    state: present
+  when: glodrik_runtime_lowest_port | int < 1024
+
+- name: Allow connections from everywhere through firewalld
+  ansible.posix.firewalld:
+    port: "{{ item }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ glodrik_runtime_public_ports }}"
+  when: _glodrik_runtime_firewalld['rc'] == 0
+
+- name: Allow connections from the listed addresses through firewalld
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family={{ _glodrik_runtime_family }} source address={{ item[1] }}
+      port port={{ item[0]['port'] }} protocol=tcp accept
+    permanent: true
+    immediate: true
+    state: enabled
+  vars:
+    _glodrik_runtime_family: "{{ 'ipv6' if ':' in item[1] else 'ipv4' }}"
+  loop: "{{ glodrik_runtime_port_sources }}"
+  loop_control:
+    label: "{{ item[1] }} to port {{ item[0]['port'] }}"
+  when: _glodrik_runtime_firewalld['rc'] == 0
+
+...

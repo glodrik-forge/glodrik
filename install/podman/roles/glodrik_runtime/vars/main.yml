@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+# title: Home directory of the service account
+# required: false
+glodrik_runtime_home: /home/{{ glodrik_runtime_user }}
+
+# title: Environment for Podman and systemd as the service account
+# required: false
+glodrik_runtime_environment:
+  XDG_RUNTIME_DIR: /run/user/{{ glodrik_runtime_uid }}
+  DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/{{ glodrik_runtime_uid }}/bus
+
+# title: Directory for the component's settings
+# required: false
+glodrik_runtime_config_dir: "{{ glodrik_runtime_home }}/.config/{{ glodrik_runtime_component }}"
+
+# title: Directory for the container, network and storage definitions
+# required: false
+glodrik_runtime_quadlet_dir: "{{ glodrik_runtime_home }}/.config/containers/systemd"
+
+# title: Line that marks the component's definitions
+# required: false
+glodrik_runtime_marker: X-Glodrik-Component={{ glodrik_runtime_component }}
+
+# title: Lowest port to open
+# required: false
+glodrik_runtime_lowest_port: "{{ glodrik_runtime_ports | map(attribute='port') | map('int') | min | default(1024) }}"
+
+# title: Ports open to everyone
+# required: false
+glodrik_runtime_public_ports: "{{ glodrik_runtime_ports | rejectattr('sources', 'defined') | map(attribute='port') }}"
+
+# title: Ports with the addresses that may connect to them
+# required: false
+glodrik_runtime_port_sources: "{{ glodrik_runtime_ports | subelements('sources', skip_missing=true) }}"
+
+# title: File with the image IDs of the last successful run
+# required: false
+glodrik_runtime_images_state: "{{ glodrik_runtime_config_dir }}/images"
+
+...

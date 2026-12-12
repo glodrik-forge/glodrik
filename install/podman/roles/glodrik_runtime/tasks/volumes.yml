@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Configure the persistent storage
+  ansible.builtin.include_tasks:
+    file: podman_quadlet_objects.yml
+    apply:
+      become: true
+      become_user: "{{ glodrik_runtime_user }}"
+      environment: "{{ glodrik_runtime_environment }}"
+  vars:
+    _glodrik_runtime_kind: volume
+    _glodrik_runtime_objects: "{{ glodrik_runtime_volumes }}"
+    _glodrik_runtime_remove: "{{ glodrik_runtime_volumes_recreate }}"
+
+...
