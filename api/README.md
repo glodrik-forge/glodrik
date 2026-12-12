@@ -248,7 +248,8 @@ that user can do with the requested resource.
 | `POST /api/internal/jobs/{id}/start` | worker | Take the job; 409 unless it's pending, assigned to this worker, and the worker is online |
 | `GET /api/internal/jobs/{id}/spec` | worker | The job spec v1 with decrypted credentials |
 | `GET /api/internal/jobs/{id}/library-artifact` | worker | An import job's collection tarball |
-| `PUT /api/internal/jobs/{id}/library-artifacts/{sha256}` | worker | A tarball a running sync job downloaded, checked against the SHA-256; the finish's `library` result then names it |
+| `PUT /api/internal/jobs/{id}/library-artifacts/{sha256}` | worker | A tarball a running sync job downloaded, checked against the SHA-256; the version's report then names it |
+| `POST /api/internal/jobs/{id}/library-versions` | worker | Versions a running sync imported (`versions`, at most 100), each with its import, after their tarballs: filed right away and counted in the job's `library_result`; the finish's `library` result brings only the removals, icons, warnings and a git source's `seen` |
 | `POST /api/internal/jobs/{id}/certificate` | worker | Sign the job's gateway key (see below) |
 | `PUT /api/internal/jobs/{id}/scope` | worker | `{"hosts": [...]}`: a running job's hosts in scope, before its playbook starts, for "hosts processed" in the job runs list; 409 unless running |
 | `POST /api/internal/jobs/{id}/finish` | worker | Status, rc, EE digest, scope, error and the number of events sent; a sync also its commit, playbooks, submodules and source (where other workers copy the clone from). It releases or fails the jobs waiting for it, and a successful sync is announced on `<prefix>:synced` |

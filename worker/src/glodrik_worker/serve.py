@@ -160,6 +160,10 @@ class Api:
             except urllib.error.HTTPError as e:
                 raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
 
+    def library_versions(self, job_id: str, versions: list[dict]) -> None:
+        """Versions a Library sync imported, after their tarballs, for the API to file right away."""
+        self._call("POST", f"/jobs/{job_id}/library-versions", {"versions": versions}, timeout=300)
+
     def finish(self, job_id: str, **fields) -> None:
         # An inventory sync's result may be large, and the API applies it before answering.
         self._call("POST", f"/jobs/{job_id}/finish", fields, timeout=300)

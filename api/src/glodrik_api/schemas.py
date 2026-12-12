@@ -626,6 +626,12 @@ class RemoteSourcePatch(OwnerPatch, Patch):
     timeout_seconds: Annotated[int, Field(ge=0, le=86400)] | None = None
 
 
+class SyncedVersions(BaseModel):
+    """A running sync's imported versions, as the worker reports them (library_jobs.file_synced)."""
+
+    versions: list[dict] = Field(max_length=100)
+
+
 class RemoteSourceOut(OwnerOut):
     id: uuid.UUID
     name: str

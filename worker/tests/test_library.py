@@ -306,17 +306,25 @@ def test_sync_in_the_management_ee(tmp_path, monkeypatch):
             sent.append(sha)
             held.append(len([d for d in jobdir.iterdir() if d.name.startswith(("download-", "import-"))]))
 
+        reported: list[dict] = []
+
+        def report(versions):
+            assert all(v["sha256"] in sent for v in versions)  # after their tarballs
+            reported.extend(versions)
+
         events: list[dict] = []
-        done = library.run_sync(spec, jobdir, 1000, send, on_event=events.append, canceled=lambda: False)
+        done = library.run_sync(spec, jobdir, 1000, send, report, on_event=events.append, canceled=lambda: False)
     finally:
         server.shutdown()
     assert done.status == "successful" and done.error is None, done
-    assert done.result is not None
-    got = sorted((v["version"], v["import"]["ok"]) for v in done.result["versions"])
-    assert got == [("1.0.0", True), ("1.1.0", True), ("1.2.0", True)]
+    assert done.result is not None and done.result["versions"] == []  # reported as they went
+    got = sorted((v["version"], v["import"]["ok"], "file" in v) for v in reported)
+    assert got == [("1.0.0", True, False), ("1.1.0", True, False), ("1.2.0", True, False)]
     assert sorted(sent) == sorted(hashlib.sha256(b).hexdigest() for b in bodies.values())
     assert held == [2, 2, 2]  # a batch's download and import directories, none of the batch before
     assert sorted(d.name for d in jobdir.iterdir() if d.is_dir()) == ["plan"]
+    said = [e["stdout"] for e in events if e.get("stdout", "").startswith("Sent ")]
+    assert said == ["Sent 2 versions to the Library", "Sent 1 version to the Library"]
     counters = [e["counter"] for e in events]
     assert counters == sorted(counters) and len(counters) == len(set(counters))
 

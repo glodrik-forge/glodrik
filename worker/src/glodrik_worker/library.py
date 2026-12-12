@@ -163,9 +163,10 @@ def _failed_reason(events: list[dict]) -> str | None:
     return None
 
 
-def _imports(eedir: Path, entries: list[dict]) -> list[dict]:
+def _imports(eedir: Path, entries: list[dict], start: int = 0) -> list[dict]:
+    """The import's results of entries, which start at the start-th of its imports.json."""
     out = []
-    for i, _ in enumerate(entries):
+    for i, _ in enumerate(entries, start):
         path = eedir / "out" / f"{i}.json"
         try:
             if path.stat().st_size > MAX_RESULT:
@@ -296,18 +297,21 @@ def run_sync(
     jobdir: Path,
     ee_uid: int,
     send: Callable[[str, Path], None],
+    report: Callable[[list[dict]], None],
     stream=None,
     on_event=None,
     canceled=None,
     threads: int = 1,
 ) -> LibraryResult:
-    """send(sha256, path) hands a downloaded tarball to the API. threads: versions imported at once; downloads
-    and sends use at least DOWNLOADS[0] and at most DOWNLOADS[1].
+    """send(sha256, path) hands a downloaded tarball to the API, report(versions) then the version with its
+    import, which the API files right away. threads: versions imported at once; downloads and sends use at least
+    DOWNLOADS[0] and at most DOWNLOADS[1].
 
     The job's directory is a tmpfs (memory), so the tarballs come in batches (batches()): the first run lists
     what's new (a git source packs its roles right away), then each batch is downloaded, imported, sent and
-    removed before the next. A batch that fails ends the sync; what the batches before it brought is reported
-    all the same (the API files it, but removes nothing)."""
+    removed before the next. An import's result (mostly the plugins' documentation) is megabytes, so none is
+    kept: each version goes to the API on its own, and the job's output says how many went. A batch that fails
+    ends the sync; what came before stays in the Library (the API removes nothing then)."""
 
     masker = Masker(spec.secrets(), spec.mask_patterns)
     digest = images.digest(projects.management_ee())
@@ -397,10 +401,13 @@ def run_sync(
     ]
     for a in avatars:
         send(a["sha256"], plan / "out" / "files" / a.pop("file"))
-    versions: list[dict] = []
 
     def result(**extra) -> dict:
-        return {"versions": versions, "remove": remove, "avatars": avatars, "warnings": warnings, **extra}
+        return {"versions": [], "remove": remove, "avatars": avatars, "warnings": warnings, **extra}
+
+    def deliver(v: dict, imp: Path) -> None:
+        send(v["sha256"], imp / "files" / v["file"])
+        report([{k: x for k, x in v.items() if k != "file"}])
 
     for n, batch in enumerate(batches(planned), 1):
         found = plan / "out" / "files"
@@ -443,14 +450,19 @@ def run_sync(
             if error is not None or status != "successful":
                 why = error or _failed_reason(events) or "The import failed"
                 return LibraryResult(rc, status, digest, result(), why, warnings[:20])
-            for v, imported in zip(got, _imports(imp, entries), strict=True):
-                v["import"] = imported
+
+            def one(i: int, d: Path = imp, todo: list[dict] = got, listed: list[dict] = entries) -> None:
+                v = todo[i]
+                v["import"] = _imports(d, listed[i : i + 1], i)[0]
+                deliver(v, d)
+                v.clear()  # its import's documentation: megabytes
+
             with ThreadPoolExecutor(max_workers=loading) as pool:
-                list(pool.map(lambda v, d=imp: send(v["sha256"], d / "files" / v["file"]), got))
-            for v in got:
-                v.pop("file", None)
-                versions.append(v)
+                list(pool.map(one, range(len(got))))
             shutil.rmtree(imp, ignore_errors=True)
+            sent = f"Sent {len(got)} version{'' if len(got) == 1 else 's'} to the Library"
+            relay({"counter": 1, "event": "verbose", "stdout": sent})
+            relay.next()
         if wanted:
             shutil.rmtree(jobdir / f"download-{n}", ignore_errors=True)
     return LibraryResult(
@@ -466,4 +478,11 @@ def run(spec, jobdir: Path, ee_uid: int, api, **kw) -> LibraryResult:
     """Either job, in jobdir (removed afterwards by the caller); kw: stream, on_event, canceled, threads."""
     if isinstance(spec, LibraryImportSpec):
         return run_import(spec, jobdir, ee_uid, lambda dest: api.library_artifact(spec.job_id, dest), **kw)
-    return run_sync(spec, jobdir, ee_uid, lambda sha, path: api.put_library_artifact(spec.job_id, sha, path), **kw)
+    return run_sync(
+        spec,
+        jobdir,
+        ee_uid,
+        lambda sha, path: api.put_library_artifact(spec.job_id, sha, path),
+        lambda versions: api.library_versions(spec.job_id, versions),
+        **kw,
+    )

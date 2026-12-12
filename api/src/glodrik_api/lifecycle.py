@@ -71,7 +71,12 @@ def finish(
     job.status, job.rc, job.ee_digest, job.error = status, rc, ee_digest, error
     if status == "canceled":
         job.cancel_requested_at = job.cancel_requested_at or datetime.now(UTC)
-    job.scope, job.event_count, job.warnings = scope or [], event_count, warnings or []
+    job.scope, job.event_count = scope or [], event_count
+    # A Library sync's versions came while it ran (library_jobs.file_synced), with their warnings: those stay.
+    if job.kind == "library_sync":
+        job.warnings = list(dict.fromkeys([*(job.warnings or []), *(warnings or [])]))[:50]
+    else:
+        job.warnings = warnings or []
     job.finished_at = datetime.now(UTC)
     telemetry.JOBS_FINISHED.add(1, {"kind": job.kind, "status": status})
     if job.trigger == "cli":  # a test run's working copy isn't kept (its hash and size are, testruns.py)
