@@ -36,6 +36,7 @@ from .library_avatar import avatar_response, set_avatar, sniff
 from .library_jobs import (
     delete_collection,
     delete_version,
+    file_synced,
     max_bytes,
     publish,
     publish_role,
@@ -925,6 +926,20 @@ async def worker_put_artifact(id: uuid.UUID, sha256: str, request: Request, sess
         tmp.unlink(missing_ok=True)
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "the file doesn't match its SHA-256")
     store(request.app.state.settings).keep(tmp, sha)
+    return Response(status_code=204)
+
+
+@internal.post("/jobs/{id}/library-versions", status_code=204)
+def worker_synced_versions(id: uuid.UUID, body: s.SyncedVersions, request: Request, session: SessionDep):
+    """Versions a running sync imported, each with its import, after their tarballs (file_synced): filed right
+    away, so neither the worker nor the job's end holds them all."""
+    job = session.get(m.Job, id, with_for_update=True)
+    if job is None or job.kind != "library_sync" or job.status != "running":
+        raise HTTPException(status.HTTP_409_CONFLICT, "not a running sync of the Library")
+    if job.library_remote_source_id is None or session.get(m.LibraryRemoteSource, job.library_remote_source_id) is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the remote source was removed while it synced")
+    file_synced(session, request.app.state.settings, job, body.versions)
+    session.commit()
     return Response(status_code=204)
 
 
