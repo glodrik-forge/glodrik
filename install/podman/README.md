@@ -20,12 +20,13 @@ Get the installer, a playbook with the roles `glodrik` and `glodrik_gateway` (an
 ```sh
 git clone https://github.com/glodrik-forge/glodrik.git
 cd glodrik/install/podman
+cp inventory.yml.example inventory.yml
 ```
 
-`inventory.yml` installs Glodrik on the machine you run the playbook on, by its full hostname. For another machine,
-replace `localhost` with the name or IPv4 address users open Glodrik with, and remove the two lines below it. The file
-also has the user, the port, the registries and a gateway to uncomment. Then run the playbook with a password for the
-first user, `admin` (at least 12 characters):
+`git pull` leaves your `inventory.yml` untouched. It installs Glodrik on the machine you run the playbook on, by its
+full hostname. For another machine, replace `localhost` with the name or IPv4 address users open Glodrik with, and
+remove the two lines below it. The file also has the user, the port, the registries and a gateway to uncomment. Then
+run the playbook with a password for the first user, `admin` (at least 12 characters):
 
 ```sh
 read -rsp "Password for admin: " GLODRIK_ADMIN_PASSWORD && export GLODRIK_ADMIN_PASSWORD

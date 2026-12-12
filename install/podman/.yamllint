@@ -5,6 +5,12 @@
 # then override to be *as strict as possible*.
 extends: default
 
+yaml-files:
+  - '*.yaml'
+  - '*.yml'
+  - '.yamllint'
+  - '*.yml.example'
+
 # Ignore antisbull-changelog, as this is auto-generated
 ignore:
   - changelogs/changelog.yaml

@@ -9,7 +9,7 @@ breaking_changes:
 minor_changes:
   - The installer also sets up gateways (inventory group ``glodrik_gateways``), with Glodrik's user CA and port 2222
     open only for Glodrik's machine.
-  - The installer's ``inventory.yml`` has the common settings (name, port, user, image registries) and a gateway to
-    uncomment.
+  - The installer's ``inventory.yml.example`` has the common settings (name, port, user, image registries) and a
+    gateway to uncomment.
   - The installer updates the database also when only its version is behind, for example after restoring a backup.
 ...

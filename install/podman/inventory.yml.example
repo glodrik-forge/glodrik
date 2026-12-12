@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Glodrik runs on the machine in "glodrik", gateways on the machines in "glodrik_gateways".
-# Edit the values below, then run:
+# Copy this file to inventory.yml, which git pull leaves alone, edit the values below, then run:
 #   read -rsp "Password for admin: " GLODRIK_ADMIN_PASSWORD && export GLODRIK_ADMIN_PASSWORD
 #   ansible-playbook playbook.yml
 # All settings: roles/glodrik/README.md and roles/glodrik_gateway/README.md
