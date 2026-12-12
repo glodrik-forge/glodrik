@@ -3,7 +3,7 @@
 """A remote source's sync for the Library (docs: design/library.md#remote-sources-and-syncing), run in the
 management EE with network by playbooks/library.yml:
 
-    python3 library_sync.py <source.json> <out dir> [threads]
+    python3 library_sync.py <source.json> <out dir> [threads] [batch.json]
 
 source.json is the spec's source (url, token, auth_url, collections, roles, filters), "have" and "have_roles"
 (what the Library has), "synced" and "synced_roles" (what this source brought, {name: {version:
@@ -11,15 +11,20 @@ requires_ansible}}) and "avatars" (the icons of the namespaces a sync may set: {
 talks to the server's Galaxy API as ansible-galaxy does: for collections v3 (discovery, a namespace's collections,
 a collection's versions, a version's details, the download), for roles v1 (a role by namespace and name, a
 namespace's roles, a role's versions with their download URL, or GitHub's archive of the tag as ansible-galaxy
-falls back to). What matches the filters and isn't in the Library yet is downloaded into <out dir>/files/,
-threads versions at once (default 4), and checked against its SHA-256 where the server gives one; with
-dependencies, each dependency's highest version that fits its range follows (of a role: its newest).
-<out dir>/sync.json lists the downloads ({kind, name, version, sha256, size, file, manifest}), what this source
-brought that the filters no longer pick ("remove": [{kind, name, version}]; only of the source's own entries the
-server answered for, and only versions the server still lists), the namespaces' icons that changed ("avatars":
-[{namespace, sha256, size, file}], by the server's v3 namespaces, at most 512 KB) and warnings. The proxy comes
-from the environment, the CA bundle from SSL_CERT_FILE; the token never appears in the output and goes only to
-the server itself.
+falls back to).
+
+Without batch.json it plans: what matches the filters and isn't in the Library yet, with dependencies (each
+dependency's highest version that fits its range; of a role: its newest), threads versions' details at once
+(default 4). <out dir>/sync.json lists the versions to download ({kind, name, version, url, expect (the server's
+SHA-256, if it gives one), size (the server's, else 0), file, manifest}), what this source brought that the
+filters no longer pick ("remove": [{kind, name, version}]; only of the source's own entries the server answered
+for, and only versions the server still lists), the namespaces' icons that changed ("avatars": [{namespace,
+sha256, size, file}], by the server's v3 namespaces, at most 512 KB, downloaded into <out dir>/files/) and
+warnings. With batch.json (some of those versions) it downloads them into <out dir>/files/, threads at once, each
+checked against the server's SHA-256, and lists them in <out dir>/fetch.json ({versions: the entries with sha256
+and size, warnings}). The worker downloads and imports batch after batch, so the job's tmpfs holds one batch at a
+time (library.py). The proxy comes from the environment, the CA bundle from SSL_CERT_FILE; the token never
+appears in the output and goes only to the server itself.
 
 A git source (kind "git") names roles ({name, path}: a role, or a namespace for each role in a directory). Its
 versions are the repository's tags (git ls-remote; git_mode "tags": those the filters pick, or git_tag alone),
@@ -267,27 +272,45 @@ def download(server: Server, detail: dict, dest: Path, elsewhere: bool = False) 
     return sha, size
 
 
-def fetch(server: Server, src: dict, out: Path, fqcn: str, version: str) -> dict | str:
-    """A version's details and download: its entry for sync.json, or why not ("" when its requires_ansible
-    doesn't fit, which isn't a warning)."""
+def plan(server: Server, src: dict, fqcn: str, version: str) -> dict | str:
+    """A version's details: its entry for sync.json, to download later (fetch), or why not ("" when its
+    requires_ansible doesn't fit, which isn't a warning)."""
     try:
         detail = server.version(fqcn, version)
         if not fits_ansible(detail.get("requires_ansible"), src.get("ansible_version")):
             log(f"  {version}: requires_ansible {detail.get('requires_ansible')} doesn't fit")
             return ""
-        dest = out / "files" / f"{fqcn.replace('.', '-')}-{version}.tar.gz"
-        sha, size = download(server, detail, dest)
+        url = urllib.parse.urljoin(server.url, detail["download_url"])
     except (urllib.error.URLError, ValueError, KeyError, OSError) as e:
         return str(e) or type(e).__name__
     meta = detail.get("metadata") or {}
+    artifact = detail.get("artifact") or {}
     return {
         "name": fqcn,
         "version": version,
-        "sha256": sha,
-        "size": size,
-        "file": dest.name,
+        "url": url,
+        "expect": artifact.get("sha256"),
+        "size": int(artifact.get("size") or 0),
+        "file": f"{fqcn.replace('.', '-')}-{version}.tar.gz",
         "manifest": {k: meta.get(k) for k in meta if k != "contents"},
     }
+
+
+def fetch(server: Server, out: Path, entry: dict) -> dict | str:
+    """A planned version's download: its entry with the file's SHA-256 and size, or why not. A role's archive may
+    be on another server (GitHub), which doesn't get the token."""
+    dest = out / "files" / entry["file"]
+    try:
+        sha, size = download(
+            server,
+            {"download_url": entry["url"], "artifact": {"sha256": entry.get("expect")}},
+            dest,
+            elsewhere=entry.get("kind") == "role",
+        )
+    except (urllib.error.URLError, ValueError, KeyError, OSError) as e:
+        dest.unlink(missing_ok=True)
+        return str(e) or type(e).__name__
+    return {**{k: v for k, v in entry.items() if k not in ("url", "expect")}, "sha256": sha, "size": size}
 
 
 ROLE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
@@ -365,34 +388,28 @@ def role_dependencies(role: dict) -> list[str]:
     return out
 
 
-def fetch_role(server: Server, out: Path, fqrn: str, role: dict, version: dict) -> dict | str:
-    """A role version's download (its download_url, else GitHub's archive of the tag): its entry for sync.json,
-    or why not."""
+def plan_role(fqrn: str, role: dict, version: dict) -> dict | str:
+    """A role version's entry for sync.json, to download later (fetch): its download_url, else GitHub's archive
+    of the tag; or why not."""
     name = str(version.get("name"))
     url = version.get("download_url")
     if not url and role.get("github_user") and role.get("github_repo"):
         url = f"https://github.com/{role['github_user']}/{role['github_repo']}/archive/{name}.tar.gz"
     if not url:
         return "the server names no download"
-    dest = out / "files" / f"role-{fqrn}-{name}.tar.gz"
-    try:
-        sha, size = download(server, {"download_url": url}, dest, elsewhere=True)
-    except (urllib.error.URLError, ValueError, KeyError, OSError) as e:
-        return str(e) or type(e).__name__
     return {
         "kind": "role",
         "name": fqrn,
         "version": name,
-        "sha256": sha,
-        "size": size,
-        "file": dest.name,
+        "url": str(url),
+        "expect": None,
+        "size": 0,
+        "file": f"role-{fqrn}-{name}.tar.gz",
         "manifest": {"description": str(role.get("description") or "")[:2000]},
     }
 
 
-def sync_roles(
-    server: Server, src: dict, out: Path, pool: ThreadPoolExecutor, warnings: list[str], remove: list[dict]
-) -> list[dict]:
+def sync_roles(server: Server, src: dict, warnings: list[str], remove: list[dict]) -> list[dict]:
     have = {k: set(v) for k, v in (src.get("have_roles") or {}).items()}
     keep: dict[str, set[str]] = {}
     listed: dict[str, set[str]] = {}
@@ -441,15 +458,15 @@ def sync_roles(
         new = [v for v in chosen if v not in have.get(fqrn, set())]
         log(f"role {fqrn}: {len(chosen)} versions match, {len(new)} new")
         by_name = {str(v.get("name")): v for v in versions}
-        got_all = pool.map(lambda n, f=fqrn, r=role, b=by_name: fetch_role(server, out, f, r, b[n]), new)
-        for version, got in zip(new, got_all, strict=True):
+        for version in new:
+            got = plan_role(fqrn, role, by_name[version])
             if isinstance(got, str):
                 warnings.append(f"role {fqrn} {version}: {got}"[:500])
                 log(f"  {version}: failed ({got})")
                 continue
             downloads.append(got)
             have.setdefault(fqrn, set()).add(version)
-            log(f"  {version}: downloaded ({got['size'] // 1024} KiB)")
+            log(f"  {version}: new")
         if new and src.get("dependencies", True):
             queue.extend((dep, None, True) for dep in role_dependencies(role))
     remove.extend(unpicked("role", src.get("synced_roles"), listed, keep, None))
@@ -703,7 +720,10 @@ def main() -> int:
     src = json.loads(Path(sys.argv[1]).read_text())
     out = Path(sys.argv[2])
     threads = max(1, int(sys.argv[3])) if len(sys.argv) > 3 else 4
+    batch = sys.argv[4] if len(sys.argv) > 4 else ""
     with ThreadPoolExecutor(max_workers=threads) as pool:
+        if batch:
+            return fetch_batch(src, out, json.loads(Path(batch).read_text()), pool)
         return sync(src, out, pool)
 
 
@@ -778,7 +798,7 @@ def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
         keep.setdefault(fqcn, set()).update(chosen)
         new = [v for v in chosen if v not in have.get(fqcn, set())]
         log(f"{fqcn}: {len(chosen)} versions match, {len(new)} new")
-        for version, got in zip(new, pool.map(lambda v, f=fqcn: fetch(server, src, out, f, v), new), strict=True):
+        for version, got in zip(new, pool.map(lambda v, f=fqcn: plan(server, src, f, v), new), strict=True):
             if isinstance(got, str):
                 if got:
                     warnings.append(f"{fqcn} {version}: {got}"[:500])
@@ -786,20 +806,39 @@ def sync(src: dict, out: Path, pool: ThreadPoolExecutor) -> int:
                 continue
             downloads.append(got)
             have.setdefault(fqcn, set()).add(version)
-            log(f"  {version}: downloaded ({got['size'] // 1024} KiB)")
+            log(f"  {version}: new")
             if src.get("dependencies", True):
                 for dep, dep_range in (got["manifest"].get("dependencies") or {}).items():
                     if isinstance(dep, str) and dep.count(".") == 1:
                         queue.append((dep, str(dep_range), True))
     remove.extend(unpicked("collection", src.get("synced"), listed, keep, src.get("ansible_version")))
     if src.get("roles"):
-        downloads.extend(sync_roles(server, src, out, pool, warnings, remove))
+        downloads.extend(sync_roles(server, src, warnings, remove))
     touched = {n.split(".")[0] for n in keep} | {d["name"].split(".")[0] for d in downloads}
     avatars = fetch_avatars(server, src, out, touched | set(src.get("avatars") or {}), warnings)
     (out / "sync.json").write_text(
         json.dumps({"versions": downloads, "remove": remove, "avatars": avatars, "warnings": warnings[:50]})
     )
-    log(f"{len(downloads)} new versions downloaded, {len(remove)} no longer picked")
+    log(f"{len(downloads)} new versions, {len(remove)} no longer picked")
+    return 0
+
+
+def fetch_batch(src: dict, out: Path, batch: list[dict], pool: ThreadPoolExecutor) -> int:
+    """Downloads a batch of the planned versions into <out dir>/files/ and lists them in <out dir>/fetch.json
+    ({versions, warnings}); one that fails is a warning."""
+    (out / "files").mkdir(exist_ok=True)
+    server = Server(src)
+    versions: list[dict] = []
+    warnings: list[str] = []
+    for entry, got in zip(batch, pool.map(lambda e: fetch(server, out, e), batch), strict=True):
+        what = f"{'role ' if entry.get('kind') == 'role' else ''}{entry['name']} {entry['version']}"
+        if isinstance(got, str):
+            warnings.append(f"{what}: {got}"[:500])
+            log(f"{what}: failed ({got})")
+            continue
+        versions.append(got)
+        log(f"{what}: downloaded ({got['size'] // 1024} KiB)")
+    (out / "fetch.json").write_text(json.dumps({"versions": versions, "warnings": warnings}))
     return 0
 
 

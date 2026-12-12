@@ -432,7 +432,10 @@ class Worker:
                     warnings=done.warnings[:20],
                     library=done.result,
                 )
-                log.info("job %s: %s %s", job_id, outcome["kind"], status)
+                if done.error:
+                    log.info("job %s: %s %s: %s", job_id, outcome["kind"], status, done.error)
+                else:
+                    log.info("job %s: %s %s", job_id, outcome["kind"], status)
                 return
             if isinstance(spec, SyncSpec):
                 synced = runner.run_sync(spec, on_event=on_event, canceled=canceled)

@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# The Library's jobs (library.py), run in the management EE: a remote source's download (glodrik_stage "sync",
-# with network; from a Galaxy server or a git repository) and the import of collection tarballs (stage "import",
-# without network). /runner/bin has the scripts, /runner/secrets the source with its token or git credential,
-# /runner/out what they write. The source's CAs are added to the EE's, as for project syncs. glodrik_threads: how
-# many versions the scripts download or import at once.
+# The Library's jobs (library.py), run in the management EE: a remote source's listing of what's new
+# (glodrik_stage "sync", with network; from a Galaxy server or a git repository), the download of a batch of it
+# (stage "fetch", with network) and the import of collection and role tarballs (stage "import", without
+# network). /runner/bin has the scripts, /runner/secrets the source with its token or git credential, /runner/out
+# what they write. The source's CAs are added to the EE's, as for project syncs. glodrik_threads: how many
+# versions the scripts download or import at once.
 - name: Library
   hosts: localhost
   connection: local
@@ -45,10 +46,11 @@
           - /runner/secrets/source.json
           - /runner/out
           - "{{ glodrik_threads | default(4) }}"
+          - "{{ '/runner/files/batch.json' if glodrik_stage == 'fetch' else '' }}"
       environment: "{{ lookup('ansible.builtin.file', '/runner/secrets/environment.json') | from_json }}"
       register: glodrik_download
       changed_when: "glodrik_download.stdout_lines | select('search', ': downloaded [(]') | list | length > 0"
-      when: glodrik_stage == "sync"
+      when: glodrik_stage in ["sync", "fetch"]
 
     - name: Import
       ansible.builtin.command:
@@ -64,7 +66,7 @@
 
     - name: Import log
       ansible.builtin.debug:
-        msg: "{{ (glodrik_download if glodrik_stage == 'sync' else glodrik_import).stdout_lines }}"
+        msg: "{{ (glodrik_import if glodrik_stage == 'import' else glodrik_download).stdout_lines }}"
 
     - name: Check the import
       ansible.builtin.fail:
