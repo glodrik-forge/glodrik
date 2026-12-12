@@ -405,6 +405,8 @@ def run_sync(
     def result(**extra) -> dict:
         return {"versions": [], "remove": remove, "avatars": avatars, "warnings": warnings, **extra}
 
+    brought: list[str] = []  # the versions downloaded and imported
+
     def deliver(v: dict, imp: Path) -> None:
         send(v["sha256"], imp / "files" / v["file"])
         report([{k: x for k, x in v.items() if k != "file"}])
@@ -455,6 +457,8 @@ def run_sync(
                 v = todo[i]
                 v["import"] = _imports(d, listed[i : i + 1], i)[0]
                 deliver(v, d)
+                if v["import"].get("ok"):
+                    brought.append(v["name"])
                 v.clear()  # its import's documentation: megabytes
 
             with ThreadPoolExecutor(max_workers=loading) as pool:
@@ -465,6 +469,11 @@ def run_sync(
             relay.next()
         if wanted:
             shutil.rmtree(jobdir / f"download-{n}", ignore_errors=True)
+    if planned and not brought:
+        # Something to bring and nothing came: each version's reason is among the warnings.
+        n = len(planned)
+        why = f"None of the {n} new version{'' if n == 1 else 's'} could be downloaded and imported (see the warnings)"
+        return LibraryResult(1, "failed", digest, result(), why, warnings[:20])
     return LibraryResult(
         rc,
         "successful",

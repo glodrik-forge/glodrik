@@ -18,12 +18,20 @@ from typing import Callable
 from . import containers
 from .jobdir import CONTENT_DIR, EE_ROOT
 from .mask import Masker
-from .projects import galaxy_env
+from .projects import galaxy_env, trusted_ca
 from .spec import JobSpec
 
 KINDS = ("collections", "roles")
 TIMEOUT = 600  # seconds, when the job has none (or more left)
 POLL = 0.25
+TRUSTED = "trusted-ca.pem"  # Glodrik's own certificate, in the copy's CONTENT_DIR
+# The EE's CAs and Glodrik's certificate as ansible-galaxy's bundle: OpenSSL's default file (none on some
+# distributions, which keep theirs in the default directory, still used), then Glodrik's.
+WITH_TRUSTED = (
+    'f=$(python3 -c "import ssl; print(ssl.get_default_verify_paths().openssl_cafile)" 2>/dev/null || true); '
+    '{ if [ -n "$f" ] && [ -f "$f" ]; then cat "$f"; fi; cat "$GLODRIK_TRUSTED"; } > /tmp/glodrik-ca.pem && '
+    'SSL_CERT_FILE=/tmp/glodrik-ca.pem REQUESTS_CA_BUNDLE=/tmp/glodrik-ca.pem exec ansible-galaxy "$@"'
+)
 
 
 class RequirementsError(Exception):
@@ -41,9 +49,12 @@ def find(project: Path) -> dict[str, str]:
     return out
 
 
-def install_cmd(spec: JobSpec, project: Path, kind: str, path: str, name: str, env: dict[str, str]) -> list[str]:
+def install_cmd(
+    spec: JobSpec, project: Path, kind: str, path: str, name: str, env: dict[str, str], trusted: bool = False
+) -> list[str]:
     """ansible-galaxy in the run's EE with the copy mounted as a job has it; the Galaxy settings by name only,
-    their values from podman's environment (so tokens aren't on the command line)."""
+    their values from podman's environment (so tokens aren't on the command line). trusted: the copy has
+    Glodrik's certificate (TRUSTED), which ansible-galaxy trusts besides the EE's CAs."""
     from .containers import podman
     from .runner import EE_USERNS
 
@@ -62,8 +73,9 @@ def install_cmd(spec: JobSpec, project: Path, kind: str, path: str, name: str, e
         "-w",
         f"{EE_ROOT}/project",
         *[a for k in sorted(env) for a in ("--env", k)],
+        *(["--env", f"GLODRIK_TRUSTED={EE_ROOT}/project/{CONTENT_DIR}/{TRUSTED}"] if trusted else []),
         spec.ee_image,
-        "ansible-galaxy",
+        *(["sh", "-c", WITH_TRUSTED, "ansible-galaxy"] if trusted else ["ansible-galaxy"]),
         kind[:-1],
         "install",
         "--force",
@@ -87,13 +99,17 @@ def install(
     if spec.timeout:
         deadline = min(deadline, started + spec.timeout)
     env = galaxy_env(spec.galaxy)
+    trusted = trusted_ca() if spec.galaxy else None
+    if trusted is not None:
+        (project / CONTENT_DIR).mkdir(exist_ok=True)
+        (project / CONTENT_DIR / TRUSTED).write_text(trusted)
     masker = Masker(spec.secrets(), spec.mask_patterns)
     done: list[str] = []
     for kind, path in files.items():
         name = f"glodrik-job-{spec.job_id}-requirements"
         with tempfile.TemporaryFile("w+") as log:
             proc = subprocess.Popen(
-                install_cmd(spec, project, kind, path, name, env),
+                install_cmd(spec, project, kind, path, name, env, trusted is not None),
                 env={**os.environ, **env},
                 stdout=log,
                 stderr=subprocess.STDOUT,

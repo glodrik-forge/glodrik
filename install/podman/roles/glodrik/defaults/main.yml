@@ -33,6 +33,23 @@ glodrik_port: 8443
 # required: false
 glodrik_url: "https://{{ glodrik_name }}:{{ glodrik_port }}"
 
+# title: Names the worker's jobs reach on this machine
+# required: false
+# description: Mapped to this machine for the worker and its jobs, as rootless podman's containers can't reach
+#   the machine's own address. Defaults to glodrik_url's host name if it is glodrik_name; empty when glodrik_url
+#   is elsewhere, such as a load balancer, or an IP address.
+glodrik_local_names:
+  - >-
+      {{ glodrik_url_host if glodrik_url_host == glodrik_name
+      and glodrik_url_host is not ansible.builtin.match('^[0-9.]+$|.*:') else '' }}
+
+# title: Certificates the worker's jobs trust for Glodrik's own address
+# required: false
+# description: A PEM file on this machine with Glodrik's HTTPS certificate or the CAs that signed it, for jobs
+#   that install from the Library. Defaults to the certificate in ~/.config/glodrik/tls. Empty for none, such as
+#   behind a load balancer with a publicly trusted certificate.
+glodrik_trusted_certificates: "{{ glodrik_home }}/.config/glodrik/tls/tls.crt"
+
 # title: Podman secret storage driver
 # required: false
 # description: Leave empty to use Podman’s default secret storage.
@@ -230,12 +247,14 @@ glodrik_containers:
       Network:
         - glodrik-valkey.network
         - glodrik-egress.network
+      AddHost: "{{ glodrik_local_names | select | product(['host-gateway']) | map('join', ':') | list }}"
       Environment:
         GLODRIK_API_URL: http://glodrik-api:8000
         GLODRIK_BROKER_IMAGE: "{{ glodrik_image_broker }}"
         GLODRIK_MANAGEMENT_EE: "{{ glodrik_image_management_ee }}"
         # Logins for pulling Glodrik's own images (the role copies them from ~/.config/containers/auth.json).
         REGISTRY_AUTH_FILE: /etc/glodrik/registry-auth.json
+        GLODRIK_TRUSTED_CA: /etc/glodrik/trusted-ca.pem
       Secret:
         - glodrik-valkey-url,type=env,target=GLODRIK_VALKEY_URL
         - glodrik-worker-token,type=env,target=GLODRIK_WORKER_TOKEN
@@ -249,6 +268,7 @@ glodrik_containers:
       Volume:
         - glodrik-worker.volume:/var/lib/glodrik
         - "%h/.config/glodrik/registry-auth.json:/etc/glodrik/registry-auth.json:ro,Z"
+        - "%h/.config/glodrik/trusted-ca.pem:/etc/glodrik/trusted-ca.pem:ro,Z"
       # A stop lets the running job finish, for at most 5 minutes.
       StopTimeout: 300
     service:
