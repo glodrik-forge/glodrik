@@ -15,7 +15,7 @@ glodrik:
     localhost:
       ansible_connection: local
       # The name users open Glodrik with, which goes into the HTTPS certificate on the first run.
-      glodrik_name: "{{ ansible_facts['fqdn'] }}"
+      glodrik_name: "{{ ansible_facts['nodename'] }}"
   vars:
     glodrik_port: 8443
     # If users reach Glodrik by another address, such as through a load balancer.

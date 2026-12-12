@@ -12,6 +12,10 @@ glodrik_app_services:
   - glodrik-frontend
   - glodrik-api
 
+# title: Host name of glodrik_url
+# required: false
+glodrik_url_host: "{{ glodrik_url | ansible.builtin.urlsplit('hostname') }}"
+
 # title: Home directory of the Glodrik account
 # required: false
 glodrik_home: /home/{{ glodrik_user }}

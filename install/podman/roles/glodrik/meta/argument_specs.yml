@@ -38,6 +38,11 @@ argument_specs:
         type: "str"
         required: false
         description: "Public URL users open to reach Glodrik"
+      glodrik_local_names:
+        type: "list"
+        elements: "str"
+        required: false
+        description: "Names the worker's jobs reach on this machine"
       glodrik_secrets_driver:
         type: "str"
         required: false
@@ -111,6 +116,10 @@ argument_specs:
         type: "list"
         required: false
         description: "Glodrik service shutdown order"
+      glodrik_url_host:
+        type: "str"
+        required: false
+        description: "Host name of glodrik_url"
       glodrik_home:
         type: "str"
         required: false

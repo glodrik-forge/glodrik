@@ -45,6 +45,7 @@ in its `~/.config/glodrik`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `glodrik_name` | the inventory name | The name or IPv4 address users open Glodrik with, only used on the first run |
+| `glodrik_local_names` | `glodrik_url`'s host name if it's `glodrik_name` | Names the worker's jobs reach on this machine, such as the Library: rootless containers can't reach the machine's own address otherwise |
 | `glodrik_admin_password` | `GLODRIK_ADMIN_PASSWORD` | The first admin's password, only needed on the first run |
 | `glodrik_user` | `glodrik` | The user that runs Glodrik |
 | `glodrik_pull` | `true` | `false`: use the images that are on the machine |

@@ -33,6 +33,15 @@ glodrik_port: 8443
 # required: false
 glodrik_url: "https://{{ glodrik_name }}:{{ glodrik_port }}"
 
+# title: Names the worker's jobs reach on this machine
+# required: false
+# description: Mapped to this machine for the worker and its jobs, as rootless podman's containers can't reach
+#   the machine's own address. Defaults to glodrik_url's host name if it is glodrik_name; empty when glodrik_url
+#   is elsewhere, such as a load balancer, or an IP address.
+glodrik_local_names: >-
+  {{ [glodrik_url_host] if glodrik_url_host == glodrik_name
+  and glodrik_url_host is not ansible.builtin.match('^[0-9.]+$|.*:') else [] }}
+
 # title: Podman secret storage driver
 # required: false
 # description: Leave empty to use Podman’s default secret storage.
@@ -230,6 +239,7 @@ glodrik_containers:
       Network:
         - glodrik-valkey.network
         - glodrik-egress.network
+      AddHost: "{{ glodrik_local_names | product(['host-gateway']) | map('join', ':') | list }}"
       Environment:
         GLODRIK_API_URL: http://glodrik-api:8000
         GLODRIK_BROKER_IMAGE: "{{ glodrik_image_broker }}"
