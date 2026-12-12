@@ -122,6 +122,17 @@ def fits_ansible(requires: str | None, ansible: str | None) -> bool:
         return True
 
 
+class SameHostAuth(urllib.request.HTTPRedirectHandler):
+    """Redirects keep the token only on the same host: urllib passes every header on, and a server's download
+    redirects to its storage (Automation Hub to S3, whose pre-signed URL refuses a second login with 400)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).netloc != urllib.parse.urlsplit(req.full_url).netloc:
+            new.remove_header("Authorization")
+        return new
+
+
 class Server:
     def __init__(self, src: dict) -> None:
         self.url = src["url"] if src["url"].endswith("/") else src["url"] + "/"
@@ -130,6 +141,7 @@ class Server:
         if src.get("skip_tls_verify"):
             self.ctx.check_hostname = False
             self.ctx.verify_mode = ssl.CERT_NONE
+        self.opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=self.ctx), SameHostAuth())
         self.bearer: str | None = None
         self.bearer_lock = threading.Lock()
         self.api = ""
@@ -150,7 +162,7 @@ class Server:
                 {"grant_type": "refresh_token", "client_id": "cloud-services", "refresh_token": self.token}
             ).encode()
             req = urllib.request.Request(str(self.auth_url), data=body, method="POST")  # noqa: S310
-            with urllib.request.urlopen(req, context=self.ctx, timeout=TIMEOUT) as r:  # noqa: S310
+            with self.opener.open(req, timeout=TIMEOUT) as r:
                 self.bearer = json.loads(r.read())["access_token"]
 
     def get(self, url: str, raw: bool = False, elsewhere: bool = False):
@@ -163,7 +175,7 @@ class Server:
                 url, headers={"Accept": "application/json", "User-Agent": "Glodrik-Library", **auth}
             )
             try:
-                r = urllib.request.urlopen(req, context=self.ctx, timeout=TIMEOUT)  # noqa: S310
+                r = self.opener.open(req, timeout=TIMEOUT)
                 return r if raw else json.loads(r.read())
             except urllib.error.HTTPError as e:
                 if e.code in (429, 502, 503, 504) and attempt < 3:

@@ -243,9 +243,9 @@ def test_import_in_the_management_ee(tmp_path, monkeypatch):
     assert failed.status == "failed" and failed.error == "Manifest doesn't match the files: README.md was changed"
 
 
-def _galaxy(versions: dict[str, bytes]):
+def _galaxy(versions: dict[str, bytes], refused: bool = False):
     """A Galaxy server for the EE on this machine (host.containers.internal): one collection, acme.tools, in
-    these versions."""
+    these versions; refused: every download answers 404."""
     import http.server
     import threading
 
@@ -274,7 +274,7 @@ def _galaxy(versions: dict[str, bytes]):
                         "metadata": {"dependencies": {}},
                     }
                     return self.send(json.dumps(detail).encode())
-                if path == f"/dl/acme-tools-{v}.tar.gz":
+                if path == f"/dl/acme-tools-{v}.tar.gz" and not refused:
                     return self.send(body, "application/gzip")
             self.send_response(404)
             self.end_headers()
@@ -328,6 +328,25 @@ def test_sync_in_the_management_ee(tmp_path, monkeypatch):
     assert said == ["Sent 2 versions to the Library", "Sent 1 version to the Library"]
     counters = [e["counter"] for e in events]
     assert counters == sorted(counters) and len(counters) == len(set(counters))
+
+
+@pytest.mark.skipif(not _have_ee(), reason=f"needs podman and {EE} (dev/dev.py app builds it)")
+def test_sync_that_brings_nothing_fails(tmp_path, monkeypatch):
+    """New versions, but none could be downloaded: the sync fails, each version's reason among the warnings."""
+    monkeypatch.setenv("GLODRIK_MANAGEMENT_EE", EE)
+    bodies = {v: tarball(tmp_path / f"{v}.tar.gz", FILES, version=v).read_bytes() for v in ("1.0.0", "1.1.0")}
+    server = _galaxy(bodies, refused=True)
+    try:
+        url = f"http://host.containers.internal:{server.server_address[1]}/"
+        spec = parse_any(sync_spec(url=url, token=None, collections=[{"name": "acme.tools"}]) | {"have": {}})
+        jobdir = tmp_path / "job"
+        jobdir.mkdir()
+        done = library.run_sync(spec, jobdir, 1000, lambda sha, path: None, lambda versions: None)
+    finally:
+        server.shutdown()
+    assert done.status == "failed"
+    assert done.error == "None of the 2 new versions could be downloaded and imported (see the warnings)"
+    assert sorted(done.warnings) == [f"acme.tools {v}: HTTP Error 404: Not Found" for v in ("1.0.0", "1.1.0")]
 
 
 def _sync_script():
@@ -895,12 +914,13 @@ def test_sync_token_stays_with_the_server(monkeypatch):
         def read(self):
             return b"{}"
 
-    def urlopen(req, context=None, timeout=None):
-        sent.append((req.full_url, req.get_header("Authorization")))
-        return Answer()
+    class Opener:
+        def open(self, req, timeout=None):
+            sent.append((req.full_url, req.get_header("Authorization")))
+            return Answer()
 
-    monkeypatch.setattr(sync.urllib.request, "urlopen", urlopen)
     server = sync.Server({"url": "https://galaxy.test/", "token": "t0k"})
+    server.opener = Opener()
     server.get("https://github.com/acme/r/archive/1.0.tar.gz", raw=True, elsewhere=True)
     server.get("https://galaxy.test/dl/1.0", raw=True, elsewhere=True)
     server.get("api/v1/roles/")
@@ -909,6 +929,50 @@ def test_sync_token_stays_with_the_server(monkeypatch):
         ("https://galaxy.test/dl/1.0", "Token t0k"),
         ("https://galaxy.test/api/v1/roles/", "Token t0k"),
     ]
+
+
+def test_sync_token_not_through_redirects_elsewhere():
+    """A download the server redirects to another host (Automation Hub to its storage) goes there without the
+    token; a redirect on the same host keeps it."""
+    import http.server
+    import threading
+
+    seen: dict[str, str | None] = {}
+
+    class Storage(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            seen[self.path] = self.headers.get("Authorization")
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"tarball")
+
+    storage = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Storage)
+
+    class Hub(Storage):
+        def do_GET(self):
+            if self.path == "/same":
+                seen["/same"] = self.headers.get("Authorization")
+                return Storage.do_GET(self)
+            self.send_response(302)
+            where = "/same" if self.path == "/to-same" else f"http://localhost:{storage.server_address[1]}/signed"
+            self.send_header("Location", where)
+            self.end_headers()
+
+    hub = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+    for s in (storage, hub):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        sync = _sync_script()
+        server = sync.Server({"url": f"http://127.0.0.1:{hub.server_address[1]}/", "token": "t0k"})
+        assert server.get("/to-storage", raw=True).read() == b"tarball"
+        assert server.get("/to-same", raw=True).read() == b"tarball"
+    finally:
+        storage.shutdown()
+        hub.shutdown()
+    assert seen == {"/signed": None, "/same": "Token t0k"}
 
 
 def test_sync_fetches_changed_namespace_icons(tmp_path):
