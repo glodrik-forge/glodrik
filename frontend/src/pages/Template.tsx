@@ -31,6 +31,7 @@ import {
   type Named,
   type Project,
   type ProjectStats,
+  type Prompt,
   type Template,
 } from "../api";
 import { DurationCard, dayList, OutcomeCard } from "../components/ActivityCharts";
@@ -38,6 +39,7 @@ import { CredentialsCard } from "../components/CredentialsCard";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { formatAgo, formatSeconds, formatTime, recentDays, TIME_ZONE } from "../components/format";
 import { History, useAuditLink } from "../components/History";
+import { PROMPT_LABELS } from "../components/LaunchPrompts";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { NotificationsTab } from "../components/NotificationsCard";
 import { PermissionsView } from "../components/Permissions";
@@ -139,11 +141,7 @@ function JobCard({
         )}
       </Row>
       <Row term="Limit">
-        {t.limit ? (
-          <span className="glodrik-mono">{t.limit}</span>
-        ) : (
-          none("all hosts of the inventory")
-        )}
+        <span className="glodrik-mono">{t.limit}</span>
       </Row>
       <Row term="Strict scope">
         <SettingStatus enabled={t.strict_scope} />
@@ -172,6 +170,21 @@ function JobCard({
       </Row>
       <Row term="Timeout">
         {t.timeout_seconds ? formatSeconds(t.timeout_seconds) : none("no limit")}
+      </Row>
+      <Row term="Prompt on launch">
+        {t.prompts.length ? (
+          <span className="glodrik-tags">
+            {(Object.keys(PROMPT_LABELS) as Prompt[])
+              .filter((p) => t.prompts.includes(p))
+              .map((p) => (
+                <span key={p} className="glodrik-tag">
+                  {PROMPT_LABELS[p]}
+                </span>
+              ))}
+          </span>
+        ) : (
+          none("nothing")
+        )}
       </Row>
     </Card>
   );

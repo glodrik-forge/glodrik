@@ -132,6 +132,7 @@ def test_templates_and_sources(api, setup, client, worker, tmp_path):
             "name": f"t-{uid()}",
             "project_id": setup["project"]["id"],
             "playbook": "site.yml",
+            "limit": "all",
             "inventory_id": setup["inv"]["id"],
         },
         expect=422,

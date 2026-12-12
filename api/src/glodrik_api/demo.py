@@ -234,6 +234,7 @@ def load(session: Session, settings: Settings, place: Place) -> list[str]:
                     name=name,
                     project_id=project.id,
                     playbook=playbook,
+                    limit="all",
                     inventory_id=inventory.id,
                     credential_id=cred.id,
                     execution_environment_id=ee.id,

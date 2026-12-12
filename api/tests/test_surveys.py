@@ -101,12 +101,13 @@ def test_no_survey_no_answers(api, setup):
     api.post(f"/templates/{setup['template']['id']}/launch", {"survey": {"a": 1}}, expect=422)
 
 
-def test_extra_vars_at_launch_need_edit_with_a_survey(world, api):
+def test_extra_vars_at_launch_need_the_prompt_even_with_a_survey(world, api):
     t = world["t_top"]
     api.patch(f"/templates/{t}", {"survey": {"questions": [{"variable": "env", "type": "choice", "choices": ["dev"]}]}})
     op, rw = world["as"]["op"], world["as"]["rw"]
     assert op("POST", f"/templates/{t}/launch", {"survey": {"env": "dev"}})[0] == 201
-    code, body = op("POST", f"/templates/{t}/launch", {"survey": {"env": "dev"}, "extra_vars": {"env": "prod"}})
-    assert code == 403 and "survey" in body["detail"]
-    code, job = rw("POST", f"/templates/{t}/launch", {"survey": {"env": "dev"}, "extra_vars": {"x": 1}})
-    assert code == 201 and job["extra_vars"] == {"x": 1, "env": "dev"}
+    code, body = rw("POST", f"/templates/{t}/launch", {"survey": {"env": "dev"}, "extra_vars": {"x": 1}})
+    assert code == 422 and body["detail"] == "extra_vars: the template doesn't prompt for them"
+    api.patch(f"/templates/{t}", {"prompts": ["extra_vars"]})
+    code, job = op("POST", f"/templates/{t}/launch", {"survey": {"env": "dev"}, "extra_vars": {"env": "prod", "x": 1}})
+    assert code == 201 and job["extra_vars"] == {"x": 1, "env": "dev"}  # the survey's answers win

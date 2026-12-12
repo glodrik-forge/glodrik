@@ -438,7 +438,10 @@ export interface Template {
   /** The execution environment's image (read only). */
   ee_image: string;
   execution_environment_id: string;
-  limit: string | null;
+  /** Never empty: "all" for every host. */
+  limit: string;
+  /** What a launch may choose instead of the template's settings. */
+  prompts: Prompt[];
   delegate_hosts: string[];
   /** Only the hosts its plays match and delegate_hosts; otherwise every inventory host and hosts added at run time. */
   strict_scope: boolean;
@@ -455,6 +458,27 @@ export interface Template {
     finished_at: string | null;
   } | null;
   access: Capability[];
+}
+
+/** What a template may let a launch choose (prompt on launch). */
+export type Prompt =
+  | "inventory"
+  | "credential"
+  | "vault_credentials"
+  | "application_credentials"
+  | "execution_environment"
+  | "branch"
+  | "limit"
+  | "extra_vars";
+
+/** A launch's (or a schedule's) choices for the template's prompts; left out: the template's. */
+export interface LaunchChoices {
+  inventory_id?: string;
+  credential_id?: string;
+  vault_credential_ids?: string[];
+  application_credential_ids?: string[];
+  execution_environment_id?: string;
+  branch?: string;
 }
 
 export type TemplateInput = Omit<
@@ -566,6 +590,8 @@ export interface Schedule {
   overlap: "skip" | "run";
   limit: string | null;
   extra_vars: Record<string, unknown>;
+  /** A template's: what its runs choose for the template's other prompts. */
+  choices: LaunchChoices;
   survey: Record<string, unknown>;
   secret_var_names: string[];
   /** Whose rights it runs with: who created or last changed it. */

@@ -123,6 +123,16 @@ def plain_names(patterns: list[str]) -> set[str]:
     return {p for p in patterns if not (set(p) & PATTERN_CHARS)}
 
 
+def _limit(v: str) -> str:
+    """A job's limit: never empty, "all" for every host (an empty one running everywhere surprises people)."""
+    v = v.strip()
+    if not v:
+        raise ValueError('limit must not be empty: "all" for every host')
+    if len(v) > 10_000 or any(ord(c) < 32 for c in v):
+        raise ValueError("invalid limit")
+    return v
+
+
 def _vars(v: dict[str, Any]) -> dict[str, Any]:
     reserved = managed(v)
     if reserved:
@@ -173,6 +183,7 @@ GroupName = Annotated[str, AfterValidator(_group_name)]
 Address = Annotated[str, AfterValidator(_match(ADDRESS_RE, "address"))]
 Port = Annotated[int, Field(ge=1, le=65535)]
 Vars = Annotated[dict[str, Any], AfterValidator(_vars)]
+Limit = Annotated[str, AfterValidator(_limit)]
 Playbook = Annotated[str, AfterValidator(_playbook)]
 SourcePath = Annotated[str, AfterValidator(_source_path)]
 Description = Annotated[str, Field(max_length=500)]
@@ -1423,6 +1434,24 @@ class FolderOut(BaseModel):
 
 
 APPLICATION_CREDENTIALS_MAX = 10  # a template's application credentials
+# What a template may let a launch choose instead of its own settings (prompt on launch).
+Prompt = Literal[
+    "inventory",
+    "credential",
+    "vault_credentials",
+    "application_credentials",
+    "execution_environment",
+    "branch",
+    "limit",
+    "extra_vars",
+]
+
+
+def _prompts(v: list[str]) -> list[str]:
+    return sorted(set(v))
+
+
+Prompts = Annotated[list[Prompt], AfterValidator(_prompts)]
 
 
 class TemplateIn(In):
@@ -1441,7 +1470,8 @@ class TemplateIn(In):
     # Application credentials (environment, netbox): their variables and files in the job's environment.
     application_credential_ids: list[uuid.UUID] = Field(default=[], max_length=APPLICATION_CREDENTIALS_MAX)
     execution_environment_id: uuid.UUID
-    limit: str | None = None
+    limit: Limit
+    prompts: Prompts = []
     delegate_hosts: list[HostPattern] = []
     strict_scope: bool = False
     extra_vars: Vars = {}
@@ -1467,7 +1497,8 @@ class TemplatePatch(Patch):
     vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)  # replaces them
     application_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=APPLICATION_CREDENTIALS_MAX)
     execution_environment_id: uuid.UUID | None = None
-    limit: str | None = None
+    limit: Limit | None = None
+    prompts: Prompts | None = None
     delegate_hosts: list[HostPattern] | None = None
     strict_scope: bool | None = None
     extra_vars: Vars | None = None
@@ -1501,7 +1532,8 @@ class TemplateOut(Out):
     application_credential_ids: list[uuid.UUID] = []
     execution_environment_id: uuid.UUID
     ee_image: str  # the execution environment's image
-    limit: str | None
+    limit: str
+    prompts: list[str] = []
     delegate_hosts: list[str]
     strict_scope: bool = False
     extra_vars: dict[str, Any]
@@ -1529,10 +1561,23 @@ class SurveyCheckOut(BaseModel):
 # --- jobs ----------------------------------------------------------------------
 
 
-class LaunchIn(In):
-    """survey: the answers if the template has a survey; then extra_vars need edit on the template."""
+class Choices(In):
+    """What a launch chooses instead of the template's settings, each only if the template prompts for it (null:
+    the template's). Lists replace the template's ([]: none)."""
 
-    limit: str | None = None
+    inventory_id: uuid.UUID | None = None
+    credential_id: uuid.UUID | None = None
+    vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)
+    application_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=APPLICATION_CREDENTIALS_MAX)
+    execution_environment_id: uuid.UUID | None = None
+    branch: GitRef | None = None
+
+
+class LaunchIn(Choices):
+    """limit and extra_vars only if the template prompts for them; survey: the answers if it has a survey (they
+    win over extra_vars)."""
+
+    limit: Limit | None = None
     extra_vars: Vars = {}
     survey: dict[str, Any] = {}
 
@@ -1875,8 +1920,10 @@ class ScheduleIn(In):
     timezone: str
     rule: dict[str, Any]
     overlap: Overlap = "skip"
-    limit: str | None = None
+    # A template's prompts: what its runs choose instead of the template's settings, as a launch does.
+    limit: Limit | None = None
     extra_vars: Vars = {}
+    choices: Choices = Choices()
     survey: dict[str, Any] = {}
 
 
@@ -1889,8 +1936,9 @@ class SchedulePatch(Patch):
     timezone: str | None = None
     rule: dict[str, Any] | None = None
     overlap: Overlap | None = None
-    limit: str | None = None
+    limit: Limit | None = None
     extra_vars: Vars | None = None
+    choices: Choices | None = None  # replaces them
     survey: dict[str, Any] | None = None
 
 
@@ -1918,6 +1966,7 @@ class ScheduleOut(Out):
     overlap: str
     limit: str | None
     extra_vars: dict[str, Any]
+    choices: dict[str, Any] = {}
     survey: dict[str, Any]
     secret_var_names: list[str] = []
     owner: str | None

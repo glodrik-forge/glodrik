@@ -643,6 +643,7 @@ class Showcase:
             "folder_id": folder,
             "project_id": self.w.projects[project]["id"],
             "playbook": playbook,
+            "limit": extra.pop("limit", "all"),
             "inventory_id": self.w.inventories[inventory]["id"],
             "execution_environment_id": extra.pop("ee", self.w.ees["management"]["id"]),
             **extra,
@@ -690,6 +691,7 @@ class Showcase:
             "Production",
             folder=patching,
             description="Monthly patches, one data center at a time",
+            prompts=["limit"],
             **reboot_survey,
             timeout_seconds=7200,
         )
@@ -1004,7 +1006,7 @@ class Showcase:
     def hosts_of(self, t: dict, limit: str | None) -> list[str]:
         inv = next(n for n, i in self.w.inventories.items() if i["id"] == t["inventory_id"])
         hosts = self.hosts(inv)
-        pattern = limit or t.get("limit") or "all"
+        pattern = limit or t["limit"]
         if pattern == "all":
             return sorted(hosts)
         wanted = set()

@@ -51,6 +51,7 @@ def git(api, setup, scm):
             "execution_environment_id": setup["template"]["execution_environment_id"],
             "limit": "targets",
             "extra_vars": {"a": 1},
+            "prompts": ["limit", "extra_vars"],
         },
     )
     return {"project": project, "template": template}

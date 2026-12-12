@@ -16,6 +16,7 @@ def tmpl(api, setup, name, folder=None, playbook="site.yml"):
             "name": name,
             "folder_id": folder,
             "playbook": playbook,
+            "limit": "all",
             "project_id": setup["project"]["id"],
             "inventory_id": setup["inv"]["id"],
             "execution_environment_id": setup["template"]["execution_environment_id"],
@@ -87,7 +88,15 @@ def test_templates_in_folders(api, setup):
         {
             **{
                 k: tb[k]
-                for k in ("name", "folder_id", "playbook", "project_id", "inventory_id", "execution_environment_id")
+                for k in (
+                    "name",
+                    "folder_id",
+                    "playbook",
+                    "limit",
+                    "project_id",
+                    "inventory_id",
+                    "execution_environment_id",
+                )
             }
         },
         expect=409,

@@ -96,6 +96,12 @@ def test_folders_and_templates(page, resources, api):
     page.locator("#t-playbook").fill("hello.yml")
     choose(page, "t-inventory", f"{resources['inventory']} ({team})")
     choose(page, "t-ee", ee_option(api, ee))
+    # The limit is never empty (all: every host); with its prompt, a launch may change it.
+    expect(page.locator("#t-limit")).to_have_value("all")
+    page.locator("#t-limit").fill(" ")
+    expect(page.get_by_role("button", name="Create template")).to_be_disabled()
+    page.locator("#t-limit").fill("all")
+    page.get_by_label("Limit: prompt on launch").check()
     page.get_by_role("textbox", name="Extra variables").fill("greeting: [servus")
     expect(page.get_by_role("button", name="Create template")).to_be_disabled()
     page.get_by_role("textbox", name="Extra variables").fill("greeting: servus")
@@ -103,6 +109,7 @@ def test_folders_and_templates(page, resources, api):
     page.wait_for_url(re.compile(r"/templates/[0-9a-f-]+$"))
     expect(page.get_by_role("heading", name=f"Hello {n}")).to_be_visible()
     expect(page.get_by_text("Not launched yet")).to_be_visible()
+    expect(page.get_by_role("region", name="Job", exact=True)).to_contain_text("Prompt on launchLimit")
     # The way back is the breadcrumb, to the template's folder; no back link on the page.
     expect(page.locator(".glodrik-back")).to_have_count(0)
     page.get_by_role("navigation", name="Current section").get_by_role("link", name="Templates").click()
@@ -141,6 +148,16 @@ def test_folders_and_templates(page, resources, api):
 
 def test_launch_and_live_output(page, resources):
     row(page, "hello.yml").get_by_role("button", name="Launch").click()
+    # The template prompts for its limit: the dialog starts with the template's, and an empty one goes no further.
+    dialog = page.get_by_role("dialog")
+    expect(dialog.locator("#launch-limit")).to_have_value("all")
+    dialog.locator("#launch-limit").fill("")
+    dialog.get_by_role("button", name="Next").click()
+    expect(dialog.get_by_role("button", name="Launch")).to_have_count(0)
+    dialog.locator("#launch-limit").fill("all")
+    dialog.get_by_role("button", name="Next").click()
+    expect(dialog.get_by_role("definition")).to_have_text("all")
+    dialog.get_by_role("button", name="Launch").click()
     page.wait_for_url(re.compile(r"/jobs/[0-9a-f-]+$"))
     expect(page.get_by_text("successful", exact=True)).to_be_visible(timeout=120000)
     expect(page.get_by_text("hello-from-glodrik").or_(page.get_by_text("greeting=servus")).first).to_be_visible()
@@ -224,6 +241,7 @@ def test_template_variables(page, ui, api, resources, tmp_path):
             "name": f"vars-{n}",
             "project_id": proj["id"],
             "playbook": "reach.yml",
+            "limit": "all",
             "inventory_id": inv["id"],
             "execution_environment_id": api.ee(),
         },
@@ -270,6 +288,7 @@ def test_task_error_line_breaks(page, ui, api, resources):
             "project_id": resources["project_id"],
             "inventory_id": resources["inventory_id"],
             "playbook": "fail.yml",
+            "limit": "all",
             "execution_environment_id": api.ee(EE),
         },
     )
@@ -300,6 +319,8 @@ def test_compare_runs(page, ui, api, resources):
             "project_id": resources["project_id"],
             "inventory_id": resources["inventory_id"],
             "playbook": "hello.yml",
+            "limit": "all",
+            "prompts": ["extra_vars"],
             "execution_environment_id": api.ee(EE),
         },
     )
@@ -519,6 +540,7 @@ def test_project_page(page, resources, api):
             "project_id": resources["project_id"],
             "inventory_id": resources["inventory_id"],
             "playbook": "hello.yml",
+            "limit": "all",
             "execution_environment_id": api.ee(EE),
         },
     )
@@ -1303,6 +1325,7 @@ def test_inventory_jobs_and_statistics(page, ui, api, resources):
             "project_id": resources["project_id"],
             "inventory_id": inv,
             "playbook": "hello.yml",
+            "limit": "all",
             "execution_environment_id": api.ee(EE),
         },
     )
@@ -1714,6 +1737,8 @@ def test_operator_sees_and_launches(page, ui, api, resources):
             row(op, f"Hello {resources['n']}").get_by_role("button", name=re.compile(r"^(Edit|More actions for) "))
         ).to_have_count(0)
         row(op, f"Hello {resources['n']}").get_by_role("button", name="Launch").click()
+        op.get_by_role("dialog").get_by_role("button", name="Next").click()  # the template's limit
+        op.get_by_role("dialog").get_by_role("button", name="Launch").click()
         op.wait_for_url(re.compile(r"/jobs/[0-9a-f-]+$"))
         expect(op.get_by_text("successful", exact=True)).to_be_visible(timeout=120000)
         expect(op.get_by_role("region", name="Run")).to_contain_text(f"Launched by{name}")  # the Run card

@@ -34,6 +34,7 @@ import {
   type Named,
   type Project,
   type ProjectContent,
+  type Prompt,
   type Template,
   type TemplateInput,
   usableBy,
@@ -50,6 +51,7 @@ import {
 } from "../components/FormCard";
 import { formatTime } from "../components/format";
 import { KindTitle } from "../components/KindTitle";
+import { PromptCheckbox } from "../components/LaunchPrompts";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
 import { useLoad } from "../components/useLoad";
@@ -182,13 +184,14 @@ function TemplateForm({
     credential_id: template?.credential_id ?? "",
     strict_scope: template?.strict_scope ?? false,
     execution_environment_id: template?.execution_environment_id ?? "",
-    limit: template?.limit ?? "",
+    limit: template?.limit ?? "all",
     extra_vars: varsText(template?.extra_vars),
     timeout: String(template?.timeout_seconds ?? 0),
   });
   const [delegates, setDelegates] = useState<string[]>(template?.delegate_hosts ?? []);
   const [vaultIds, setVaultIds] = useState<string[]>(template?.vault_credential_ids ?? []);
   const [appIds, setAppIds] = useState<string[]>(template?.application_credential_ids ?? []);
+  const [prompts, setPrompts] = useState<Prompt[]>(template?.prompts ?? []);
   const [surveyDraft, setSurveyDraft] = useState<SurveyDraft>();
   const savedSurveySource = useMemo(() => templateSurveySource(template), [template]);
   const survey = surveyDraft ? surveyDraft.survey : template?.survey;
@@ -271,6 +274,7 @@ function TemplateForm({
     !!form.project_id &&
     !!form.inventory_id &&
     !!form.playbook.trim() &&
+    !!form.limit.trim() &&
     !!form.execution_environment_id &&
     extraVars !== null &&
     timeoutValid;
@@ -309,7 +313,8 @@ function TemplateForm({
       application_credential_ids: appIds,
       strict_scope: form.strict_scope,
       execution_environment_id: form.execution_environment_id,
-      limit: form.limit.trim() || null,
+      limit: form.limit.trim(),
+      prompts,
       delegate_hosts: delegates,
       extra_vars: extraVars!,
       timeout_seconds: Number(form.timeout),
@@ -541,6 +546,12 @@ function TemplateForm({
                       The project no longer allows a branch per template: clear this field.
                     </Helper>
                   )}
+                  <PromptCheckbox
+                    prompt="branch"
+                    prompts={prompts}
+                    onChange={setPrompts}
+                    isDisabled={!project?.allow_branch_override}
+                  />
                 </FormGroup>
               )}
               <FormGroup
@@ -562,14 +573,16 @@ function TemplateForm({
                   isDisabled={!place}
                   placeholder={place ? "Select an inventory" : "Choose the folder first"}
                 />
+                <PromptCheckbox prompt="inventory" prompts={prompts} onChange={setPrompts} />
               </FormGroup>
               <FormGroup
                 label="Limit"
+                isRequired
                 fieldId="t-limit"
                 labelHelp={
                   <FieldHelp label="Limit">
-                    Hosts or groups as Ansible's --limit takes them, such as webservers:!web3.
-                    Empty: all hosts of the inventory.
+                    Hosts or groups as Ansible's --limit takes them, such as webservers:!web3; all
+                    for every host of the inventory.
                   </FieldHelp>
                 }
               >
@@ -578,7 +591,9 @@ function TemplateForm({
                   value={form.limit}
                   onChange={set("limit")}
                   className="glodrik-mono"
+                  isRequired
                 />
+                <PromptCheckbox prompt="limit" prompts={prompts} onChange={setPrompts} />
               </FormGroup>
               <div className="glodrik-form-wide glodrik-form-mores">
                 <MoreOptions
@@ -660,6 +675,11 @@ function TemplateForm({
                 {chosenEe?.missing.length ? (
                   <Helper variant="warning">It lacks {chosenEe.missing.join(", ")}.</Helper>
                 ) : null}
+                <PromptCheckbox
+                  prompt="execution_environment"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                />
               </FormGroup>
               <FormGroup
                 label="Timeout"
@@ -707,6 +727,7 @@ function TemplateForm({
                   none={fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None"}
                   isDisabled={!place}
                 />
+                <PromptCheckbox prompt="credential" prompts={prompts} onChange={setPrompts} />
               </FormGroup>
               <div className="glodrik-form-wide">
                 <VaultCredentialsPick
@@ -719,6 +740,11 @@ function TemplateForm({
                   disabled={!place}
                   defaults={vaultDefaults(team, org)}
                   help="Ansible Vault passwords for the project's encrypted variables and files, one per vault ID. What they decrypt is masked in the job's output."
+                />
+                <PromptCheckbox
+                  prompt="vault_credentials"
+                  prompts={prompts}
+                  onChange={setPrompts}
                 />
               </div>
               <div className="glodrik-form-wide">
@@ -748,6 +774,11 @@ function TemplateForm({
                   disabled={!place}
                   help="Logins for the applications the playbook calls, such as NetBox, Satellite or IPA: their variables and files are in the playbook's environment and masked in the job's output. Two credentials can't set the same variable."
                 />
+                <PromptCheckbox
+                  prompt="application_credentials"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                />
               </div>
             </div>
           </Section>
@@ -759,6 +790,7 @@ function TemplateForm({
               value={form.extra_vars}
               onChange={(v) => setForm((f) => ({ ...f, extra_vars: v }))}
             />
+            <PromptCheckbox prompt="extra_vars" prompts={prompts} onChange={setPrompts} />
           </Section>
 
           <Section title="Survey">

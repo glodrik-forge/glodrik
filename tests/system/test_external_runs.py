@@ -333,6 +333,7 @@ def test_ignored_in_glodriks_own_jobs(api, token, collections, tmp_path, enabled
             "name": f"cfg-{n}",
             "project_id": proj["id"],
             "playbook": "hello.yml",
+            "limit": "all",
             "inventory_id": inv["id"],
             "execution_environment_id": api.ee(EE),
         },

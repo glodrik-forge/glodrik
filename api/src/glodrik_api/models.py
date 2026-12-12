@@ -945,7 +945,9 @@ class Template(Base):
     )
     execution_environment_id: Mapped[uuid.UUID] = _fk("execution_environments.id", nullable=False)
     execution_environment: Mapped[ExecutionEnvironment] = relationship()
-    limit: Mapped[str | None] = mapped_column(Text)
+    limit: Mapped[str] = mapped_column(Text)  # never empty: "all" for every host
+    # What a launch may choose instead of the template's (PROMPTS); nothing else can be changed at launch.
+    prompts: Mapped[list] = mapped_column(Json, default=list)
     # Host names in the inventory the playbook delegates to without its plays matching them. With strict
     # scope only these and the matched hosts get connections; otherwise they're opened at once.
     delegate_hosts: Mapped[list] = mapped_column(Json, default=list)
@@ -1091,7 +1093,9 @@ class Job(Base):
     # (the reaper ends runs that stop reporting).
     external: Mapped[dict | None] = mapped_column(Json)
     # A test run's (trigger "cli", no template): what a template would hold, {credential_id, vault_credential_ids,
-    # delegate_hosts}; its inventory, playbook, EE, limit, scope and timeout are the job's own columns.
+    # delegate_hosts}; its inventory, playbook, EE, limit, scope and timeout are the job's own columns. A template's
+    # job: the credentials chosen at launch instead of the template's ({credential_id, vault_credential_ids,
+    # application_credential_ids}, each only if chosen).
     run_settings: Mapped[dict | None] = mapped_column(Json)
     report_token_id: Mapped[uuid.UUID | None] = _fk("report_tokens.id", ondelete="SET NULL")
     reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -1132,8 +1136,10 @@ class Schedule(Base):
     # skip: no run while the schedule's last job hasn't finished; run: start one anyway.
     overlap: Mapped[str] = mapped_column(String(10), default="skip")
     # A template's launch: limit (null: the template's), extra variables, survey answers (the secret ones
-    # encrypted with the schedule's id, crypto.encrypt_vars).
+    # encrypted with the schedule's id, crypto.encrypt_vars), and what it chose instead of the template's for its
+    # other prompts ({inventory_id, credential_id, ...}, as LaunchIn names them, each only if chosen).
     limit: Mapped[str | None] = mapped_column(Text)
+    choices: Mapped[dict] = mapped_column(Json, default=dict)
     extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
     survey: Mapped[dict] = mapped_column(Json, default=dict)
     secret_vars: Mapped[bytes | None] = mapped_column(LargeBinary)

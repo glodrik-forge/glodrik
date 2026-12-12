@@ -61,6 +61,7 @@ def test_never_pulled_and_missing(api):
             "name": f"never-{uuid.uuid4().hex[:6]}",
             "project_id": proj["id"],
             "playbook": "hello.yml",
+            "limit": "all",
             "inventory_id": inv["id"],
             "execution_environment_id": ee["id"],
         },

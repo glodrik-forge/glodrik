@@ -29,8 +29,8 @@ export function MachineCredentialSelect({
   owners: Owners;
   /** Whose the object is (a team's id, null: the organization's): only what it may use is offered (usableBy). */
   owner: string | null | undefined;
-  /** What "none" means here, e.g. "None: from its groups, the template, team or organization". */
-  none: string;
+  /** What "none" means here, e.g. "None: from its groups, the template, team or organization"; undefined: no none. */
+  none: string | undefined;
   isDisabled?: boolean;
   /** An accessible name, where the select has no form label. */
   label?: string;
@@ -44,7 +44,7 @@ export function MachineCredentialSelect({
       isDisabled={isDisabled}
       ariaLabel={label}
       options={[
-        { value: "", label: none },
+        ...(none === undefined ? [] : [{ value: "", label: none }]),
         ...ssh.map((c) =>
           credentialOption(
             c,

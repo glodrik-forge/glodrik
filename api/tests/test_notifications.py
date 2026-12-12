@@ -770,6 +770,7 @@ def test_history_of_schedules_and_notifications(api, setup, notifier):
         {
             "name": f"topics-{datetime.now().timestamp()}",
             "playbook": "site.yml",
+            "limit": "all",
             "project_id": setup["project"]["id"],
             "inventory_id": setup["inv"]["id"],
             "execution_environment_id": setup["template"]["execution_environment_id"],

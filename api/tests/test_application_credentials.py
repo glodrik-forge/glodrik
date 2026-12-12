@@ -85,6 +85,7 @@ def test_bad_template_application_credentials(api, setup):
             "name": f"t-{uid()}",
             "project_id": setup["project"]["id"],
             "playbook": "site.yml",
+            "limit": "all",
             "inventory_id": setup["inv"]["id"],
             "execution_environment_id": setup["template"]["execution_environment_id"],
             "application_credential_ids": [a["id"]],
