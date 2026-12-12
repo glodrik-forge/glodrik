@@ -43,6 +43,10 @@ argument_specs:
         elements: "str"
         required: false
         description: "Names the worker's jobs reach on this machine"
+      glodrik_trusted_certificates:
+        type: "str"
+        required: false
+        description: "Certificates the worker's jobs trust for Glodrik's own address"
       glodrik_secrets_driver:
         type: "str"
         required: false

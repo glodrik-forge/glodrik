@@ -146,13 +146,16 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
     for sub in ("project", "env", "bin", "secrets", "files"):
         (eedir / sub).mkdir(mode=0o700)
     _write(eedir / "project" / SYNC_PLAYBOOK, SYNC_YML.read_text())
+    # The project's CAs, and Glodrik's own certificate for ansible-galaxy when it installs from the Library.
+    found = [c for c in (spec.ca_certificates, trusted_ca() if spec.galaxy else None) if c]
+    cas = "".join(c if c.endswith("\n") else c + "\n" for c in found) or None
     extra = {
         "glodrik_url": spec.url,
         "glodrik_branch": spec.branch or "",
         "glodrik_job_id": spec.job_id,
         "glodrik_track_submodules": spec.track_submodules,
         "glodrik_lfs": spec.lfs,
-        "glodrik_ca": spec.ca_certificates is not None,
+        "glodrik_ca": cas is not None,
         "glodrik_install_requirements": spec.install_requirements,
     }
     env = {
@@ -163,13 +166,13 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
         # Glodrik's report callback stays quiet inside jobs (jobdir.callbacks_env).
         "GLODRIK_JOB": "1",
     }
-    if spec.ca_certificates is not None:
-        _write(eedir / "files" / "project-ca.pem", spec.ca_certificates)  # sync.yml adds it to ca-bundle.pem
+    if cas is not None:
+        _write(eedir / "files" / "project-ca.pem", cas)  # sync.yml adds it to ca-bundle.pem
     # ansible-galaxy (requirements files): the organization's servers in order, through the project's proxy,
     # trusting its CAs (see sync.yml for the bundle).
     env.update(galaxy_env(spec.galaxy))
     git_env, git_extra = git_access(
-        eedir, spec.credential, spec.proxy, spec.ca_certificates is not None, spec.skip_tls_verify, spec.proxy_direct
+        eedir, spec.credential, spec.proxy, cas is not None, spec.skip_tls_verify, spec.proxy_direct
     )
     env.update(git_env)
     extra.update(git_extra)
@@ -220,6 +223,19 @@ def git_access(
             _write(eedir / "secrets" / "passphrase", cred.ssh_key_passphrase)
             extra["glodrik_key_passphrase"] = True
     return env, extra
+
+
+def trusted_ca() -> str | None:
+    """Glodrik's own HTTPS certificate or its CAs, for what jobs fetch from Glodrik itself (the Library): the PEM
+    file GLODRIK_TRUSTED_CA names (the installer gives the worker a copy of the certificate). None without one."""
+    path = os.environ.get("GLODRIK_TRUSTED_CA")
+    if not path:
+        return None
+    try:
+        text = Path(path).read_text()
+    except OSError:
+        return None
+    return text if "BEGIN CERTIFICATE" in text else None
 
 
 def galaxy_env(servers) -> dict[str, str]:

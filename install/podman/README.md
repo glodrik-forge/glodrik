@@ -46,6 +46,7 @@ in its `~/.config/glodrik`.
 |---|---|---|
 | `glodrik_name` | the inventory name | The name or IPv4 address users open Glodrik with, only used on the first run |
 | `glodrik_local_names` | `glodrik_url`'s host name if it's `glodrik_name` | Names the worker's jobs reach on this machine, such as the Library: rootless containers can't reach the machine's own address otherwise |
+| `glodrik_trusted_certificates` | the certificate in `~/.config/glodrik/tls` | Certificates the worker's jobs trust when they install from the Library; empty for a publicly trusted one |
 | `glodrik_admin_password` | `GLODRIK_ADMIN_PASSWORD` | The first admin's password, only needed on the first run |
 | `glodrik_user` | `glodrik` | The user that runs Glodrik |
 | `glodrik_pull` | `true` | `false`: use the images that are on the machine |
@@ -58,6 +59,8 @@ The playbook gives this login to the worker too, which pulls the images it runs 
 
 The playbook makes a self-signed certificate, so browsers show a warning. To use your own, replace `tls.crt` (with its
 chain) and `tls.key` in `~/.config/glodrik/tls`, run `chmod 644` on both, then `systemctl --user restart glodrik-proxy`.
+Run the playbook again afterwards: the worker gets a copy of the certificate, which jobs trust when they install
+collections and roles from the Library.
 
 ## The first job
 
