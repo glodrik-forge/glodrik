@@ -243,6 +243,84 @@ def test_import_in_the_management_ee(tmp_path, monkeypatch):
     assert failed.status == "failed" and failed.error == "Manifest doesn't match the files: README.md was changed"
 
 
+def _galaxy(versions: dict[str, bytes]):
+    """A Galaxy server for the EE on this machine (host.containers.internal): one collection, acme.tools, in
+    these versions."""
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def send(self, body: bytes, kind: str = "application/json") -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            if path == "/api/":
+                return self.send(json.dumps({"available_versions": {"v3": "v3/"}}).encode())
+            if path == "/api/v3/collections/acme/tools/versions/":
+                return self.send(json.dumps({"data": [{"version": v} for v in versions], "links": {}}).encode())
+            for v, body in versions.items():
+                if path == f"/api/v3/collections/acme/tools/versions/{v}/":
+                    detail = {
+                        "download_url": f"/dl/acme-tools-{v}.tar.gz",
+                        "artifact": {"sha256": hashlib.sha256(body).hexdigest(), "size": len(body)},
+                        "metadata": {"dependencies": {}},
+                    }
+                    return self.send(json.dumps(detail).encode())
+                if path == f"/dl/acme-tools-{v}.tar.gz":
+                    return self.send(body, "application/gzip")
+            self.send_response(404)
+            self.end_headers()
+
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Handler)  # noqa: S104 - the EE comes from outside
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_sync_in_the_management_ee(tmp_path, monkeypatch):
+    """A sync as the worker runs it: the listing, then batch after batch downloaded, imported and sent, each
+    batch's files gone before the next; the runs' events in order."""
+    monkeypatch.setenv("GLODRIK_MANAGEMENT_EE", EE)
+    monkeypatch.setattr(library, "BATCH_VERSIONS", 2)
+    bodies = {}
+    for v in ("1.0.0", "1.1.0", "1.2.0"):
+        bodies[v] = tarball(tmp_path / f"{v}.tar.gz", FILES, version=v).read_bytes()
+    server = _galaxy(bodies)
+    try:
+        url = f"http://host.containers.internal:{server.server_address[1]}/"
+        spec = parse_any(sync_spec(url=url, token=None, collections=[{"name": "acme.tools"}]) | {"have": {}})
+        jobdir = tmp_path / "job"
+        jobdir.mkdir()
+        sent: list[str] = []
+        held: list[int] = []
+
+        def send(sha, path):
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == sha
+            sent.append(sha)
+            held.append(len([d for d in jobdir.iterdir() if d.name.startswith(("download-", "import-"))]))
+
+        events: list[dict] = []
+        done = library.run_sync(spec, jobdir, 1000, send, on_event=events.append, canceled=lambda: False)
+    finally:
+        server.shutdown()
+    assert done.status == "successful" and done.error is None, done
+    assert done.result is not None
+    got = sorted((v["version"], v["import"]["ok"]) for v in done.result["versions"])
+    assert got == [("1.0.0", True), ("1.1.0", True), ("1.2.0", True)]
+    assert sorted(sent) == sorted(hashlib.sha256(b).hexdigest() for b in bodies.values())
+    assert held == [2, 2, 2]  # a batch's download and import directories, none of the batch before
+    assert sorted(d.name for d in jobdir.iterdir() if d.is_dir()) == ["plan"]
+    counters = [e["counter"] for e in events]
+    assert counters == sorted(counters) and len(counters) == len(set(counters))
+
+
 def _sync_script():
     import importlib.util
 
@@ -473,7 +551,7 @@ def test_import_script_roles(tmp_path):
 
 def test_sync_roles(tmp_path, monkeypatch):
     """Roles by name and by namespace, a tag or the newest by the filters, a dependency once; the archive from the
-    version's download_url or GitHub's."""
+    version's download_url or GitHub's, downloaded in a batch without the token on GitHub."""
     sync = _sync_script()
     roles = {
         "acme.web": {"id": 1, "github_user": "acme", "github_repo": "ansible-role-web", "deps": ["acme.base"]},
@@ -521,6 +599,16 @@ def test_sync_roles(tmp_path, monkeypatch):
         assert sync.main() == 0
         done = json.loads((out / "sync.json").read_text())
         assert all(d["kind"] == "role" for d in done["versions"])
+        (out / "batch.json").write_text(json.dumps(done["versions"]))
+        monkeypatch.setattr(
+            sys, "argv", ["library_sync.py", str(out / "source.json"), str(out), "2", str(out / "batch.json")]
+        )
+        assert sync.main() == 0
+        fetched = json.loads((out / "fetch.json").read_text())
+        assert [(d["name"], d["version"]) for d in fetched["versions"]] == [
+            (d["name"], d["version"]) for d in done["versions"]
+        ]
+        assert all("url" not in d and (out / "files" / d["file"]).exists() for d in fetched["versions"])
         return sorted((d["name"], d["version"]) for d in done["versions"]), done["warnings"]
 
     got, warnings = run(roles=[{"name": "acme.web", "version": "v1.10.0"}, {"name": "acme.gone"}])
@@ -704,6 +792,89 @@ def test_sync_git_branch(tmp_path, monkeypatch):
 
     rc, _, missing = _git_sync(sync, tmp_path, monkeypatch, repo, roles=roles, git_mode="branch", git_branch="nope")
     assert rc == 1 and missing is None
+
+
+def test_sync_plans_then_downloads_in_batches(tmp_path, monkeypatch):
+    """The sync lists what's new without downloading it: the server's URL, SHA-256 and size; a batch is downloaded
+    later and checked against the server's SHA-256, a failed one is a warning."""
+    sync = _sync_script()
+    good = b"tarball"
+
+    class Fake:
+        def __init__(self, src):
+            self.url = "https://galaxy.test/"
+
+        def discover(self, need=("v3",)):
+            self.api = "https://galaxy.test/api/v3/"
+
+        def versions(self, fqcn):
+            return [{"version": "1.0.0"}, {"version": "2.0.0"}]
+
+        def version(self, fqcn, version):
+            return {
+                "metadata": {"dependencies": {}},
+                "download_url": f"/dl/{version}",
+                "artifact": {"sha256": hashlib.sha256(good).hexdigest(), "size": 7},
+            }
+
+    def download(server, detail, dest, elsewhere=False):
+        assert not elsewhere
+        body = good if detail["download_url"].endswith("2.0.0") else b"tampered"
+        dest.write_bytes(body)
+        if hashlib.sha256(body).hexdigest() != detail["artifact"]["sha256"]:
+            raise ValueError("the download doesn't match the server's SHA-256")
+        return hashlib.sha256(body).hexdigest(), len(body)
+
+    monkeypatch.setattr(sync, "Server", Fake)
+    monkeypatch.setattr(sync, "download", download)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "source.json").write_text(json.dumps({"url": "https://galaxy.test/", "collections": [{"name": "a.a"}]}))
+    monkeypatch.setattr(sys, "argv", ["library_sync.py", str(out / "source.json"), str(out)])
+    assert sync.main() == 0
+    planned = json.loads((out / "sync.json").read_text())["versions"]
+    assert [(v["version"], v["url"], v["size"]) for v in planned] == [
+        ("2.0.0", "https://galaxy.test/dl/2.0.0", 7),
+        ("1.0.0", "https://galaxy.test/dl/1.0.0", 7),
+    ]
+    assert not list((out / "files").iterdir())
+    (out / "batch.json").write_text(json.dumps(planned))
+    monkeypatch.setattr(
+        sys, "argv", ["library_sync.py", str(out / "source.json"), str(out), "2", str(out / "batch.json")]
+    )
+    assert sync.main() == 0
+    fetched = json.loads((out / "fetch.json").read_text())
+    assert [(v["version"], v["sha256"], v["size"]) for v in fetched["versions"]] == [
+        ("2.0.0", hashlib.sha256(good).hexdigest(), 7)
+    ]
+    assert fetched["warnings"] == ["a.a 1.0.0: the download doesn't match the server's SHA-256"]
+    assert sorted(f.name for f in (out / "files").iterdir()) == ["a-a-2.0.0.tar.gz"]
+
+
+def test_sync_batches():
+    """At most BATCH_BYTES by the server's sizes and BATCH_VERSIONS versions, in order; a version larger than a
+    batch is a batch of its own."""
+    mb = 1024 * 1024
+    planned = [{"name": f"v{i}", "size": s * mb} for i, s in enumerate([100, 100, 100, 300, 0, 10])]
+    got = [[v["name"] for v in b] for b in library.batches(planned)]
+    assert got == [["v0", "v1"], ["v2"], ["v3"], ["v4", "v5"]]
+    many = [{"name": str(i), "size": 0} for i in range(library.BATCH_VERSIONS + 1)]
+    assert [len(b) for b in library.batches(many)] == [library.BATCH_VERSIONS, 1]
+    assert library.batches([]) == []
+
+
+def test_sync_events_follow_each_other():
+    """Each run's event counters follow the last run's, so the job's output stays in order."""
+    seen: list[int] = []
+    relay = library._Relay(lambda ev: seen.append(ev["counter"]))
+    for c in (1, 2, 3):
+        relay({"counter": c})
+    relay.next()
+    for c in (1, 2):
+        relay({"counter": c})
+    relay.next()
+    relay({"counter": 1})
+    assert seen == [1, 2, 3, 4, 5, 6]
 
 
 def test_sync_token_stays_with_the_server(monkeypatch):
