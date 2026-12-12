@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+# title: Dedicated Linux account for running the gateway
+# required: false
+glodrik_gateway_user: glodrik
+
+# title: User ID of the gateway account
+# required: true
+# description: The playbook passes the ID of the account that glodrik_runtime set up.
+glodrik_gateway_uid: "{{ undef(hint='Set glodrik_gateway_uid to the user ID of glodrik_gateway_user.') }}"
+
+# title: Glodrik host (inventory name) whose jobs may use the gateway
+# required: false
+glodrik_gateway_glodrik_host: "{{ groups['glodrik'][0] }}"
+
+# title: Addresses allowed to connect to the gateway on port 2222
+# required: false
+# description: IPv4 or IPv6, with or without a prefix length. Leave empty to allow only the Glodrik host's IPv4 address.
+glodrik_gateway_allow_from: []
+
+# title: Register the gateway in Glodrik
+# required: false
+# description: The playbook creates it in Glodrik, or updates its address, so jobs can use it right away.
+glodrik_gateway_register: true
+
+# title: The gateway's name in Glodrik
+# required: false
+glodrik_gateway_name: "{{ inventory_hostname }}"
+
+# title: Address Glodrik's workers reach the gateway at
+# required: false
+glodrik_gateway_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+
+# title: Organization that owns the gateway in Glodrik
+# required: false
+glodrik_gateway_organization: Default
+
+# title: Team of the organization that owns the gateway in Glodrik
+# required: false
+# description: Leave empty for the whole organization.
+glodrik_gateway_team: ""
+
+# title: Download the container image (false uses the image already on the host)
+# required: false
+glodrik_gateway_pull: true
+
+# title: Registry credentials file for the image download
+# required: false
+# description: Leave empty to use Podman’s default registry credentials.
+glodrik_gateway_image_auth_file: ""
+
+# title: Registry and repository prefix for the gateway image
+# required: false
+glodrik_gateway_image_ghcr_registry: ghcr.io/glodrik-forge
+
+# title: Gateway image
+# required: false
+glodrik_gateway_image: "{{ glodrik_gateway_image_ghcr_registry }}/glodrik-gateway:latest"
+
+# title: Container settings for the gateway
+# required: false
+# description-lines:
+# Each entry needs name, description and container.
+# Use Quadlet settings in container and the optional unit and service sections.
+# end
+glodrik_gateway_containers:
+  - name: glodrik-gateway
+    description: Glodrik's gateway
+    container:
+      Image: "{{ glodrik_gateway_image }}"
+      Network: host
+      UserNS: keep-id:uid=65532,gid=65532
+      Volume: "%h/.config/glodrik-gateway:/etc/glodrik-gateway:Z"
+    service:
+      # The first start with a new image can take minutes: podman copies it for the user mapping.
+      TimeoutStartSec: 900
+
+...

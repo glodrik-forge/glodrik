@@ -1,0 +1,30 @@
+{# SPDX-FileCopyrightText: 2026 René Koch #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+{% macro section(settings) %}
+{% for key, value in settings.items() %}
+{% if value is mapping %}
+{% for name, setting in value.items() %}
+{{ key }}={{ name }}={{ setting }}
+{% endfor %}
+{% elif value is iterable and value is not string %}
+{% for setting in value %}
+{{ key }}={{ setting }}
+{% endfor %}
+{% else %}
+{{ key }}={{ value }}
+{% endif %}
+{% endfor %}
+{% endmacro %}
+[Unit]
+Description={{ item['description'] }}
+{{ glodrik_runtime_marker }}
+{{ section(item['unit'] | default({})) }}
+[Container]
+ContainerName={{ item['name'] }}
+HostName={{ item['name'] }}
+{{ section(item['container']) }}
+[Service]
+Restart=always
+{{ section(item['service'] | default({})) }}
+[Install]
+WantedBy=default.target

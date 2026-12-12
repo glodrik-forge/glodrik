@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Read Glodrik's public key for gateway access
+  ansible.builtin.slurp:
+    src: "{{ glodrik_gateway_glodrik_home }}/.config/glodrik/ca/user_ca.pub"
+  delegate_to: "{{ glodrik_gateway_glodrik_host }}"
+  become: true
+  become_user: root
+  register: _glodrik_gateway_ca
+
+- name: Accept connections signed by Glodrik
+  ansible.builtin.copy:
+    content: "{{ _glodrik_gateway_ca['content'] | b64decode }}"
+    dest: "{{ glodrik_gateway_home }}/.config/glodrik-gateway/user_ca.pub"
+    owner: "{{ glodrik_gateway_user }}"
+    group: "{{ glodrik_gateway_user }}"
+    mode: "0644"
+  register: _glodrik_gateway_trust
+
+- name: Configure the gateway container
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: containers
+  vars:
+    glodrik_runtime_component: glodrik-gateway
+    glodrik_runtime_user: "{{ glodrik_gateway_user }}"
+    glodrik_runtime_uid: "{{ glodrik_gateway_uid }}"
+    glodrik_runtime_containers: "{{ glodrik_gateway_containers }}"
+
+- name: Check whether the changes require a gateway restart
+  ansible.builtin.set_fact:
+    _glodrik_gateway_update: "{{ _glodrik_gateway_changes is any }}"
+  vars:
+    _glodrik_gateway_changes:
+      - "{{ _glodrik_runtime_images_new }}"
+      - "{{ _glodrik_runtime_containers_new }}"
+      - "{{ _glodrik_gateway_trust is changed }}"
+
+- name: Start the gateway
+  ansible.builtin.systemd_service:
+    name: "{{ item['name'] }}"
+    scope: user
+    state: "{{ 'restarted' if _glodrik_gateway_update | bool else 'started' }}"
+  loop: "{{ glodrik_gateway_containers }}"
+  loop_control:
+    label: "{{ item['name'] }}"
+
+- name: Record the container image of this successful installation
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: images_record
+  vars:
+    glodrik_runtime_component: glodrik-gateway
+    glodrik_runtime_user: "{{ glodrik_gateway_user }}"
+    glodrik_runtime_uid: "{{ glodrik_gateway_uid }}"
+
+...

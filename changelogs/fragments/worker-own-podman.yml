@@ -9,7 +9,7 @@ breaking_changes:
   - The worker's container needs other settings, which the Podman install's Quadlet has (SELinux type
     ``container_engine_t``, ``unmask=ALL``, ``/dev/net/tun``, the volume ``glodrik-worker``). Its images are in that
     volume, not on the host; an image built on the host goes in with ``podman save IMAGE | podman exec -i
-    glodrik-worker podman load``. ``setup.sh`` moves the projects' clones from ``~/.local/share/glodrik/projects``
+    glodrik-worker podman load``. The installer moves the projects' clones from ``~/.local/share/glodrik/projects``
     into the volume and leaves the old directory as ``projects.moved``, which can then be removed. Glodrik no longer
     needs ``podman.socket``.
 ...

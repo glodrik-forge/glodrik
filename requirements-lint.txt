@@ -441,6 +441,7 @@ click==8.5.1 \
     --hash=sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4
     # via
     #   black
+    #   docsible
     #   reuse
 cryptography==51.0.1 \
     --hash=sha256:0555f595f0c11827b2560d7f426cb8e7f149647fea4c51c459145864aca46d4c \
@@ -512,6 +513,10 @@ distro==1.9.0 \
     --hash=sha256:2fa77c6fd8940f116ee1d6b94a2f90b13b5ea8d019b98bc8bafdcabcdd9bdbed \
     --hash=sha256:7bffd925d65168f85027d8da9af6bddab658135b840670a223589bc0c8ef02b2
     # via ansible-lint
+docsible==0.8.0 \
+    --hash=sha256:1d7dce4e77a19f19b671798f2600adf2fa481c3afc8f1c28b0b69d127b477987 \
+    --hash=sha256:cb9720505b3dc5352dff8fa4654211aacc81f862d2780b4ebcfd4e674278ff31
+    # via -r requirements-lint.in
 docutils==0.23.1 \
     --hash=sha256:08633ce67a7bf227823a363043f0b0e7b6d731e473276349f3a44f5cba39b0e4 \
     --hash=sha256:8a83ac8810e41228b6f20e96a183abd2460a1757f78e2603e3d4b31fe7d29622
@@ -528,6 +533,7 @@ jinja2==3.1.6 \
     --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
     # via
     #   ansible-core
+    #   docsible
     #   reuse
 jsonschema==4.26.0 \
     --hash=sha256:0c26707e2efad8aa1bfc5b7ce170f3fccc2e4918ff85989ba9ffa9facb2be326 \
@@ -1202,6 +1208,7 @@ pyyaml==6.0.4 \
     #   ansible-lint
     #   antsibull-docs-loader
     #   antsibull-fileutils
+    #   docsible
     #   yamllint
 referencing==0.37.0 \
     --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231 \

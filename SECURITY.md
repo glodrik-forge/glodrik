@@ -33,4 +33,5 @@ that build.
 
 These are known and don't need a report:
 
-- `install/podman/setup.sh` creates a self-signed certificate. It's meant for trying Glodrik, not for production.
+- The installer (`install/podman`) creates a self-signed certificate. Replace it for production (install guide, "The
+  certificate").

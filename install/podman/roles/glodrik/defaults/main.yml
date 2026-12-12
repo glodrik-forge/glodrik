@@ -1,0 +1,252 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+# title: Dedicated Linux account for running Glodrik
+# required: false
+glodrik_user: glodrik
+
+# title: User ID of the Glodrik account
+# required: true
+# description: The playbook passes the ID of the account that glodrik_runtime set up.
+glodrik_uid: "{{ undef(hint='Set glodrik_uid to the user ID of glodrik_user.') }}"
+
+# title: Hostname or IPv4 address for Glodrik
+# required: false
+glodrik_name: "{{ inventory_hostname }}"
+
+# title: Download container images (false uses images already on the host)
+# required: false
+glodrik_pull: true
+
+# title: Initial admin password (at least 12 characters)
+# required: false
+# description: Required on the first install. Defaults to the GLODRIK_ADMIN_PASSWORD environment variable.
+glodrik_admin_password: "{{ lookup('ansible.builtin.env', 'GLODRIK_ADMIN_PASSWORD') }}"
+
+# title: HTTPS port for Glodrik
+# required: false
+glodrik_port: 8443
+
+# title: Public URL users open to reach Glodrik
+# required: false
+glodrik_url: "https://{{ glodrik_name }}:{{ glodrik_port }}"
+
+# title: Podman secret storage driver
+# required: false
+# description: Leave empty to use Podman’s default secret storage.
+glodrik_secrets_driver: ""
+
+# title: Options for the selected secret storage driver
+# required: false
+glodrik_secrets_driver_opts: {}
+
+# title: Registry credentials file for installer image downloads
+# required: false
+# description: Leave empty to use Podman’s default registry credentials.
+glodrik_image_auth_file: ""
+
+# title: Registry and repository prefix for Glodrik images
+# required: false
+glodrik_image_ghcr_registry: ghcr.io/glodrik-forge
+
+# title: Registry and repository prefix for PostgreSQL, Valkey and nginx images
+# required: false
+glodrik_image_hummingbird_registry: quay.io/hummingbird
+
+# title: PostgreSQL database image
+# required: false
+glodrik_image_postgresql: "{{ glodrik_image_hummingbird_registry }}/postgresql:19"
+
+# title: Valkey job queue image
+# required: false
+glodrik_image_valkey: "{{ glodrik_image_hummingbird_registry }}/valkey:9"
+
+# title: nginx HTTPS proxy image
+# required: false
+glodrik_image_nginx: "{{ glodrik_image_hummingbird_registry }}/nginx:latest"
+
+# title: Container images to download on the Glodrik host
+# required: false
+glodrik_images:
+  - "{{ glodrik_image_ghcr_registry }}/glodrik-api:latest"
+  - "{{ glodrik_image_ghcr_registry }}/glodrik-worker:latest"
+  - "{{ glodrik_image_ghcr_registry }}/glodrik-frontend:latest"
+  - "{{ glodrik_image_postgresql }}"
+  - "{{ glodrik_image_valkey }}"
+  - "{{ glodrik_image_nginx }}"
+
+# title: SSH connection broker image for jobs
+# required: false
+glodrik_image_broker: "{{ glodrik_image_ghcr_registry }}/glodrik-broker:latest"
+
+# title: Default execution environment image for sync jobs
+# required: false
+glodrik_image_management_ee: "{{ glodrik_image_ghcr_registry }}/glodrik-management-ee:latest"
+
+# title: Container images to download for the worker
+# required: false
+glodrik_images_worker:
+  - "{{ glodrik_image_broker }}"
+  - "{{ glodrik_image_management_ee }}"
+
+# title: Container networks for Glodrik services
+# required: false
+# description: Each entry needs a name. Optional keys are internal, driver, subnet, gateway, ip_range, dns and routes.
+glodrik_container_networks:
+  - name: glodrik-web
+    internal: true
+  - name: glodrik-api
+    internal: true
+  - name: glodrik-db
+    internal: true
+  - name: glodrik-valkey
+    internal: true
+  - name: glodrik-egress
+
+# title: Persistent storage volumes for Glodrik services
+# required: false
+# description: Each entry needs a name. Optional settings include driver, type, device, options and labels.
+glodrik_container_volumes:
+  - name: glodrik-postgres
+  - name: glodrik-valkey
+  - name: glodrik-library
+  - name: glodrik-worker
+
+# title: Remove changed or unlisted storage volumes (deletes their data)
+# required: false
+glodrik_container_volumes_recreate: false
+
+# title: Container settings for Glodrik services
+# required: false
+# description-lines:
+# Each entry needs name, description and container.
+# Use Quadlet settings in container and the optional unit and service sections.
+# end
+glodrik_containers:
+  - name: glodrik-postgres
+    description: Glodrik's database
+    container:
+      Image: "{{ glodrik_image_postgresql }}"
+      Network: glodrik-db.network
+      Volume: glodrik-postgres.volume:/var/lib/postgresql/data
+      Environment:
+        POSTGRES_USER: glodrik
+        POSTGRES_DB: glodrik
+      Secret: glodrik-postgres-password,type=env,target=POSTGRES_PASSWORD
+      # Started only once it answers. Over TCP, as the first start's setup phase only listens on the socket.
+      HealthCmd: pg_isready -q -h 127.0.0.1 -U glodrik -d glodrik
+      HealthInterval: 5s
+      HealthStartPeriod: 60s
+      Notify: healthy
+    service:
+      TimeoutStartSec: 900
+
+  - name: glodrik-valkey
+    description: Glodrik's job queue
+    container:
+      Image: "{{ glodrik_image_valkey }}"
+      Network: glodrik-valkey.network
+      Volume: glodrik-valkey.volume:/data:U
+      # Valkey reads its password only from a configuration file: the secret is one, with requirepass.
+      Secret: glodrik-valkey-auth
+      Exec: /run/secrets/glodrik-valkey-auth --dir /data --appendonly yes
+
+  - name: glodrik-api
+    description: Glodrik's API
+    unit:
+      Requires: glodrik-postgres.service glodrik-valkey.service
+      After: glodrik-postgres.service glodrik-valkey.service
+    container:
+      Image: "{{ glodrik_image_ghcr_registry }}/glodrik-api:latest"
+      Network:
+        - glodrik-api.network
+        - glodrik-db.network
+        - glodrik-valkey.network
+        - glodrik-egress.network
+      UserNS: keep-id:uid=65532,gid=65532
+      Environment:
+        GLODRIK_URL: "{{ glodrik_url }}"
+        GLODRIK_CA_KEY: /etc/glodrik/ca/user_ca
+        GLODRIK_MANAGEMENT_EE: "{{ glodrik_image_management_ee }}"
+        GLODRIK_LIBRARY_DIR: /var/lib/glodrik/library
+      Secret:
+        - glodrik-database-url,type=env,target=GLODRIK_DATABASE_URL
+        - glodrik-valkey-url,type=env,target=GLODRIK_VALKEY_URL
+        - glodrik-worker-token,type=env,target=GLODRIK_WORKER_TOKEN
+        - glodrik-secret-key,type=env,target=GLODRIK_SECRET_KEY
+      Volume:
+        - "%h/.config/glodrik/ca:/etc/glodrik/ca:ro,Z"
+        - glodrik-library.volume:/var/lib/glodrik/library:U
+    service:
+      # The first start with a new image can take minutes: podman copies it for the user mapping.
+      TimeoutStartSec: 900
+
+  - name: glodrik-frontend
+    description: Glodrik's web UI
+    unit:
+      Wants: glodrik-api.service
+      After: glodrik-api.service
+    container:
+      Image: "{{ glodrik_image_ghcr_registry }}/glodrik-frontend:latest"
+      Network:
+        - glodrik-web.network
+        - glodrik-api.network
+      Volume:
+        - "%h/.config/glodrik/api-upstream.conf:/etc/nginx/glodrik/api-upstream.conf:ro,z"
+        - "%h/.config/glodrik/resolver-glodrik-api.conf:/etc/nginx/glodrik/resolver.conf:ro,z"
+
+  - name: glodrik-proxy
+    description: Glodrik's reverse proxy (HTTPS)
+    unit:
+      Wants: glodrik-frontend.service
+      Requires: glodrik-proxy.socket
+      After: glodrik-frontend.service glodrik-proxy.socket
+    container:
+      Image: "{{ glodrik_image_nginx }}"
+      Network: glodrik-web.network
+      # The ports from glodrik-proxy.socket: nginx takes them over instead of opening its own.
+      Environment:
+        NGINX: 3;4;
+      Volume:
+        - "%h/.config/glodrik/nginx.conf:/etc/nginx/nginx.conf:ro,Z"
+        - "%h/.config/glodrik/resolver-glodrik-web.conf:/etc/nginx/glodrik/resolver.conf:ro,z"
+        - "%h/.config/glodrik/tls:/etc/nginx/tls:ro,Z"
+
+  - name: glodrik-worker
+    description: Glodrik's worker
+    unit:
+      Requires: glodrik-valkey.service
+      After: glodrik-valkey.service glodrik-api.service
+      Wants: glodrik-api.service
+    container:
+      Image: "{{ glodrik_image_ghcr_registry }}/glodrik-worker:latest"
+      Network:
+        - glodrik-valkey.network
+        - glodrik-egress.network
+      Environment:
+        GLODRIK_API_URL: http://glodrik-api:8000
+        GLODRIK_BROKER_IMAGE: "{{ glodrik_image_broker }}"
+        GLODRIK_MANAGEMENT_EE: "{{ glodrik_image_management_ee }}"
+        # Logins for pulling Glodrik's own images (the role copies them from ~/.config/containers/auth.json).
+        REGISTRY_AUTH_FILE: /etc/glodrik/registry-auth.json
+      Secret:
+        - glodrik-valkey-url,type=env,target=GLODRIK_VALKEY_URL
+        - glodrik-worker-token,type=env,target=GLODRIK_WORKER_TOKEN
+      # The worker starts the jobs' containers with its own rootless podman, in this container (worker/README.md,
+      # "In a container"): SELinux's type for container engines, the paths podman masks (the inner podman masks
+      # them itself) and /dev/net/tun for the jobs' networks.
+      SecurityLabelType: container_engine_t
+      Unmask: ALL
+      AddDevice: /dev/net/tun
+      Tmpfs: /run/user/65532:rw,mode=0700,U
+      Volume:
+        - glodrik-worker.volume:/var/lib/glodrik
+        - "%h/.config/glodrik/registry-auth.json:/etc/glodrik/registry-auth.json:ro,Z"
+      # A stop lets the running job finish, for at most 5 minutes.
+      StopTimeout: 300
+    service:
+      TimeoutStopSec: 330
+
+...

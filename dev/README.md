@@ -47,4 +47,19 @@ the version pinned in [`api/Containerfile`](../api/Containerfile).
 and job history. **It replaces all data in the dev instance.** It asks for confirmation by default. Run
 `dev/showcase.py --help` for the available options.
 
+## :package: Try changes on an installation
+
+To try a checkout on a machine installed with the [installer](../install/podman/README.md), build the images there
+as the user that runs Glodrik, from the repository root, and run the playbook without pulling:
+
+```sh
+dev/images.sh                    # or only some: dev/images.sh api frontend
+ansible-playbook -i inventory.yml playbook.yml -e glodrik_pull=false -e glodrik_gateway_pull=false
+```
+
+The images get the names the installer uses (`ghcr.io/glodrik-forge/glodrik-<name>:latest`, or
+`REGISTRY=harbor.example.com/glodrik-forge` for another `glodrik_image_ghcr_registry`). If the worker runs, the broker and
+management EE also go into its own podman. The playbook restarts what changed and updates the database. Build
+`gateway` on the gateway's machine.
+
 For automated checks across components, see the [system test guide](../tests/system/README.md).

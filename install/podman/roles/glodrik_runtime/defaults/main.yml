@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+# title: Glodrik component that the containers belong to
+# required: true
+# description: Such as glodrik or glodrik-gateway. Its settings are in ~/.config/<component>.
+glodrik_runtime_component: ""
+
+# title: Dedicated Linux account that runs the containers
+# required: false
+glodrik_runtime_user: glodrik
+
+# title: User ID of the service account
+# required: false
+# description: The containers' tasks run with this account's runtime directory.
+glodrik_runtime_uid: 1000
+
+# title: TCP ports to open in firewalld
+# required: false
+# description-lines:
+# Each entry needs port. With sources, only these addresses (IPv4 or IPv6, with or without a prefix length) may
+# connect; without, everyone may.
+# end
+glodrik_runtime_ports: []
+
+# title: Container images to download
+# required: false
+glodrik_runtime_images: []
+
+# title: Download container images (false uses images already on the host)
+# required: false
+glodrik_runtime_pull: true
+
+# title: Registry credentials file for image downloads
+# required: false
+# description: Leave empty to use Podman’s default registry credentials.
+glodrik_runtime_image_auth_file: ""
+
+# title: Container networks
+# required: false
+# description: Each entry needs a name. Optional keys are internal, driver, subnet, gateway, ip_range, dns and routes.
+glodrik_runtime_networks: []
+
+# title: Persistent storage volumes
+# required: false
+# description: Each entry needs a name. Optional settings include driver, type, device, options and labels.
+glodrik_runtime_volumes: []
+
+# title: Remove changed or unlisted storage volumes (deletes their data)
+# required: false
+glodrik_runtime_volumes_recreate: false
+
+# title: Containers
+# required: false
+# description-lines:
+# Each entry needs name, description and container.
+# Use Quadlet settings in container and the optional unit and service sections.
+# end
+glodrik_runtime_containers: []
+
+# title: Other user units of the component changed and need loading too
+# required: false
+glodrik_runtime_units_changed: false
+
+...

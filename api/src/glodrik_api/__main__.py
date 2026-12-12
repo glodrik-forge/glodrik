@@ -8,6 +8,10 @@ GLODRIK_ADMIN_PASSWORD or asked for on the terminal. Changing an existing user
 ends their sessions; an admin that's already set up this way stays untouched.
 For the first admin, and to get back in when no admin can sign in.
 
+python -m glodrik_api ensure-gateway <name> --address ADDRESS [--port 2222] [--organization Default] [--team TEAM]:
+create that gateway, owned by the team or else the organization, or give an existing one of that name and owner
+this address and port. For the installer, which registers the gateways it sets up.
+
 python -m glodrik_api demo-data [--remove]: load the demo data (a credential, project, inventory and template)
 into an organization and one of its teams ("Default" for both, or --organization and --team), or remove it
 (demo.py).
@@ -61,11 +65,68 @@ def ensure_admin(username: str) -> None:
         engine.dispose()
 
 
+def ensure_gateway(name: str, address: str, port: int, organization: str, team: str | None) -> None:
+    from pydantic import TypeAdapter, ValidationError
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+
+    from . import audit
+    from . import models as m
+    from . import schemas as s
+    from .settings import Settings
+
+    try:
+        name = TypeAdapter(s.Name).validate_python(name)
+        address = TypeAdapter(s.Address).validate_python(address)
+        port = TypeAdapter(s.Port).validate_python(port)
+    except ValidationError as e:
+        sys.exit(f"ensure-gateway: {e.errors()[0]['msg']}")
+
+    audit.install()
+    engine = create_engine(Settings.from_env().database_url)
+    try:
+        with Session(engine) as db:
+            db.info["reason"] = "installer"
+            org = db.scalar(select(m.Organization).where(m.Organization.name == organization))
+            if org is None:
+                sys.exit(f"ensure-gateway: no organization {organization!r}")
+            team_id = None
+            if team:
+                t = db.scalar(select(m.Team).where(m.Team.organization_id == org.id, m.Team.name == team))
+                if t is None:
+                    sys.exit(f"ensure-gateway: organization {organization!r} has no team {team!r}")
+                team_id = t.id
+            owner = m.Gateway.team_id.is_(None) if team_id is None else m.Gateway.team_id == team_id
+            gw = db.scalar(select(m.Gateway).where(m.Gateway.organization_id == org.id, owner, m.Gateway.name == name))
+            if gw is None:
+                db.add(
+                    m.Gateway(
+                        id=uuid.uuid4(), organization_id=org.id, team_id=team_id, name=name, address=address, port=port
+                    )
+                )
+                print(f"created gateway {name}")
+            elif (gw.address, gw.port) == (address, port):
+                print(f"gateway {name} is already set up")
+                return
+            else:
+                gw.address, gw.port = address, port
+                print(f"updated gateway {name}")
+            db.commit()
+    finally:
+        engine.dispose()
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="glodrik_api")
     sub = p.add_subparsers(dest="command")
     a = sub.add_parser("ensure-admin", help="create or reset an admin")
     a.add_argument("username")
+    g = sub.add_parser("ensure-gateway", help="create a gateway, or update its address and port")
+    g.add_argument("name")
+    g.add_argument("--address", required=True)
+    g.add_argument("--port", type=int, default=2222)
+    g.add_argument("--organization", default="Default")
+    g.add_argument("--team", help="the owning team; without it, the organization")
     d = sub.add_parser("demo-data", help="load the demo data, or remove it")
     d.add_argument("--remove", action="store_true", help="remove the demo data and its jobs")
     d.add_argument("--organization", default="Default")
@@ -75,6 +136,9 @@ def main() -> None:
     args = p.parse_args()
     if args.command == "ensure-admin":
         ensure_admin(args.username)
+        return
+    if args.command == "ensure-gateway":
+        ensure_gateway(args.name, args.address, args.port, args.organization, args.team)
         return
     if args.command == "demo-data":
         from . import demo

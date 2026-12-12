@@ -1,0 +1,58 @@
+{# SPDX-FileCopyrightText: 2026 René Koch #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+worker_processes auto;
+error_log /dev/stderr notice;
+pid /tmp/nginx.pid;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    access_log /dev/stdout;
+    server_tokens off;
+    client_body_temp_path /tmp/nginx-client-body;
+    proxy_temp_path       /tmp/nginx-proxy;
+    fastcgi_temp_path     /tmp/nginx-fastcgi;
+    uwsgi_temp_path       /tmp/nginx-uwsgi;
+    scgi_temp_path        /tmp/nginx-scgi;
+
+    # The container network's DNS server (the role writes this file): a restarted container has a new address.
+    include /etc/nginx/glodrik/resolver.conf;
+
+    # One line for each frontend.
+    upstream glodrik_frontend {
+        zone glodrik_frontend 64k;
+        server glodrik-frontend:8080 resolve;
+        keepalive 16;
+    }
+
+    server {
+        listen 0.0.0.0:{{ glodrik_port }} ssl;
+        listen [::]:{{ glodrik_port }} ssl ipv6only=on;
+        ssl_certificate     /etc/nginx/tls/tls.crt;
+        ssl_certificate_key /etc/nginx/tls/tls.key;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        # Plain HTTP on this port is sent to HTTPS.
+        error_page 497 =301 https://$http_host$request_uri;
+
+        # The frontend has the limits for uploads and live output; nothing is held back here.
+        client_max_body_size 0;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        # A frontend that is down: on to the next one.
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+
+        location / {
+            proxy_pass http://glodrik_frontend;
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_set_header Host $http_host;
+            # Not what the client claims.
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto https;
+        }
+    }
+}

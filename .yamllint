@@ -5,12 +5,20 @@
 # then override it to be as strict as possible.
 extends: default
 
+yaml-files:
+  - '*.yaml'
+  - '*.yml'
+  - '.yamllint'
+  - '*.yml.example'
+
 ignore:
   - deploy/
   - changelogs/changelog.yaml  # written by antsibull-changelog
   - .ansible/
   - node_modules/
   - .venv/
+  - install/podman/collections/  # as ansible-galaxy installs them
+  - install/podman/roles/*/meta/argument_specs.yml  # written by docsible
 
 rules:
   # ----------------------------------------

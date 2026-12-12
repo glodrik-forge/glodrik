@@ -543,3 +543,32 @@ def test_clone_needs_edit(api, setup, client, admin):
         headers=sign_in(client, reader, "a-long-password"),
     )
     assert r.status_code in (403, 404), r.text
+
+
+def test_ensure_gateway(client, admin, default_team, capsys):
+    """The installer registers the gateways it sets up: created once, then updated or left alone."""
+    from glodrik_api.__main__ import ensure_gateway
+
+    def mine() -> list[dict]:
+        return [g for g in client.get("/api/gateways", headers=admin).json() if g["name"] == name]
+
+    name = f"gw-{uid()}"
+    ensure_gateway(name, "10.9.0.1", 2222, "Default", None)
+    assert f"created gateway {name}" in capsys.readouterr().out
+    [gw] = mine()
+    assert (gw["team_id"], gw["address"], gw["port"]) == (None, "10.9.0.1", 2222)
+    ensure_gateway(name, "10.9.0.1", 2222, "Default", None)
+    assert "already set up" in capsys.readouterr().out
+    ensure_gateway(name, "10.9.0.2", 2223, "Default", None)
+    assert f"updated gateway {name}" in capsys.readouterr().out
+    assert [(g["address"], g["port"]) for g in mine()] == [("10.9.0.2", 2223)]
+
+    ensure_gateway(name, "10.9.0.1", 2222, "Default", "Default")
+    assert f"created gateway {name}" in capsys.readouterr().out
+    assert sorted(str(g["team_id"]) for g in mine()) == sorted(["None", default_team["id"]])
+
+    for args in [("bad address!", "Default", None), ("10.9.0.1", "Nowhere", None), ("10.9.0.1", "Default", "Nobody")]:
+        with pytest.raises(SystemExit):
+            ensure_gateway(name, args[0], 2222, args[1], args[2])
+    for g in mine():
+        assert client.delete(f"/api/gateways/{g['id']}", headers=admin).status_code == 204

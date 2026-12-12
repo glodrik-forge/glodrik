@@ -99,9 +99,10 @@ def sign_in(url: str, username: str, password: str) -> str:
         return json.loads(r.read())["token"]
 
 
-# The worker's container as install/podman/quadlets/glodrik-worker.container runs it: its own podman starts the jobs'
-# containers, with its storage in a volume. Without SELinux's type for container engines: it can't read the
-# checkout's files where they can't be relabeled (a shared folder), and CI has no SELinux.
+# The worker's container as the installer's Quadlet runs it (glodrik_containers in
+# install/podman/roles/glodrik/defaults/main.yml): its own podman starts the jobs' containers, with its storage in a
+# volume. Without SELinux's type for container engines: it can't read the checkout's files where they can't be
+# relabeled (a shared folder), and CI has no SELinux.
 WORKER_CONTAINER = [
     "--security-opt",
     "label=disable",

@@ -54,9 +54,9 @@ The linters CI runs on the whole repository, from `requirements-lint.txt`:
 python3 -m venv /tmp/glodrik-lint && /tmp/glodrik-lint/bin/pip install --require-hashes -r requirements-lint.txt
 PATH=/tmp/glodrik-lint/bin:$PATH
 ruff check . && ruff format --check .
-yamllint . && ansible-lint && reuse lint && antsibull-changelog lint
+yamllint . && ANSIBLE_COLLECTIONS_PATH=install/podman/collections ansible-lint && reuse lint && antsibull-changelog lint
 actionlint && zizmor --offline .github                      # after changing .github/
-git grep -lE '^#!.*[/ ](ba|da)?sh( |$)|^# shellcheck shell=' | xargs shellcheck
+git grep -lE '^#!.*[/ ](ba|da)?sh( |$)|^# shellcheck shell=' -- ':!install/podman/collections' | xargs shellcheck
 ```
 
 Ruff: 120 characters, Python 3.15, except `cli/` (3.12) and `worker/src/glodrik_worker/scripts/` (3.10), which run

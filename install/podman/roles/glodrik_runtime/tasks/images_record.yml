@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Record the container images of this successful run
+  ansible.builtin.include_tasks:
+    file: podman_images_record.yml
+    apply:
+      become: true
+      become_user: "{{ glodrik_runtime_user }}"
+      environment: "{{ glodrik_runtime_environment }}"
+
+...

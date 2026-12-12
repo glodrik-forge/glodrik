@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: Validation of role glodrik_gateway
+    description:
+      - Installs or updates a Glodrik gateway with rootless podman
+    author:
+      - René Koch
+    options:
+      # defaults/main.yml
+      glodrik_gateway_user:
+        type: "str"
+        required: false
+        description: "Dedicated Linux account for running the gateway"
+      glodrik_gateway_uid:
+        type: "str"
+        required: true
+        description: "User ID of the gateway account"
+      glodrik_gateway_glodrik_host:
+        type: "str"
+        required: false
+        description: "Glodrik host (inventory name) whose jobs may use the gateway"
+      glodrik_gateway_allow_from:
+        type: "list"
+        required: false
+        description: "Addresses allowed to connect to the gateway on port 2222"
+      glodrik_gateway_register:
+        type: "bool"
+        required: false
+        description: "Register the gateway in Glodrik"
+      glodrik_gateway_name:
+        type: "str"
+        required: false
+        description: "The gateway's name in Glodrik"
+      glodrik_gateway_address:
+        type: "str"
+        required: false
+        description: "Address Glodrik's workers reach the gateway at"
+      glodrik_gateway_organization:
+        type: "str"
+        required: false
+        description: "Organization that owns the gateway in Glodrik"
+      glodrik_gateway_team:
+        type: "str"
+        required: false
+        description: "Team of the organization that owns the gateway in Glodrik"
+      glodrik_gateway_pull:
+        type: "bool"
+        required: false
+        description: "Download the container image (false uses the image already on the host)"
+      glodrik_gateway_image_auth_file:
+        type: "str"
+        required: false
+        description: "Registry credentials file for the image download"
+      glodrik_gateway_image_ghcr_registry:
+        type: "str"
+        required: false
+        description: "Registry and repository prefix for the gateway image"
+      glodrik_gateway_image:
+        type: "str"
+        required: false
+        description: "Gateway image"
+      glodrik_gateway_containers:
+        type: "list"
+        required: false
+        description: "Container settings for the gateway"
+      # vars/main.yml
+      glodrik_gateway_home:
+        type: "str"
+        required: false
+        description: "Home directory of the gateway account"
+      glodrik_gateway_environment:
+        type: "dict"
+        required: false
+        description: "Environment for Podman and systemd as the gateway account"
+      glodrik_gateway_glodrik_user:
+        type: "str"
+        required: false
+        description: "Glodrik account on the Glodrik host"
+      glodrik_gateway_glodrik_home:
+        type: "str"
+        required: false
+        description: "Home directory of the Glodrik account on the Glodrik host"
+      glodrik_gateway_register_command:
+        type: "list"
+        required: false
+        description: "Command that registers the gateway in Glodrik"
+...

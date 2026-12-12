@@ -1,0 +1,12 @@
+{# SPDX-FileCopyrightText: 2026 René Koch #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+[Unit]
+Description=Glodrik's HTTPS port
+
+[Socket]
+ListenStream=0.0.0.0:{{ glodrik_port }}
+ListenStream=[::]:{{ glodrik_port }}
+BindIPv6Only=ipv6-only
+
+[Install]
+WantedBy=sockets.target

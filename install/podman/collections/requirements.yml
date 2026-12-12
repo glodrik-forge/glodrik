@@ -1,0 +1,11 @@
+---
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collections:
+  - name: ansible.posix
+    version: 2.2.2
+  - name: community.crypto
+    version: 3.6.0
+  - name: containers.podman
+    version: 1.21.2
+...

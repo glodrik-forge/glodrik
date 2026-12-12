@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Find the containers configured before
+  ansible.builtin.find:
+    paths: "{{ glodrik_runtime_quadlet_dir }}"
+    patterns: "*.container"
+    contains: "^{{ glodrik_runtime_marker }}$"
+  register: _glodrik_runtime_container_units
+
+- name: Configure the containers
+  ansible.builtin.template:
+    src: config/containers/systemd/container.j2
+    dest: "{{ glodrik_runtime_quadlet_dir }}/{{ item['name'] }}.container"
+    owner: "{{ glodrik_runtime_user }}"
+    group: "{{ glodrik_runtime_user }}"
+    mode: "0600"
+  loop: "{{ glodrik_runtime_containers }}"
+  loop_control:
+    label: "{{ item['name'] }}"
+  register: _glodrik_runtime_container_files
+
+- name: Look for containers that are no longer configured
+  ansible.builtin.set_fact:
+    _glodrik_runtime_containers_obsolete: "{{ _glodrik_runtime_before | difference(_glodrik_runtime_wanted) }}"
+  vars:
+    _glodrik_runtime_files: "{{ _glodrik_runtime_container_units['files'] | map(attribute='path') | map('basename') }}"
+    _glodrik_runtime_before: "{{ _glodrik_runtime_files | map('splitext') | map('first') }}"
+    _glodrik_runtime_wanted: "{{ glodrik_runtime_containers | map(attribute='name') }}"
+
+- name: Stop the containers no longer configured
+  ansible.builtin.systemd_service:
+    name: "{{ item }}.service"
+    scope: user
+    state: stopped
+  loop: "{{ _glodrik_runtime_containers_obsolete }}"
+
+- name: Remove the containers no longer configured
+  ansible.builtin.file:
+    path: "{{ glodrik_runtime_quadlet_dir }}/{{ item }}.container"
+    state: absent
+  loop: "{{ _glodrik_runtime_containers_obsolete }}"
+
+- name: Load the changed container definitions
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+    scope: user
+  when: _glodrik_runtime_units_changed is any
+  vars:
+    _glodrik_runtime_units_changed:
+      - "{{ _glodrik_runtime_container_files is changed }}"
+      - "{{ _glodrik_runtime_containers_obsolete | length > 0 }}"
+      - "{{ glodrik_runtime_units_changed }}"
+
+- name: Note whether the containers need a restart for their new settings
+  ansible.builtin.set_fact:
+    _glodrik_runtime_containers_new: "{{ _glodrik_runtime_container_files is changed }}"
+
+...

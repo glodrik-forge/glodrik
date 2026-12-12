@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+galaxy_info:
+  role_name: glodrik
+  namespace: glodrik
+  author: René Koch
+  description: Installs or updates Glodrik on one machine with rootless podman and Quadlets
+  license: AGPL-3.0-or-later
+  min_ansible_version: "2.17"
+  platforms:
+    - name: EL
+      versions:
+        - "10"
+dependencies: []
+...

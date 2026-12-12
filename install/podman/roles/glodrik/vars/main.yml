@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+# title: Glodrik service shutdown order
+# required: false
+glodrik_app_services:
+  - glodrik-worker
+  - glodrik-proxy.socket
+  - glodrik-proxy
+  - glodrik-frontend
+  - glodrik-api
+
+# title: Home directory of the Glodrik account
+# required: false
+glodrik_home: /home/{{ glodrik_user }}
+
+# title: Environment for Podman and systemd as the Glodrik account
+# required: false
+glodrik_environment:
+  XDG_RUNTIME_DIR: /run/user/{{ glodrik_uid }}
+  DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/{{ glodrik_uid }}/bus
+
+# title: Hostname or IP address on the generated HTTPS certificate
+# required: false
+glodrik_tls_subject_alt_name:
+  - "{{ 'IP' if glodrik_name is match('^[0-9.]+$') else 'DNS' }}:{{ glodrik_name }}"
+
+# title: Names of Glodrik’s container networks
+# required: false
+glodrik_network_names: "{{ glodrik_container_networks | map(attribute='name') }}"
+
+# title: Container settings for the Glodrik API
+# required: false
+glodrik_api_container: "{{ glodrik_containers | selectattr('name', 'eq', 'glodrik-api') | first }}"
+
+# title: Names of the networks used by the Glodrik API
+# required: false
+glodrik_api_networks: "{{ glodrik_api_container['container']['Network'] | map('splitext') | map('first') }}"
+
+# title: Environment settings used to create the initial admin account
+# required: false
+glodrik_admin_environment: >-
+  {{ glodrik_api_container['container']['Environment']
+  | combine({'GLODRIK_ADMIN_PASSWORD': glodrik_admin_password}) }}
+
+...

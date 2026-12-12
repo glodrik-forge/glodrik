@@ -22,7 +22,32 @@ path = [
   "frontend/tsconfig.json",
   "tests/system/big.bin",
   "tests/system/project/**",
+  "install/podman/roles/*/.docsible",  # rewritten by docsible, which drops comments
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 René Koch"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The installer's collections, as ansible-galaxy installs them (install/podman/collections/requirements.yml). Their
+# own license lines win; community.crypto has a REUSE.toml of its own.
+[[annotations]]
+path = ["install/podman/collections/ansible_collections/ansible/posix/**", "install/podman/collections/ansible_collections/ansible.posix-*.info/**"]
+precedence = "closest"
+SPDX-FileCopyrightText = "Ansible Project"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = ["install/podman/collections/ansible_collections/containers/podman/**", "install/podman/collections/ansible_collections/containers.podman-*.info/**"]
+precedence = "closest"
+SPDX-FileCopyrightText = "Sagi Shnaidman, Ansible team"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+  "install/podman/collections/ansible_collections/community.crypto-*.info/**",
+  "install/podman/collections/ansible_collections/community/crypto/FILES.json",
+  "install/podman/collections/ansible_collections/community/crypto/MANIFEST.json",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Ansible Project"
+SPDX-License-Identifier = "GPL-3.0-or-later"
