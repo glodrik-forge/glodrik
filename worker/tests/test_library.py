@@ -284,6 +284,7 @@ def _galaxy(versions: dict[str, bytes]):
     return server
 
 
+@pytest.mark.skipif(not _have_ee(), reason=f"needs podman and {EE} (dev/dev.py app builds it)")
 def test_sync_in_the_management_ee(tmp_path, monkeypatch):
     """A sync as the worker runs it: the listing, then batch after batch downloaded, imported and sent, each
     batch's files gone before the next; the runs' events in order."""
