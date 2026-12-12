@@ -40,7 +40,6 @@ argument_specs:
         description: "Public URL users open to reach Glodrik"
       glodrik_local_names:
         type: "list"
-        elements: "str"
         required: false
         description: "Names the worker's jobs reach on this machine"
       glodrik_trusted_certificates:
