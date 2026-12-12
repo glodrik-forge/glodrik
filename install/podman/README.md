@@ -103,7 +103,7 @@ All commands run as the user `glodrik`. After `sudo -iu glodrik`, first run `exp
 Stopping the worker lets a running job finish, for at most 5 minutes.
 
 Settings are on Glodrik's settings page. The playbook writes the files in `~/.config/glodrik` again each time, except
-`secrets.env`, `ca` and `tls`, so changes to the others are lost.
+`ca` and `tls`, so changes to the others are lost.
 
 ## Update
 
@@ -142,27 +142,34 @@ the new one: take the database out with the old version, start with an empty one
 
 ## :floppy_disk: Backup and restore
 
-A backup is the database, the Library's volume `glodrik-library` (its collection tarballs) and the directory
-`~/.config/glodrik`. **Without the key in `secrets.env`, the credentials
-stored in the database can't be read.** Keep both somewhere safe.
+A backup is the database, the Library's volume `glodrik-library` (its collection tarballs), the directory
+`~/.config/glodrik` and the installation's podman secrets. **Without the key in the secret `glodrik-secret-key`, the
+credentials stored in the database can't be read.** Keep them together somewhere safe.
 
 ```sh
+umask 077
 podman exec glodrik-postgres pg_dump -U glodrik -Fc glodrik > glodrik.dump
 tar -C ~/.config -czf glodrik-config.tar.gz glodrik
 podman volume export glodrik-library > glodrik-library.tar
+for s in POSTGRES_PASSWORD=glodrik-postgres-password VALKEY_PASSWORD=glodrik-valkey-password \
+  GLODRIK_WORKER_TOKEN=glodrik-worker-token GLODRIK_SECRET_KEY=glodrik-secret-key; do
+  echo "${s%%=*}=$(podman secret inspect --showsecret --format '{{.SecretData}}' "${s#*=}")"
+done > glodrik-secrets.env
 ```
 
 To restore on a new machine:
 
 1. As root there, create the user: `useradd -m glodrik`.
-2. As `glodrik`, unpack the directory:
+2. As `glodrik`, unpack the directory and put the secrets in it:
 
    ```sh
    mkdir -p ~/.config
    tar -C ~/.config -xzf glodrik-config.tar.gz
+   install -m 600 glodrik-secrets.env ~/.config/glodrik/secrets.env
    ```
 
-3. Install as above, with the new machine in the inventory. The playbook keeps the restored secrets.
+3. Install as above, with the new machine in the inventory. The playbook stores the secrets from `secrets.env` as
+   podman secrets and removes the file.
 4. On the machine, as `glodrik`, replace the database and the Library's files:
 
    ```sh
