@@ -125,6 +125,11 @@ class Images:
         self.env_file = tmp / "images.env"
         own = dict(env)
         own.pop("GLODRIK_COLLECTION_DIR", None)  # the image's own, pinned version: that's what's tested here
+        # The worker shares this machine's network here (the installer gives it its own): its podman keeps pasta's
+        # default, 169.254.1.2 to this machine, instead of the image's --map-guest-addr none.
+        self.conf = tmp / "containers-override.conf"
+        self.conf.write_text('[network]\npasta_options = ["--map-guest-addr", "169.254.1.2"]\n')
+        own["CONTAINERS_CONF_OVERRIDE"] = "/etc/glodrik/containers-override.conf"
         self.env_file.write_text("".join(f"{k}={v}\n" for k, v in own.items()))
         # The same paths as on the host, owned by this user: the tests' files (the worker's clones, the Library's
         # tarballs, keys) and the local projects.
@@ -146,6 +151,7 @@ class Images:
         cmd += ["--userns", "keep-id:uid=65532,gid=65532", "--env-file", str(self.env_file)]
         if part == "worker":
             cmd += [*WORKER_CONTAINER, "-v", f"{self.volume}:/var/lib/glodrik"]
+            cmd += ["-v", f"{self.conf}:/etc/glodrik/containers-override.conf:ro"]
             cmd += ["--name", self.worker] if args[-1] == "serve" else []
             # The test servers listen on this machine: the address the jobs' pasta sends to it. Without this, the
             # worker's own /etc/hosts (from --network host: 127.0.0.1) would reach the jobs' containers.

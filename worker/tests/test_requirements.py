@@ -6,7 +6,10 @@ Galaxy servers, failures masked, the timeout and a cancel."""
 from __future__ import annotations
 
 import json
+import os
 import stat
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -183,3 +186,43 @@ def test_spec():
     # Only for test runs: a template's job has its requirements in the content commit.
     s = parse({**{k: v for k, v in data.items() if k != "upload"}, "project_dir": "/srv/p"})
     assert not s.install_requirements and s.galaxy == []
+
+
+def test_trusts_glodriks_certificate(tmp_path, fake, monkeypatch):
+    """With Glodrik's certificate, ansible-galaxy runs through sh with a bundle of the EE's CAs and it."""
+    own = "-----BEGIN CERTIFICATE-----\nGLODRIK\n-----END CERTIFICATE-----\n"
+    (tmp_path / "trusted.pem").write_text(own)
+    monkeypatch.setenv("GLODRIK_TRUSTED_CA", str(tmp_path / "trusted.pem"))
+    project = copy(tmp_path, "collections/requirements.yml")
+    requirements.install(spec(galaxy=[GalaxyServer("https://glodrik.example.com/api/library/Default/")]), project)
+    (call,) = fake()
+    assert (project / ".glodrik" / "trusted-ca.pem").read_text() == own
+    i = call["args"].index("ee")
+    assert call["args"][i - 2 : i] == ["--env", "GLODRIK_TRUSTED=/runner/project/.glodrik/trusted-ca.pem"]
+    assert call["args"][i + 1 : i + 6] == ["sh", "-c", requirements.WITH_TRUSTED, "ansible-galaxy", "collection"]
+
+
+def test_the_bundle_script(tmp_path):
+    """The script as the EE runs it: the default CA file and Glodrik's certificate in the bundle, ansible-galaxy
+    with its arguments and the bundle."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    galaxy = bin_dir / "ansible-galaxy"
+    galaxy.write_text('#!/bin/sh\necho "$@"; echo "$SSL_CERT_FILE $REQUESTS_CA_BUNDLE"; cat "$SSL_CERT_FILE"\n')
+    galaxy.chmod(0o755)
+    (tmp_path / "own.pem").write_text("GLODRIK-CERT\n")
+    out = subprocess.run(
+        ["sh", "-c", requirements.WITH_TRUSTED, "ansible-galaxy", "collection", "install", "-r", "x.yml"],
+        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "GLODRIK_TRUSTED": str(tmp_path / "own.pem")},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    assert out[0] == "collection install -r x.yml"
+    assert out[1] == "/tmp/glodrik-ca.pem /tmp/glodrik-ca.pem"
+    assert out[-1] == "GLODRIK-CERT"
+    import ssl
+
+    default = Path(ssl.get_default_verify_paths().openssl_cafile)
+    # The EE's CA file before it, where there's one (else OpenSSL's default directory still has them).
+    assert len(out) > 3 if default.is_file() else len(out) == 3

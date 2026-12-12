@@ -145,6 +145,31 @@ def test_syncs_lock_the_project(tmp_path, monkeypatch):
 CA = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
 
 
+def test_glodriks_certificate_for_the_library(tmp_path, monkeypatch):
+    """With Galaxy servers (the Library among them), the sync also trusts Glodrik's own certificate, besides the
+    project's CAs; without servers, or without a certificate, nothing changes."""
+    own = "-----BEGIN CERTIFICATE-----\nGLODRIK\n-----END CERTIFICATE-----"
+    (tmp_path / "trusted.pem").write_text(own)
+    monkeypatch.setenv("GLODRIK_TRUSTED_CA", str(tmp_path / "trusted.pem"))
+    library = [{"url": "https://glodrik.example.com/api/library/Default/", "token": "gldjob_x"}]
+    d = tmp_path / "both"
+    projects.render_sync(parse_any(sync(ca_certificates=CA, galaxy=library)), d)
+    assert (d / "files" / "project-ca.pem").read_text() == CA + own + "\n"
+    d = tmp_path / "own"
+    projects.render_sync(parse_any(sync(galaxy=library)), d)
+    assert (d / "files" / "project-ca.pem").read_text() == own + "\n"
+    env = json.loads((d / "env" / "envvars").read_text())
+    assert env["SSL_CERT_FILE"] == "/runner/files/ca-bundle.pem"
+    assert json.loads((d / "env" / "extravars").read_text())["glodrik_ca"] is True
+    d = tmp_path / "none"
+    projects.render_sync(parse_any(sync()), d)
+    assert not (d / "files" / "project-ca.pem").exists()
+    monkeypatch.setenv("GLODRIK_TRUSTED_CA", str(tmp_path / "missing.pem"))
+    d = tmp_path / "missing"
+    projects.render_sync(parse_any(sync(galaxy=library)), d)
+    assert not (d / "files" / "project-ca.pem").exists()
+
+
 def test_skip_tls_verify(tmp_path):
     """The project's choice: git (and git-lfs, through it) doesn't check the server's certificate."""
     spec = parse_any(sync(skip_tls_verify=True))

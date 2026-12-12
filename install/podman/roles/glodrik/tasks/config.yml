@@ -69,6 +69,27 @@
     state: present
   when: not _glodrik_certificate['stat']['exists']
 
+- name: Give the worker the certificates for Glodrik's own address
+  ansible.builtin.copy:
+    src: "{{ glodrik_trusted_certificates }}"
+    remote_src: true
+    dest: "{{ glodrik_home }}/.config/glodrik/trusted-ca.pem"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  when: glodrik_trusted_certificates | length > 0
+  register: _glodrik_trusted
+
+- name: Configure the worker without certificates for Glodrik's own address
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ glodrik_home }}/.config/glodrik/trusted-ca.pem"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  when: glodrik_trusted_certificates | length == 0
+  register: _glodrik_no_trusted
+
 - name: Check for container registry credentials
   ansible.builtin.stat:
     path: "{{ glodrik_home }}/.config/containers/auth.json"
@@ -119,6 +140,8 @@
   vars:
     _glodrik_settings_written:
       - "{{ _glodrik_registry_auth is changed }}"
+      - "{{ _glodrik_trusted is changed }}"
+      - "{{ _glodrik_no_trusted is changed }}"
       - "{{ _glodrik_no_registry_auth is changed }}"
       - "{{ _glodrik_proxy_settings is changed }}"
       - "{{ _glodrik_proxy_upstream is changed }}"

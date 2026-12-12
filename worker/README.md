@@ -86,6 +86,8 @@ podman run -d --name glodrik-worker --env-file worker.env --network host \
 - `unmask=ALL`: podman inside masks the paths of `/proc` and `/sys` for its containers itself, and can't over the
   outer podman's masks.
 - `/dev/net/tun` for pasta, the jobs' network.
+- Glodrik's own name (the Library's address) maps to the host's gateway address (`--add-host <name>:host-gateway`): a rootless container's network has the host's IP address, so the host isn't reachable by it. The worker's [containers.conf](containers.conf) turns off pasta's own mapping of that address (`--map-guest-addr none`), so the jobs pass it on to the worker's network.
+- `GLODRIK_TRUSTED_CA` names a PEM file with Glodrik's own HTTPS certificate or its CAs (the installer gives the worker a copy of the certificate): project syncs add it to their CA bundle, and test runs to the one ansible-galaxy uses in their EE, so both can install from the Library with a self-signed certificate.
 - `/run/user/65532` (a tmpfs) is `XDG_RUNTIME_DIR`: the job directories (secrets included, `GLODRIK_JOB_ROOT`) and
   podman's runtime files. The usual place, which AppArmor's profile for pasta (Ubuntu) allows its network namespaces in.
 - `/var/lib/glodrik`: podman's storage (`storage.conf`) and the clones (`GLODRIK_PROJECT_CACHE`).
