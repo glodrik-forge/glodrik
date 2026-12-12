@@ -1,6 +1,5 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
-# The reverse proxy in front of Glodrik's frontends: HTTPS for users, plain HTTP inside the container network.
+{# SPDX-FileCopyrightText: 2026 René Koch #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
 worker_processes auto;
 error_log /dev/stderr notice;
 pid /tmp/nginx.pid;
@@ -29,8 +28,8 @@ http {
     }
 
     server {
-        listen 0.0.0.0:8443 ssl;
-        listen [::]:8443 ssl ipv6only=on;
+        listen 0.0.0.0:{{ glodrik_port }} ssl;
+        listen [::]:{{ glodrik_port }} ssl ipv6only=on;
         ssl_certificate     /etc/nginx/tls/tls.crt;
         ssl_certificate_key /etc/nginx/tls/tls.key;
         ssl_protocols TLSv1.2 TLSv1.3;

@@ -95,17 +95,23 @@
   when: not _glodrik_logins['stat']['exists']
   register: _glodrik_no_registry_auth
 
-- name: Install the web proxy configuration
-  ansible.builtin.copy:
-    src: "{{ item }}"
-    dest: "{{ glodrik_home }}/.config/glodrik/{{ item | basename }}"
+- name: Configure the web proxy
+  ansible.builtin.template:
+    src: etc/nginx/nginx.conf.j2
+    dest: "{{ glodrik_home }}/.config/glodrik/nginx.conf"
     owner: "{{ glodrik_user }}"
     group: "{{ glodrik_user }}"
     mode: "0644"
-  loop:
-    - etc/nginx/nginx.conf
-    - etc/nginx/glodrik/api-upstream.conf
   register: _glodrik_proxy_settings
+
+- name: Configure how the web proxy reaches the API
+  ansible.builtin.copy:
+    src: etc/nginx/glodrik/api-upstream.conf
+    dest: "{{ glodrik_home }}/.config/glodrik/api-upstream.conf"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  register: _glodrik_proxy_upstream
 
 - name: Check whether the service configuration has changed
   ansible.builtin.set_fact:
@@ -115,5 +121,6 @@
       - "{{ _glodrik_registry_auth is changed }}"
       - "{{ _glodrik_no_registry_auth is changed }}"
       - "{{ _glodrik_proxy_settings is changed }}"
+      - "{{ _glodrik_proxy_upstream is changed }}"
 
 ...

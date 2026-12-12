@@ -17,6 +17,9 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`podman/README.md`
   `collections/` (`ansible.posix`, `community.crypto`, `containers.podman`), which are in git so `ansible-core` is
   enough to run them. `collections/requirements.yml` pins their versions; an update is
   `ansible-galaxy collection install -r collections/requirements.yml -p collections --force`, without `__pycache__`.
+- `glodrik-proxy.socket` opens `glodrik_port` on the host and hands it to nginx, which binds nothing itself: a port
+  published by rootless podman would hide the users' addresses, which the audit log needs. nginx only takes over a
+  socket that one of its `listen` lines matches, so `nginx.conf` listens on `glodrik_port` too.
 - The roles are idempotent: a second run changes nothing. They restart Glodrik only when an image, a setting or the
   database's version calls for it, because a stop lets the running job finish first.
 - The guide is for people installing Glodrik: steps they run, in order, with what each one needs. Keep it in step

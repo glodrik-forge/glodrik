@@ -932,7 +932,8 @@ Description of all tasks and used modules.
 | Check for container registry credentials | ansible.builtin.stat | False |
 | Configure the worker to use the saved registry credentials | ansible.builtin.copy | True |
 | Configure the worker for downloads without registry credentials | ansible.builtin.copy | True |
-| Install the web proxy configuration | ansible.builtin.copy | False |
+| Configure the web proxy | ansible.builtin.template | False |
+| Configure how the web proxy reaches the API | ansible.builtin.copy | False |
 | Check whether the service configuration has changed | ansible.builtin.set_fact | False |
 
 #### File: tasks/containers.yml
