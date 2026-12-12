@@ -519,14 +519,25 @@ def test_remote_sources(api, client, admin, worker, settings):
         ],
         "warnings": [],
     }
+    # The worker reports each version as it goes: filed while the sync runs; the rest comes with the end.
+    reported, result["versions"] = result["versions"][:2], result["versions"][2:]
+    for v in reported:
+        r = client.post(f"/api/internal/jobs/{job['id']}/library-versions", json={"versions": [v]}, headers=worker)
+        assert r.status_code == 204, r.text
+    running = api.get(f"/jobs/{job['id']}")
+    assert running["status"] == "running" and running["library_result"]["imported"] == 1
+    assert running["library_result"]["collections"] == ["community.general"] and len(running["warnings"]) == 1
     r = client.post(
         f"/api/internal/jobs/{job['id']}/finish",
         json={"status": "successful", "rc": 0, "library": result},
         headers=worker,
     )
     assert r.status_code == 200, r.text
+    r = client.post(f"/api/internal/jobs/{job['id']}/library-versions", json={"versions": []}, headers=worker)
+    assert r.status_code == 409  # not running any more
     done = api.get(f"/jobs/{job['id']}")
     assert done["status"] == "successful" and len(done["warnings"]) == 2
+    assert (done["library_result"]["imported"], done["library_result"]["refused"]) == (1, 2)
     src = api.get(f"/remote-sources/{src['id']}")
     assert src["sync_status"] == "successful" and src["synced_at"]
     community = next(n for n in api.get("/namespaces") if n["name"] == "community")

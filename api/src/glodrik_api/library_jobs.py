@@ -19,9 +19,9 @@ again changes nothing. A namespace takes either publications or syncs (LibraryNa
 
 A remote source's sync (kind "library_sync") lists and downloads what's new in the management EE with network,
 imports each tarball like a publication (without network), sends the tarballs (PUT
-/api/internal/jobs/{id}/library-artifacts/{sha256}) and reports the versions with their imports; finish_sync()
-files them, creating namespaces as needed, owned by the source's owner, and deletes
-what the source brought that its filters no longer pick.
+/api/internal/jobs/{id}/library-artifacts/{sha256}) and reports each version with its import as it goes (POST
+/api/internal/jobs/{id}/library-versions): file_synced() files them, creating namespaces as needed, owned by the
+source's owner. finish_sync() deletes what the source brought that its filters no longer pick.
 """
 
 from __future__ import annotations
@@ -652,24 +652,22 @@ def _git_namespace(session, src: m.LibraryRemoteSource, name: str, job: m.Job) -
     return ns, ""
 
 
-def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]:
-    """Files what the sync brought: each version with its import, in a namespace that takes syncs; after a
-    successful sync, deletes what the source brought that its filters no longer pick. The job's library_result
-    counts them; the source shows its last sync. Returns the files nothing holds any more, for the caller to
-    remove after the commit."""
+def file_synced(session, settings, job: m.Job, entries: list) -> None:
+    """Files versions a running or finishing sync brought, each with its import, in a namespace that takes syncs,
+    and adds them to the job's library_result and warnings. The worker reports each version once its tarball is
+    sent, so the sync holds none of them; the source's row is locked here."""
     src = (
         session.get(m.LibraryRemoteSource, job.library_remote_source_id, with_for_update=True)
         if job.library_remote_source_id
         else None
     )
+    if src is None:
+        if entries:
+            job.status, job.error = "failed", "the remote source was removed while it synced"
+        return
     imported = failed = refused = 0
     names: list[str] = []
     roles: list[str] = []
-    entries = (result or {}).get("versions") or []
-    if src is None and entries:
-        job.status, job.error = "failed", "the remote source was removed while it synced"
-    if src is None:
-        entries = []
     st = Store(settings.library_dir) if settings is not None and settings.library_dir is not None else None
     touched: dict[uuid.UUID, m.LibraryCollection] = {}
     warnings: list[str] = []
@@ -690,8 +688,6 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]
             refused += 1
             warnings.append(f"{fqcn} {version}: the file didn't arrive")
             continue
-        if src is None:
-            break
         if src.kind == "git":
             ns, why = _git_namespace(session, src, ns_name, job)
         else:
@@ -742,6 +738,27 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]
         )
     for c in touched.values():
         refresh_collection(session, c)
+    done = dict(job.library_result or {})
+    for k, n in (("imported", imported), ("failed", failed), ("refused", refused)):
+        done[k] = int(done.get(k) or 0) + n
+    for k, added in (("collections", names), ("roles", roles)):
+        done[k] = list(dict.fromkeys([*(done.get(k) or []), *added]))[:200]
+    job.library_result = done
+    job.warnings = list(dict.fromkeys([*(job.warnings or []), *warnings]))[:50]
+
+
+def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]:
+    """Files what the sync still reports (file_synced; the worker reports each version as it goes); after a
+    successful sync, deletes what the source brought that its filters no longer pick. The job's library_result
+    counts them; the source shows its last sync. Returns the files nothing holds any more, for the caller to
+    remove after the commit."""
+    file_synced(session, settings, job, [e for e in ((result or {}).get("versions") or [])[:10000]])
+    src = (
+        session.get(m.LibraryRemoteSource, job.library_remote_source_id, with_for_update=True)
+        if job.library_remote_source_id
+        else None
+    )
+    st = Store(settings.library_dir) if settings is not None and settings.library_dir is not None else None
     shas: list[str] = []
     removed = 0
     if src is not None and job.status == "successful":
@@ -751,17 +768,17 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]
             src.git_seen = _seen(seen)
     if src is not None:
         shas += _file_avatars(session, st, src, (result or {}).get("avatars") or [])
-    for w in (result or {}).get("warnings") or []:
-        warnings.append(str(w)[:2000])
+    done = dict(job.library_result or {})
     job.library_result = {
-        "imported": imported,
-        "failed": failed,
-        "refused": refused,
+        "imported": int(done.get("imported") or 0),
+        "failed": int(done.get("failed") or 0),
+        "refused": int(done.get("refused") or 0),
         "removed": removed,
-        "collections": names[:200],
-        "roles": roles[:200],
+        "collections": done.get("collections") or [],
+        "roles": done.get("roles") or [],
     }
     # The worker sends the sync's warnings with the job too: each once.
+    warnings = [str(w)[:2000] for w in (result or {}).get("warnings") or []]
     job.warnings = list(dict.fromkeys([*(job.warnings or []), *warnings]))[:50]
     if src is not None and src.sync_job_id == job.id:
         src.sync_status = job.status
