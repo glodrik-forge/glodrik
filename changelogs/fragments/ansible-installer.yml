@@ -6,6 +6,10 @@ breaking_changes:
     ``ansible-core`` over SSH or on the Glodrik machine itself; ``setup.sh`` is gone. It also creates the user
     ``glodrik``, enables lingering and opens port 8443. An install made with ``setup.sh`` is updated by the playbook
     as it is, with its secrets and data. See the install guide.
+  - The installer comes as a tarball with each release (``glodrik-installer-<version>.tar.gz``), instead of a git
+    checkout, and installs that release's images instead of ``latest``; nginx is pinned to version 1. Its
+    ``images.txt`` lists the images to mirror into a registry without internet access. An installer older than the
+    installed Glodrik stops before it changes anything.
 minor_changes:
   - The installer also sets up gateways (inventory group ``glodrik_gateways``), with Glodrik's user CA and port 2222
     open only for Glodrik's machine. It registers them in Glodrik (``glodrik_gateway_register``), and stops for a

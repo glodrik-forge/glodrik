@@ -205,4 +205,12 @@
     glodrik_runtime_user: "{{ glodrik_user }}"
     glodrik_runtime_uid: "{{ glodrik_uid }}"
 
+- name: Record the installed Glodrik version
+  ansible.builtin.copy:
+    content: "{{ glodrik_version }}\n"
+    dest: "{{ glodrik_home }}/.config/glodrik/version"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+
 ...

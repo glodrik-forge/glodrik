@@ -23,6 +23,7 @@ path = [
   "tests/system/big.bin",
   "tests/system/project/**",
   "install/podman/roles/*/.docsible",  # rewritten by docsible, which drops comments
+  "install/podman/VERSION",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 René Koch"

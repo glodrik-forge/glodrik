@@ -3,30 +3,33 @@
 Use this guide to run the Glodrik web UI, API, worker, PostgreSQL, Valkey, and HTTPS proxy on one Linux machine.
 The services run as rootless containers, and systemd starts them at boot.
 
-**These are development releases. Don't use them in production.** The images are tagged `latest`, which includes
-pre-releases.
+**These are development releases. Don't use them in production.**
 
 ## :clipboard: Prerequisites
 
 - A Linux machine (x86_64) with systemd. Tested on AlmaLinux 10.3 and Red Hat Enterprise Linux 10.3, with podman 6.1.
 - At least 3 GB of memory and 20 GB of free disk space, plus room for the Library's collections (volume `glodrik-library`).
-- A machine to run the installer from, which can be the same one: `git` and `ansible-core` 2.17 or newer. It signs in to
-  the Glodrik machine over SSH as a user who can use `sudo`, or as root.
+- A machine to run the installer from, which can be the same one, with `ansible-core` 2.17 or newer. It signs in to the
+  Glodrik machine over SSH as a user who can use `sudo`, or as root.
 
 ## :wrench: Install
 
-Get the installer, a playbook with the roles `glodrik` and `glodrik_gateway` (and `glodrik_runtime`, which both use):
+Download the installer of a release from [the releases](https://github.com/glodrik-forge/glodrik/releases):
+`glodrik-installer-<version>.tar.gz` and its `.sha256` file. It has a playbook with the roles `glodrik` and
+`glodrik_gateway` (and `glodrik_runtime`, which both use), the collections they use, and `images.txt` with the images
+of that release.
 
 ```sh
-git clone https://github.com/glodrik-forge/glodrik.git
-cd glodrik/install/podman
+sha256sum -c glodrik-installer-0.1.0.tar.gz.sha256
+tar -xzf glodrik-installer-0.1.0.tar.gz
+cd glodrik-installer-0.1.0
 cp inventory.yml.example inventory.yml
 ```
 
-`git pull` leaves your `inventory.yml` untouched. It installs Glodrik on the machine you run the playbook on, by its
-full hostname. For another machine, replace `localhost` with the name or IPv4 address users open Glodrik with, and
-remove the two lines below it. The file also has the user, the port, the registries and a gateway to uncomment. Then
-run the playbook with a password for the first user, `admin` (at least 12 characters):
+`inventory.yml` installs Glodrik on the machine you run the playbook on, by its full hostname. For another machine,
+replace `localhost` with the name or IPv4 address users open Glodrik with, and remove the two lines below it. The file
+also has the user, the port, the registries and a gateway to uncomment. Then run the playbook with a password for the
+first user, `admin` (at least 12 characters):
 
 ```sh
 read -rsp "Password for admin: " GLODRIK_ADMIN_PASSWORD && export GLODRIK_ADMIN_PASSWORD
@@ -57,8 +60,8 @@ chain) and `tls.key` in `~/.config/glodrik/tls`, run `chmod 644` on both, then `
 
 ## The first job
 
-A job needs a project, an inventory, a credential and an execution environment. For a first try, use
-`ghcr.io/glodrik-forge/glodrik-management-ee:latest` as the execution environment's image.
+A job needs a project, an inventory, a credential and an execution environment. For a first try, use the image
+`glodrik-management-ee` from `images.txt` as the execution environment's image.
 
 Containers can't reach the machine they run on by its own address, so Glodrik can't manage its own machine this way.
 
@@ -71,6 +74,22 @@ conditional questions.
 podman exec glodrik-api python -m glodrik_api demo-data            # --organization and --team for others
 podman exec glodrik-api python -m glodrik_api demo-data --remove   # deletes them with their jobs
 ```
+
+## Without internet access
+
+The machines download the images in `images.txt`. Without access to their registries, copy them into your own, keeping
+their paths, for example with `skopeo`:
+
+```sh
+while read -r image; do
+  skopeo copy --all "docker://$image" "docker://registry.example.com/${image#*/}"
+done < images.txt
+```
+
+Then set the registries in `inventory.yml`: `glodrik_image_ghcr_registry: registry.example.com/glodrik-forge` and
+`glodrik_image_hummingbird_registry: registry.example.com/hummingbird` for Glodrik, and
+`glodrik_gateway_image_ghcr_registry: registry.example.com/glodrik-forge` for gateways. The machine that runs the
+installer needs nothing else from the internet: the collections are in the installer.
 
 ## Gateways
 
@@ -113,15 +132,18 @@ Settings are on Glodrik's settings page. The playbook writes the files in `~/.co
 
 ## Update
 
-Make a backup, then:
+Make a backup, download and unpack the new release's installer as above, take your inventory along, and run the
+playbook:
 
 ```sh
-git -C glodrik pull
-ansible-playbook -i inventory.yml playbook.yml
+cd glodrik-installer-0.2.0
+cp ../glodrik-installer-0.1.0/inventory.yml .
+ansible-playbook playbook.yml
 ```
 
-It pulls the new images. If an image or a setting changed, it updates the database and restarts Glodrik. Gateways
-are updated the same way.
+It pulls the new release's images (mirror them first without internet access). If an image or a setting changed, it
+updates the database and restarts Glodrik. Gateways are updated the same way. An installer older than the installed
+Glodrik stops before it changes anything: the database can't go back to an older version.
 
 When a release moves to a new PostgreSQL major version (its changelog says so), the old database can't be opened by
 the new one: take the database out with the old version, start with an empty one, and put it back.
@@ -134,7 +156,7 @@ the new one: take the database out with the old version, start with an empty one
    podman volume rm glodrik-postgres
    ```
 
-2. Update as above: `git -C glodrik pull` and the playbook.
+2. Update as above, with the new release's installer.
 3. On the machine, as `glodrik`:
 
    ```sh

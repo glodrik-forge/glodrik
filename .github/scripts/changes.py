@@ -26,11 +26,12 @@ AREAS = {
     "management_ee": (r"^management-ee/",),
     "gateway": (r"^gateway/",),
     "python": (r"\.py$", r"^ruff\.toml$", r"pyproject\.toml$", LINT),
-    "yaml": (r"\.ya?ml$", r"^\.yamllint$", LINT),
+    "yaml": (r"\.ya?ml$", r"\.yml\.example$", r"^\.yamllint$", LINT),
     "ansible": (
         r"^tests/system/project/",
         r"^install/",
         r"^\.github/docsible/",
+        r"^\.github/scripts/installer\.py$",
         r"^worker/.*\.ya?ml$",
         r"^\.ansible-lint$",
         r"^\.yamllint$",
