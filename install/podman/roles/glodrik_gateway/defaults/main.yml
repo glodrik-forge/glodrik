@@ -56,9 +56,14 @@ glodrik_gateway_image_auth_file: ""
 # required: false
 glodrik_gateway_image_ghcr_registry: ghcr.io/glodrik-forge
 
+# title: Version of the gateway image
+# required: false
+# description: From the installer's VERSION file, the release's version in its tarball and latest in the repository.
+glodrik_gateway_version: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/VERSION') }}"
+
 # title: Gateway image
 # required: false
-glodrik_gateway_image: "{{ glodrik_gateway_image_ghcr_registry }}/glodrik-gateway:latest"
+glodrik_gateway_image: "{{ glodrik_gateway_image_ghcr_registry }}/glodrik-gateway:{{ glodrik_gateway_version }}"
 
 # title: Container settings for the gateway
 # required: false

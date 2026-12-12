@@ -58,6 +58,10 @@ argument_specs:
         type: "str"
         required: false
         description: "Registry and repository prefix for PostgreSQL, Valkey and nginx images"
+      glodrik_version:
+        type: "str"
+        required: false
+        description: "Version of Glodrik's images"
       glodrik_image_postgresql:
         type: "str"
         required: false

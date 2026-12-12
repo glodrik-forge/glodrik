@@ -55,6 +55,11 @@ glodrik_image_ghcr_registry: ghcr.io/glodrik-forge
 # required: false
 glodrik_image_hummingbird_registry: quay.io/hummingbird
 
+# title: Version of Glodrik's images
+# required: false
+# description: From the installer's VERSION file, the release's version in its tarball and latest in the repository.
+glodrik_version: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/VERSION') }}"
+
 # title: PostgreSQL database image
 # required: false
 glodrik_image_postgresql: "{{ glodrik_image_hummingbird_registry }}/postgresql:19"
@@ -65,25 +70,25 @@ glodrik_image_valkey: "{{ glodrik_image_hummingbird_registry }}/valkey:9"
 
 # title: nginx HTTPS proxy image
 # required: false
-glodrik_image_nginx: "{{ glodrik_image_hummingbird_registry }}/nginx:latest"
+glodrik_image_nginx: "{{ glodrik_image_hummingbird_registry }}/nginx:1"
 
 # title: Container images to download on the Glodrik host
 # required: false
 glodrik_images:
-  - "{{ glodrik_image_ghcr_registry }}/glodrik-api:latest"
-  - "{{ glodrik_image_ghcr_registry }}/glodrik-worker:latest"
-  - "{{ glodrik_image_ghcr_registry }}/glodrik-frontend:latest"
+  - "{{ glodrik_image_ghcr_registry }}/glodrik-api:{{ glodrik_version }}"
+  - "{{ glodrik_image_ghcr_registry }}/glodrik-worker:{{ glodrik_version }}"
+  - "{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}"
   - "{{ glodrik_image_postgresql }}"
   - "{{ glodrik_image_valkey }}"
   - "{{ glodrik_image_nginx }}"
 
 # title: SSH connection broker image for jobs
 # required: false
-glodrik_image_broker: "{{ glodrik_image_ghcr_registry }}/glodrik-broker:latest"
+glodrik_image_broker: "{{ glodrik_image_ghcr_registry }}/glodrik-broker:{{ glodrik_version }}"
 
 # title: Default execution environment image for sync jobs
 # required: false
-glodrik_image_management_ee: "{{ glodrik_image_ghcr_registry }}/glodrik-management-ee:latest"
+glodrik_image_management_ee: "{{ glodrik_image_ghcr_registry }}/glodrik-management-ee:{{ glodrik_version }}"
 
 # title: Container images to download for the worker
 # required: false
@@ -159,7 +164,7 @@ glodrik_containers:
       Requires: glodrik-postgres.service glodrik-valkey.service
       After: glodrik-postgres.service glodrik-valkey.service
     container:
-      Image: "{{ glodrik_image_ghcr_registry }}/glodrik-api:latest"
+      Image: "{{ glodrik_image_ghcr_registry }}/glodrik-api:{{ glodrik_version }}"
       Network:
         - glodrik-api.network
         - glodrik-db.network
@@ -189,7 +194,7 @@ glodrik_containers:
       Wants: glodrik-api.service
       After: glodrik-api.service
     container:
-      Image: "{{ glodrik_image_ghcr_registry }}/glodrik-frontend:latest"
+      Image: "{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}"
       Network:
         - glodrik-web.network
         - glodrik-api.network
@@ -221,7 +226,7 @@ glodrik_containers:
       After: glodrik-valkey.service glodrik-api.service
       Wants: glodrik-api.service
     container:
-      Image: "{{ glodrik_image_ghcr_registry }}/glodrik-worker:latest"
+      Image: "{{ glodrik_image_ghcr_registry }}/glodrik-worker:{{ glodrik_version }}"
       Network:
         - glodrik-valkey.network
         - glodrik-egress.network

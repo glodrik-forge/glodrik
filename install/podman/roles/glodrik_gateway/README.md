@@ -138,6 +138,15 @@ Installs or updates a Glodrik gateway with rootless podman
   
   
 
+  - **glodrik_gateway_version**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: Version of the gateway image
+  
+  
+  
+
   - **glodrik_gateway_image**
     - **Required**: False
     - **Type**: str
@@ -239,18 +248,19 @@ Available variables are listed below, along with default values.
 | [glodrik_gateway_pull](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L48)   |  false  | bool   | `True`  | `None`  |  Download the container image (false uses the image already on the host) |
 | [glodrik_gateway_image_auth_file](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L53)   |  false  | str   | ``  | `None`  |  Registry credentials file for the image download |
 | [glodrik_gateway_image_ghcr_registry](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L57)   |  false  | str   | `ghcr.io/glodrik-forge`  | `None`  |  Registry and repository prefix for the gateway image |
-| [glodrik_gateway_image](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L61)   |  false  | str   | `{{ glodrik_gateway_image_ghcr_registry }}/glodrik-gateway:latest`  | `None`  |  Gateway image |
-| [glodrik_gateway_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L69)   |  false  | list   | `[]`  | `None`  |  Container settings for the gateway |
-| [glodrik_gateway_containers.0](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L70)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_gateway_containers.0.name](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L70)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
-| [glodrik_gateway_containers.0.description](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L71)   |  None  | str   | `Glodrik's gateway`  | `None`  |  None |
-| [glodrik_gateway_containers.0.container](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L72)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_gateway_containers.0.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L73)   |  None  | str   | `{{ glodrik_gateway_image }}`  | `None`  |  None |
-| [glodrik_gateway_containers.0.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L74)   |  None  | str   | `host`  | `None`  |  None |
-| [glodrik_gateway_containers.0.container.UserNS](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L75)   |  None  | str   | `keep-id:uid=65532,gid=65532`  | `None`  |  None |
-| [glodrik_gateway_containers.0.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L76)   |  None  | str   | `%h/.config/glodrik-gateway:/etc/glodrik-gateway:Z`  | `None`  |  None |
-| [glodrik_gateway_containers.0.service](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L77)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_gateway_containers.0.service.TimeoutStartSec](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L79)   |  None  | int   | `900`  | `None`  |  None |
+| [glodrik_gateway_version](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L62)   |  false  | str   | `{{ lookup('ansible.builtin.file', playbook_dir ~ '/VERSION') }}`  | `None`  |  Version of the gateway image |
+| [glodrik_gateway_image](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L66)   |  false  | str   | `{{ glodrik_gateway_image_ghcr_registry }}/glodrik-gateway:{{ glodrik_gateway_version }}`  | `None`  |  Gateway image |
+| [glodrik_gateway_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L74)   |  false  | list   | `[]`  | `None`  |  Container settings for the gateway |
+| [glodrik_gateway_containers.0](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L75)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_gateway_containers.0.name](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L75)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
+| [glodrik_gateway_containers.0.description](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L76)   |  None  | str   | `Glodrik's gateway`  | `None`  |  None |
+| [glodrik_gateway_containers.0.container](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L77)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_gateway_containers.0.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L78)   |  None  | str   | `{{ glodrik_gateway_image }}`  | `None`  |  None |
+| [glodrik_gateway_containers.0.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L79)   |  None  | str   | `host`  | `None`  |  None |
+| [glodrik_gateway_containers.0.container.UserNS](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L80)   |  None  | str   | `keep-id:uid=65532,gid=65532`  | `None`  |  None |
+| [glodrik_gateway_containers.0.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L81)   |  None  | str   | `%h/.config/glodrik-gateway:/etc/glodrik-gateway:Z`  | `None`  |  None |
+| [glodrik_gateway_containers.0.service](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L82)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_gateway_containers.0.service.TimeoutStartSec](https://github.com/glodrik-forge/glodrik/blob/main/install/podman/roles/glodrik_gateway/defaults/main.yml#L84)   |  None  | int   | `900`  | `None`  |  None |
 <details>
 <summary><b>🖇️ Full descriptions for vars in defaults/main.yml</b></summary>
 <br>
@@ -277,6 +287,8 @@ Available variables are listed below, along with default values.
 <b>glodrik_gateway_image_auth_file:</b> Leave empty to use Podman’s default registry credentials.
 <br>
 <b>glodrik_gateway_image_ghcr_registry:</b> None
+<br>
+<b>glodrik_gateway_version:</b> From the installer's VERSION file, the release's version in its tarball and latest in the repository.
 <br>
 <b>glodrik_gateway_image:</b> None
 <br>

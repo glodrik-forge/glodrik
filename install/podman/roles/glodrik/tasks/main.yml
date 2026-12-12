@@ -3,6 +3,24 @@
 
 ---
 
+- name: Read the installed Glodrik version
+  ansible.builtin.slurp:
+    src: "{{ glodrik_home }}/.config/glodrik/version"
+  register: _glodrik_installed_version
+  failed_when: false
+
+- name: Make sure this installer isn't older than the installed Glodrik
+  ansible.builtin.assert:
+    that: >-
+      _glodrik_installed in ['', 'latest'] or glodrik_version == 'latest'
+      or glodrik_version is version(_glodrik_installed, '>=', version_type='pep440')
+    fail_msg: >-
+      Glodrik {{ _glodrik_installed }} is installed, and its database can't go back to {{ glodrik_version }}.
+      Use the installer of {{ _glodrik_installed }} or newer.
+    quiet: true
+  vars:
+    _glodrik_installed: "{{ _glodrik_installed_version['content'] | default('') | b64decode | trim }}"
+
 - name: Install the packages for creating certificates
   ansible.builtin.package:
     name: python3-cryptography

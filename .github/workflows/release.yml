@@ -3,7 +3,8 @@
 ---
 # Releases and their images.
 #   Run by hand with RELEASE_VERSION: waits for an approval (environment "release"), writes the version and the
-#   changelog, commits and tags them, builds and publishes the images as build 1, and makes the GitHub release.
+#   changelog, commits and tags them, builds and publishes the images as build 1, and makes the GitHub release
+#   with the installer's tarball (.github/scripts/installer.py).
 #   The release commit goes to main with the environment's deploy key (secret DEPLOY_KEY), which main's
 #   ruleset lets bypass the pull request and checks; the workflow's own token can't.
 #   Run by hand without it, or every Monday: the next build of the latest release, for security updates; no
@@ -181,7 +182,7 @@ jobs:
     needs: [version, images]
     if: ${{ !cancelled() && inputs.RELEASE_VERSION && needs.images.result == 'success' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: write
     defaults:
@@ -192,6 +193,16 @@ jobs:
         with:
           persist-credentials: false
           ref: refs/tags/${{ needs.version.outputs.version }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: The installer's tarball
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          python -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet --require-hashes -r requirements-lint.txt
+          "$RUNNER_TEMP/lint/bin/python" .github/scripts/installer.py "$VERSION" "$RUNNER_TEMP/installer"
       - name: Make the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -201,6 +212,6 @@ jobs:
           flag=--latest
           test "$(python3 .github/scripts/release.py kind "$VERSION")" = release || flag=--prerelease
           gh release create "$VERSION" --verify-tag "$flag" --title "Glodrik $VERSION" \
-          --notes-file "$RUNNER_TEMP/notes.md"
+          --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/installer/glodrik-installer-*
 
 ...

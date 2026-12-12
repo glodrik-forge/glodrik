@@ -145,6 +145,15 @@ jobs:
       - name: The installer roles' README and argument_specs
         if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.ansible == 'true' }}
         run: python3 .github/scripts/role_docs.py check
+      - name: The installer's tarball
+        if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.ansible == 'true' }}
+        run: |
+          out="$RUNNER_TEMP/installer"
+          python3 .github/scripts/installer.py 0.0.0 "$out"
+          tar -xzf "$out/glodrik-installer-0.0.0.tar.gz" -C "$out"
+          cd "$out/glodrik-installer-0.0.0"
+          cp inventory.yml.example inventory.yml
+          ansible-playbook --syntax-check playbook.yml
       - name: shellcheck
         if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.shell == 'true' }}
         run: >-

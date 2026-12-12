@@ -20,6 +20,12 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`podman/README.md`
 - `glodrik-proxy.socket` opens `glodrik_port` on the host and hands it to nginx, which binds nothing itself: a port
   published by rootless podman would hide the users' addresses, which the audit log needs. nginx only takes over a
   socket that one of its `listen` lines matches, so `nginx.conf` listens on `glodrik_port` too.
+- Users get the installer as a tarball from each GitHub release (`.github/scripts/installer.py`, run by the release
+  workflow; CI builds one and checks its playbook): what `install/podman/` has in git without the linters' settings,
+  with `VERSION` set to the release, `images.txt` and the license texts. `VERSION` stays `latest` in git, so a run
+  from a checkout (`dev/images.sh`, the lab) installs `latest`. The roles take their image tags from it
+  (`glodrik_version`, `glodrik_gateway_version`), and `glodrik` records the installed version in
+  `~/.config/glodrik/version` to stop an older installer.
 - The roles are idempotent: a second run changes nothing. They restart Glodrik only when an image, a setting or the
   database's version calls for it, because a stop lets the running job finish first.
 - The guide is for people installing Glodrik: steps they run, in order, with what each one needs. Keep it in step
