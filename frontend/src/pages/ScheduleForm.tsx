@@ -41,10 +41,17 @@ import { KindLink } from "../components/DetailCard";
 import { FieldHelp, HelpCheckbox, MenuSelect, Section } from "../components/FormCard";
 import { formatClock, formatDateTime, TIME_ZONE, ZONES } from "../components/format";
 import { KindTitle } from "../components/KindTitle";
+import {
+  PromptFields,
+  type PromptValues,
+  promptBody,
+  promptProblem,
+  promptValues,
+} from "../components/LaunchPrompts";
 import { TARGET_LABELS, targetKind, targetLink } from "../components/SchedulesList";
 import { SurveyWizard } from "../components/SurveyWizard";
 import { useLoad } from "../components/useLoad";
-import { parseVars, VarsField, VarsView, varsText } from "../components/VarsField";
+import { VarsView } from "../components/VarsField";
 import { useOrg } from "../org";
 import { SECRET } from "../survey";
 import "./project-form.css";
@@ -271,9 +278,10 @@ function ScheduleForm({
     timezone: schedule?.timezone ?? TIME_ZONE,
     skip: (schedule?.overlap ?? "skip") === "skip",
     enabled: schedule?.enabled ?? true,
-    limit: schedule?.limit ?? "",
-    extra_vars: varsText(schedule?.extra_vars),
   });
+  // The template's prompts: the schedule's choices, else the template's settings.
+  const [promptState, setPrompts] = useState<PromptValues | null>(null);
+  const prompted = t ? (promptState ?? promptValues(t, schedule)) : null;
   const set =
     <K extends keyof typeof form>(k: K) =>
     (v: (typeof form)[K]) =>
@@ -329,9 +337,8 @@ function ScheduleForm({
     return () => clearTimeout(timer);
   }, [rule, form.timezone]);
 
-  const extraVars = parseVars(form.extra_vars);
   const surveyed = !!t?.survey;
-  const varsAllowed = !surveyed || (t && can(t, "edit"));
+  const promptsProblem = t && prompted ? promptProblem(t, prompted) : null;
   const storedAnswers = answers ?? schedule?.survey ?? {};
   // Secret answers never show: the stored ones by name, new ones masked.
   const secretVars = new Set(
@@ -357,7 +364,7 @@ function ScheduleForm({
     !!preview?.rule &&
     times !== null &&
     monthdays !== null &&
-    extraVars !== null &&
+    !promptsProblem &&
     !needsAnswers;
   // Back to where it was opened: an object's Schedules tab, through the object in the breadcrumb, or the Schedules page.
   const originName = useLoad(
@@ -389,11 +396,11 @@ function ScheduleForm({
       timezone: form.timezone,
       rule,
       overlap: form.skip ? "skip" : "run",
-      ...(kind === "template"
-        ? {
-            limit: form.limit.trim() || null,
-            extra_vars: varsAllowed ? extraVars : (schedule?.extra_vars ?? {}),
-          }
+      ...(kind === "template" && t && prompted
+        ? (() => {
+            const b = promptBody(t, prompted, true);
+            return { limit: b.limit ?? null, extra_vars: b.extra_vars, choices: b.choices };
+          })()
         : {}),
       ...(kind === "template" && answers !== null ? { survey: answers } : {}),
     };
@@ -807,25 +814,12 @@ function ScheduleForm({
             </div>
           </Section>
 
-          {kind === "template" && targetId && (
+          {kind === "template" && targetId && (t?.prompts.length || surveyed) && (
             <Section title="Launch">
               <div className="glodrik-form-grid">
-                <FormGroup
-                  label="Limit"
-                  fieldId="s-limit"
-                  labelHelp={
-                    <FieldHelp label="Limit">
-                      Empty: the template's{t?.limit ? ` (${t.limit})` : ", none"}.
-                    </FieldHelp>
-                  }
-                >
-                  <TextInput
-                    id="s-limit"
-                    value={form.limit}
-                    onChange={(_e, v) => set("limit")(v)}
-                    className="glodrik-mono"
-                  />
-                </FormGroup>
+                {t && prompted && (
+                  <PromptFields template={t} value={prompted} onChange={setPrompts} idPrefix="s" />
+                )}
                 {surveyed && t?.survey && (
                   <FormGroup
                     label="Survey answers"
@@ -856,27 +850,6 @@ function ScheduleForm({
                     </div>
                   </FormGroup>
                 )}
-                {varsAllowed ? (
-                  <FormGroup
-                    label="Extra variables"
-                    fieldId="s-vars"
-                    className="glodrik-form-wide"
-                    labelHelp={
-                      <FieldHelp label="Extra variables">
-                        {surveyed
-                          ? "Over the template's; the survey's answers win over them. You may set them as you may edit the template."
-                          : "Over the template's extra variables."}
-                      </FieldHelp>
-                    }
-                  >
-                    <VarsField
-                      id="s-vars"
-                      label="Extra variables"
-                      value={form.extra_vars}
-                      onChange={(v) => set("extra_vars")(v)}
-                    />
-                  </FormGroup>
-                ) : null}
               </div>
               {asking && t?.survey && (
                 <SurveyWizard

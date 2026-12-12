@@ -1109,6 +1109,11 @@ kbd {
   margin-top: var(--pf-t--global--spacer--sm);
 }
 
+/* A template form field's "Prompt on launch" (LaunchPrompts.tsx). */
+.glodrik-prompt-check {
+  margin-top: var(--pf-t--global--spacer--sm);
+}
+
 /* The chevron ending a row that opens something (AGENTS.md, "Tables"). */
 .glodrik-row-chevron {
   color: var(--glodrik-muted);

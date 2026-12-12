@@ -119,6 +119,7 @@ def test_template_stats(api, git, client):
             "name": f"other-{uid()}",
             "project_id": p["id"],
             "playbook": "site.yml",
+            "limit": "all",
             "inventory_id": t["inventory_id"],
             "execution_environment_id": t["execution_environment_id"],
         },

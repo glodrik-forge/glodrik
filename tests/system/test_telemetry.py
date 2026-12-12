@@ -51,6 +51,7 @@ def run_job_and_check(api, rx):
             "name": f"otel-{n}",
             "project_id": proj["id"],
             "playbook": "hello.yml",
+            "limit": "all",
             "inventory_id": inv["id"],
             "execution_environment_id": api.ee(EE),
         },

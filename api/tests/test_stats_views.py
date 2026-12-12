@@ -63,6 +63,7 @@ def test_a_reader_sees_every_organization(api, client, setup, reader, tmp_path):
             "project_id": proj["id"],
             "inventory_id": inv["id"],
             "playbook": "site.yml",
+            "limit": "all",
             "execution_environment_id": ee_for(api, inv["id"]),
         },
     )

@@ -3,7 +3,8 @@
 /** A template's dynamic survey as a wizard (docs: design/surveys.md): one step per page whose condition holds,
  * questions and choices appearing as earlier answers allow (src/survey.ts walks it as the API does), then a review
  * of the variables the job gets. For launching, and as the template form's preview, which launches nothing.
- * useLaunch is the one way to launch a template: at once without a survey, through the wizard with one. */
+ * A launch's prompts (LaunchPrompts.tsx) come first, as a step of their own.
+ * useLaunch is the one way to launch a template: at once without a survey or prompts, through the wizard with them. */
 
 import {
   Alert,
@@ -34,11 +35,29 @@ import { useNavigate } from "react-router";
 import { api, type Job, type Template } from "../api";
 import { type ShownQuestion, type Survey, summary, walk } from "../survey";
 import { MenuSelect } from "./FormCard";
+import {
+  PromptFields,
+  PromptReview,
+  promptBody,
+  promptProblem,
+  promptValues,
+} from "./LaunchPrompts";
 import { VarsView } from "./VarsField";
 
 type Answers = Record<string, unknown>;
 const key = (page: number, index: number) => `${page}.${index}`;
 const REVIEW = "review";
+const SETTINGS = "settings";
+const NO_SURVEY: Survey = { pages: [] };
+
+/** A step before the survey's pages: a launch's prompted settings. */
+export interface SettingsStep {
+  content: React.ReactNode;
+  /** What's wrong, if anything (its field shows it): Next stays on the step. */
+  problem: string | null;
+  /** What the review shows of them. */
+  review: React.ReactNode;
+}
 
 export function SurveyWizard({
   survey,
@@ -47,10 +66,12 @@ export function SurveyWizard({
   onLaunch,
   collect,
   initial,
+  settings,
 }: {
-  survey: Survey;
+  survey: Survey | null;
   title: string;
   onClose: () => void;
+  settings?: SettingsStep;
   /** Launches with the answers (by variable); without it, the wizard is a preview. */
   onLaunch?: (answers: Answers) => Promise<void>;
   /** Collects the answers for later (a schedule's): its final button instead of Launch. */
@@ -61,17 +82,18 @@ export function SurveyWizard({
   const titleId = useId();
   const [answers, setAnswers] = useState<Answers>({});
   const [touched, setTouched] = useState<Set<string>>(new Set());
-  const [tried, setTried] = useState<Set<number>>(new Set());
+  const [tried, setTried] = useState<Set<number | string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pages = survey ?? NO_SURVEY;
   const w = useMemo(
     () =>
       walk(
-        survey,
+        pages,
         (q, p, i) => (key(p, i) in answers ? answers[key(p, i)] : initial?.[q.variable]),
         true,
       ),
-    [survey, answers, initial],
+    [pages, answers, initial],
   );
   const shown = new Map(w.pages.map((p) => [p.index, p]));
   const set = (page: number, index: number, v: unknown) => {
@@ -110,11 +132,15 @@ export function SurveyWizard({
           navAriaLabel="Survey steps"
           footer={
             <SurveyFooter
-              problems={(page) => (shown.get(page)?.questions ?? []).some((q) => q.problem)}
+              problems={(page) =>
+                page === SETTINGS
+                  ? Boolean(settings?.problem)
+                  : (shown.get(page as number)?.questions ?? []).some((q) => q.problem)
+              }
               onTried={(page) => setTried((t) => new Set(t).add(page))}
               onLaunch={() => void launch()}
               busy={busy}
-              canLaunch={w.problems.length === 0 || !onLaunch}
+              canLaunch={(w.problems.length === 0 && !settings?.problem) || !onLaunch}
               preview={!onLaunch}
               launchText={collect ?? (onLaunch ? "Launch" : "Done")}
               launchIcon={onLaunch && !collect ? <PlayIcon /> : <CheckIcon />}
@@ -122,7 +148,19 @@ export function SurveyWizard({
           }
         >
           {[
-            ...survey.pages.map((page, pi) => {
+            ...(settings
+              ? [
+                  <WizardStep
+                    key={SETTINGS}
+                    id={SETTINGS}
+                    name="Settings"
+                    status={tried.has(SETTINGS) && settings.problem ? "error" : "default"}
+                  >
+                    {settings.content}
+                  </WizardStep>,
+                ]
+              : []),
+            ...pages.pages.map((page, pi) => {
               const p = shown.get(pi);
               return (
                 <WizardStep
@@ -162,7 +200,8 @@ export function SurveyWizard({
                   className="pf-v6-u-mb-md"
                 />
               )}
-              {w.problems.length > 0 ? (
+              {settings?.review}
+              {!survey ? null : w.problems.length > 0 ? (
                 <Alert variant="warning" isInline title="Some answers are missing or wrong">
                   {w.problems.map(([v, m]) => (
                     <div key={v}>
@@ -208,8 +247,8 @@ function SurveyFooter({
   launchText,
   launchIcon,
 }: {
-  problems: (page: number) => boolean;
-  onTried: (page: number) => void;
+  problems: (page: number | string) => boolean;
+  onTried: (page: number | string) => void;
   onLaunch: () => void;
   busy: boolean;
   canLaunch: boolean;
@@ -221,7 +260,7 @@ function SurveyFooter({
   const review = activeStep.id === REVIEW;
   const first = steps.find((s) => !s.isHidden)?.id === activeStep.id;
   const next = () => {
-    const page = activeStep.id as number;
+    const page = activeStep.id;
     if (problems(page)) onTried(page);
     else void goToNextStep();
   };
@@ -378,28 +417,68 @@ function Question({
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Launching a template: at once without a survey, through the wizard with one; then to the job. */
+/** Launching a template: at once without a survey or prompts, through the wizard with them; then to the job. */
 export function useLaunch(onError: (t: Template, message: string) => void) {
   const navigate = useNavigate();
   const [asking, setAsking] = useState<Template | null>(null);
-  async function post(t: Template, survey?: Answers) {
-    const job = await api.post<Job>(`/templates/${t.id}/launch`, survey ? { survey } : {});
+  async function post(t: Template, body: object) {
+    const job = await api.post<Job>(`/templates/${t.id}/launch`, body);
     navigate(`/jobs/${job.id}`);
   }
   const launch = (t: Template) => {
-    if (t.survey) {
+    if (t.survey || t.prompts.length) {
       setAsking(t);
       return;
     }
-    post(t).catch((e: unknown) => onError(t, e instanceof Error ? e.message : String(e)));
+    post(t, {}).catch((e: unknown) => onError(t, e instanceof Error ? e.message : String(e)));
   };
-  const dialog = asking?.survey ? (
-    <SurveyWizard
-      survey={asking.survey}
-      title={asking.name}
+  const dialog = asking ? (
+    <LaunchWizard
+      template={asking}
       onClose={() => setAsking(null)}
-      onLaunch={(answers) => post(asking, answers)}
+      onLaunch={(body) => post(asking, body)}
     />
   ) : null;
   return { launch, dialog };
+}
+
+function LaunchWizard({
+  template: t,
+  onClose,
+  onLaunch,
+}: {
+  template: Template;
+  onClose: () => void;
+  onLaunch: (body: object) => Promise<void>;
+}) {
+  const [values, setValues] = useState(() => promptValues(t));
+  const body = promptBody(t, values);
+  return (
+    <SurveyWizard
+      survey={t.survey}
+      title={t.name}
+      onClose={onClose}
+      settings={
+        t.prompts.length
+          ? {
+              content: (
+                <Form className="glodrik-form-full" onSubmit={(e) => e.preventDefault()}>
+                  <PromptFields template={t} value={values} onChange={setValues} />
+                </Form>
+              ),
+              problem: promptProblem(t, values),
+              review: <PromptReview template={t} body={body} />,
+            }
+          : undefined
+      }
+      onLaunch={(survey) =>
+        onLaunch({
+          ...body.choices,
+          ...(body.limit !== undefined ? { limit: body.limit } : {}),
+          extra_vars: body.extra_vars,
+          ...(t.survey ? { survey } : {}),
+        })
+      }
+    />
+  );
 }

@@ -74,6 +74,7 @@ def git_project(api, setup):
             "name": f"git-{uid()}",
             "project_id": project["id"],
             "playbook": "site.yml",
+            "limit": "all",
             "inventory_id": setup["inv"]["id"],
             "execution_environment_id": setup["template"]["execution_environment_id"],
         },

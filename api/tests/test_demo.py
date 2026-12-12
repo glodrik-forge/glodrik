@@ -68,6 +68,7 @@ def test_remove_refused_while_used(api, client, org):  # noqa: F811 - the fixtur
             "team_id": t["team_id"],
             "project_id": p["id"],
             "playbook": "hello.yml",
+            "limit": "all",
             "inventory_id": i["id"],
             "execution_environment_id": t["execution_environment_id"],
         },

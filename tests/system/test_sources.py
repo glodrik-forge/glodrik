@@ -177,6 +177,7 @@ def test_templated_addresses_and_a_local_host(api, tmp_path):
             "name": f"local-{n}",
             "project_id": project["id"],
             "playbook": "local.yml",
+            "limit": "all",
             "inventory_id": inv["id"],
             "execution_environment_id": api.ee(EE),
         },

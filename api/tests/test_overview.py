@@ -35,6 +35,7 @@ def git(api):  # noqa: F811
             "name": f"git-{uid()}",
             "project_id": project["id"],
             "playbook": "site.yml",
+            "limit": "all",
             "inventory_id": inv["id"],
             "execution_environment_id": ee["id"],
             **team,

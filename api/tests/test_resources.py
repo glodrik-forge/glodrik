@@ -124,6 +124,7 @@ def setup(api, tmp_path):
             "limit": "targets",
             "delegate_hosts": ["delegate"],
             "extra_vars": {"a": 1},
+            "prompts": ["extra_vars"],
         },
     )
     return dict(

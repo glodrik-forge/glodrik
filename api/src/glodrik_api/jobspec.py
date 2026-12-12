@@ -381,17 +381,24 @@ def plan(session, job: m.Job) -> Plan:
     t = job.template
     if t is None:
         raise SpecError("the job's template no longer exists")
-    return Plan(
-        t.inventory_id,
-        t.inventory,
-        t.team,
-        t.credential,
-        list(t.vault_credentials),
-        list(t.application_credentials),
-        list(t.delegate_hosts),
-        t.ee_image,
-        t.playbook,
-    )
+    # The template's settings, or what the launch's prompts chose instead (the job's inventory, run_settings).
+    rs = job.run_settings or {}
+    inv = t.inventory
+    if job.inventory_id != t.inventory_id:
+        if job.inventory_id is None or (inv := session.get(m.Inventory, job.inventory_id)) is None:
+            raise SpecError("the inventory the job was launched with no longer exists")
+    cred = t.credential
+    if "credential_id" in rs and (cred := session.get(m.Credential, uuid.UUID(rs["credential_id"]))) is None:
+        raise SpecError("the machine credential the job was launched with no longer exists")
+    vaults = list(t.vault_credentials)
+    if "vault_credential_ids" in rs:
+        vaults = [session.get(m.Credential, uuid.UUID(cid)) for cid in rs["vault_credential_ids"]]
+    apps = list(t.application_credentials)
+    if "application_credential_ids" in rs:
+        apps = [session.get(m.Credential, uuid.UUID(cid)) for cid in rs["application_credential_ids"]]
+    if None in vaults or None in apps:
+        raise SpecError("a credential the job was launched with no longer exists")
+    return Plan(inv.id, inv, t.team, cred, vaults, apps, list(t.delegate_hosts), job.ee_image or t.ee_image, t.playbook)
 
 
 def default_credential(t: m.Template | Plan) -> tuple[m.Credential | None, str | None]:
@@ -427,14 +434,15 @@ def vault_spec(vaults: list[m.Credential], secret_key: bytes) -> list[dict]:
     return [{"id": c.username or "default", "password": _secrets(secret_key, c).get("password", "")} for c in vaults]
 
 
-def unknown_delegates(session, t: m.Template | Plan) -> list[str]:
+def unknown_delegates(session, t: m.Template | Plan, inventory_id: uuid.UUID | None = None) -> list[str]:
     """The template's delegate entries that are plain names (not patterns) but name no host or group of
-    its inventory. Patterns are resolved by Ansible in the job's EE."""
+    its inventory (or of inventory_id, one chosen at launch). Patterns are resolved by Ansible in the job's EE."""
     plain = plain_names(t.delegate_hosts)
     if not plain:
         return []
-    names = set(session.scalars(select(m.Host.name).where(m.Host.inventory_id == t.inventory_id)))
-    names |= set(session.scalars(select(m.Group.name).where(m.Group.inventory_id == t.inventory_id)))
+    inventory_id = inventory_id or t.inventory_id
+    names = set(session.scalars(select(m.Host.name).where(m.Host.inventory_id == inventory_id)))
+    names |= set(session.scalars(select(m.Group.name).where(m.Group.inventory_id == inventory_id)))
     return sorted(plain - names - {"all", "ungrouped", "localhost"})
 
 
@@ -547,7 +555,8 @@ def build(
         "timeout": job.timeout_seconds,
         **project,
         "playbook": t.playbook,
-        "limit": job.limit,
+        # "all" is no --limit: with one, Ansible leaves out the implicit localhost that plays may target.
+        "limit": None if job.limit == "all" else job.limit,
         "delegate_hosts": list(t.delegate_hosts),
         "extra_vars": job.extra_vars,
         # Secret survey answers: extra variables too, masked in the output.

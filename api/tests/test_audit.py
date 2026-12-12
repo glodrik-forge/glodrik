@@ -242,6 +242,7 @@ def test_template_history(api, client, setup):
         {
             "name": f"history-{n}",
             "playbook": "site.yml",
+            "limit": "all",
             "project_id": setup["project"]["id"],
             "inventory_id": setup["inv"]["id"],
             "execution_environment_id": setup["template"]["execution_environment_id"],

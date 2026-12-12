@@ -15,6 +15,7 @@ import secrets
 import time
 import uuid
 from collections.abc import Sequence, Set
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, NoReturn, TypeVar, overload
 from urllib.parse import urlencode, urlsplit
@@ -4125,6 +4126,11 @@ def _check_template_refs(session, t: m.Template) -> None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "branch: the project doesn't allow a branch per template"
         )
+    if "branch" in t.prompts and (project is None or project.kind != "git" or not project.allow_branch_override):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "prompts: a branch at launch needs a git project that allows a branch per template",
+        )
     if (
         project is not None
         and project.kind == "git"
@@ -4474,7 +4480,15 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
     }
     old_vaults, old_apps = set(t.vault_credential_ids), set(t.application_credential_ids)
     fields = body.model_fields_set
-    _no_nulls(body, "team_id", "vault_credential_ids", "application_credential_ids", "execution_environment_id")
+    _no_nulls(
+        body,
+        "team_id",
+        "vault_credential_ids",
+        "application_credential_ids",
+        "execution_environment_id",
+        "limit",
+        "prompts",
+    )
     if "folder_id" in fields or "team_id" in fields:
         folder = ref(session, m.Folder, body.folder_id, "folder_id") if "folder_id" in fields else None
         if "folder_id" not in fields and body.team_id == t.team_id and t.folder_id:
@@ -4554,32 +4568,110 @@ def launch(
     id: uuid.UUID, body: s.LaunchIn, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep
 ):
     """Creates a pending job and dispatches it to a worker. Needs run on the template, nothing on the
-    inventory, project and credentials behind it."""
+    inventory, project and credentials behind it; use on what a prompt chooses instead of them."""
     t = _template(session, acc, id, RUN)
-    extra_vars, secrets = launch_vars(t, acc.template(t), body.extra_vars, body.survey)
-    return _start(
-        session,
-        request.app.state,
-        found.user,
-        t,
-        limit=body.limit if body.limit is not None else t.limit,
-        extra_vars=extra_vars,
-        secrets=secrets,
-    )
+    choices = launch_choices(session, acc, t, body.model_dump())
+    extra_vars, secrets = launch_vars(t, body.extra_vars, body.survey)
+    return _start(session, request.app.state, found.user, t, choices, extra_vars=extra_vars, secrets=secrets)
 
 
-def launch_vars(t: m.Template, caps: frozenset[str], extra_vars: dict, answers: dict) -> tuple[dict, dict]:
-    """A launch's extra variables and secret survey answers: the template's, the launch's extra variables, the
-    survey's answers (checked), in that order. With a survey, extra variables at launch need edit."""
+# Prompt on launch: each prompt and the launch's field that chooses instead of the template's setting.
+PROMPT_FIELDS = {
+    "inventory": "inventory_id",
+    "credential": "credential_id",
+    "vault_credentials": "vault_credential_ids",
+    "application_credentials": "application_credential_ids",
+    "execution_environment": "execution_environment_id",
+    "branch": "branch",
+    "limit": "limit",
+}
+
+
+@dataclass
+class Choices:
+    """What a launch runs, the template's settings or what its prompts chose instead (checked)."""
+
+    inventory_id: uuid.UUID
+    execution_environment: m.ExecutionEnvironment
+    branch: str | None  # chosen; None: the template's
+    limit: str
+    run_settings: dict  # the credentials chosen (Job.run_settings) and the branch
+
+
+def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
+    """given: PROMPT_FIELDS' fields (missing or None: the template's). A value other than the template's needs
+    its prompt, and use on what it names (the template's own need none). Delegate hosts must be in the inventory."""
+    org = t.team.organization_id
+    own: dict[str, Any] = {
+        "inventory_id": t.inventory_id,
+        "credential_id": t.credential_id,
+        "vault_credential_ids": t.vault_credential_ids,
+        "application_credential_ids": t.application_credential_ids,
+        "execution_environment_id": t.execution_environment_id,
+        "branch": t.branch,
+        "limit": t.limit,
+    }
+    chosen: dict[str, Any] = {}
+    for prompt, field in PROMPT_FIELDS.items():
+        value = given.get(field)
+        if value is None or (set(value) == set(own[field]) if isinstance(value, list) else value == own[field]):
+            continue
+        if prompt not in t.prompts:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: the template doesn't prompt for it")
+        chosen[field] = value
+    settings: dict[str, Any] = {}
+    with session.no_autoflush:
+        if "inventory_id" in chosen:
+            use_ref(session, acc, "inventory", chosen["inventory_id"], "inventory_id", org)
+        if "credential_id" in chosen:
+            _machine_credential(session, acc, chosen["credential_id"], "credential_id", org, None)
+            settings["credential_id"] = str(chosen["credential_id"])
+        if "vault_credential_ids" in chosen:
+            vaults = vault_credentials(session, acc, chosen["vault_credential_ids"], org, set(t.vault_credential_ids))
+            settings["vault_credential_ids"] = [str(c.id) for c in vaults]
+        if "application_credential_ids" in chosen:
+            apps = environment_credentials(
+                session,
+                acc,
+                chosen["application_credential_ids"],
+                org,
+                "application_credential_ids",
+                set(t.application_credential_ids),
+            )
+            settings["application_credential_ids"] = [str(c.id) for c in apps]
+        ee = t.execution_environment
+        if "execution_environment_id" in chosen:
+            ee = use_ref(
+                session,
+                acc,
+                "execution_environment",
+                chosen["execution_environment_id"],
+                "execution_environment_id",
+                org,
+            )
+        if "branch" in chosen:
+            if t.project.kind != "git" or not t.project.allow_branch_override:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, "branch: the project doesn't allow a branch per template"
+                )
+            settings["branch"] = chosen["branch"]
+    inventory_id = chosen.get("inventory_id", t.inventory_id)
+    if inventory_id != t.inventory_id and (missing := jobspec.unknown_delegates(session, t, inventory_id)):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"inventory_id: the template's delegate hosts aren't hosts or groups of it: {missing}",
+        )
+    return Choices(inventory_id, ee, chosen.get("branch"), chosen.get("limit", t.limit), settings)
+
+
+def launch_vars(t: m.Template, extra_vars: dict, answers: dict) -> tuple[dict, dict]:
+    """A launch's extra variables and secret survey answers: the template's, the launch's extra variables (only
+    with the template's prompt for them), the survey's answers (checked), in that order."""
     values: dict[str, Any] = {}
     secrets: dict[str, str] = {}
+    if extra_vars and "extra_vars" not in t.prompts:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "extra_vars: the template doesn't prompt for them")
     if t.survey is not None:
-        # The survey's checks would mean little if extra variables could override its answers.
-        if extra_vars and EDIT not in caps:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                "the template has a survey: extra variables at launch need edit on the template",
-            )
         try:
             values, secrets = survey_mod.answer(t.survey, answers)
         except survey_mod.SurveyError as e:
@@ -4594,7 +4686,7 @@ def _start(
     state,
     user: m.User,
     t: m.Template,
-    limit: str | None,
+    choices: Choices,
     extra_vars: dict,
     revision: str | None = None,
     branch: str | None = None,
@@ -4617,7 +4709,7 @@ def _start(
     if project.kind != "git":
         revision = branch = None
     elif revision is None:
-        branch = t.branch
+        branch = choices.branch or t.branch
         if branch is not None and not project.allow_branch_override:
             raise HTTPException(
                 status.HTTP_409_CONFLICT, "the project doesn't allow a branch per template any more: edit the template"
@@ -4632,13 +4724,13 @@ def _start(
                 raise HTTPException(status.HTTP_409_CONFLICT, "the project has never been synced")
         if branch is None:
             branch = project.branch
-    inventory_syncs = [] if again else _launch_inventory_syncs(session, t.inventory_id, user)
+    inventory_syncs = [] if again else _launch_inventory_syncs(session, choices.inventory_id, user)
     waits = sync is not None or bool(inventory_syncs)
     job = m.Job(
         id=uuid.uuid4(),
         template_id=t.id,
         template_name=t.name,
-        inventory_id=t.inventory_id,
+        inventory_id=choices.inventory_id,
         organization_id=t.team.organization_id,
         team_id=t.team_id,
         project_id=project.id,
@@ -4651,13 +4743,14 @@ def _start(
         timeout_seconds=t.timeout_seconds,
         launched_by_id=user.id,
         launched_by=user.username,
-        limit=limit,
+        limit=choices.limit,
         extra_vars=extra_vars,
         playbook=t.playbook,
-        ee_image=t.ee_image,
-        execution_environment_id=t.execution_environment_id,
+        ee_image=choices.execution_environment.image,
+        execution_environment_id=choices.execution_environment.id,
         trigger=trigger,
         strict_scope=t.strict_scope,
+        run_settings=choices.run_settings or None,
     )
     if schedule is not None:
         job.schedule_id, job.schedule_name = schedule.id, schedule.name
@@ -4735,6 +4828,24 @@ def relaunch(
     if job.template_id is None or (t := session.get(m.Template, job.template_id)) is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "the template no longer exists")
     need(acc.template(t), RUN, "template")
+    rs = job.run_settings or {}
+    try:
+        choices = launch_choices(
+            session,
+            acc,
+            t,
+            {
+                **s.Choices.model_validate({k: v for k, v in rs.items() if k != "branch"}).model_dump(),
+                "inventory_id": job.inventory_id,
+                "execution_environment_id": job.execution_environment_id,
+                "branch": rs.get("branch"),
+                "limit": job.limit,
+            },
+        )
+    except HTTPException as e:
+        if e.status_code != status.HTTP_422_UNPROCESSABLE_CONTENT:
+            raise
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{e.detail}: launch the template anew") from None
     revision = None
     if body.revision == "same" and job.project_revision is not None:
         if t.project_id != job.project_id:
@@ -4757,7 +4868,7 @@ def relaunch(
         request.app.state,
         found.user,
         t,
-        limit=job.limit,
+        choices,
         extra_vars=dict(job.extra_vars),
         secrets=secrets,
         revision=revision,
@@ -6686,9 +6797,10 @@ def _schedule_launch(
     """A template schedule's extra variables and secret answers, checked as a launch checks them. survey: new
     answers (secret ones left out keep the stored ones); None: the stored answers."""
     if kind != "template":
-        if sch.limit or sch.extra_vars or sch.survey or (survey or {}):
+        if sch.limit or sch.extra_vars or sch.choices or sch.survey or (survey or {}):
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, "limit, extra_vars and survey: only for a template's schedule"
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "limit, extra_vars, choices and survey: only for a template's schedule",
             )
         return {}, {}
     try:
@@ -6700,7 +6812,13 @@ def _schedule_launch(
             ) from None
         stored = {}  # replaced by the answers given now
     answers = {**(sch.survey or {}), **stored} if survey is None else {**stored, **survey}
-    return launch_vars(obj, caps, sch.extra_vars or {}, answers)
+    return launch_vars(obj, sch.extra_vars or {}, answers)
+
+
+def _schedule_choices(session, acc, sch: m.Schedule, t: m.Template) -> Choices:
+    """A template schedule's choices for the template's prompts, checked as a launch checks them (with acc, its
+    owner's rights)."""
+    return launch_choices(session, acc, t, {**s.Choices.model_validate(sch.choices).model_dump(), "limit": sch.limit})
 
 
 def _store_answers(sch: m.Schedule, t: m.Template, answers: dict, key: bytes) -> None:
@@ -6859,11 +6977,13 @@ def create_schedule(body: s.ScheduleIn, session: SessionDep, request: Request, f
         overlap=body.overlap,
         limit=body.limit,
         extra_vars=body.extra_vars,
+        choices=body.choices.model_dump(mode="json", exclude_none=True),
         owner_id=found.user.id,
         **{f"{kind}_id": target_id},
     )
     _schedule_launch(session, sch, kind, obj, caps, key, survey=body.survey)
     if kind == "template":
+        _schedule_choices(session, acc, sch, obj)
         _store_answers(sch, obj, body.survey, key)
     sch.next_run_at = recurrence.next_after(sch.rule, sch.timezone, datetime.now(UTC)) if sch.enabled else None
     session.add(sch)
@@ -6885,8 +7005,10 @@ def update_schedule(
     """The editor becomes the owner: the schedule runs with their rights from now on."""
     key = request.app.state.settings.secret_key
     sch, kind, obj, caps = _schedule(session, acc, id, cap="manage")
-    _no_nulls(body, "name", "enabled", "timezone", "rule", "overlap", "extra_vars", "survey")
-    apply(sch, body, skip=("rule", "survey"))
+    _no_nulls(body, "name", "enabled", "timezone", "rule", "overlap", "extra_vars", "choices", "survey")
+    apply(sch, body, skip=("rule", "survey", "choices"))
+    if body.choices is not None:
+        sch.choices = body.choices.model_dump(mode="json", exclude_none=True)
     if "rule" in body.model_fields_set or "timezone" in body.model_fields_set:
         sch.rule = _check_rule(sch.timezone, body.rule if body.rule is not None else sch.rule)
     survey = body.survey if "survey" in body.model_fields_set else None
@@ -6895,8 +7017,10 @@ def update_schedule(
     except crypto.DecryptError:
         stored = {}  # unreadable: answering the survey again replaces them; else _schedule_launch says why
     _schedule_launch(session, sch, kind, obj, caps, key, survey=survey)
-    if kind == "template" and survey is not None:
-        _store_answers(sch, obj, {**stored, **survey}, key)
+    if kind == "template":
+        _schedule_choices(session, acc, sch, obj)
+        if survey is not None:
+            _store_answers(sch, obj, {**stored, **survey}, key)
     sch.owner_id = found.user.id
     if body.model_fields_set & {"enabled", "rule", "timezone"}:
         # When it runs changed: from now on. Other changes keep the next run.
@@ -6940,13 +7064,14 @@ def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None
                 error = f"its owner {owner.username} may no longer {may} the {kind.replace('_', ' ')}"
             elif kind == "template":
                 extra_vars, secrets = _schedule_launch(session, sch, kind, obj, caps, state.settings.secret_key)
+                choices = _schedule_choices(session, acc, sch, obj)
                 sch.last_run_at, sch.last_error = now, None
                 job = _start(
                     session,
                     state,
                     owner,
                     obj,
-                    limit=sch.limit if sch.limit is not None else obj.limit,
+                    choices,
                     extra_vars=extra_vars,
                     secrets=secrets,
                     trigger="schedule",

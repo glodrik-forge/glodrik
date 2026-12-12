@@ -158,7 +158,13 @@ def test_template_references_stay_in_the_organization(api, org, other):
     p = project(api, team)
     foreign_inv = api.post("/inventories", {"name": "inv", "team_id": other["team"]["id"]})
     foreign_p = project(api, {"team_id": other["team"]["id"]})
-    base = {"name": "t", "playbook": "site.yml", "execution_environment_id": ee_for(api, inv["id"]), **team}
+    base = {
+        "name": "t",
+        "playbook": "site.yml",
+        "limit": "all",
+        "execution_environment_id": ee_for(api, inv["id"]),
+        **team,
+    }
     api.post("/templates", {**base, "inventory_id": foreign_inv["id"], "project_id": p["id"]}, expect=422)
     api.post("/templates", {**base, "inventory_id": inv["id"], "project_id": foreign_p["id"]}, expect=422)
     t = api.post("/templates", {**base, "inventory_id": inv["id"], "project_id": p["id"]})
@@ -190,6 +196,7 @@ def tree(api, org):
     monthly = api.post("/folders", {"name": "Monthly", "parent_id": patching["id"]})
     base = {
         "playbook": "site.yml",
+        "limit": "all",
         "execution_environment_id": ee_for(api, inv["id"]),
         "inventory_id": inv["id"],
         "project_id": p["id"],

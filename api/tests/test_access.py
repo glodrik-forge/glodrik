@@ -67,6 +67,7 @@ def world(api, client):
                 "project_id": w[f"{team}_proj"],
                 "inventory_id": w[f"{team}_inv"],
                 "playbook": "site.yml",
+                "limit": "all",
                 "execution_environment_id": w["ee"],
             },
         )["id"]
@@ -205,6 +206,7 @@ def test_editors_create_in_their_team_with_what_they_may_use(world):
         "name": "New",
         "team_id": world["linux"],
         "playbook": "x.yml",
+        "limit": "all",
         "execution_environment_id": world["ee"],
         "project_id": world["linux_proj"],
     }
@@ -246,6 +248,7 @@ def test_references_stay_with_their_owner(world, api):
         "name": "Mixed",
         "team_id": world["linux"],
         "playbook": "x.yml",
+        "limit": "all",
         "execution_environment_id": world["ee"],
         "project_id": world["network_proj"],
         "inventory_id": world["linux_inv"],
@@ -472,6 +475,7 @@ def test_seeing_isnt_using(world, api):
             "name": "Net",
             "team_id": world["linux"],
             "playbook": "x.yml",
+            "limit": "all",
             "execution_environment_id": world["ee"],
             "project_id": world["linux_proj"],
             "inventory_id": world["network_inv"],
