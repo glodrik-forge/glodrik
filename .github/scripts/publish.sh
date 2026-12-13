@@ -48,7 +48,7 @@ case $command in
       'import glodrik_api.app, importlib.metadata as m; print(m.version("glodrik-api"))')" = "$version"
     test "$(podman run --rm --network none "$i-worker:release" python3.15 -c \
       'import glodrik_worker.serve, importlib.metadata as m; print(m.version("glodrik-worker"))')" = "$version"
-    try worker "$i-worker:release" podman-remote --version
+    try worker "$i-worker:release" podman --version
     try broker --entrypoint python3 "$i-broker:release" -c 'import glodrik_broker.__main__, glodrik_broker.winrm, gssapi, krb5'
     try broker --entrypoint ssh "$i-broker:release" -V
     try frontend --entrypoint python3.15 "$i-frontend:release" -c \
