@@ -432,3 +432,5 @@ releases:
     - worker-own-podman.yml
     - worker-pulls-own-images.yml
     release_date: '2026-12-13'
+  0.2.0rc2:
+    release_date: '2026-12-13'

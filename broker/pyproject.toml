@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 [project]
 name = "glodrik-broker"
-version = "0.2.0rc1"
+version = "0.2.0rc2"
 license = "AGPL-3.0-or-later"
 authors = [{ name = "René Koch" }]
 description = "Glodrik connection broker: one job's authenticated SSH and WinRM connections"

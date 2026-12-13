@@ -2,6 +2,7 @@
 
 **Topics**
 
+- <a href="#v0-2-0rc2">v0\.2\.0rc2</a>
 - <a href="#v0-2-0rc1">v0\.2\.0rc1</a>
     - <a href="#major-changes">Major Changes</a>
     - <a href="#minor-changes">Minor Changes</a>
@@ -13,6 +14,9 @@
     - <a href="#minor-changes-1">Minor Changes</a>
     - <a href="#security-fixes-1">Security Fixes</a>
     - <a href="#bugfixes-1">Bugfixes</a>
+
+<a id="v0-2-0rc2"></a>
+## v0\.2\.0rc2
 
 <a id="v0-2-0rc1"></a>
 ## v0\.2\.0rc1
