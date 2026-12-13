@@ -278,8 +278,8 @@ function GalaxyHelp() {
         <p>
           Project syncs install the collections and roles of their requirements files from these
           servers, trying them in this order. Without any, they use galaxy.ansible.com. A server is
-          the organization's Library or a credential of the type Galaxy that the organization owns
-          or that's shared with it.
+          the organization's Library or a credential of the type "Galaxy / Automation Hub / Library"
+          that the organization owns or that's shared with it.
         </p>
       }
     >

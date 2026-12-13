@@ -60,7 +60,7 @@ export const KIND_HELP: Record<CredentialKind, string> = {
     "An HTTP(S) proxy, with a login if it needs one. Projects and inventory sources choose it.",
   ca: "Certificate authorities for servers with a private CA, added to the EE's. Not secret: everyone who can see the credential sees them.",
   galaxy:
-    "A Galaxy or Automation Hub server for projects' requirements files. Organizations list theirs, in order.",
+    "A Galaxy server, an Automation Hub or another Glodrik's Library: for projects' requirements files (organizations list theirs, in order) and remote sources.",
   netbox:
     "A NetBox server for inventory sources and templates, given to the job as NETBOX_API and NETBOX_TOKEN.",
   foreman:

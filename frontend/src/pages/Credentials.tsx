@@ -229,7 +229,9 @@ export function CredentialsPage() {
                   <Th sort={th("name")}>Credential</Th>
                   <Th sort={th("type")}>Type</Th>
                   <Th sort={th("details")}>Details</Th>
-                  <Th sort={th("stored")}>Stored</Th>
+                  <Th sort={th("stored")} modifier="nowrap">
+                    Stored
+                  </Th>
                   <Th screenReaderText="Actions" />
                 </Tr>
               </Thead>
@@ -352,6 +354,7 @@ function CredentialCharts({
       <ChartCard title="Credentials by type" subtitle={plural(byType.length)}>
         <HBars
           label="Credentials per type; select one to filter the list"
+          labelWidth={210}
           categories={typeOptions.map((o) => o.label)}
           series={[
             {
