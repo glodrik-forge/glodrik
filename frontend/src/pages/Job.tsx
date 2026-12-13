@@ -28,7 +28,16 @@ import ColumnsIcon from "@patternfly/react-icons/dist/esm/icons/columns-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
 import { LogViewer } from "@patternfly/react-log-viewer";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
@@ -54,10 +63,12 @@ import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { MenuSelect } from "../components/FormCard";
 import { formatBytes, formatDuration, formatSeconds, formatTime } from "../components/format";
 import { KindTitle } from "../components/KindTitle";
+import { LiveUpdates } from "../components/LiveUpdates";
 import { RESULT_LOOK, ResultLabels, split, sum } from "../components/Results";
 import { StatusLabel } from "../components/StatusLabel";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLatest } from "../components/useLatest";
+import { useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { VarsView } from "../components/VarsField";
 import { runIcon } from "../kindIcons";
@@ -215,12 +226,13 @@ function OutputFilters({
   );
 }
 
-/** Live output, restarted whenever the filter changes. */
+/** Live output, restarted whenever the filter changes. Paused (not live), it shows what there was until then. */
 export function Output({
   jobId,
   filter,
   finished,
   deleted,
+  live = true,
   follow,
   onEnd,
 }: {
@@ -228,12 +240,14 @@ export function Output({
   filter: OutputFilter;
   finished: boolean;
   deleted: boolean;
+  live?: boolean;
   follow: boolean;
   onEnd: () => void;
 }) {
   const [events, setEvents] = useState<JobEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const query = filterQuery(filter);
+  const ended = useEffectEvent(onEnd);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reruns on exactly these, by design
   useEffect(() => {
@@ -244,16 +258,24 @@ export function Output({
       `/api/jobs/${jobId}/events/stream${query ? `?${query}` : ""}`,
       (m) => {
         if (m.event === "job_event") setEvents((prev) => addEvents(prev, [JSON.parse(m.data)]));
-        if (m.event === "end") onEnd();
+        if (m.event === "end") ended();
       },
       ctl.signal,
     ).catch((e) => setError(e instanceof Error ? e.message : String(e)));
     return () => ctl.abort();
   }, [jobId, query]);
 
+  // The last event to show while paused. The stream goes on, so resuming shows the rest at once.
+  const [until, setUntil] = useState<number | null>(null);
+  if (live !== (until === null)) setUntil(live ? null : (events.at(-1)?.counter ?? 0));
+  const shown = useMemo(
+    () => (until === null ? events : events.filter((e) => e.counter <= until)),
+    [events, until],
+  );
+
   // A task's error with "\n" in its message: a click on it shows the line breaks, another hides them.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const rows = useMemo(() => outputRows(events, expanded), [events, expanded]);
+  const rows = useMemo(() => outputRows(shown, expanded), [shown, expanded]);
   const lines = useMemo(() => rows.map(paint), [rows]);
   const rowAt = (target: EventTarget) => {
     const item = (target as Element).closest?.(".pf-v6-c-log-viewer__list-item");
@@ -644,7 +666,12 @@ export function JobPage() {
   const finished = job.data ? FINISHED.includes(job.data.status) : false;
   const summarized = Boolean(job.data?.summarized_at);
 
-  // While the job runs, and until it's summarized: status, duration, host and task results.
+  // While the job runs, and until it's summarized: status, duration, host and task results. Paused per job: a
+  // relaunch, which opens here too, starts live.
+  const updating = Boolean(job.data) && !summarized;
+  const [paused, setPaused] = useState<string | null>(null);
+  const live = paused !== id;
+  const interval = finished ? 2000 : 3000;
   const { reload: reloadJob } = job;
   const { reload: reloadHosts } = hosts;
   const { reload: reloadTasks } = tasks;
@@ -653,17 +680,11 @@ export function JobPage() {
     reloadHosts();
     reloadTasks();
   }, [reloadJob, reloadHosts, reloadTasks]);
-  useEffect(() => {
-    if (!job.data || summarized) return;
-    const t = setInterval(
-      () => {
-        refresh();
-        setNow(Date.now());
-      },
-      finished ? 2000 : 3000,
-    );
-    return () => clearInterval(t);
-  }, [job.data, finished, summarized, refresh]);
+  const refreshNow = () => {
+    refresh();
+    setNow(Date.now());
+  };
+  useLiveRefresh(updating && live, interval, refreshNow);
 
   const projectId = job.data?.project_id;
   const project = useLoad(
@@ -898,6 +919,16 @@ export function JobPage() {
               {!external && <div className="glodrik-muted glodrik-project-path">{origin}</div>}
             </div>
             <Flex gap={{ default: "gapSm" }} justifyContent={{ default: "justifyContentFlexEnd" }}>
+              {updating && (
+                <LiveUpdates
+                  active={live}
+                  interval={interval}
+                  onToggle={() => {
+                    setPaused(live ? id : null);
+                    if (!live) refreshNow();
+                  }}
+                />
+              )}
               {mayCancel && (
                 <Button
                   variant="secondary"
@@ -1218,8 +1249,11 @@ export function JobPage() {
                 filter={filter}
                 finished={finished}
                 deleted={Boolean(j.output_deleted_at)}
+                live={live || !updating}
                 follow={follow}
-                onEnd={refresh}
+                onEnd={() => {
+                  if (live) refresh();
+                }}
               />
             )}
           </Tab>

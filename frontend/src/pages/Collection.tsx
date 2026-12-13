@@ -58,6 +58,7 @@ import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { ContentDocs } from "../components/LibraryDocs";
 import { UploadModal } from "../components/LibraryUpload";
+import { LiveUpdates } from "../components/LiveUpdates";
 import { Markdown } from "../components/Markdown";
 import { avatarUrl } from "../components/NamespaceAvatar";
 import { PermissionsView } from "../components/Permissions";
@@ -137,8 +138,12 @@ export function CollectionPage() {
     [version?.id, version?.state],
   );
   const importing = versions.some((v) => v.state === "importing");
-  useLiveRefresh(importing, SYNC_REFRESH_MS, loaded.reload);
-  useLiveRefresh(!importing && tab === "versions", LIVE_REFRESH_MS, loaded.reload);
+  // Live on the tabs that show its versions; on Used by and Permissions only during an import, for the header.
+  const updating = Boolean(c) && (importing || !["used-by", "permissions"].includes(tab));
+  const [paused, setPaused] = useState<string | null>(null);
+  const live = paused !== id;
+  const interval = importing ? SYNC_REFRESH_MS : LIVE_REFRESH_MS;
+  useLiveRefresh(updating && live, interval, loaded.reload);
   const [menu, setMenu] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState<CollectionVersion | null>(null);
@@ -225,6 +230,16 @@ export function CollectionPage() {
                 gap={{ default: "gapSm" }}
                 justifyContent={{ default: "justifyContentFlexEnd" }}
               >
+                {updating && (
+                  <LiveUpdates
+                    active={live}
+                    interval={interval}
+                    onToggle={() => {
+                      setPaused(live ? id : null);
+                      if (!live) loaded.reload();
+                    }}
+                  />
+                )}
                 {versions.length > 0 && (
                   <div className="glodrik-version-pick">
                     <MenuSelect
@@ -395,7 +410,9 @@ export function CollectionPage() {
             onDelete={setDeleting}
           />
         )}
-        {c && version && tab === "import" && <ImportLog version={version} />}
+        {c && version && tab === "import" && (
+          <ImportLog version={version} live={live || !updating} />
+        )}
         {c && tab === "used-by" && <UsedBy id={c.id} />}
         {c && tab === "permissions" && (
           <>
@@ -979,7 +996,7 @@ function Versions({
   );
 }
 
-function ImportLog({ version }: { version: CollectionVersion }) {
+function ImportLog({ version, live }: { version: CollectionVersion; live: boolean }) {
   const job = useLoad(
     (s) =>
       version.import_job_id
@@ -1008,8 +1025,11 @@ function ImportLog({ version }: { version: CollectionVersion }) {
         filter={{}}
         finished={finished}
         deleted={!!j.output_deleted_at}
+        live={live}
         follow={!finished}
-        onEnd={job.reload}
+        onEnd={() => {
+          if (live) job.reload();
+        }}
       />
     </div>
   );

@@ -1,0 +1,18 @@
+# Runs long enough for the job page to be paused between its messages.
+---
+- name: Two messages
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Say the first
+      ansible.builtin.debug:
+        msg: first message
+
+    - name: Wait
+      ansible.builtin.wait_for:
+        timeout: 8
+
+    - name: Say the second
+      ansible.builtin.debug:
+        msg: second message
+...
