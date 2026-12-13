@@ -4,13 +4,14 @@
 
 from __future__ import annotations
 
+import sys
 import uuid
 
 import pytest
 
-from glodrik_api import demo, environments, survey
+from glodrik_api import crypto, demo, environments, survey
 from glodrik_api import models as m
-from test_resources import api, uid  # noqa: F401 - a fixture
+from test_resources import WORKER_SRC, api, uid  # noqa: F401 - a fixture
 
 
 def _run(client, organization: str, removing: bool = False) -> list[str]:
@@ -54,6 +55,41 @@ def test_load_and_remove(api, client, org):  # noqa: F811 - the fixture
     with client.app.state.sessions() as session:
         assert session.query(m.Job).filter_by(project_id=uuid.UUID(p["id"])).count() == 0
     assert _run(client, org["name"], removing=True) == []
+
+
+def test_jobs_take_the_credential(api, client, worker, org):  # noqa: F811 - the fixture
+    """The worker takes the demo jobs' spec: it refuses a machine credential with neither a key nor a password, as
+    0.1.0's was. Loading again gives that one a password."""
+    state = client.app.state
+    sys.path.insert(0, str(WORKER_SRC))
+    try:
+        from glodrik_worker.spec import parse
+    finally:
+        sys.path.remove(str(WORKER_SRC))
+
+    def launch():
+        job = api.post(f"/templates/{template['id']}/launch", {})
+        r = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker)
+        assert r.status_code == 200, r.text
+        (credential,) = parse(r.json()).credentials.values()
+        return credential
+
+    _run(client, org["name"])
+    with state.sessions() as session:
+        project = session.query(m.Project).filter_by(organization_id=uuid.UUID(org["id"]), name=demo.PROJECT).one()
+        project.revision = "a" * 40  # as synced
+        session.commit()
+    (template,) = [t for t in api.get(f"/templates?organization={org['id']}") if t["name"] == demo.TEMPLATE]
+    first = launch()
+    assert (first.username, bool(first.password)) == ("demo", True)
+
+    with state.sessions() as session:
+        cred = session.get(m.Credential, uuid.UUID(first.name))
+        cred.secret, cred.has_password = crypto.encrypt(state.settings.secret_key, cred.id, {}), False
+        session.commit()
+    assert _run(client, org["name"]) == [f"password of the credential {demo.CREDENTIAL}"]
+    assert launch().password not in (None, first.password)
+    assert _run(client, org["name"]) == []
 
 
 def test_remove_refused_while_used(api, client, org):  # noqa: F811 - the fixture

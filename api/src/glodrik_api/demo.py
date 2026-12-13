@@ -7,13 +7,15 @@ playbooks on Ansible's implicit localhost (in the execution environment, no serv
 pretend deployment with a survey whose page and choices depend on earlier answers. The credential, project
 and inventory belong to the organization, the templates to a team of it. Loading syncs the project; loading
 again leaves what's there. Removing deletes these objects with the demo templates' jobs and the demo
-project's syncs, and nothing else; renamed ones stay.
+project's syncs, and nothing else; renamed ones stay. The credential's password is random: no demo playbook logs
+in anywhere, but a machine credential needs one.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import secrets
 import uuid
 from dataclasses import dataclass
 
@@ -21,7 +23,7 @@ from sqlalchemy import create_engine, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import audit, crypto, survey
+from . import audit, survey
 from . import models as m
 from .settings import Settings
 
@@ -182,7 +184,7 @@ def _template(session: Session, team: m.Team, name: str) -> m.Template | None:
 
 def load(session: Session, settings: Settings, place: Place) -> list[str]:
     """Creates what's missing; returns what it created."""
-    from .routes import _sync_job  # the API's own sync job, which its dispatcher sends to a worker
+    from .routes import _store_secrets, _sync_job  # the API's own sync job, which its dispatcher sends to a worker
 
     org, team, made = place.organization, place.team, []
     ee = session.scalars(
@@ -196,9 +198,12 @@ def load(session: Session, settings: Settings, place: Place) -> list[str]:
     cred = _owned(session, m.Credential, org, CREDENTIAL)
     if cred is None:
         cred = m.Credential(id=uuid.uuid4(), organization_id=org.id, name=CREDENTIAL, kind="ssh", username="demo")
-        cred.secret = crypto.encrypt(settings.secret_key, cred.id, {})
+        _store_secrets(cred, settings.secret_key, {"password": secrets.token_urlsafe()})
         session.add(cred)
         made.append(f"credential {CREDENTIAL}")
+    elif not (cred.has_password or cred.has_ssh_private_key):  # 0.1.0's, which no job could use
+        _store_secrets(cred, settings.secret_key, {"password": secrets.token_urlsafe()})
+        made.append(f"password of the credential {CREDENTIAL}")
 
     project = _owned(session, m.Project, org, PROJECT)
     if project is None:
