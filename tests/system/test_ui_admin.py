@@ -1193,7 +1193,7 @@ def test_topology(page, ui, ui_name, api, resources):
         page.get_by_role("button", name="Save").click()
         expect(first).to_contain_text("3 jobs at a time", timeout=40000)  # once the worker took it over
         first.get_by_role("button", name=re.compile("^Edit")).click()
-        choose(page, "parallel-jobs", re.compile("^From "))
+        choose(page, "parallel-jobs", re.compile("^Suggested "))
         page.get_by_role("button", name="Save").click()
         expect(page.get_by_role("dialog")).to_have_count(0)
         expect(

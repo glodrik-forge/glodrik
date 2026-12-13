@@ -1154,10 +1154,8 @@ function WorkerSettingsModal({
       reported.locked.includes("jobs") ? reported.jobs : chosen.library_jobs,
       null,
     );
-  const from = (n: number | undefined) =>
-    capacity
-      ? `From ${capacity.cpus} ${capacity.cpus === 1 ? "CPU" : "CPUs"} and ${Math.round(capacity.memory_mb / 1024)} GB RAM: ${n}`
-      : "From the CPUs and RAM";
+  const suggested = (n: number | undefined) =>
+    `Suggested based on CPU and memory${n === undefined ? "" : `: ${n}`}`;
   const parallelJobs = parallel ? Number(parallel) : null;
   const changed =
     parallelJobs !== worker.parallel_jobs ||
@@ -1190,8 +1188,8 @@ function WorkerSettingsModal({
     PARALLEL_MAX,
     Math.max(8, 4 * (capacity?.cpus ?? 4), worker.parallel_jobs ?? 0),
   );
-  const numbers = (from: string, length = most) => [
-    { value: "", label: from },
+  const numbers = (suggestion: string, length = most) => [
+    { value: "", label: suggestion },
     ...Array.from({ length }, (_, i) => ({
       value: String(i + 1),
       label: String(i + 1),
@@ -1221,7 +1219,7 @@ function WorkerSettingsModal({
               onChange={setParallel}
               isDisabled={!!capacity?.locked}
               options={numbers(
-                from(capacity ? jobCapacity(capacity.cpus, capacity.memory_mb) : undefined),
+                suggested(capacity ? jobCapacity(capacity.cpus, capacity.memory_mb) : undefined),
                 Math.max(mostParallel, capacity?.locked ? capacity.jobs : 0),
               )}
             />
@@ -1261,7 +1259,7 @@ function WorkerSettingsModal({
                   value={reported?.locked.includes("jobs") ? String(reported.jobs) : jobs}
                   onChange={setJobs}
                   isDisabled={!!reported?.locked.includes("jobs")}
-                  options={numbers(from(auto?.jobs))}
+                  options={numbers(suggested(auto?.jobs))}
                 />
                 {locked("jobs", "GLODRIK_WORKER_LIBRARY_JOBS")}
               </FormGroup>
@@ -1274,7 +1272,7 @@ function WorkerSettingsModal({
                   value={reported?.locked.includes("threads") ? String(reported.threads) : threads}
                   onChange={setThreads}
                   isDisabled={!!reported?.locked.includes("threads")}
-                  options={numbers(from(auto?.threads))}
+                  options={numbers(suggested(auto?.threads))}
                 />
                 {locked("threads", "GLODRIK_WORKER_LIBRARY_THREADS")}
               </FormGroup>
