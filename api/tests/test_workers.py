@@ -126,6 +126,7 @@ def test_registration_and_admin_only(api, client, worker, copier):
 
 def test_jobs_go_to_workers_with_the_commit(api, client, worker, copier, git_project):
     p, t = git_project["project"], git_project["template"]
+    api.patch(f"/templates/{t['id']}", {"allow_simultaneous": True})
     w = next(x for x in api.get("/workers") if x["name"] == "w")
     sync = sync_from_source(api, client, worker, p["id"])
     # "w" ran the sync, the copier has no copy: "w" gets the job.
@@ -570,6 +571,7 @@ def test_jobs_prefer_workers_reaching_their_gateways(api, client, worker, copier
     from glodrik_api import models as m
 
     outer = setup["outer"]["id"]
+    template = _own_template(api, setup, allow_simultaneous=True)
 
     def checks(**ok):
         for name, up in ok.items():
@@ -577,7 +579,7 @@ def test_jobs_prefer_workers_reaching_their_gateways(api, client, worker, copier
             beat(client, worker, name, role="all" if name == "w" else "playbooks", gateway_checks=[check])
 
     def launch() -> str:
-        job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+        job = api.post(f"/templates/{template['id']}/launch", {})
         st = client.app.state
         dispatch.dispatch(st.sessions, st.valkey, st.keys, st.settings.worker_offline_seconds)
         return wait_for(api, job["id"], lambda j: j["assigned_worker"])
@@ -600,11 +602,67 @@ def test_jobs_prefer_workers_reaching_their_gateways(api, client, worker, copier
             s.commit()
 
 
+def test_parallel_jobs_setting(api, client, worker, copier):
+    """The worker reports its jobs at a time; an admin's choice goes out with the heartbeat's answer."""
+    report = {"cpus": 8, "memory_mb": 7600, "jobs": 4, "locked": False}
+    assert beat(client, worker, copier["name"], capacity=report)["parallel_jobs"] is None
+    me = next(w for w in api.get("/workers") if w["id"] == copier["id"])
+    assert me["capacity"] == report and me["parallel_jobs"] is None
+    assert api.patch(f"/workers/{me['id']}", {"parallel_jobs": 6})["parallel_jobs"] == 6
+    assert beat(client, worker, copier["name"], capacity=report)["parallel_jobs"] == 6
+    for bad in (0, 257):
+        api.patch(f"/workers/{me['id']}", {"parallel_jobs": bad}, expect=422)
+    assert api.patch(f"/workers/{me['id']}", {"parallel_jobs": None})["parallel_jobs"] is None
+
+
+def test_bigger_workers_get_more_jobs():
+    from glodrik_api import dispatch
+    from glodrik_api import models as m
+
+    big, small, old = m.Worker(capacity={"jobs": 8}), m.Worker(capacity={"jobs": 2}), m.Worker(capacity=None)
+    assert dispatch._usage(big, 3) < dispatch._usage(small, 1) < dispatch._usage(old, 1)
+
+
+def _own_template(api, setup, **extra):
+    keys = ("project_id", "playbook", "inventory_id", "execution_environment_id", "limit")
+    return api.post("/templates", {"name": f"par-{uid()}", **{k: setup["template"][k] for k in keys}, **extra})
+
+
+def _step(client, auth, job, step, **body):
+    r = client.post(f"/api/internal/jobs/{job['id']}/{step}", json=body, headers=auth)
+    assert r.status_code == 200, r.text
+
+
+def test_a_templates_jobs_wait_for_each_other(api, client, worker, setup):
+    """Unless it allows simultaneous jobs, a template's next job gets a worker when the one before it is done, and
+    other templates' jobs don't wait for it."""
+    t = _own_template(api, setup)
+    assert t["allow_simultaneous"] is False
+    first, second, third = (api.post(f"/templates/{t['id']}/launch", {}) for _ in range(3))
+    assert first["assigned_worker"] == "w"
+    for waiting in (second, third):
+        assert waiting["assigned_worker"] is None and "another job of this template" in waiting["pending_reason"]
+    other = api.post(f"/templates/{_own_template(api, setup)['id']}/launch", {})
+    assert other["assigned_worker"] == "w"
+    _step(client, worker, first, "start", worker="w")
+    assert api.get(f"/jobs/{second['id']}")["assigned_worker"] is None  # running counts too
+    _step(client, worker, first, "finish", status="successful", rc=0)
+    second = api.get(f"/jobs/{second['id']}")
+    assert (second["assigned_worker"], second["pending_reason"]) == ("w", None)
+    assert api.get(f"/jobs/{third['id']}")["assigned_worker"] is None
+    api.patch(f"/templates/{t['id']}", {"allow_simultaneous": True})
+    assert wait_for(api, third["id"], lambda j: j["assigned_worker"])["assigned_worker"] == "w"
+    fourth = api.post(f"/templates/{t['id']}/launch", {})
+    assert fourth["assigned_worker"] == "w"
+    for job in (second, third, fourth, other):
+        _step(client, worker, job, "finish", status="canceled")
+
+
 def test_library_settings(api, client, worker):
     """A worker taking syncs reports its Library capacity; an admin's choice reaches it with the heartbeat's
     answer, null goes back to its CPUs; workers that only run playbooks have none."""
     name = f"sync-{uid()}"
-    report = {"cpus": 8, "jobs": 2, "threads": 4, "locked": ["threads"]}
+    report = {"cpus": 8, "memory_mb": 7600, "jobs": 2, "threads": 4, "locked": ["threads"]}
     first = beat(client, worker, name, role="syncs", library=report)
     assert (first["library_jobs"], first["library_threads"]) == (None, None)
     me = next(x for x in api.get("/workers") if x["name"] == name)

@@ -3,12 +3,16 @@
 """Dispatching jobs to workers (docs: design/workers.md).
 
 A pending job without a worker, or whose worker is no longer online, gets the eligible worker with the
-fewest running and assigned jobs, and goes on that worker's queue (<prefix>:worker:<name>):
+fewest running and assigned jobs for how many it runs at a time, and goes on that worker's queue
+(<prefix>:worker:<name>):
 
 - a sync: a worker taking syncs; the one that synced the project last if it can;
 - a playbook job of a git project: a worker taking playbooks that has the job's commit, because it ran
   the sync that fetched it or its copy from that sync's source is as of a time after the sync finished;
 - a playbook job of a local project: any worker taking playbooks.
+
+A template's jobs run one after another unless it allows simultaneous ones: a job waits, without a worker, until no
+other job of its template is assigned or running.
 
 Playbook jobs prefer workers whose latest checks reach the gateways their inventory uses (gateway_checks.py); if
 none does, they still get one: their limit may not need that gateway, and the worker checks the gateways the job's
@@ -24,10 +28,11 @@ from __future__ import annotations
 
 import logging
 import threading
+import uuid
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, or_, select, true, tuple_
+from sqlalchemy import and_, func, or_, select, true, tuple_
 
 from . import gateway_checks, lifecycle, queue
 from . import models as m
@@ -145,7 +150,16 @@ def _assign(
 ) -> list[tuple[str, str]]:
     """Assigns the jobs of one batch to the least loaded eligible worker; the others get their reason."""
     assigned: list[tuple[str, str]] = []
+    templates: dict[uuid.UUID, str] = {}  # per batch: its locks go with its commit
     for job in jobs:
+        if job.kind == "playbook" and job.template_id is not None:
+            if job.template_id not in templates:
+                templates[job.template_id] = _template_state(session, job.template_id, live)
+            if templates[job.template_id] == "locked":
+                continue
+            if templates[job.template_id] == "busy":
+                job.pending_reason, job.no_worker_since = TEMPLATE_BUSY, None
+                continue
         if job.kind == "project_sync":
             candidates = [w for w in live if w.role in SYNCS]
             reason = "no online worker takes syncs"
@@ -179,12 +193,45 @@ def _assign(
             job.pending_reason = reason
             job.no_worker_since = job.no_worker_since or now
             continue
-        worker = min(candidates, key=lambda w: (load[w.name], w.name))
+        worker = min(candidates, key=lambda w: (_usage(w, load[w.name]), w.name))
         load[worker.name] += 1
+        if job.kind == "playbook" and job.template_id is not None and templates[job.template_id] == "free":
+            templates[job.template_id] = "busy"
         job.assigned_worker, job.assigned_at, job.pending_reason = worker.name, now, None
         job.no_worker_since = None
         assigned.append((worker.name, str(job.id)))
     return assigned
+
+
+TEMPLATE_BUSY = "another job of this template isn't done yet"
+
+
+def _usage(worker: m.Worker, jobs: int) -> float:
+    """Its running and assigned jobs for each it runs at a time, so a bigger worker gets more."""
+    return jobs / max(1, (worker.capacity or {}).get("jobs", 1))
+
+
+def _template_state(session, template_id: uuid.UUID, live: list[m.Worker]) -> str:
+    """ "simultaneous": its jobs may run at the same time; "busy": one is running or on a live worker's queue;
+    "free": none is; "locked": another API instance is assigning its jobs, so they're looked at again next time.
+    The template stays locked until the batch's commit, so two instances don't each assign one."""
+    template = session.scalars(
+        select(m.Template)
+        .where(m.Template.id == template_id)
+        .with_for_update(skip_locked=True, key_share=True, of=m.Template)
+        .execution_options(populate_existing=True)
+    ).first()
+    if template is None:
+        return "locked"
+    if template.allow_simultaneous:
+        return "simultaneous"
+    queued = and_(m.Job.status == "pending", m.Job.assigned_worker.in_([w.name for w in live]))
+    busy = session.scalars(
+        select(m.Job.id)
+        .where(m.Job.template_id == template_id, m.Job.kind == "playbook", or_(m.Job.status == "running", queued))
+        .limit(1)
+    ).first()
+    return "busy" if busy is not None else "free"
 
 
 def _inventory_gateways(session, inventory_id, cache: dict) -> set:

@@ -183,6 +183,7 @@ function TemplateForm({
     inventory_id: template?.inventory_id ?? "",
     credential_id: template?.credential_id ?? "",
     strict_scope: template?.strict_scope ?? false,
+    allow_simultaneous: template?.allow_simultaneous ?? false,
     execution_environment_id: template?.execution_environment_id ?? "",
     limit: template?.limit ?? "all",
     extra_vars: varsText(template?.extra_vars),
@@ -311,6 +312,7 @@ function TemplateForm({
       vault_credential_ids: vaultIds,
       application_credential_ids: appIds,
       strict_scope: form.strict_scope,
+      allow_simultaneous: form.allow_simultaneous,
       execution_environment_id: form.execution_environment_id || null,
       limit: form.limit.trim(),
       prompts,
@@ -705,6 +707,15 @@ function TemplateForm({
                 />
                 <Helper>0: no time limit.</Helper>
               </FormGroup>
+              <div className="glodrik-form-wide">
+                <HelpCheckbox
+                  id="t-simultaneous"
+                  label="Allow simultaneous jobs"
+                  isChecked={form.allow_simultaneous}
+                  onChange={(_e, on) => setForm((f) => ({ ...f, allow_simultaneous: on }))}
+                  help="Jobs of this template may run at the same time, such as for different hosts. Off: a job waits until the one before it is done."
+                />
+              </div>
             </div>
           </Section>
 

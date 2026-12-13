@@ -1483,6 +1483,7 @@ class TemplateIn(In):
     prompts: Prompts = []
     delegate_hosts: list[HostPattern] = []
     strict_scope: bool = False
+    allow_simultaneous: bool = False  # its jobs may run at the same time
     extra_vars: Vars = {}
     # A dynamic survey (survey.check checks it) and the YAML it was made from, for editing.
     survey: dict[str, Any] | None = None
@@ -1510,6 +1511,7 @@ class TemplatePatch(Patch):
     prompts: Prompts | None = None
     delegate_hosts: list[HostPattern] | None = None
     strict_scope: bool | None = None
+    allow_simultaneous: bool | None = None
     extra_vars: Vars | None = None
     survey: dict[str, Any] | None = None  # null: no survey
     survey_source: SurveySource | None = None
@@ -1548,6 +1550,7 @@ class TemplateOut(Out):
     prompts: list[str] = []
     delegate_hosts: list[str]
     strict_scope: bool = False
+    allow_simultaneous: bool = False
     extra_vars: dict[str, Any]
     survey: dict[str, Any] | None = None
     survey_source: str | None = None
@@ -2191,10 +2194,23 @@ WorkerSource = Annotated[str, Field(max_length=1024, pattern=r"^(/|ssh://)[^\s]+
 LIBRARY_MAX = 64  # Library jobs at a time, or versions at once, a worker may be given
 
 
+PARALLEL_MAX = 256  # jobs at a time a worker may be given
+
+
+class WorkerCapacity(BaseModel):
+    """What a worker reports of how many playbook jobs and syncs it runs at a time; locked: set in its environment."""
+
+    cpus: int = Field(ge=1, le=4096)
+    memory_mb: int = Field(ge=1)
+    jobs: int = Field(ge=1)
+    locked: bool = False
+
+
 class WorkerLibrary(BaseModel):
     """What a worker taking syncs reports of its Library capacity; locked: set in its environment."""
 
     cpus: int = Field(ge=1, le=4096)
+    memory_mb: int | None = Field(default=None, ge=1)
     jobs: int = Field(ge=1, le=LIBRARY_MAX)
     threads: int = Field(ge=1, le=LIBRARY_MAX)
     locked: list[Literal["jobs", "threads"]] = []
@@ -2208,6 +2224,7 @@ class HeartbeatIn(In):
     images: list[WorkerImage] | None = Field(default=None, max_length=1000)  # None: not reported
     # Its checks of the gateways the last answer named (None: not reported).
     gateway_checks: list[GatewayCheckIn] | None = Field(default=None, max_length=1000)
+    capacity: WorkerCapacity | None = None
     library: WorkerLibrary | None = None  # a worker taking syncs
 
 
@@ -2218,7 +2235,9 @@ class HeartbeatOut(Out):
     resync: bool
     self_heal: bool
     self_heal_minutes: int
-    library_jobs: int | None = None  # an admin's choice; None: from the CPUs. The worker's environment wins.
+    # An admin's choices; None: from the machine. The worker's environment wins.
+    parallel_jobs: int | None = None
+    library_jobs: int | None = None
     library_threads: int | None = None
     inspect: list[uuid.UUID] = []
     # Where to send OpenTelemetry's signals (the settings page's): {endpoint, headers}; the worker's own OTEL_*
@@ -2493,6 +2512,8 @@ class WorkerOut(Out):
     down_reason: str | None
     self_heal: bool
     self_heal_minutes: int
+    parallel_jobs: int | None
+    capacity: WorkerCapacity | None  # as the worker reports it
     library_jobs: int | None
     library_threads: int | None
     library: WorkerLibrary | None  # as the worker reports it
@@ -2508,7 +2529,9 @@ class WorkerPatch(Patch):
     enabled: bool | None = None
     self_heal: bool | None = None
     self_heal_minutes: int | None = Field(default=None, ge=1, le=1440)
-    # A worker taking syncs: Library jobs at a time, versions each imports at once; null: from its CPUs.
+    # Playbook jobs and syncs at a time; null: from its CPUs and RAM.
+    parallel_jobs: int | None = Field(default=None, ge=1, le=PARALLEL_MAX)
+    # A worker taking syncs: Library jobs at a time, versions each imports at once; null: from its CPUs and RAM.
     library_jobs: int | None = Field(default=None, ge=1, le=LIBRARY_MAX)
     library_threads: int | None = Field(default=None, ge=1, le=LIBRARY_MAX)
 

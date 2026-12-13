@@ -13,15 +13,17 @@ For each job:
    events were sent.
 5. Acknowledge the queue entry.
 
-Library jobs (the entry's kind: library_import, library_sync) run beside the others, up to
-GLODRIK_WORKER_LIBRARY_JOBS at a time, each importing GLODRIK_WORKER_LIBRARY_THREADS versions at once; the other
-jobs run one after another, as before. Entries left from before a restart run one after another too.
+Jobs run in threads: playbook jobs, project and inventory syncs up to GLODRIK_WORKER_PARALLEL_JOBS at a time, and
+beside them Library jobs (the entry's kind: library_import, library_sync) up to GLODRIK_WORKER_LIBRARY_JOBS, each
+importing GLODRIK_WORKER_LIBRARY_THREADS versions at once. A job without a free slot waits in its pool, in order,
+and doesn't hold up the other pool; its queue entry stays unacknowledged, so a restarted worker takes it again.
 
 Settings: GLODRIK_API_URL, GLODRIK_WORKER_TOKEN, GLODRIK_VALKEY_URL,
 GLODRIK_VALKEY_PREFIX (default "glodrik"), GLODRIK_WORKER_NAME (default the
 hostname; set it for several workers on one machine), GLODRIK_WORKER_JOBS
-("all", "syncs" or "playbooks", default "all"), GLODRIK_WORKER_LIBRARY_JOBS and GLODRIK_WORKER_LIBRARY_THREADS
-(library_capacity; an admin may choose them in the UI, the environment wins), plus the runner's container
+("all", "syncs" or "playbooks", default "all"), GLODRIK_WORKER_PARALLEL_JOBS (job_capacity),
+GLODRIK_WORKER_LIBRARY_JOBS and GLODRIK_WORKER_LIBRARY_THREADS (library_capacity; an admin may choose all three in
+the UI, the environment wins), plus the runner's container
 settings and, for git projects,
 GLODRIK_MANAGEMENT_EE, GLODRIK_PROJECT_CACHE, GLODRIK_PROJECT_SOURCE,
 GLODRIK_PROJECT_SSH_KEY and GLODRIK_PROJECT_PULL_TIMEOUT (projects.py). Gateway
@@ -53,7 +55,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Mapping
+from collections import deque
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib import metadata
@@ -266,29 +269,78 @@ def version() -> str:
         return "unknown"
 
 
+# What the defaults plan with, in MB (measured 2026-12-13): the system and Glodrik's services, a job's execution
+# environment with 5 forks and its broker, a Library import (an ansible-doc run), a Library sync's batch of downloads.
+RESERVED_MB, JOB_MB, IMPORT_MB, BATCH_MB = 1536, 512, 150, 256
+CGROUP_MEMORY = Path("/sys/fs/cgroup/memory.max")
+
+
+def memory_mb() -> int:
+    """The machine's RAM, or the worker's container's limit if it's lower."""
+    total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    try:
+        total = min(total, int(CGROUP_MEMORY.read_text()))
+    except OSError, ValueError:  # no cgroup v2, or "max"
+        pass
+    return max(1, total // (1024 * 1024))
+
+
+def _share(memory: int) -> int:
+    """Half of the RAM beside the services, in MB: one for the jobs, one for the Library's."""
+    return max(0, memory - RESERVED_MB) // 2
+
+
+@dataclass
+class JobCapacity:
+    """Playbook jobs, project and inventory syncs at a time; locked: set in the environment."""
+
+    cpus: int
+    memory_mb: int
+    jobs: int
+    locked: bool
+
+
+def job_capacity(
+    env: Mapping[str, str], cpus: int | None = None, memory: int | None = None, chosen: int | None = None
+) -> JobCapacity:
+    """The environment's GLODRIK_WORKER_PARALLEL_JOBS wins, then what an admin chose (the heartbeat's answer), then
+    the machine: a job per 2 CPUs, as many as its RAM takes."""
+    cpus = max(1, cpus or os.process_cpu_count() or 1)
+    memory = memory or memory_mb()
+    env_jobs = _positive(env, "GLODRIK_WORKER_PARALLEL_JOBS")
+    jobs = env_jobs or chosen or max(1, min(cpus // 2, _share(memory) // JOB_MB))
+    return JobCapacity(cpus, memory, jobs, env_jobs is not None)
+
+
 @dataclass
 class LibraryCapacity:
     """Library jobs at a time and versions each imports at once; locked: set in the environment."""
 
     cpus: int
+    memory_mb: int
     jobs: int
     threads: int
     locked: list[str]
 
 
 def library_capacity(
-    env: Mapping[str, str], cpus: int | None = None, chosen: tuple[int | None, int | None] = (None, None)
+    env: Mapping[str, str],
+    cpus: int | None = None,
+    chosen: tuple[int | None, int | None] = (None, None),
+    memory: int | None = None,
 ) -> LibraryCapacity:
     """The environment's GLODRIK_WORKER_LIBRARY_JOBS and _THREADS win, then what an admin chose (the heartbeat's
-    answer), then the CPUs: a job per 4, the CPUs shared among the jobs (an import is an ansible-doc run, one CPU
-    and about 150 MB while it lasts)."""
+    answer), then the machine: a job per 4 CPUs, the CPUs shared among the jobs (an import uses one), as many as its
+    RAM takes."""
     cpus = max(1, cpus or os.process_cpu_count() or 1)
+    memory = memory or memory_mb()
+    share = _share(memory)
     env_jobs = _positive(env, "GLODRIK_WORKER_LIBRARY_JOBS")
     env_threads = _positive(env, "GLODRIK_WORKER_LIBRARY_THREADS")
-    jobs = env_jobs or chosen[0] or max(1, cpus // 4)
-    threads = env_threads or chosen[1] or max(1, cpus // jobs)
+    jobs = env_jobs or chosen[0] or max(1, min(cpus // 4, share // (BATCH_MB + IMPORT_MB)))
+    threads = env_threads or chosen[1] or max(1, min(cpus // jobs, (share // jobs - BATCH_MB) // IMPORT_MB))
     locked = [k for k, v in (("jobs", env_jobs), ("threads", env_threads)) if v]
-    return LibraryCapacity(cpus, jobs, threads, locked)
+    return LibraryCapacity(cpus, memory, jobs, threads, locked)
 
 
 def _positive(env: Mapping[str, str], name: str) -> int | None:
@@ -300,31 +352,48 @@ def _positive(env: Mapping[str, str], name: str) -> int | None:
     return int(value)
 
 
-class Slots:
-    """Up to limit at a time; the limit may change while slots are taken."""
+class Pool:
+    """Runs jobs in threads, up to limit at a time, the others in the order they came; the limit may change while
+    jobs run. Stopped, it starts none of those waiting (their queue entries are still unacknowledged)."""
 
-    def __init__(self, limit: int) -> None:
+    def __init__(self, limit: int, work: Callable[[Any, str], None]) -> None:
         self.cond = threading.Condition()
-        self.limit, self.used = limit, 0
+        self.limit, self.work = limit, work
+        self.used, self.stopped = 0, False
+        self.waiting: deque[tuple[Any, str]] = deque()
 
-    def acquire(self) -> None:
+    def submit(self, entry_id: Any, job_id: str) -> None:
         with self.cond:
-            while self.used >= self.limit:
-                self.cond.wait()
+            self.waiting.append((entry_id, job_id))
+            self._fill()
+
+    def _fill(self) -> None:
+        """Starts what there are free slots for (holding cond)."""
+        while self.waiting and self.used < self.limit and not self.stopped:
+            entry_id, job_id = self.waiting.popleft()
             self.used += 1
+            threading.Thread(target=self._run, args=(entry_id, job_id), name=f"job-{job_id}", daemon=True).start()
 
-    def release(self) -> None:
-        with self.cond:
-            self.used -= 1
-            self.cond.notify_all()
+    def _run(self, entry_id: Any, job_id: str) -> None:
+        try:
+            self.work(entry_id, job_id)
+        finally:
+            with self.cond:
+                self.used -= 1
+                self._fill()
+                self.cond.notify_all()
 
     def resize(self, limit: int) -> None:
         with self.cond:
             self.limit = limit
-            self.cond.notify_all()
+            self._fill()
+
+    def stop(self) -> None:
+        with self.cond:
+            self.stopped = True
 
     def drain(self) -> None:
-        """Waits until none is taken."""
+        """Waits until no job runs."""
         with self.cond:
             while self.used:
                 self.cond.wait()
@@ -350,19 +419,32 @@ class Worker:
         self.stopping = False
         self.env = env or {}
         self.library = library_capacity(self.env)
-        self.library_slots = Slots(self.library.jobs)
+        self.capacity = job_capacity(self.env)
+        self.jobs_pool = Pool(self.capacity.jobs, self._work)
+        self.library_pool = Pool(self.library.jobs, self._work)
         self.running_lock = threading.Lock()
         self.running = 0  # jobs running now, for the heartbeat
+
+    def configure_jobs(self, jobs: int | None) -> bool:
+        """An admin's choice from the heartbeat's answer, applied at once (running jobs go on); the environment
+        still wins. Whether anything changed."""
+        new = job_capacity(self.env, self.capacity.cpus, self.capacity.memory_mb, jobs)
+        if new == self.capacity:
+            return False
+        log.info("jobs: %d at a time", new.jobs)
+        self.capacity = new
+        self.jobs_pool.resize(new.jobs)
+        return True
 
     def configure_library(self, jobs: int | None, threads: int | None) -> bool:
         """An admin's choice from the heartbeat's answer; the environment still wins. A new number of jobs
         applies to the next one taken, new threads to the next job. Whether anything changed."""
-        new = library_capacity(self.env, self.library.cpus, (jobs, threads))
+        new = library_capacity(self.env, self.library.cpus, (jobs, threads), self.library.memory_mb)
         if new == self.library:
             return False
         log.info("library jobs: %d at a time, %d versions each at once", new.jobs, new.threads)
         self.library = new
-        self.library_slots.resize(new.jobs)
+        self.library_pool.resize(new.jobs)
         return True
 
     def _count(self, delta: int) -> None:
@@ -388,8 +470,20 @@ class Worker:
         with telemetry.job(job_id) as outcome:
             self._run_job(job_id, outcome)
 
+    def _start(self, job_id: str) -> bool:
+        """Tells the API the job starts; False: it isn't this worker's to run any more. While the API can't be
+        reached, it's asked again every few seconds: the job would stay assigned to this worker otherwise."""
+        while True:
+            try:
+                return self.api.start(job_id, self.name)
+            except (ApiError, OSError) as e:
+                if self.stopping:
+                    raise
+                log.warning("job %s: couldn't start it: %s; trying again in 5 s", job_id, e)
+                time.sleep(5)
+
     def _run_job(self, job_id: str, outcome: dict) -> None:
-        if not self.api.start(job_id, self.name):
+        if not self._start(job_id):
             outcome["status"] = "skipped"
             log.info("job %s: not pending any more, skipped", job_id)
             return
@@ -515,9 +609,9 @@ class Worker:
 
     def serve(self) -> None:
         self.ensure_group()
-        # Entries this worker read before a crash come first; their jobs are
-        # running or finished by now, so start() refuses them and they're acknowledged.
-        cursor = "0"
+        # Entries this worker read before it ended come first: those that waited for a slot run now; the others' jobs
+        # are running or finished, so start() refuses them and they're acknowledged.
+        cursor: Any = "0"
         while not self.stopping:
             try:
                 resp = self.v.xreadgroup(JOB_GROUP, self.name, {self.queue: cursor}, count=1, block=2000)
@@ -527,35 +621,35 @@ class Worker:
                 time.sleep(5)
                 continue
             entries = resp[0][1] if resp else []
-            if cursor == "0" and not entries:
+            if cursor != ">" and not entries:
                 cursor = ">"
                 continue
             for entry_id, fields in entries:
-                job_id = fields[b"job_id"].decode()
-                if cursor == ">" and fields.get(b"kind", b"").startswith(b"library_"):
-                    self.library_slots.acquire()  # waits for a free slot, so the queue isn't read ahead
-                    self._count(1)
-                    threading.Thread(
-                        target=self._run_library, args=(entry_id, job_id), name=f"job-{job_id}", daemon=True
-                    ).start()
-                    continue
-                self._count(1)
-                try:
-                    self.run_job(job_id)
-                finally:
-                    self._count(-1)
-                self.v.xack(self.queue, JOB_GROUP, entry_id)
-        self.library_slots.drain()  # Library jobs still running finish first
+                if cursor != ">":
+                    cursor = entry_id  # the next one left; this one is acknowledged only when its job is done
+                library = fields.get(b"kind", b"").startswith(b"library_")
+                (self.library_pool if library else self.jobs_pool).submit(entry_id, fields[b"job_id"].decode())
+        for pool in (self.jobs_pool, self.library_pool):
+            pool.stop()
+        for pool in (self.jobs_pool, self.library_pool):
+            pool.drain()  # running jobs finish first
 
-    def _run_library(self, entry_id, job_id: str) -> None:
+    def _work(self, entry_id: Any, job_id: str) -> None:
+        self._count(1)
         try:
             self.run_job(job_id)
-            self.v.xack(self.queue, JOB_GROUP, entry_id)
+            self._ack(entry_id, job_id)
         except Exception:
-            log.exception("job %s: the library job broke", job_id)
+            log.exception("job %s: the job broke", job_id)
         finally:
             self._count(-1)
-            self.library_slots.release()
+
+    def _ack(self, entry_id: Any, job_id: str) -> None:
+        try:
+            self.v.xack(self.queue, JOB_GROUP, entry_id)
+        except (valkey.exceptions.ConnectionError, valkey.exceptions.TimeoutError) as e:
+            # Left unacknowledged: after a restart, the API refuses to start the job again.
+            log.warning("job %s: couldn't acknowledge it: %s", job_id, e)
 
 
 class Heartbeat(threading.Thread):
@@ -589,9 +683,18 @@ class Heartbeat(threading.Thread):
         if w.role in LIBRARY_ROLES:
             fields["library"] = asdict(w.library)
         answer = w.api.heartbeat(
-            w.name, role=w.role, source=projects.own_source(), version=version(), running=w.running, **fields
+            w.name,
+            role=w.role,
+            source=projects.own_source(),
+            version=version(),
+            running=w.running,
+            capacity=asdict(w.capacity),
+            **fields,
         )
-        if w.role in LIBRARY_ROLES and w.configure_library(answer.get("library_jobs"), answer.get("library_threads")):
+        changed = w.configure_jobs(answer.get("parallel_jobs"))
+        if w.role in LIBRARY_ROLES:
+            changed |= w.configure_library(answer.get("library_jobs"), answer.get("library_threads"))
+        if changed:
             # Report the new capacity right away, not a heartbeat later.
             w.api.heartbeat(
                 w.name,
@@ -599,7 +702,8 @@ class Heartbeat(threading.Thread):
                 source=projects.own_source(),
                 version=version(),
                 running=w.running,
-                library=asdict(w.library),
+                capacity=asdict(w.capacity),
+                **({"library": asdict(w.library)} if w.role in LIBRARY_ROLES else {}),
             )
         telemetry.follow(answer.get("telemetry"))  # the settings page's OTLP endpoint
         self.checker.targets = answer.get("gateways") or []
@@ -961,15 +1065,16 @@ def main() -> None:
         Cleanup(worker, cleanup_interval).start()
 
     def stop(_signum, _frame):
-        log.info("stopping after the current job")
+        log.info("stopping after the running jobs")
         worker.stopping = True
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     log.info(
-        "worker %s (%s) waiting for jobs; library jobs: %d at a time, %d versions each at once",
+        "worker %s (%s) waiting for jobs: %d at a time; library jobs: %d at a time, %d versions each at once",
         worker.name,
         worker.role,
+        worker.capacity.jobs,
         worker.library.jobs,
         worker.library.threads,
     )
