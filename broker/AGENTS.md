@@ -17,7 +17,7 @@ Adds to the [repository's rules](../AGENTS.md). What the broker does, its files 
 
 ```sh
 .venv/bin/pytest                                  # unit tests with a fake ssh
-mypy                                              # mypy from requirements-lint.txt, config in pyproject.toml
+mypy --python-executable .venv/bin/python         # mypy from requirements-lint.txt, config in pyproject.toml
 podman build -t localhost/glodrik-broker:test -f broker/Containerfile .   # from the repository's root
 ```
 
