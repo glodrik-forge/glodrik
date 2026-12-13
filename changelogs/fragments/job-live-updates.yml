@@ -1,9 +1,0 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-minor_changes:
-  - The page of a running job shows "Live updates", as the other pages do. A click pauses its output, status and
-    results, another catches up.
-  - A collection's or role's page in the Library refreshes itself on all tabs that show its versions, and shows
-    "Live updates" there.
-...

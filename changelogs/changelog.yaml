@@ -219,3 +219,216 @@ releases:
     - demo-data.yml
     - issue-templates.yml
     release_date: '2026-12-07'
+  0.2.0rc1:
+    changes:
+      breaking_changes:
+      - A launch, relaunch or schedule changes only what the template prompts for,
+        and the API refuses anything else. This includes the limit and extra variables,
+        which any launch could set before. Templates whose schedules set a limit or
+        extra variables get those prompts. With a survey, extra variables at launch
+        need the prompt instead of edit on the template.
+      - A template's limit is required and never empty; ``all`` runs on every host.
+        Templates without one get ``all``.
+      - Glodrik's database runs on PostgreSQL 19 instead of 18. PostgreSQL 19 can't
+        open an 18 database, so before updating a Podman install, save the database
+        with ``pg_dump`` and put it back afterwards, as the install guide's "Update"
+        section describes; without that, ``glodrik-postgres`` doesn't start after
+        the update.
+      - The Podman install is an Ansible playbook now (``install/podman/playbook.yml``),
+        run from any machine with ``ansible-core`` over SSH or on the Glodrik machine
+        itself; ``setup.sh`` is gone. It also creates the user ``glodrik``, enables
+        lingering and opens port 8443. An install made with ``setup.sh`` is updated
+        by the playbook as it is, with its secrets and data. See the install guide.
+      - The installer comes as a tarball with each release (``glodrik-installer-<version>.tar.gz``),
+        instead of a git checkout, and installs that release's images instead of ``latest``;
+        nginx is pinned to version 1. Its ``images.txt`` lists the images to mirror
+        into a registry without internet access. An installer older than the installed
+        Glodrik stops before it changes anything.
+      - The worker's container needs other settings, which the Podman install's Quadlet
+        has (SELinux type ``container_engine_t``, ``unmask=ALL``, ``/dev/net/tun``,
+        the volume ``glodrik-worker``). Its images are in that volume, not on the
+        host; an image built on the host goes in with ``podman save IMAGE | podman
+        exec -i glodrik-worker podman load``. The installer moves the projects' clones
+        from ``~/.local/share/glodrik/projects`` into the volume and leaves the old
+        directory as ``projects.moved``, which can then be removed. Glodrik no longer
+        needs ``podman.socket``.
+      bugfixes:
+      - The demo templates failed with "needs ssh_private_key or password", as the
+        demo credential had neither. It gets a random password now; run ``python -m
+        glodrik_api demo-data`` again to repair demo data loaded before.
+      - When podman can't start a job's, a sync's or a Library job's container, the
+        error shows podman's own message, such as a missing image or a registry it
+        can't reach, instead of only its exit status.
+      - Workers pull the connection broker's and the management EE's images again
+        when they are missing, for example after ``podman image prune -a``; before,
+        every job and sync failed with podman exit status 125.
+      major_changes:
+      - Glodrik automates Windows hosts, over WinRM (Ansible's ``psrp`` and ``winrm``
+        connections) or SSH, also behind gateways. Logins can use Negotiate, Kerberos,
+        NTLM, CredSSP, Basic or a client certificate over WinRM, and a key or a password
+        over SSH. As with SSH, the execution environment never gets the login.
+      - Namespaces have icons, shown beside them and their collections and roles.
+        Editors upload PNG, JPEG, GIF, WebP or SVG images of up to 512 KB; syncs copy
+        the icons of the namespaces they fill from the remote source, unless one was
+        uploaded. The Library's Galaxy API lists namespaces with their icons, so another
+        Glodrik's sync copies them too.
+      - Prompt on launch. A template lets a launch choose its inventory, machine credential,
+        vault credentials, application credentials, execution environment, branch,
+        limit or extra variables instead of its own; the launch dialog asks for them
+        before the survey. Choosing something other than the template's needs use
+        on it. Schedules store their choices for the template's prompts, and a relaunch
+        reuses the job's.
+      - Remote sources copy collections from other Galaxy servers (galaxy.ansible.com,
+        Automation Hub, another Glodrik) into the Library, with version ranges, a
+        version pattern, the latest versions only, an ansible-core version and dependencies.
+        A sync is a job; it removes the versions it brought that the filters no longer
+        pick, and keeps those the server no longer lists.
+      - Standalone roles in the Library, installed with ``ansible-galaxy role install``
+        with the roles they depend on. Editors upload a role's tarball with its name
+        and version, remote sources copy roles from galaxy.ansible.com or another
+        Glodrik; roles have their own list and pages with the README, argument specs,
+        dependencies and versions. The list of roles also shows the roles in collections,
+        each opening in its collection's contents.
+      - The Library, each organization's own Galaxy server for collections. Namespaces
+        belong to a team or the organization; editors publish with ``ansible-galaxy
+        collection publish`` or upload in the UI, and an import job checks each version
+        in the management EE without network and reads its README, contents and documentation.
+        ``ansible-galaxy`` installs with a personal API token; collection pages show
+        the README, contents with their documentation, dependencies, versions, the
+        import log and the projects that installed them.
+      minor_changes:
+      - A collection's or role's page in the Library refreshes itself on all tabs
+        that show its versions, and shows "Live updates" there.
+      - A host's port is optional. Without one it comes from its groups or credential,
+        else the connection's default. Hosts with port 22 have none after the update.
+      - 'A job''s output shows a task result''s message with its line breaks when
+        you click its line, such as a failed task''s ``"msg": "first\nsecond"``; another
+        click shows it as one line again.'
+      - 'A job''s output shows task results in their colours, as the results'' badges
+        do: ok green, changed amber, failed red, unreachable dark red, skipped blue
+        and ignored teal; warnings amber and errors red. The recap colours each count
+        above 0 and each host by its worst result. Jobs that already ran show their
+        colours too.'
+      - A worker runs several playbook jobs, project syncs and inventory syncs at
+        the same time; before, one long job held up all others. How many follows the
+        machine (one per 2 CPUs, fewer if it's short of RAM) and can be changed under
+        Topology, Workers, or with ``GLODRIK_WORKER_PARALLEL_JOBS``. Library jobs
+        keep slots of their own and no longer hold up other jobs.
+      - An SSH key that has a passphrase can't be saved in a credential without it.
+      - 'Hosts, groups and inventories may set ``ansible_connection: local``, from
+        a source or by hand; such a host runs in the execution environment. Other
+        values of Glodrik''s connection variables are still refused.'
+      - Inventories, groups and hosts can set ``ansible_connection`` to ``ssh``, ``psrp``
+        or ``winrm``, and Ansible's variables for these connections except logins.
+      - 'Inventory syncs render addresses and ports that are templates of the host''s
+        own variables, such as ``ansible_host: "{{ qemu_vm_ip }}"`` with ``qemu_vm_ip``
+        in ``host_vars``, as Ansible does on the command line; before, such an address
+        was left out with a warning. One that can''t be rendered, such as one with
+        an undefined variable, is still left out, with the reason in the sync''s output.'
+      - Jobs of the same template run one after another unless the template has "Allow
+        simultaneous jobs", also with several workers.
+      - Machine credentials have a platform, Unix or Windows, and optional connection
+        settings such as the login method, protocol and port. Variables of inventories,
+        groups and hosts win over them.
+      - Machine credentials take SSH keys with a passphrase, as source control credentials
+        do. If the passphrase is wrong, the job gets a warning that names the credential,
+        and only the hosts that need the key fail.
+      - Organizations and teams have a default execution environment (Organization,
+        Defaults). Templates no longer need one of their own; without one they run
+        in their team's default, else the organization's, else Glodrik's management
+        EE. Changing a default applies to the next job of every template that uses
+        it. Existing templates keep theirs.
+      - READMEs show like on GitHub, as far as they can without HTML or images from
+        elsewhere, with tables with or without outer pipes, nested lists, indented
+        code and ``:emoji:`` shortcodes; badges and images show their alt text, HTML
+        tags are dropped.
+      - The Library is the first entry of a new organization's Galaxy servers, and
+        existing organizations get it in front of theirs; project syncs and CLI test
+        runs install from it with a token of their own that sees what the project's
+        owner may use.
+      - The backend and the worker use OpenTelemetry 1.46 (instrumentations 0.67b1).
+        Python's logging goes to OTLP through the new package ``opentelemetry-instrumentation-logging``,
+        and Glodrik no longer uses the modules OpenTelemetry deprecated in 1.46. What
+        is exported doesn't change.
+      - The credential type "Galaxy / Automation Hub" is now called "Galaxy / Automation
+        Hub / Library", as it's also the one for another Glodrik's Library.
+      - The defaults for Library jobs and the versions they import at once follow
+        the worker's RAM as well as its CPUs.
+      - The installer also sets up gateways (inventory group ``glodrik_gateways``),
+        with Glodrik's user CA and port 2222 open only for Glodrik's machine. It registers
+        them in Glodrik (``glodrik_gateway_register``), and stops for a gateway on
+        Glodrik's own machine, which Glodrik's containers can't reach.
+      - The installer updates the database also when only its version is behind, for
+        example after restoring a backup.
+      - The installer's ``inventory.yml.example`` has the common settings (name, port,
+        user, image registries) and a gateway to uncomment.
+      - The management execution environment has ``pypsrp`` and ``pywinrm``. Your
+        own execution environments need them for Windows hosts over WinRM.
+      - The organization's tab "Default credentials" is now called "Defaults".
+      - The page of a running job shows "Live updates", as the other pages do. A click
+        pauses its output, status and results, another catches up.
+      - The settings page has the largest Library upload (``GLODRIK_LIBRARY_MAX_MB``,
+        default 100); ``GLODRIK_LIBRARY_DIR`` is where the tarballs are kept. The
+        Podman installer adds the volume ``glodrik-library``.
+      - "Updated the backend's Python packages: fastapi 0.165.1 \u2192 0.168.0, idna
+        3.21 \u2192 3.22, opentelemetry-api 1.45.3 \u2192 1.46.1, opentelemetry-exporter-http-transport
+        0.66b3 \u2192 0.67b1, opentelemetry-exporter-otlp-common 0.66b3 \u2192 0.67b1,
+        opentelemetry-exporter-otlp-proto-common 1.45.3 \u2192 1.46.1, opentelemetry-exporter-otlp-proto-http
+        1.45.3 \u2192 1.46.1, opentelemetry-instrumentation 0.66b3 \u2192 0.67b1,
+        opentelemetry-instrumentation-asgi 0.66b3 \u2192 0.67b1, opentelemetry-instrumentation-fastapi
+        0.66b3 \u2192 0.67b1, opentelemetry-instrumentation-logging 0.67b1 (new),
+        opentelemetry-instrumentation-system-metrics 0.66b3 \u2192 0.67b1, opentelemetry-proto
+        1.45.3 \u2192 1.46.1, opentelemetry-sdk 1.45.3 \u2192 1.46.1, opentelemetry-semantic-conventions
+        0.66b3 \u2192 0.67b1, opentelemetry-util-http 0.66b3 \u2192 0.67b1, protobuf
+        7.36.2 \u2192 7.37.0, psycopg 3.3.9 \u2192 3.3.10, psycopg-binary 3.3.9 \u2192
+        3.3.10, sqlalchemy 2.1.9 \u2192 2.1.10, uvicorn 0.55.0 \u2192 0.56.0."
+      - "Updated the management execution environment's Python packages: boto3 1.44.18
+        \u2192 1.44.22, pypsrp 0.9.1 (new), pywinrm 0.5.0 (new)."
+      - "Updated the management execution environment's collections: checkmk.general
+        8.6.1 \u2192 8.6.2."
+      - "Updated the web UI's packages: @fontsource-variable/inter 5.3.0 \u2192 5.3.1,
+        @fontsource-variable/jetbrains-mono 5.3.0 \u2192 5.3.1, gemoji 8.1.0 (new),
+        react-router 8.5.3 \u2192 8.5.4."
+      - "Updated the worker's Python packages: idna 3.21 \u2192 3.22, opentelemetry-api
+        1.45.3 \u2192 1.46.1, opentelemetry-exporter-http-transport 0.66b3 \u2192
+        0.67b1, opentelemetry-exporter-otlp-common 0.66b3 \u2192 0.67b1, opentelemetry-exporter-otlp-proto-common
+        1.45.3 \u2192 1.46.1, opentelemetry-exporter-otlp-proto-http 1.45.3 \u2192
+        1.46.1, opentelemetry-instrumentation 0.66b3 \u2192 0.67b1, opentelemetry-instrumentation-logging
+        0.67b1 (new), opentelemetry-instrumentation-system-metrics 0.66b3 \u2192 0.67b1,
+        opentelemetry-proto 1.45.3 \u2192 1.46.1, opentelemetry-sdk 1.45.3 \u2192
+        1.46.1, opentelemetry-semantic-conventions 0.66b3 \u2192 0.67b1, protobuf
+        7.36.2 \u2192 7.37.0."
+      - Workers run Library jobs beside their other jobs, several at a time (``GLODRIK_WORKER_LIBRARY_JOBS``),
+        and each downloads and imports several versions at once (``GLODRIK_WORKER_LIBRARY_THREADS``);
+        both default to what the worker's CPUs allow and can be set per worker in
+        Topology, where the environment variables win.
+      security_fixes:
+      - A Galaxy remote source with a credential syncs from the credential's server
+        and has no URL of its own. Before, it used its own URL, so whoever could use
+        a Galaxy credential could send its token to another server. Existing sources
+        with a credential now sync from the credential's server.
+      - The worker no longer uses the host's podman socket. It starts the jobs' containers
+        with its own rootless podman, inside its container, so whoever takes over
+        the worker can no longer control the other services' containers or read the
+        secret key.
+    fragments:
+    - ansible-installer.yml
+    - colored-job-output.yml
+    - default-execution-environment.yml
+    - demo-credential.yml
+    - dependencies.yml
+    - galaxy-source-credential-url.yml
+    - inventory-local-templated-addresses.yml
+    - job-live-updates.yml
+    - library-credential-name.yml
+    - library.yml
+    - machine-key-passphrase.yml
+    - opentelemetry-1.46.yml
+    - parallel-jobs.yml
+    - postgresql-19.yml
+    - prompt-on-launch.yml
+    - readable-task-errors.yml
+    - windows-hosts.yml
+    - worker-own-podman.yml
+    - worker-pulls-own-images.yml
+    release_date: '2026-12-13'
