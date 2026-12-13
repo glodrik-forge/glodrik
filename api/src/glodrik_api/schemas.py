@@ -309,6 +309,8 @@ class OrganizationPatch(Patch):
     default_credential_id: uuid.UUID | None = None
     # Vault credentials for every job of the organization, each vault ID once (docs: design/vault.md).
     default_vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)
+    # What templates run in that have no execution environment of their own or their team's (null: the built-in one).
+    default_execution_environment_id: uuid.UUID | None = None
 
 
 # What the signed-in user may do with an object: view, use, run, edit, admin (access.py).
@@ -322,6 +324,7 @@ class OrganizationOut(Out):
     galaxy_credential_ids: list[uuid.UUID | Literal["library"]] = []
     default_credential_id: uuid.UUID | None = None
     default_vault_credential_ids: list[uuid.UUID] = []
+    default_execution_environment_id: uuid.UUID | None = None
     created_at: datetime
     access: Access = []
 
@@ -355,6 +358,8 @@ class TeamPatch(Patch):
     default_credential_id: uuid.UUID | None = None
     # Vault credentials for the team's jobs, before the organization's of the same vault ID.
     default_vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)
+    # What the team's templates without an execution environment of their own run in (null: the organization's).
+    default_execution_environment_id: uuid.UUID | None = None
 
 
 class TeamOut(Out):
@@ -364,6 +369,7 @@ class TeamOut(Out):
     description: str
     default_credential_id: uuid.UUID | None = None
     default_vault_credential_ids: list[uuid.UUID] = []
+    default_execution_environment_id: uuid.UUID | None = None
     created_at: datetime
     access: Access = []
 
@@ -1030,13 +1036,13 @@ class InventoryUsage(BaseModel):
 class EnvironmentUse(BaseModel):
     id: uuid.UUID
     name: str
-    kind: str  # template or inventory_source
+    kind: str  # template or inventory_source; organization or team: as their default
     inventory_id: uuid.UUID | None = None  # an inventory source's
 
 
 class EnvironmentUsage(BaseModel):
     uses: list[EnvironmentUse]
-    hidden: int = 0  # templates and inventory sources the user can't see
+    hidden: int = 0  # places the user can't see
 
 
 class InspectionIn(In):
@@ -1470,7 +1476,9 @@ class TemplateIn(In):
     vault_credential_ids: list[uuid.UUID] = Field(default=[], max_length=VAULTS_MAX)
     # Application credentials (environment, netbox): their variables and files in the job's environment.
     application_credential_ids: list[uuid.UUID] = Field(default=[], max_length=APPLICATION_CREDENTIALS_MAX)
-    execution_environment_id: uuid.UUID
+    execution_environment_id: uuid.UUID | None = (
+        None  # None: the team's default, the organization's or the built-in one
+    )
     limit: Limit
     prompts: Prompts = []
     delegate_hosts: list[HostPattern] = []
@@ -1531,8 +1539,11 @@ class TemplateOut(Out):
     credential_id: uuid.UUID | None = None
     vault_credential_ids: list[uuid.UUID] = []
     application_credential_ids: list[uuid.UUID] = []
-    execution_environment_id: uuid.UUID
-    ee_image: str  # the execution environment's image
+    execution_environment_id: uuid.UUID | None = None  # its own; None: a default
+    # What it runs in, and where that's set.
+    effective_execution_environment_id: uuid.UUID | None = None
+    execution_environment_from: Literal["template", "team", "organization", "built_in"] | None = None
+    ee_image: str | None  # the effective execution environment's image
     limit: str
     prompts: list[str] = []
     delegate_hosts: list[str]

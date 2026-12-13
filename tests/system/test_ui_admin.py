@@ -913,7 +913,7 @@ def test_api_tokens(page, ui, api):
 
 
 def test_default_credentials(page, ui, api, resources):
-    """The organization's Default credentials tab: the organization first, then its teams (a team's credential greyed
+    """The organization's Defaults tab: the organization first, then its teams (a team's credential greyed
     out with why in the organization's menu); a team's default machine
     and vault credentials set with the row's Edit, the organization's default vault credentials of other vault IDs
     beside them; a template of the team shows the defaults its jobs also get."""
@@ -963,12 +963,12 @@ def test_default_credentials(page, ui, api, resources):
     )
     try:
         page.goto(f"{ui}/organization?tab=credentials")
-        table = page.locator('table[aria-label="Default credentials"] tbody tr')
+        table = page.locator('table[aria-label="Defaults"] tbody tr')
         expect(table.first).to_contain_text("Organization")
         expect(table.first).to_contain_text(f"org-vault-{n}")
         # A team's credential is greyed out for the organization, with why.
         table.first.get_by_label(re.compile(r"^Edit ")).first.click()
-        dialog = page.get_by_role("dialog", name="Default credentials")
+        dialog = page.get_by_role("dialog", name="Defaults")
         dialog.locator("#default-credential").click()
         option = page.get_by_role("option", name=re.compile(f"default-{n}"))
         expect(option).to_be_disabled()
@@ -978,10 +978,9 @@ def test_default_credentials(page, ui, api, resources):
         expect(dialog).to_have_count(0)
         page.get_by_label("Find a team").fill(team)
         expect(table).to_have_count(1)
-        expect(row(page, team)).to_contain_text("None: the organization's")
         expect(row(page, team)).to_contain_text(f"org-vault-{n} (the organization's)")
         row_action(page, team, "Edit")
-        dialog = page.get_by_role("dialog", name="Default credentials")
+        dialog = page.get_by_role("dialog", name="Defaults")
         dialog.locator("#default-credential").click()
         page.get_by_role("option", name=re.compile(f"default-{n}")).click()
         choose(page, "default-vault", f"team-vault-{n}: prod ({team})")
@@ -1005,6 +1004,55 @@ def test_default_credentials(page, ui, api, resources):
         api.call("PATCH", f"/organizations/{org}", {"default_vault_credential_ids": before})
         for c in (cred, vault, org_vault):
             api.call("DELETE", f"/credentials/{c['id']}")
+
+
+def test_default_execution_environment(page, ui, api, resources):
+    """A team's default execution environment, set with the Defaults tab's Edit: a new template has the default chosen
+    already, its page says where the environment comes from, and the environment's page lists the team as a use."""
+    n, team = resources["n"], resources["team"]
+    ee = api.call(
+        "POST",
+        "/execution-environments",
+        {"name": f"team-ee-{n}", "image": f"localhost/team-ee-{n}:1", "pull": "never", "team_id": resources["team_id"]},
+    )
+    template = None
+    try:
+        page.goto(f"{ui}/organization?tab=credentials")
+        page.get_by_label("Find a team").fill(team)
+        row_action(page, team, "Edit")
+        dialog = page.get_by_role("dialog", name="Defaults")
+        expect(dialog.locator("#default-ee")).to_contain_text("None:")
+        choose(page, "default-ee", f"team-ee-{n} ({team})")
+        dialog.get_by_role("button", name="Save").click()
+        expect(dialog).to_have_count(0)
+        expect(row(page, team)).to_contain_text(f"team-ee-{n}")
+
+        template = api.call(
+            "POST",
+            "/templates",
+            {
+                "name": f"Default EE {n}",
+                "team_id": resources["team_id"],
+                "project_id": resources["project_id"],
+                "playbook": "hello.yml",
+                "limit": "all",
+                "inventory_id": resources["inventory_id"],
+            },
+        )
+        page.goto(f"{ui}/templates/{template['id']}/edit")
+        expect(page.locator("#t-ee")).to_contain_text(f"Default: team-ee-{n} (the team's)")
+        page.goto(f"{ui}/templates/{template['id']}")
+        expect(page.get_by_role("main")).to_contain_text(f"localhost/team-ee-{n}:1 (the team's)")
+
+        page.goto(f"{ui}/environments/{ee['id']}")
+        used = page.get_by_role("grid", name="Used by")
+        expect(used).to_contain_text(team)
+        expect(used).to_contain_text("Team default")
+    finally:
+        if template:
+            api.call("DELETE", f"/templates/{template['id']}")
+        api.call("PATCH", f"/teams/{resources['team_id']}", {"default_execution_environment_id": None})
+        api.call("DELETE", f"/execution-environments/{ee['id']}")
 
 
 def test_source_vault_credentials(page, ui, api, resources):

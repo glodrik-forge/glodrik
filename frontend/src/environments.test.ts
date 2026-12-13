@@ -5,6 +5,7 @@ import type { ExecutionEnvironment } from "./api";
 import {
   coreMinor,
   coreVersions,
+  environmentDefault,
   IMAGE,
   registryHost,
   registryOf,
@@ -84,5 +85,19 @@ describe("environments", () => {
     ];
     expect(coreMinor(ees[2]!)).toBe("2.18");
     expect(coreVersions(ees)).toEqual(["2.18", "2.16", "2.9", "Not inspected"]);
+  });
+});
+
+describe("environmentDefault", () => {
+  const ees = [
+    { id: "b", built_in: true, organization_id: "o" },
+    { id: "x", built_in: true, organization_id: "other" },
+  ] as ExecutionEnvironment[];
+  const at = (id: string | null) => ({ id: "o", default_execution_environment_id: id });
+  it("is the team's, else the organization's, else the built-in one", () => {
+    expect(environmentDefault(at("t"), at("o1"), ees)).toEqual({ id: "t", from: "team" });
+    expect(environmentDefault(at(null), at("o1"), ees)).toEqual({ id: "o1", from: "organization" });
+    expect(environmentDefault(null, at(null), ees)).toEqual({ id: "b", from: "built_in" });
+    expect(environmentDefault(null, at(null), undefined)).toBeNull();
   });
 });

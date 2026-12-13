@@ -13,6 +13,7 @@ const org = (id: string, name: string) => ({
   galaxy_credential_ids: [],
   default_credential_id: null,
   default_vault_credential_ids: [],
+  default_execution_environment_id: null,
 });
 const team = (id: string, organization_id: string, name: string) => ({
   id,
@@ -22,6 +23,7 @@ const team = (id: string, organization_id: string, name: string) => ({
   access: [],
   default_credential_id: null,
   default_vault_credential_ids: [],
+  default_execution_environment_id: null,
 });
 
 describe("makeOwners", () => {

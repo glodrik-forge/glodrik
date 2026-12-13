@@ -50,7 +50,7 @@ import { PermissionsView } from "../components/Permissions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
-import { inspecting, PULL_HELP, registryOf } from "../environments";
+import { environmentUseLink, inspecting, PULL_HELP, registryOf, USE_LABELS } from "../environments";
 import { useOwners } from "../owners";
 import { DeleteEnvironmentModal } from "./Environments";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
@@ -412,7 +412,7 @@ function Workers({ ee, workers }: { ee: ExecutionEnvironment; workers?: Environm
   );
 }
 
-/** The templates and inventory sources that run in it; those the user can't see are counted. */
+/** The templates and inventory sources that run in it, and whose default it is; those the user can't see are counted. */
 function UsedBy({ usage, error }: { usage?: EnvironmentUsage; error: string | null }) {
   const uses = usage?.uses ?? [];
   const { sorted, th } = useSort(uses, {
@@ -437,22 +437,14 @@ function UsedBy({ usage, error }: { usage?: EnvironmentUsage; error: string | nu
                 {sorted.map((u) => (
                   <Tr key={`${u.kind}:${u.id}`}>
                     <Td dataLabel="Where">
-                      {u.kind === "template" ? (
-                        <KindLink kind="template" to={`/templates/${u.id}`}>
-                          {u.name}
-                        </KindLink>
-                      ) : (
-                        <KindLink
-                          kind="inventory"
-                          to={`/inventories/${u.inventory_id}?tab=sources`}
-                        >
-                          {u.name}
-                        </KindLink>
-                      )}
+                      <KindLink
+                        kind={u.kind === "inventory_source" ? "inventory" : u.kind}
+                        to={environmentUseLink(u)}
+                      >
+                        {u.name}
+                      </KindLink>
                     </Td>
-                    <Td dataLabel="Kind">
-                      {u.kind === "template" ? "Template" : "Inventory source"}
-                    </Td>
+                    <Td dataLabel="Kind">{USE_LABELS[u.kind]}</Td>
                   </Tr>
                 ))}
               </Tbody>

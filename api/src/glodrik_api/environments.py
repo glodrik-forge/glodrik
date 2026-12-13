@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Execution environments (docs: design/execution-environments.md): the images jobs run in, as objects owned by
-an organization or a team like credentials. Templates, inventory sources and test runs pick one (use on it).
+an organization or a team like credentials. Templates, inventory sources and test runs pick one (use on it);
+templates without one run in their team's default, else the organization's, else the built-in one.
 
 Workers pull an image as its pull policy says ("missing", "always", "never"), logging in with its registry
 credential (kind "registry"). Inspections: a worker that runs playbooks pulls the image (as for a job) and runs
@@ -148,13 +149,18 @@ def _registry(session, acc, ee: m.ExecutionEnvironment, current: uuid.UUID | Non
 def list_environments(
     session: SessionDep, acc: AccessDep, organization: uuid.UUID | None = None, team: uuid.UUID | None = None
 ):
-    """With use_count: how many templates and inventory sources use each (the list's Usage chart; unused ones can be
-    deleted)."""
+    """With use_count: how many templates and inventory sources use each, and organizations and teams as their default
+    (the list's Usage chart; unused ones can be deleted)."""
     from .routes import _list_owned
 
     ees = _list_owned(session, acc, "execution_environment", organization, team)
     counts: dict[uuid.UUID, int] = {}
-    for col in (m.Template.execution_environment_id, m.InventorySource.execution_environment_id):
+    for col in (
+        m.Template.execution_environment_id,
+        m.InventorySource.execution_environment_id,
+        m.Team.default_execution_environment_id,
+        m.Organization.default_execution_environment_id,
+    ):
         for eid, n in session.execute(select(col, func.count()).where(col.in_([e.id for e in ees])).group_by(col)):
             if eid is not None:
                 counts[eid] = counts.get(eid, 0) + n
@@ -220,7 +226,9 @@ def delete_environment(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     from .routes import delete
 
     return delete(
-        session, _changeable(_environment(session, acc, id, EDIT)), "still in use by templates or inventory sources"
+        session,
+        _changeable(_environment(session, acc, id, EDIT)),
+        "still in use by templates or inventory sources, or as a default",
     )
 
 
@@ -252,11 +260,22 @@ def environment_workers(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 @user.get("/execution-environments/{id}/usage", response_model=s.EnvironmentUsage)
 def environment_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    """The templates and inventory sources that use it: those the user can see, and how many others there are. While
-    any does, it can't be deleted."""
+    """The organization and teams whose default it is, and the templates and inventory sources that choose it: those
+    the user can see, and how many others there are. While there are any, it can't be deleted."""
     ee = _environment(session, acc, id, VIEW)
     uses: list[s.EnvironmentUse] = []
     hidden = 0
+    Org, T = m.Organization, m.Team
+    for o in session.scalars(select(Org).where(Org.default_execution_environment_id == ee.id)):
+        if acc.sees_org(o.id):
+            uses.append(s.EnvironmentUse(id=o.id, name=o.name, kind="organization"))
+        else:
+            hidden += 1
+    for team in session.scalars(select(T).where(T.default_execution_environment_id == ee.id).order_by(T.name)):
+        if acc.sees_team(team.id):
+            uses.append(s.EnvironmentUse(id=team.id, name=team.name, kind="team"))
+        else:
+            hidden += 1
     for t in session.scalars(
         select(m.Template).where(m.Template.execution_environment_id == ee.id).order_by(m.Template.name)
     ):

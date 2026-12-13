@@ -90,7 +90,8 @@ export function promptValues(
     credential_id: c.credential_id ?? t.credential_id ?? "",
     vault_credential_ids: c.vault_credential_ids ?? t.vault_credential_ids,
     application_credential_ids: c.application_credential_ids ?? t.application_credential_ids,
-    execution_environment_id: c.execution_environment_id ?? t.execution_environment_id,
+    execution_environment_id:
+      c.execution_environment_id ?? t.effective_execution_environment_id ?? "",
     branch: c.branch ?? t.branch ?? "",
     limit: stored?.limit ?? t.limit,
     extra_vars: stored && Object.keys(stored.extra_vars).length ? varsText(stored.extra_vars) : "",
@@ -122,7 +123,7 @@ export function promptBody(t: Template, v: PromptValues, changed = false) {
     ...(has("application_credentials", "application_credential_ids")
       ? { application_credential_ids: v.application_credential_ids }
       : {}),
-    ...(has("execution_environment", "execution_environment_id")
+    ...(has("execution_environment", "execution_environment_id") && v.execution_environment_id
       ? { execution_environment_id: v.execution_environment_id }
       : {}),
     ...(has("branch", "branch") && v.branch.trim() ? { branch: v.branch.trim() } : {}),
@@ -241,7 +242,7 @@ export function PromptFields({
             id={id("ee")}
             value={v.execution_environment_id}
             onChange={(x) => set("execution_environment_id", x)}
-            options={usable(ees.data ?? [], t.execution_environment_id).map((x) => ({
+            options={usable(ees.data ?? [], t.effective_execution_environment_id).map((x) => ({
               value: x.id,
               label: environmentLabel(x, owners),
             }))}

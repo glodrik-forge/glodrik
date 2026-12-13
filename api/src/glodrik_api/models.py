@@ -118,6 +118,19 @@ class Organization(Base):
     default_vault_credentials: Mapped[list[Credential]] = relationship(
         secondary="organization_vault_credentials", order_by="Credential.name"
     )
+    # What templates without an execution environment of their own or their team's run in (None: the built-in one).
+    default_execution_environment_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("execution_environments.id", ondelete="RESTRICT", use_alter=True), index=True
+    )
+    default_execution_environment: Mapped[ExecutionEnvironment | None] = relationship(
+        foreign_keys=[default_execution_environment_id]
+    )
+    built_in_environment: Mapped[ExecutionEnvironment | None] = relationship(
+        primaryjoin="and_(Organization.id == foreign(ExecutionEnvironment.organization_id), "
+        "ExecutionEnvironment.built_in)",
+        viewonly=True,
+        uselist=False,
+    )
     created_at: Mapped[datetime] = _created()
 
     @property
@@ -141,6 +154,13 @@ class Team(Base):
     # Vault credentials the team's jobs get, unless their own has the same vault ID; before the organization's.
     default_vault_credentials: Mapped[list[Credential]] = relationship(
         secondary="team_vault_credentials", order_by="Credential.name"
+    )
+    # What the team's templates without an execution environment of their own run in; before the organization's.
+    default_execution_environment_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("execution_environments.id", ondelete="RESTRICT", use_alter=True), index=True
+    )
+    default_execution_environment: Mapped[ExecutionEnvironment | None] = relationship(
+        foreign_keys=[default_execution_environment_id]
     )
     created_at: Mapped[datetime] = _created()
 
@@ -953,8 +973,9 @@ class Template(Base):
     application_credentials: Mapped[list[Credential]] = relationship(
         secondary=template_application_credentials, order_by="Credential.name"
     )
-    execution_environment_id: Mapped[uuid.UUID] = _fk("execution_environments.id", nullable=False)
-    execution_environment: Mapped[ExecutionEnvironment] = relationship()
+    # None: the team's default, else the organization's, else the built-in one (effective_environment).
+    execution_environment_id: Mapped[uuid.UUID | None] = _fk("execution_environments.id")
+    execution_environment: Mapped[ExecutionEnvironment | None] = relationship()
     limit: Mapped[str] = mapped_column(Text)  # never empty: "all" for every host
     # What a launch may choose instead of the template's (PROMPTS); nothing else can be changed at launch.
     prompts: Mapped[list] = mapped_column(Json, default=list)
@@ -981,8 +1002,33 @@ class Template(Base):
         return [c.id for c in self.application_credentials]
 
     @property
-    def ee_image(self) -> str:
-        return self.execution_environment.image
+    def effective_environment(self) -> tuple[ExecutionEnvironment | None, str | None]:
+        """The execution environment its jobs run in, and where it comes from: "template", "team", "organization"
+        or "built_in". None only if the installation has no management EE."""
+        org = self.team.organization
+        for ee, where in (
+            (self.execution_environment, "template"),
+            (self.team.default_execution_environment, "team"),
+            (org.default_execution_environment, "organization"),
+            (org.built_in_environment, "built_in"),
+        ):
+            if ee is not None:
+                return ee, where
+        return None, None
+
+    @property
+    def effective_execution_environment_id(self) -> uuid.UUID | None:
+        ee, _ = self.effective_environment
+        return ee.id if ee else None
+
+    @property
+    def execution_environment_from(self) -> str | None:
+        return self.effective_environment[1]
+
+    @property
+    def ee_image(self) -> str | None:
+        ee, _ = self.effective_environment
+        return ee.image if ee else None
 
 
 # The inventory syncs a launch waits for (update on launch), besides its project sync (Job.sync_job_id).

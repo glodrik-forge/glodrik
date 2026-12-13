@@ -49,6 +49,7 @@ import { useLaunch } from "../components/SurveyWizard";
 import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { VarsView } from "../components/VarsField";
+import { FROM_LABELS } from "../environments";
 import { useOwners } from "../owners";
 import { branchLabel } from "../projects";
 import { useTeamsShown } from "../teamsShown";
@@ -160,13 +161,22 @@ function JobCard({
         )}
       </Row>
       <Row term="Execution environment">
-        <KindLink
-          kind="execution_environment"
-          to={`/environments/${t.execution_environment_id}`}
-          className="glodrik-mono glodrik-break"
-        >
-          {t.ee_image}
-        </KindLink>
+        {t.effective_execution_environment_id ? (
+          <span>
+            <KindLink
+              kind="execution_environment"
+              to={`/environments/${t.effective_execution_environment_id}`}
+              className="glodrik-mono glodrik-break"
+            >
+              {t.ee_image}
+            </KindLink>
+            {t.execution_environment_from && t.execution_environment_from !== "template" && (
+              <span className="glodrik-muted"> ({FROM_LABELS[t.execution_environment_from]})</span>
+            )}
+          </span>
+        ) : (
+          none("None: set one, or a default")
+        )}
       </Row>
       <Row term="Timeout">
         {t.timeout_seconds ? formatSeconds(t.timeout_seconds) : none("no limit")}

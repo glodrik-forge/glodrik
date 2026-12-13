@@ -46,6 +46,7 @@ import {
   STATE_LABELS,
   STATES,
   stateOf,
+  USE_LABELS,
 } from "../environments";
 import { KIND_ICONS, KIND_TONES, toneClass, tonedIcon } from "../kindIcons";
 import { useOrg } from "../org";
@@ -455,8 +456,7 @@ export function DeleteEnvironmentModal({
             {uses.map((u) => (
               <li key={`${u.kind}:${u.id}`}>
                 <span className="glodrik-break">
-                  {u.kind === "template" ? "Template" : "Inventory source"}{" "}
-                  <span className="glodrik-strong">{u.name}</span>
+                  {USE_LABELS[u.kind]} <span className="glodrik-strong">{u.name}</span>
                 </span>
               </li>
             ))}

@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - Organizations and teams have a default execution environment (Organization, Defaults). Templates no longer need one
+    of their own; without one they run in their team's default, else the organization's, else Glodrik's management EE.
+    Changing a default applies to the next job of every template that uses it. Existing templates keep theirs.
+  - The organization's tab "Default credentials" is now called "Defaults".
+...
