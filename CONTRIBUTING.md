@@ -24,4 +24,4 @@ post the sentence it gives. Details: [glodrik-forge/cla](https://github.com/glod
 - Each pull request adds a short note for the release notes: a file in `changelogs/fragments/`, such as
   `changelogs/fragments/my-change.yml`. The headings to choose from are in `changelogs/config.yaml`.
 - Python packages are pinned in `requirements*.txt`. To change one, edit `pyproject.toml` (or the `.in` file) and run
-  the `pip-compile` command named at the top of the file.
+  the command (`pip-compile` or `uv`) named at the top of the file.

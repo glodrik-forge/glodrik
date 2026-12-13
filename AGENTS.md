@@ -40,7 +40,7 @@ adds the rules of that part; read it before changing something there.
 - A change users notice gets a fragment in `changelogs/fragments/` (headings in `changelogs/config.yaml`).
   `CHANGELOG.md` is generated at release time: don't edit it.
 - Python dependencies are pinned with hashes in `requirements*.txt`. Change `pyproject.toml` or the `.in` file and
-  run the `pip-compile` command at the top of the `.txt` file; don't edit the `.txt` by hand.
+  run the command (`pip-compile` or `uv`) at the top of the `.txt` file; don't edit the `.txt` by hand.
 - GitHub Actions are pinned to a commit with the version in a comment; Renovate updates them and the other pins
   (`renovate.json`). Keep that form when adding one.
 - Don't commit generated files: `.venv/`, `__pycache__/`, `node_modules/`, `frontend/dist/`, `.js` files next to
