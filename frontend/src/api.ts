@@ -1674,7 +1674,10 @@ export interface RemoteSource extends Owned {
   kind: "galaxy" | "git";
   /** A git source's project, whose connection it uses (url empty then). */
   project_id: string | null;
+  /** Empty with a project, and for a Galaxy server with a credential: the credential's server. */
   url: string;
+  /** Where its syncs go: the project's repository, the Galaxy credential's server, else url. */
+  server_url: string;
   credential_id: string | null;
   proxy_credential_id: string | null;
   ca_credential_id: string | null;

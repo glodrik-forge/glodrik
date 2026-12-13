@@ -1259,6 +1259,38 @@ def test_git_remote_source(page, ui, api):
         api.call("DELETE", f"/projects/{project['id']}")
 
 
+def test_galaxy_source_of_a_credential(page, ui, api):
+    """A Galaxy server with a credential is the credential's: the form asks for a URL only without one, and the
+    source's page shows the credential's."""
+    tag = uuid.uuid4().hex[:6]
+    cred = api.call(
+        "POST",
+        "/credentials",
+        {"name": f"ui-hub-{tag}", "kind": "galaxy", "url": "https://hub.example.com/api/galaxy/", "password": "t"},
+    )
+    name = f"ui-galaxy-{tag}"
+    source = None
+    try:
+        page.goto(f"{ui}/library/remote-sources/new")
+        page.get_by_label("Name").fill(name)
+        page.get_by_label("Owner").click()
+        page.get_by_role("option").filter(has_text="Default").first.click()
+        expect(page.locator("#rs-url")).to_be_visible()
+        page.locator("#rs-credential").click()
+        page.get_by_role("option", name=re.compile(cred["name"])).click()
+        expect(page.locator("#rs-url")).to_have_count(0)  # the credential's
+        page.locator("#rs-collections").fill("community.general")
+        page.get_by_role("button", name="Create remote source").click()
+        expect(page.get_by_role("heading", name=name, level=1)).to_be_visible()
+        source = page.url.rsplit("/", 1)[1]
+        expect(page.get_by_role("region", name="Server")).to_contain_text("https://hub.example.com/api/galaxy/")
+        assert api.call("GET", f"/remote-sources/{source}")["url"] == ""
+    finally:
+        if source:
+            api.call("DELETE", f"/remote-sources/{source}")
+        api.call("DELETE", f"/credentials/{cred['id']}")
+
+
 def test_project_form(page, resources):
     """A git project made and edited on its own page; sync after saving is off, so nothing is fetched."""
     name = f"form-{resources['n']}"

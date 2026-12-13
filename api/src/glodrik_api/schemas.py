@@ -575,10 +575,10 @@ GitBranch = Annotated[str, AfterValidator(_match(GIT_BRANCH_RE, "branch"))]
 
 
 class RemoteSourceIn(OwnerIn, In):
-    """kind galaxy: a Galaxy server's url and a galaxy credential; git: a repository with roles, through a git
-    project (project_id) or its own url and source control credential, its versions the tags (git_mode tags, all
-    the filters pick or git_tag) or a branch's commits (git_mode branch, git_branch or the default branch). The
-    kind can't change."""
+    """kind galaxy: a Galaxy server's url, or a galaxy credential (its server; then no url); git: a repository
+    with roles, through a git project (project_id) or its own url and source control credential, its versions the
+    tags (git_mode tags, all the filters pick or git_tag) or a branch's commits (git_mode branch, git_branch or the
+    default branch). The kind can't change."""
 
     name: DisplayName
     description: Description = ""
@@ -639,6 +639,7 @@ class RemoteSourceOut(OwnerOut):
     kind: str
     project_id: uuid.UUID | None
     url: str
+    server_url: str  # where its syncs go: the project's or the Galaxy credential's, else url
     credential_id: uuid.UUID | None
     proxy_credential_id: uuid.UUID | None
     ca_credential_id: uuid.UUID | None

@@ -704,17 +704,20 @@ def _role_entries(roles: list[dict]) -> list[dict]:
 
 
 def _check_remote(session, acc, src: m.LibraryRemoteSource) -> None:
-    """What a source of its kind needs: a Galaxy server's URL; a git repository through a project or its own URL
-    and connection, with its roles and the namespaces they go in: ones that take publications and the user may
-    publish to."""
+    """What a source of its kind needs: a Galaxy server's URL or a credential, whose server it is; a git
+    repository through a project or its own URL and connection, with its roles and the namespaces they go in: ones
+    that take publications and the user may publish to."""
     from .schemas import GALAXY_URL_RE, GIT_URL_RE
 
     def bad(text: str):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, text)
 
     if src.kind == "galaxy":
-        if not GALAXY_URL_RE.match(src.url):
-            bad("url: a Galaxy server's address (http or https)")
+        if src.credential_id is not None:
+            if src.url:
+                bad("url: the credential's server is used")
+        elif not GALAXY_URL_RE.match(src.url):
+            bad("url: a Galaxy server's address (http or https), or a Galaxy credential")
         if src.project_id is not None:
             bad("project_id: only for a git repository")
         if src.git_mode != "tags" or src.git_tag or src.git_branch:

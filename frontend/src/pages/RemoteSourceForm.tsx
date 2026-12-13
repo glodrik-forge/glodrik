@@ -146,8 +146,10 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
     setFlags((f) => ({ ...f, proxy_direct: v === "direct" }));
   };
 
-  const url = ofProject ? "" : form.url.trim();
-  const urlOk = ofProject || (git ? GIT_URL : /^https?:\/\/\S+$/).test(url);
+  // A Galaxy credential's server: its token goes nowhere else.
+  const ofCredential = !git && Boolean(form.credential_id);
+  const url = ofProject || ofCredential ? "" : form.url.trim();
+  const urlOk = ofProject || ofCredential || (git ? GIT_URL : /^https?:\/\/\S+$/).test(url);
   const parsed = parseCollections(git ? "" : form.collections);
   const branch = git && form.git_mode === "branch";
   const parsedRoles = git
@@ -240,6 +242,34 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
         <HelperTextItem variant="error">{text}</HelperTextItem>
       </HelperText>
     </FormHelperText>
+  );
+
+  const urlGroup = !ofProject && !ofCredential && (
+    <FormGroup
+      label="URL"
+      isRequired
+      fieldId="rs-url"
+      className="glodrik-form-wide"
+      labelHelp={
+        <FieldHelp label="URL">
+          {git
+            ? "The repository: https://, ssh:// or git@host:path."
+            : "The Galaxy server as ansible-galaxy takes it: galaxy.ansible.com, an Automation Hub's content URL, or another Glodrik's Library URL."}
+        </FieldHelp>
+      }
+    >
+      <TextInput
+        id="rs-url"
+        value={form.url}
+        onChange={(_e, v) => set("url")(v)}
+        isRequired
+        className="glodrik-mono"
+        validated={form.url && !urlOk ? "error" : "default"}
+      />
+      {form.url &&
+        !urlOk &&
+        fieldError(git ? "An https://, ssh:// or git@host:path URL" : "An http(s) URL")}
+    </FormGroup>
   );
 
   return (
@@ -373,33 +403,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                   />
                 </FormGroup>
               )}
-              {!ofProject && (
-                <FormGroup
-                  label="URL"
-                  isRequired
-                  fieldId="rs-url"
-                  className="glodrik-form-wide"
-                  labelHelp={
-                    <FieldHelp label="URL">
-                      {git
-                        ? "The repository: https://, ssh:// or git@host:path."
-                        : "The Galaxy server as ansible-galaxy takes it: galaxy.ansible.com, an Automation Hub's content URL, or another Glodrik's Library URL."}
-                    </FieldHelp>
-                  }
-                >
-                  <TextInput
-                    id="rs-url"
-                    value={form.url}
-                    onChange={(_e, v) => set("url")(v)}
-                    isRequired
-                    className="glodrik-mono"
-                    validated={form.url && !urlOk ? "error" : "default"}
-                  />
-                  {form.url &&
-                    !urlOk &&
-                    fieldError(git ? "An https://, ssh:// or git@host:path URL" : "An http(s) URL")}
-                </FormGroup>
-              )}
+              {git && urlGroup}
               {!ofProject && (
                 <FormGroup
                   label="Credential"
@@ -409,7 +413,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                     <FieldHelp label="Credential">
                       {git
                         ? "A source control credential: a user and password or token, or an SSH key. None: a public repository."
-                        : "A Galaxy credential with the server's token (and, for Automation Hub, its SSO URL). None: anonymous, as galaxy.ansible.com allows."}
+                        : "A Galaxy credential: its server, with the token (and, for Automation Hub, its SSO URL). None: anonymous, as galaxy.ansible.com allows, from the URL below."}
                     </FieldHelp>
                   }
                 >
@@ -421,12 +425,19 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                     options={[
                       { value: "", label: git ? "None: a public repository" : "None: anonymous" },
                       ...logins.map((c) =>
-                        credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`, whyNot(c)),
+                        credentialOption(
+                          c,
+                          git
+                            ? `${c.name} (${owners.ownerLabel(c)})`
+                            : `${c.name}: ${c.url} (${owners.ownerLabel(c)})`,
+                          whyNot(c),
+                        ),
                       ),
                     ]}
                   />
                 </FormGroup>
               )}
+              {!git && urlGroup}
               {!ofProject && (
                 <div className="glodrik-form-wide glodrik-form-mores">
                   <MoreOptions
