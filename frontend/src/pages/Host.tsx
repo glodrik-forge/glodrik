@@ -44,6 +44,8 @@ import { LastResultBadge, Origin } from "./InventoryTabs";
 
 const TABS = ["details", "groups", "variables", "jobs", "stats"] as const; // the inventory's order, then the template's
 type TabKey = (typeof TABS)[number];
+/** Where jobs connect to, with the port if the host sets one. */
+const hostAddress = (h: Host) => (h.port ? `${h.address}:${h.port}` : h.address);
 
 export function HostPage() {
   const { inv = "", id = "" } = useParams();
@@ -173,17 +175,12 @@ export function HostPage() {
                       <span tabIndex={0}>{formatAgo(newest.job.created_at)}</span>
                     </Tooltip>
                     {" · "}
-                    <span className="glodrik-mono">
-                      {h.address}:{h.port}
-                    </span>
+                    <span className="glodrik-mono">{hostAddress(h)}</span>
                   </>
                 ) : (
                   last.data && (
                     <>
-                      No jobs yet ·{" "}
-                      <span className="glodrik-mono">
-                        {h.address}:{h.port}
-                      </span>
+                      No jobs yet · <span className="glodrik-mono">{hostAddress(h)}</span>
                     </>
                   )
                 )}
@@ -216,9 +213,11 @@ export function HostPage() {
                 <div className="glodrik-card-grid glodrik-card-grid-even">
                   <Card title="General" onEdit={edit}>
                     <Row term="Address">
-                      <span className="glodrik-mono">
-                        {h.address}:{h.port}
-                      </span>
+                      <span className="glodrik-mono">{h.address}</span>
+                    </Row>
+                    <Row term="Port">
+                      {h.port ??
+                        none("From its groups or credential, else the connection's default")}
                     </Row>
                     <Row term="From">
                       <Origin manual={h.manual} sources={h.sources} />

@@ -64,7 +64,7 @@ function GroupForm({
   const [busy, setBusy] = useState(false);
   const choices = useConnectionChoices(inventory.organization_id);
 
-  const vars = parseVars(form.vars);
+  const vars = parseVars(form.vars, "inventory");
   const priorityOk = form.priority.trim() === "" || /^-?\d+$/.test(form.priority.trim());
   const valid = !!form.name.trim() && vars !== null && priorityOk;
   const set = (field: keyof typeof form) => (_e: unknown, v: string) =>
@@ -192,6 +192,7 @@ function GroupForm({
           <Section title="Variables">
             <VarsField
               id="g-vars"
+              of="inventory"
               value={form.vars}
               onChange={(v) => setForm((f) => ({ ...f, vars: v }))}
               disabled={sourced}

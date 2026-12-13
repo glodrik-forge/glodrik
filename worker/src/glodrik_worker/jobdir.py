@@ -9,7 +9,7 @@ EE directory, mounted at /runner in the EE (ansible-runner's private data dir):
     ssh/config            ssh may only reuse the broker's masters
     bin/glodrik-ssh       Ansible's ssh: asks the broker for the host's master first
     bin/glodrik-no-master  explains why a host can't be reached
-    plugins/become/       Glodrik's sudo and su: the become password from the broker
+    plugins/become/       Glodrik's sudo, su and runas: the become password from the broker
     env/envvars, env/extravars
     vault/<n>             Ansible Vault passwords, mode 0600, and env/cmdline with their --vault-id (vault.py)
     secrets/file-<VAR>    application credentials' files, mode 0600; env/envvars has their variables
@@ -26,7 +26,8 @@ Broker directory, mounted at /broker in the broker only:
     ssh/keys/<cred>       private keys, mode 0600, without their passphrase (unlock_key)
     pw/<cred>.become      become passwords, mode 0600, for the become plugins
     ssh/gateway, ssh/gateway-cert.pub   the job's gateway key and certificate
-    pw/<cred>             SSH passwords, mode 0600
+    pw/<cred>             passwords, mode 0600
+    pw/<cred>.certificate_file, .ca_file   WinRM client certificates with their keys, and CAs
 
 Shared directory, written by the broker and mounted read-only at /cp in the EE:
 broker.sock for the EE's requests, m/<host> control sockets, err/<host>, hosts, status.json.
@@ -49,15 +50,20 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+from . import connection
 from .spec import (
+    NAME_RE,
     RESERVED_GATEWAY_PREFIX,
     Credential,
     Gateway,
     JobSpec,
     Vault,
+    connection_settings,
+    credential_settings,
     gateway_chain,
     group_ancestors,
     group_order,
+    host_groups,
     resolve,
 )
 
@@ -202,6 +208,28 @@ class BecomeModule(_Base):
 """  # noqa: E501
 BECOME_METHODS = ("sudo", "su")
 
+# The same for Windows' runas. A name of its own: Ansible's Windows code insists on its own runas class, which a plugin
+# in its place couldn't extend. Ansible asks for the password at several places, so it's answered where they all ask.
+RUNAS = "glodrik_runas"
+RUNAS_PLUGIN = BECOME_PLUGIN[: BECOME_PLUGIN.index("# Ansible loads this file")].format(name="runas") + (
+    """
+import ansible.plugins.become.runas as _builtin
+_Base = _builtin.BecomeModule
+"""
+    + BECOME_PLUGIN[BECOME_PLUGIN.index("\n_doc =") : BECOME_PLUGIN.index("\nclass BecomeModule")].format(name="runas")
+    + """
+class BecomeModule(_Base):
+    name = "runas"
+
+    def get_option(self, option, *args, **kwargs):
+        value = super().get_option(option, *args, **kwargs)
+        if option == "become_pass" and not value:
+            value = _become_password(*(super(BecomeModule, self).get_option(o) for o in (
+                "glodrik_host", "glodrik_address", "glodrik_port", "glodrik_groups")))
+        return value
+"""
+)
+
 EE_ENVVARS = {
     # Ansible's own ControlPersist and ControlPath must not apply: ssh only
     # reuses the broker's masters. Without ControlPersist Ansible adds no
@@ -214,15 +242,76 @@ EE_ENVVARS = {
 }
 
 
+def uses_winrm(spec: JobSpec) -> bool:
+    """Whether the job can meet a WinRM host, so the broker has to run its relay."""
+    return (
+        any(connection.is_winrm(credential_settings(c)) for c in spec.credentials.values())
+        or any(
+            connection.is_winrm(connection.from_vars(v))
+            for v in (spec.inventory_vars, *(g.vars for g in spec.groups.values()))
+        )
+        or any(connection.is_winrm(connection.from_vars(h.vars)) for h in spec.hosts.values())
+    )
+
+
+def _windows_vars(variables: dict) -> dict:
+    """Windows only has runas: Glodrik's, unless the variables name a method of their own."""
+    method = str(variables.get("ansible_become_method", "runas")).removeprefix("ansible.builtin.")
+    return {"ansible_become_method": RUNAS} if method == "runas" else {}
+
+
+def _added_host_vars(variables: dict, cred: Credential | None) -> dict:
+    """What a group (or the inventory) needs for hosts the playbook adds: the connection its credential stands for."""
+    own, from_cred = connection.from_vars(variables), credential_settings(cred)
+    out = {}
+    if connection.is_windows(from_cred):
+        if "connection" not in own:
+            out["ansible_connection"] = from_cred["connection"]
+        if "shell_type" not in own and from_cred["connection"] == "ssh":
+            out["ansible_shell_type"] = from_cred["shell_type"]
+    if connection.is_windows({**from_cred, **own}):
+        out |= _windows_vars(variables)
+    return out
+
+
+def _host_vars(spec: JobSpec, name: str) -> dict:
+    """A host's variables in the EE. With any Windows in the inventory, each host says how it's connected to."""
+    own, settings = spec.hosts[name].vars, connection_settings(spec, name)
+    out = connection.without_connection(own)
+    if connection.invalid({k: v for k, v in settings.items() if k == "connection"}):
+        return out
+    method = settings.get("connection")
+    if method is not None:
+        out["ansible_connection"] = method
+    else:
+        out["ansible_connection"] = "ssh"
+    if connection.is_winrm(settings):
+        out |= connection.relay_vars(f"{name}/wsman")
+        if method == "psrp" and settings.get("auth") == "credssp" and connection.is_http(settings):
+            out["ansible_psrp_max_envelope_size"] = connection.CREDSSP_HTTP_ENVELOPE
+    elif "shell_type" in settings:
+        out["ansible_shell_type"] = settings["shell_type"]
+    if connection.is_windows(settings):
+        merged = connection.merge(spec.inventory_vars, *[g.vars for g in host_groups(spec, name)], own)
+        out |= _windows_vars(merged)
+    return out
+
+
 def inventory(spec: JobSpec) -> dict:
     """The EE's inventory, without secrets: become passwords come from the broker through Glodrik's become
-    plugins. Every host's ssh is Glodrik's wrapper, told the host's groups (for hosts added at run time)."""
-    hosts = {name: dict(spec.hosts[name].vars) for name in sorted(spec.hosts)}
+    plugins. Every host's ssh is Glodrik's wrapper, told the host's groups (for hosts added at run time); WinRM hosts'
+    plugins talk to the broker's relay."""
+    winrm = uses_winrm(spec)
+    windows = winrm or any(c.platform == "windows" for c in spec.credentials.values())
+    hosts = {name: _host_vars(spec, name) if windows else dict(spec.hosts[name].vars) for name in sorted(spec.hosts)}
 
     groups = {}
     for name in sorted(spec.groups):
         g = spec.groups[name]
         gvars = dict(g.vars)
+        if windows:
+            cred = spec.credentials[g.credential] if g.credential else None
+            gvars = connection.without_connection(gvars) | _added_host_vars(g.vars, cred)
         if g.priority is not None:
             gvars["ansible_group_priority"] = g.priority
         groups[name] = {
@@ -231,10 +320,16 @@ def inventory(spec: JobSpec) -> dict:
             "vars": gvars,
         }
 
+    common = dict(spec.inventory_vars)
+    if windows:
+        default = spec.credentials[spec.default_credential] if spec.default_credential else None
+        common = connection.without_connection(common) | _added_host_vars(common, default)
+    if winrm and spec.scope == "inventory":
+        common |= connection.relay_vars(connection.RUNTIME_PATH)
     return {
         "all": {
             "vars": {
-                **spec.inventory_vars,
+                **common,
                 "ansible_ssh_common_args": f"-F {EE_ROOT}/ssh/config",
                 "ansible_ssh_executable": f"{EE_ROOT}/bin/glodrik-ssh",
                 "ansible_ssh_extra_args": "--glodrik-groups={{ group_names | join(',') }}",
@@ -267,6 +362,7 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
     _write(eedir / "bin" / "glodrik-ssh", SSH_WRAPPER, 0o700)
     for method in BECOME_METHODS:
         _write(eedir / "plugins" / "become" / f"{method}.py", BECOME_PLUGIN.format(name=method))
+    _write(eedir / "plugins" / "become" / f"{RUNAS}.py", RUNAS_PLUGIN)
     _write(eedir / "env" / "extravars", json.dumps({**spec.extra_vars, **spec.secret_vars}))
     # Application credentials' files, and their variables (Glodrik's own can't be among them: spec.RESERVED_ENV_RE).
     if spec.files:
@@ -367,21 +463,37 @@ def gateways_in_use(spec: JobSpec, scope: set[str]) -> list[Gateway]:
 
 def gateway_destinations(spec: JobSpec, scope: set[str]) -> list[str]:
     """host:port pairs the job's gateway certificate must allow."""
-    dests = set()
+    dests: set[str] = set()
+
+    def controllers(settings: dict) -> None:  # Kerberos asks them for tickets the same way
+        dests.update(f"{dc}:{connection.KDC_PORT}" for dc in settings.get("domain_controllers", []))
+
     for host in scope:
         h = spec.hosts[host]
         _, gw = resolve(spec, host)
         if gw is not None:
-            dests.add(f"{h.address}:{h.port}")
+            settings = connection_settings(spec, host)
+            dests.add(f"{h.address}:{connection.port(settings)}")
+            controllers(settings)
+    if spec.scope == "inventory" and any(g.gateway for g in spec.groups.values()):
+        for name in runtime_credentials(spec):
+            controllers(credential_settings(spec.credentials[name]))
     for g in gateways_in_use(spec, scope):
         if g.gateway:  # an inner gateway is a destination of the outer one
             dests.add(f"{g.address}:{g.port}")
     return sorted(dests)
 
 
+def _user_option(cred: Credential) -> str:
+    if NAME_RE.match(cred.username):
+        return f"User {cred.username}"
+    user = cred.username.replace("\\", "\\\\")  # DOMAIN\\user: a backslash escapes in ssh's quotes
+    return f'User "{user}"'
+
+
 def _login_options(cred: Credential) -> list[str]:
     """ssh options for logging in with a credential (its password goes through askpass)."""
-    out = [f"User {cred.username}"]
+    out = [_user_option(cred)]
     if cred.ssh_private_key:
         out.append(f"IdentityFile {_key_path(cred.name)}")
     if cred.password:
@@ -407,7 +519,10 @@ def broker_ssh_config(spec: JobSpec, scope: set[str]) -> str:
     for name in sorted(scope):
         h = spec.hosts[name]
         cred, gw = resolve(spec, name)
-        lines += [f"Host {name}", f"  HostName {h.address}", f"  Port {h.port}"]
+        settings = connection_settings(spec, name)
+        if connection.is_winrm(settings):
+            continue
+        lines += [f"Host {name}", f"  HostName {h.address}", f"  Port {connection.port(settings)}"]
         if cred is not None:
             lines += [f"  {opt}" for opt in _login_options(cred)]
         proxy(gw)
@@ -447,35 +562,52 @@ def broker_ssh_config(spec: JobSpec, scope: set[str]) -> str:
     return "\n".join(lines)
 
 
+def winrm_login(cred: Credential) -> dict:
+    """What the broker's relay logs in with (its password: the entry's password_file)."""
+    files = {"certificate_file": cred.client_certificate, "ca_file": cred.certificates}
+    return {
+        "username": cred.username,
+        **{key: f"{BROKER_ROOT}/pw/{cred.name}.{key}" for key, content in files.items() if content},
+    }
+
+
+def runtime_credentials(spec: JobSpec) -> list[str]:
+    """Those a host added at run time may get: its groups' or the job's default."""
+    return sorted({c for c in (spec.default_credential, *(g.credential for g in spec.groups.values())) if c})
+
+
 def runtime_config(spec: JobSpec) -> dict:
     """How the broker resolves a host added at run time: the groups (each with its place in Ansible's merge
     order, its ancestors, credential and gateway), and the credentials they and the job's default use."""
     order, ancestors = group_order(spec), group_ancestors(spec)
+    winrm = uses_winrm(spec)
     groups = {
         name: {
             "order": list(order[name]),
             "ancestors": ancestors[name],
             "credential": g.credential,
             "gateway": g.gateway,
+            **({"connection": connection.from_vars(g.vars)} if winrm else {}),
         }
         for name, g in spec.groups.items()
     }
-    names = {g.credential for g in spec.groups.values() if g.credential} | (
-        {spec.default_credential} if spec.default_credential else set()
-    )
     creds = {}
-    for name in sorted(names):
+    for name in runtime_credentials(spec):
         c = spec.credentials[name]
         creds[name] = {
-            "options": [o.replace(" ", "=", 1) for o in _login_options(c)],
+            "options": [o.replace(" ", "=", 1) for o in _login_options(c) if not o.startswith('User "')],
+            # ssh refuses such a user (DOMAIN\\user) on its command line, not in a file.
+            **({} if NAME_RE.match(c.username) else {"ssh_config": f"{BROKER_ROOT}/ssh/login-{name}"}),
             **({"password_file": f"{BROKER_ROOT}/pw/{name}"} if c.password else {}),
             **({"become_file": f"{BROKER_ROOT}/pw/{name}.become"} if c.become_password else {}),
+            **({"winrm": winrm_login(c), "connection": credential_settings(c)} if winrm else {}),
         }
     gateways = {g.name: gateway_alias(g) for g in spec.gateways.values()}
     return {
         "groups": groups,
         "credentials": creds,
         "default_credential": spec.default_credential,
+        **({"connection": connection.from_vars(spec.inventory_vars)} if winrm else {}),
         "reserved_prefixes": [RESERVED_GATEWAY_PREFIX],
         "gateways": gateways,
         # A host behind a gateway needs a certificate naming its address: the broker asks the worker for
@@ -544,6 +676,9 @@ def render_broker(
             _write(brokerdir / "pw" / cred.name, cred.password)
         if cred.become_password:
             _write(brokerdir / "pw" / f"{cred.name}.become", cred.become_password)
+        for kind, content in (("certificate_file", cred.client_certificate), ("ca_file", cred.certificates)):
+            if content:
+                _write(brokerdir / "pw" / f"{cred.name}.{kind}", content)
         written.add(cred.name)
 
     hosts: dict[str, dict] = {}
@@ -556,13 +691,29 @@ def render_broker(
                 entry["password_file"] = f"{BROKER_ROOT}/pw/{cred.name}"
             if cred.become_password:
                 entry["become_file"] = f"{BROKER_ROOT}/pw/{cred.name}.become"
+        settings = connection_settings(spec, name)
+        if why := connection.invalid(settings):
+            entry["error"] = why
+        elif connection.is_winrm(settings):
+            entry["winrm"] = {
+                "address": spec.hosts[name].address,
+                "connection": settings,
+                **(winrm_login(cred) if cred is not None else {}),
+            }
+            if gw is not None:
+                entry["gateway_alias"] = gateway_alias(gw)
         hosts[name] = entry
 
     runtime = None
     if spec.scope == "inventory":
         runtime = runtime_config(spec)
-        for name in runtime["credentials"]:
+        for name, login in runtime["credentials"].items():
             store(spec.credentials[name])
+            if "ssh_config" in login:
+                _write(
+                    brokerdir / "ssh" / f"login-{name}",
+                    f"{_user_option(spec.credentials[name])}\nInclude {BROKER_ROOT}/ssh/config\n",
+                )
 
     _write(brokerdir / "ssh" / "config", broker_ssh_config(spec, scope))
     _write(
@@ -574,6 +725,7 @@ def render_broker(
                 "hosts": hosts,
                 "prewarm": sorted(scope if prewarm is None else prewarm & scope),
                 "runtime": runtime,
+                **({"winrm_port": connection.RELAY_PORT} if uses_winrm(spec) else {}),
             },
             indent=2,
         ),

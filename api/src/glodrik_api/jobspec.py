@@ -23,6 +23,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from . import crypto, environments, inventories, source_types
 from . import models as m
+from . import schemas as s
 from .schemas import plain_names
 
 SPEC_VERSION = 1
@@ -40,21 +41,48 @@ def _secrets(secret_key: bytes, c: m.Credential) -> dict:
         raise SpecError(f"credential {c.name}: its secrets {e}: save them again") from None
 
 
+PORT_OVERRIDES = frozenset({"ansible_psrp_port", "ansible_winrm_port"})
+
+
+def _ports(variables: dict[str, Any]) -> set[int]:
+    found = (str(s.bare(variables[k])) for k in (*s.PORT_VARS, *PORT_OVERRIDES) if k in variables)
+    return {int(p) for p in found if p.isdecimal()}
+
+
 def allowed_destinations(session, job: m.Job) -> set[str]:
     """Every address:port a certificate for this job may open.
 
-    That's each host in the job's inventory, at its address and port in effect
-    (a source's, as the job's spec has them), and each gateway that is itself
+    That's each host in the job's inventory, at its address in effect (a source's,
+    as the job's spec has it) and its port, else every port its variables, the
+    groups', the credentials or its connection's default may give it (the worker
+    works out which: connection.py), and each gateway that is itself
     reached through another gateway (an outer gateway forwards to the inner
-    one). The gateway the broker connects to directly is never a destination.
+    one), and with gateways the credentials' domain controllers (Kerberos).
+    The gateway the broker connects to directly is never a destination.
     The worker asks only for its scope, a subset of this.
     """
-    inventory_id = plan(session, job).inventory_id
+    planned = plan(session, job)
+    inventory_id = planned.inventory_id
     hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inventory_id)).all()
     groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inventory_id)).all()
-    allowed = {f"{e.address}:{e.port}" for e in inventories.effective_hosts(session, list(hosts)).values()}
-    for gw in [h.gateway for h in hosts] + [g.gateway for g in groups]:
-        while gw is not None and gw.via is not None:
+    in_effect = inventories.effective_hosts(session, list(hosts))
+    shared = [inventories.inventory_vars(session, inventory_id)] if inventory_id else []
+    shared += [g.vars for g in inventories.effective_groups(session, list(groups)).values()]
+    creds = [*(h.credential for h in hosts), *(g.credential for g in groups), default_credential(planned)[0]]
+    ports = {22, 5985, 5986, *(p for v in shared for p in _ports(v))}
+    ports |= {p for c in creds if c is not None and (p := (c.connection or {}).get("port"))}
+    allowed = {
+        f"{e.address}:{port}"
+        for e in in_effect.values()
+        for port in ({e.port} if e.port and not e.vars.keys() & PORT_OVERRIDES else ports | {e.port or 22})
+        | _ports(e.vars)
+    }
+    gateways = [gw for gw in [*(h.gateway for h in hosts), *(g.gateway for g in groups)] if gw is not None]
+    if gateways:
+        controllers = {dc for c in creds if c is not None for dc in (c.connection or {}).get("domain_controllers", ())}
+        allowed |= {f"{dc}:88" for dc in controllers}
+    for gw in gateways:
+        while gw.via is not None:
             allowed.add(f"{gw.address}:{gw.port}")
             gw = gw.via
     return allowed
@@ -538,6 +566,15 @@ def build(
     for name, c in creds.items():
         secrets = _secrets(secret_key, c)
         spec_creds[name] = {"kind": c.kind, "label": c.name, "username": c.username, **secrets}
+        if c.kind == "ssh":
+            connection = dict(c.connection or {})
+            if "type" in connection:
+                connection["connection"] = connection.pop("type")
+            spec_creds[name] |= {
+                "platform": c.platform or "unix",
+                "connection": connection,
+                "certificates": c.certificates,
+            }
 
     variables = credential_environment(t.application_credentials, secret_key, "the template")
     vaults = effective_vaults(t.vault_credentials, t.team, t.team.organization)

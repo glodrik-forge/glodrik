@@ -262,7 +262,7 @@ jobs:
         run: |
           python3 -m venv ../.lint
           ../.lint/bin/pip install --quiet --require-hashes -r ../requirements-lint.txt
-          ../.lint/bin/mypy
+          ../.lint/bin/mypy --python-executable .venv/bin/python
       - name: pytest
         run: .venv/bin/pytest
 

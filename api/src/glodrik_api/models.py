@@ -365,7 +365,11 @@ class Credential(Owned, Base):
     # Vault password, the vault ID as the username, may be empty: docs design/vault.md) or "registry" (a container
     # registry's login for pulling execution environments: url https://<host>, username and password).
     kind: Mapped[str] = mapped_column(String(20), default="ssh")
-    username: Mapped[str] = mapped_column(String(63))  # may be empty for scm and proxy
+    username: Mapped[str] = mapped_column(String(255))  # may be empty for scm and proxy
+    # ssh: the hosts' platform, "unix" or "windows", and how they're connected to (schemas.ConnectionSettings, only
+    # what's set); their hosts' and groups' variables win (docs: design/credentials-and-jump-hosts.md).
+    platform: Mapped[str | None] = mapped_column(String(20))
+    connection: Mapped[dict | None] = mapped_column(Json)
     # Not secret, returned by the API: a proxy's URL, a CA credential's certificates (PEM, normalized).
     url: Mapped[str | None] = mapped_column(String(300))
     auth_url: Mapped[str | None] = mapped_column(String(300))  # galaxy: Automation Hub's SSO token URL
@@ -373,14 +377,15 @@ class Credential(Owned, Base):
     # environment: the entries without their values, in order: [{"name": "AWS_ACCESS_KEY_ID", "file": false}].
     environment: Mapped[list | None] = mapped_column(Json)
     # AES-256-GCM over a JSON object with ssh_private_key, password,
-    # become_password and ssh_key_passphrase, and an environment credential's values. See crypto.py. Never returned
-    # by the API.
+    # become_password, ssh_key_passphrase and client_certificate, and an environment credential's values.
+    # See crypto.py. Never returned by the API.
     secret: Mapped[bytes] = mapped_column(LargeBinary)
     # Which secrets are set, so the API can show it without decrypting.
     has_ssh_private_key: Mapped[bool] = mapped_column(default=False)
     has_password: Mapped[bool] = mapped_column(default=False)
     has_become_password: Mapped[bool] = mapped_column(default=False)
     has_ssh_key_passphrase: Mapped[bool] = mapped_column(default=False)
+    has_client_certificate: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -725,7 +730,7 @@ class Host(Base):
     name: Mapped[str] = mapped_column(String(253))
     manual: Mapped[bool] = mapped_column(default=True, server_default=true())
     address: Mapped[str] = mapped_column(String(253))
-    port: Mapped[int] = mapped_column(Integer, default=22)
+    port: Mapped[int | None] = mapped_column(Integer)  # None: its groups', credential's or connection's default
     vars: Mapped[dict] = mapped_column(Json, default=dict)
     claims: Mapped[list[HostSource]] = relationship(viewonly=True)
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")

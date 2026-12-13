@@ -197,7 +197,9 @@ def load(session: Session, settings: Settings, place: Place) -> list[str]:
 
     cred = _owned(session, m.Credential, org, CREDENTIAL)
     if cred is None:
-        cred = m.Credential(id=uuid.uuid4(), organization_id=org.id, name=CREDENTIAL, kind="ssh", username="demo")
+        cred = m.Credential(
+            id=uuid.uuid4(), organization_id=org.id, name=CREDENTIAL, kind="ssh", platform="unix", username="demo"
+        )
         _store_secrets(cred, settings.secret_key, {"password": secrets.token_urlsafe()})
         session.add(cred)
         made.append(f"credential {CREDENTIAL}")

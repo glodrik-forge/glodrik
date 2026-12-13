@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import connection
 from .mask import check_pattern
 
 SPEC_VERSION = 1
@@ -55,23 +56,47 @@ RESERVED_VARS = frozenset(
         "ansible_become_password",
         "ansible_become_pass",
         "ansible_sudo_pass",
+        # The WinRM plugins' own names for the login and the way to the host. The login comes from the credential,
+        # with its client certificate and CAs; the way is the broker's relay.
+        "ansible_psrp_host",
+        "ansible_psrp_user",
+        "ansible_psrp_ca_cert",
+        "ansible_psrp_cert_trust_path",
+        "ansible_psrp_certificate_key_password",
+        "ansible_psrp_certificate_key_pem",
+        "ansible_psrp_certificate_pem",
+        "ansible_winrm_host",
+        "ansible_winrm_user",
+        "ansible_winrm_pass",
+        "ansible_winrm_password",
+        "ansible_winrm_ca_trust_path",
+        "ansible_winrm_cert_key_pem",
+        "ansible_winrm_cert_pem",
+        "ansible_runas_pass",
         "ansible_group_priority",  # set through the group's "priority" field
     }
 )
 
-# The one value of such a setting user variables keep: a host with ansible_connection: local runs in the EE, which
-# holds no credentials. Same as glodrik-api's schemas.py.
-ALLOWED_VALUES = {"ansible_connection": "local"}
+# The values such a setting may still have: a job's variables only local (it runs in the EE, which holds no
+# credentials); an inventory's, with its groups and hosts, how the host is connected to (connection.py), and a group or
+# inventory its hosts' port (a host has a field for it). Same as glodrik-api's schemas.py.
+PORT_VARS = frozenset({"ansible_port", "ansible_ssh_port"})
 
 
-def managed(v: dict[str, Any]) -> list[str]:
-    """The variables in v that Glodrik sets itself: RESERVED_VARS, except the allowed values (ALLOWED_VALUES); a value
-    may carry ansible-inventory's no-template mark ({"__ansible_unsafe": …})."""
+def managed(v: dict[str, Any], of: str = "job") -> list[str]:
+    """The variables in v that Glodrik sets itself, for a "job" (its extra variables), an "inventory" (or a group) or a
+    "host"."""
 
-    def bare(value: Any) -> Any:
-        return value["__ansible_unsafe"] if isinstance(value, dict) and set(value) == {"__ansible_unsafe"} else value
+    def allowed(k: str) -> bool:
+        if k == "ansible_connection":
+            value = str(connection.bare(v[k])).removeprefix("ansible.builtin.")
+            return value == "local" or (of != "job" and value in connection.CONNECTIONS)
+        return of == "inventory" and k in PORT_VARS
 
-    return sorted(k for k in RESERVED_VARS & v.keys() if k not in ALLOWED_VALUES or bare(v[k]) != ALLOWED_VALUES[k])
+    names = {k for k in RESERVED_VARS & v.keys() if not allowed(k)}
+    if of == "job":
+        names |= {k for k in v if connection.PLUGIN_VAR.match(k) and k not in connection.EE_KEEPS}
+    return sorted(names)
 
 
 RESERVED_GATEWAY_PREFIX = "glodrik-gw-"
@@ -95,9 +120,23 @@ class Credential:
     become_password: str | None = None
     ssh_key_passphrase: str | None = None
     label: str | None = None  # its name in Glodrik, for messages (name is its id)
+    client_certificate: str | None = None  # WinRM: the certificate and its key, PEM
+    certificates: str | None = None  # WinRM: the CAs the hosts' certificates come from, PEM; not secret
+    platform: str = "unix"
+    connection: dict = field(default_factory=dict)  # connection.CREDENTIAL_KEYS
 
     def secrets(self) -> list[str]:
-        return [s for s in (self.ssh_private_key, self.password, self.become_password, self.ssh_key_passphrase) if s]
+        return [
+            s
+            for s in (
+                self.ssh_private_key,
+                self.password,
+                self.become_password,
+                self.ssh_key_passphrase,
+                self.client_certificate,
+            )
+            if s
+        ]
 
 
 @dataclass(frozen=True)
@@ -115,7 +154,7 @@ class Gateway:
 class Host:
     name: str
     address: str
-    port: int
+    port: int | None  # None: its groups', its credential's or its connection's default
     vars: dict
     credential: str | None = None
     gateway: str | None = None
@@ -400,6 +439,20 @@ def _name(value, what: str, pattern: re.Pattern = NAME_RE) -> str:
     return value
 
 
+PLATFORMS = ("unix", "windows")
+# user, DOMAIN\\user or user@DOMAIN; it goes into the SSH config in quotes.
+WINDOWS_USER_RE = re.compile(r'^[^\x00-\x1f"/:;|=,+*?<>\[\]]{1,255}$')
+
+
+def _username(c: dict, platform: str, where: str) -> str:
+    if platform == "unix":
+        return _name(_str(c, "username", where), f"{where} username")
+    username = c.get("username") or ""
+    if not username and c.get("client_certificate"):
+        return ""  # Windows maps the certificate to the user
+    return _name(username, f"{where} username", WINDOWS_USER_RE)
+
+
 def _optional_str(d: dict, key: str, where: str) -> str | None:
     return None if d.get(key) is None else _str(d, key, where)
 
@@ -414,7 +467,7 @@ def _str(d: dict, key: str, where: str) -> str:
 
 
 def _port(d: dict, where: str) -> int:
-    port = d.get("port", 22)
+    port = d.get("port")
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
         raise SpecError(f"{where}: invalid port {port!r}")
     return port
@@ -427,11 +480,11 @@ def _address(d: dict, where: str) -> str:
     return addr
 
 
-def _vars(d: dict, where: str) -> dict:
+def _vars(d: dict, where: str, of: str) -> dict:
     v = d.get("vars", {})
     if not isinstance(v, dict):
         raise SpecError(f"{where}: vars must be a mapping")
-    reserved = managed(v)
+    reserved = managed(v, of)
     if reserved:
         raise SpecError(f"{where}: variables managed by Glodrik can't be set: {', '.join(reserved)}")
     return v
@@ -925,17 +978,28 @@ def parse(data: dict) -> JobSpec:
         where = f"credential {_name(name, 'credential')}"
         if c.get("kind") != "ssh":
             raise SpecError(f"{where}: unsupported kind {c.get('kind')!r}")
+        platform = c.get("platform") or "unix"
+        if platform not in PLATFORMS:
+            raise SpecError(f"{where}: unsupported platform {platform!r}")
+        try:
+            settings = connection.from_credential(c.get("connection"), where)
+        except ValueError as e:
+            raise SpecError(str(e)) from None
         cred = Credential(
             name=name,
-            username=_name(_str(c, "username", where), f"{where} username"),
+            username=_username(c, platform, where),
             ssh_private_key=_optional_str(c, "ssh_private_key", where),
             password=_optional_str(c, "password", where),
             become_password=_optional_str(c, "become_password", where),
             ssh_key_passphrase=_optional_str(c, "ssh_key_passphrase", where),
             label=_optional_str(c, "label", where),
+            client_certificate=_optional_str(c, "client_certificate", where),
+            certificates=_optional_str(c, "certificates", where),
+            platform=platform,
+            connection=settings,
         )
-        if not (cred.ssh_private_key or cred.password):
-            raise SpecError(f"{where}: needs ssh_private_key or password")
+        if not (cred.ssh_private_key or cred.password or cred.client_certificate):
+            raise SpecError(f"{where}: needs ssh_private_key, password or client_certificate")
         if cred.ssh_private_key and "PRIVATE KEY" not in cred.ssh_private_key:
             raise SpecError(f"{where}: ssh_private_key is not a private key")
         credentials[name] = cred
@@ -974,8 +1038,8 @@ def parse(data: dict) -> JobSpec:
         hosts[name] = Host(
             name=name,
             address=_address(h, where),
-            port=_port(h, where),
-            vars=_vars(h, where),
+            port=None if h.get("port") is None else _port(h, where),
+            vars=_vars(h, where, "host"),
             credential=cred_ref(h.get("credential"), where),
             gateway=gw_ref(h.get("gateway"), where),
         )
@@ -995,7 +1059,7 @@ def parse(data: dict) -> JobSpec:
             name=name,
             hosts=list(g.get("hosts", [])),
             children=list(g.get("children", [])),
-            vars=_vars(g, where),
+            vars=_vars(g, where, "inventory"),
             priority=priority,
             credential=cred_ref(g.get("credential"), where),
             gateway=gw_ref(g.get("gateway"), where),
@@ -1005,7 +1069,7 @@ def parse(data: dict) -> JobSpec:
             if child not in groups:
                 raise SpecError(f"group {g.name}: unknown child group {child!r}")
     _group_depths(groups)  # rejects cycles
-    inventory_vars = _vars(inv, "inventory")
+    inventory_vars = _vars(inv, "inventory", "inventory")
 
     project_dir = _optional_str(data, "project_dir", "spec")
     project_id = _optional_str(data, "project_id", "spec")
@@ -1237,6 +1301,29 @@ def resolve(spec: JobSpec, host: str) -> tuple[Credential | None, Gateway | None
     cred = h.credential or cred or spec.default_credential
     gw = h.gateway or gw
     return (spec.credentials[cred] if cred else None, spec.gateways[gw] if gw else None)
+
+
+def connection_settings(spec: JobSpec, host: str) -> dict[str, Any]:
+    """How a host is connected to (connection.py): its credential's settings, then the variables of the inventory, its
+    groups in Ansible's merge order and its own."""
+    h = spec.hosts[host]
+    return connection.merge(
+        credential_settings(resolve(spec, host)[0]),
+        connection.from_vars(spec.inventory_vars),
+        *[connection.from_vars(g.vars) for g in host_groups(spec, host)],
+        connection.from_vars(h.vars),
+        {"port": h.port} if h.port is not None else {},
+    )
+
+
+def credential_settings(cred: Credential | None) -> dict[str, Any]:
+    """A credential's settings with its platform's defaults."""
+    if cred is None:
+        return {}
+    if cred.platform != "windows":
+        return cred.connection
+    auth = {"auth": "certificate"} if cred.client_certificate and not cred.password else {}
+    return {"connection": "psrp", "shell_type": "cmd", **auth, **cred.connection}
 
 
 def gateway_chain(spec: JobSpec, gw: Gateway | None) -> list[Gateway]:

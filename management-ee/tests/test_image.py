@@ -114,6 +114,10 @@ def test_netbox_plugin_and_library(image):
     run(image, "ansible-doc -t inventory netbox.netbox.nb_inventory >/dev/null && python3 -c 'import pynetbox'")
 
 
+def test_windows_connections(image):
+    run(image, "ansible-doc ansible.windows.win_ping >/dev/null && python3 -c 'import pypsrp, winrm'")
+
+
 PLUGINS = [
     ("netbox_inventory.yml", "netbox.netbox.nb_inventory", "NETBOX_API", ["NETBOX_TOKEN"]),
     ("foreman.yml", "theforeman.foreman.foreman", "FOREMAN_SERVER", ["FOREMAN_USER", "FOREMAN_PASSWORD"]),

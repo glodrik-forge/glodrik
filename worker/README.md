@@ -2,7 +2,7 @@
 
 The worker takes jobs from Valkey, fetches their specifications from the API, runs playbooks or syncs, and
 streams results back. Playbook jobs use rootless Podman to run an execution environment (EE) beside a
-[connection broker](../broker/README.md), which manages their SSH connections.
+[connection broker](../broker/README.md), which manages their SSH and WinRM connections.
 
 Use `serve` for the queue. Use `run` for a single job specification during development or debugging.
 
@@ -154,7 +154,8 @@ The JSON contract between the API and the worker.
   "extra_vars": {},
   "credentials": {
     "deploy": {"kind": "ssh", "username": "deploy", "ssh_private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\n..."},
-    "ops":    {"kind": "ssh", "username": "ops", "password": "...", "become_password": "..."}
+    "ops":    {"kind": "ssh", "username": "ops", "password": "...", "become_password": "..."},
+    "win":    {"kind": "ssh", "platform": "windows", "username": "LAB\\deploy", "password": "...", "connection": {"auth": "credssp"}}
   },
   "gateways": {
     "dmz": {"address": "192.0.2.10", "port": 2222, "gateway": null, "label": "DMZ gateway"}
@@ -172,7 +173,8 @@ The JSON contract between the API and the worker.
 - **`secret_vars`:** secret survey answers. They go into the EE's extra variables with `extra_vars` and are masked in the output like credentials' secrets.
 - **`vaults`:** `[{id, password}]`, Ansible Vault passwords with their vault IDs (`default` without one), each ID once. They and what the project's vaulted content decrypts to are masked. An inventory sync's spec has them too: one `--vault-id` each for `ansible-inventory`, and the values of whole encrypted vars files are encrypted again before the inventory goes to the API (`vault.seal`).
 - **`mask_patterns`:** the settings page's own masking patterns, besides the built-in detectors.
-- **Connection variables are reserved.** Host, group and extra vars can't set `ansible_host`, `ansible_user`, `ansible_ssh_common_args`, passwords and similar. The full list is `RESERVED_VARS` in `spec.py`; `ansible_connection: local` is the one value allowed (`ALLOWED_VALUES`): such a host runs in the EE, which holds no credentials.
+- **Connection variables are reserved.** Host, group and extra vars can't set `ansible_host`, `ansible_user`, `ansible_ssh_common_args`, passwords and similar. The full list is `RESERVED_VARS` in `spec.py`. `ansible_connection: local` is allowed everywhere: such a host runs in the EE, which holds no credentials.
+- **Connection settings** ([`connection.py`](src/glodrik_worker/connection.py)): a machine credential's `platform` (`unix`, `windows`) and `connection` (`connection` `ssh`, `psrp` or `winrm`, `port`, `protocol`, `auth`, `cert_validation`, `message_encryption`, `shell_type`, `domain_controllers`), and in inventory, group and host variables Ansible's own for them (`VARIABLES`, such as `ansible_connection`, `ansible_psrp_auth`, `ansible_winrm_transport`). The credential's come first, then the variables in Ansible's order, so the most specific wins. Windows without settings is `psrp` over HTTPS with Negotiate. With a gateway, its certificate also allows the domain controllers' port 88. They go to the broker; the EE's inventory points WinRM hosts at the broker's relay instead. A setting that can't be used, such as a template, fails only that host.
 - **Host keys aren't checked,** as in AAP. The spec carries none.
 - **Gateways can chain** through their own `gateway`.
 - **Gateway checks:** a worker taking playbooks checks the gateways the API's heartbeat answer names (`gateways`: those connected to directly) with every heartbeat, and sends the results with the next one (`gateway_checks`: id, ok, error, seconds); the topology's gateway states and dispatch come from them.

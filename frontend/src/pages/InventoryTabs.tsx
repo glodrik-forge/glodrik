@@ -115,7 +115,7 @@ export function HostsTab({
     {
       name: (h) => h.name,
       address: (h) => h.address,
-      port: (h) => h.port,
+      port: (h) => h.port ?? 0,
       from: (h) => [h.manual ? "Direct" : "", ...h.sources.map((x) => x.name)].join(" "),
       result: (h) => Object.keys(LAST_RESULT_LABELS).indexOf(resultOf(h)),
     },
@@ -235,7 +235,7 @@ export function HostsTab({
                     {h.address}
                   </Td>
                   <Td dataLabel="Port" className="glodrik-number">
-                    {h.port}
+                    {h.port ?? "–"}
                   </Td>
                   <Td dataLabel="From">
                     <Origin manual={h.manual} sources={h.sources} />

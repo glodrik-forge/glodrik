@@ -53,12 +53,45 @@ RESERVED_VARS = frozenset(
         "ansible_become_password",
         "ansible_become_pass",
         "ansible_sudo_pass",
+        # The WinRM plugins' own names for the login and the way to the host. The login comes from the credential,
+        # with its client certificate and CAs; the way is the broker's relay.
+        "ansible_psrp_host",
+        "ansible_psrp_user",
+        "ansible_psrp_ca_cert",
+        "ansible_psrp_cert_trust_path",
+        "ansible_psrp_certificate_key_password",
+        "ansible_psrp_certificate_key_pem",
+        "ansible_psrp_certificate_pem",
+        "ansible_winrm_host",
+        "ansible_winrm_user",
+        "ansible_winrm_pass",
+        "ansible_winrm_password",
+        "ansible_winrm_ca_trust_path",
+        "ansible_winrm_cert_key_pem",
+        "ansible_winrm_cert_pem",
+        "ansible_runas_pass",
         "ansible_group_priority",
     }
 )
-# The one value of such a setting hosts, groups and inventories keep: a host with ansible_connection: local runs in
-# the execution environment, which holds no credentials. Same as glodrik-worker's spec.py.
-ALLOWED_VALUES = {"ansible_connection": "local"}
+# The values such a setting may still have: a job's variables only local (the host runs in the execution environment,
+# which holds no credentials), an inventory's, with its groups and hosts, how the host is connected to; and a group or
+# inventory its hosts' port (a host has a field for it). Same as glodrik-worker's spec.py and connection.py.
+CONNECTIONS = ("ssh", "local", "psrp", "winrm")
+PORT_VARS = frozenset({"ansible_port", "ansible_ssh_port"})
+PLUGIN_VAR = re.compile(r"^ansible_(psrp|winrm)_")
+EE_KEEPS = frozenset(
+    {
+        "ansible_psrp_configuration_name",
+        "ansible_psrp_no_profile",
+        "ansible_psrp_operation_timeout",
+        "ansible_psrp_read_timeout",
+        "ansible_psrp_max_envelope_size",
+        "ansible_winrm_connection_timeout",
+        "ansible_winrm_operation_timeout_sec",
+        "ansible_winrm_read_timeout_sec",
+    }
+)
+VarsOf = Literal["job", "inventory", "host"]
 RESERVED_HOST_PREFIX = "glodrik-gw-"
 
 
@@ -68,14 +101,41 @@ def bare(value: Any) -> Any:
     return value["__ansible_unsafe"] if isinstance(value, dict) and set(value) == {"__ansible_unsafe"} else value
 
 
-def managed(v: dict[str, Any]) -> list[str]:
-    """The variables in v that Glodrik sets itself: RESERVED_VARS, except the allowed values (ALLOWED_VALUES)."""
-    return sorted(k for k in RESERVED_VARS & v.keys() if k not in ALLOWED_VALUES or bare(v[k]) != ALLOWED_VALUES[k])
+def allowed_values(of: VarsOf) -> dict[str, list[str]]:
+    return {"ansible_connection": ["local"] if of == "job" else list(CONNECTIONS)}
 
 
-def allowed_hint(names: list[str]) -> str:
-    """What follows a list of the names with an allowed value: "; ansible_connection only as local"."""
-    return "".join(f"; {k} only as {ALLOWED_VALUES[k]}" for k in names if k in ALLOWED_VALUES)
+def reserved_names(of: VarsOf) -> frozenset[str]:
+    return RESERVED_VARS - PORT_VARS if of == "inventory" else RESERVED_VARS
+
+
+def managed(v: dict[str, Any], of: VarsOf = "job") -> list[str]:
+    """The variables in v that Glodrik sets itself, for a "job" (extra variables), an "inventory" (or a group) or a
+    "host": RESERVED_VARS, except the allowed values."""
+    allowed = allowed_values(of)
+    names = {
+        k
+        for k in reserved_names(of) & v.keys()
+        if str(bare(v[k])).removeprefix("ansible.builtin.") not in allowed.get(k, ())
+    }
+    if of == "job":
+        names |= {k for k in v if PLUGIN_VAR.match(k) and k not in EE_KEEPS}
+    return sorted(names)
+
+
+def allowed_hint(names: list[str], of: VarsOf = "job") -> str:
+    """What follows a list of the names with allowed values: "; ansible_connection only as local"."""
+    return "".join(f"; {k} only as {', '.join(allowed_values(of)[k])}" for k in names if k in allowed_values(of))
+
+
+def templated(v: dict[str, Any]) -> list[str]:
+    """Connection variables whose value is a template: the connection is made before Ansible could fill it in."""
+    return sorted(
+        k
+        for k, value in v.items()
+        if (k in PORT_VARS or (PLUGIN_VAR.match(k) and k not in EE_KEEPS))
+        and any(mark in str(bare(value)) for mark in ("{{", "{%"))
+    )
 
 
 def _match(pattern: re.Pattern, what: str):
@@ -133,11 +193,17 @@ def _limit(v: str) -> str:
     return v
 
 
-def _vars(v: dict[str, Any]) -> dict[str, Any]:
-    reserved = managed(v)
-    if reserved:
-        raise ValueError(f"variables managed by Glodrik can't be set: {', '.join(reserved)}{allowed_hint(reserved)}")
-    return v
+def _vars(of: VarsOf):
+    def check(v: dict[str, Any]) -> dict[str, Any]:
+        if reserved := managed(v, of):
+            raise ValueError(
+                f"variables managed by Glodrik can't be set: {', '.join(reserved)}{allowed_hint(reserved, of)}"
+            )
+        if names := templated(v):
+            raise ValueError(f"templates can't be used for connections: {', '.join(names)}")
+        return v
+
+    return check
 
 
 def _free_name(v: str) -> str:
@@ -182,7 +248,9 @@ SurveySource = Annotated[str, Field(max_length=100_000)]
 GroupName = Annotated[str, AfterValidator(_group_name)]
 Address = Annotated[str, AfterValidator(_match(ADDRESS_RE, "address"))]
 Port = Annotated[int, Field(ge=1, le=65535)]
-Vars = Annotated[dict[str, Any], AfterValidator(_vars)]
+Vars = Annotated[dict[str, Any], AfterValidator(_vars("job"))]
+InventoryVars = Annotated[dict[str, Any], AfterValidator(_vars("inventory"))]  # a group's too
+HostVars = Annotated[dict[str, Any], AfterValidator(_vars("host"))]
 Limit = Annotated[str, AfterValidator(_limit)]
 Playbook = Annotated[str, AfterValidator(_playbook)]
 SourcePath = Annotated[str, AfterValidator(_source_path)]
@@ -207,7 +275,7 @@ class In(BaseModel):
 
 class ReservedVarsOut(Out):
     names: list[str]  # can't be set
-    allowed: dict[str, str]  # except as this value
+    allowed: dict[str, list[str]]  # except as one of these values
 
 
 # --- users ---------------------------------------------------------------------
@@ -817,7 +885,12 @@ ENV_ENTRIES_MAX = 50
 # Machine credentials need a name-like username (checked per kind in the routes); source control and proxy
 # logins may be e-mail addresses or DOMAIN\\user.
 LOGIN_RE = re.compile(r"^[^\s:]{1,63}$")
-OptionalName = Annotated[str, AfterValidator(lambda v: v if v == "" else _match(LOGIN_RE, "username")(v))]
+# Windows: user, DOMAIN\\user or user@DOMAIN, spaces included. Same as glodrik-worker's spec.py.
+WINDOWS_USER_RE = re.compile(r'^[^\x00-\x1f"/:;|=,+*?<>\[\]]{1,255}$')
+OptionalName = Annotated[
+    str,
+    AfterValidator(lambda v: v if v == "" or LOGIN_RE.match(v) else _match(WINDOWS_USER_RE, "username")(v)),
+]
 
 
 def _env_name(v: str) -> str:
@@ -844,6 +917,25 @@ class EnvironmentEntryOut(BaseModel):
     file: bool
 
 
+class ConnectionSettings(In):
+    """How a machine credential's hosts are connected to; what's left out comes from their variables (which win), else
+    the default. type: psrp and winrm are Ansible's connections over WinRM. port: for every platform; the others for
+    Windows only, shell_type (the host's OpenSSH DefaultShell) for its SSH."""
+
+    type: Literal["psrp", "winrm", "ssh"] | None = None
+    port: Port | None = None
+    protocol: Literal["https", "http"] | None = None
+    auth: Literal["negotiate", "kerberos", "ntlm", "credssp", "basic", "certificate"] | None = None
+    cert_validation: bool | None = None
+    message_encryption: Literal["auto", "always", "never"] | None = None
+    shell_type: Literal["cmd", "powershell"] | None = None
+    # Kerberos: asked for tickets, also through the hosts' gateways; DNS finds them if left out.
+    domain_controllers: list[Address] | None = Field(default=None, max_length=10)
+
+
+Platform = Literal["unix", "windows"]
+
+
 class CredentialIn(OwnerIn, In):
     # A credential of the same kind and owner: secrets left out are copied from it.
     clone_of: uuid.UUID | None = None
@@ -852,12 +944,15 @@ class CredentialIn(OwnerIn, In):
     username: OptionalName = ""
     url: CredentialUrl | None = None  # proxy, galaxy
     auth_url: CredentialUrl | None = None  # galaxy: Automation Hub's SSO token URL
-    certificates: Certificates | None = None  # ca: PEM; smtp: the server's CA, besides the system's
+    certificates: Certificates | None = None  # ca: PEM; smtp: the server's CA, besides the system's; Windows: hosts' CA
+    platform: Platform | None = None  # ssh: unix if left out
+    connection: ConnectionSettings | None = None  # ssh
     environment: Environment | None = None  # environment
     ssh_private_key: Secret | None = None
     password: Secret | None = None
     become_password: Secret | None = None
     ssh_key_passphrase: Secret | None = None
+    client_certificate: Secret | None = None  # Windows: PEM, the certificate and its private key
 
 
 class CredentialPatch(OwnerPatch, Patch):
@@ -866,11 +961,14 @@ class CredentialPatch(OwnerPatch, Patch):
     url: CredentialUrl | None = None
     auth_url: CredentialUrl | None = None
     certificates: Certificates | None = None
+    platform: Platform | None = None
+    connection: ConnectionSettings | None = None  # replaces all its settings
     environment: Environment | None = None  # replaces the entries
     ssh_private_key: Secret | None = None
     password: Secret | None = None
     become_password: Secret | None = None
     ssh_key_passphrase: Secret | None = None
+    client_certificate: Secret | None = None
 
 
 class CredentialOut(OwnerOut):
@@ -881,11 +979,14 @@ class CredentialOut(OwnerOut):
     url: str | None
     auth_url: str | None
     certificates: str | None
+    platform: str | None
+    connection: ConnectionSettings | None
     environment: list[EnvironmentEntryOut] | None
     has_ssh_private_key: bool
     has_password: bool
     has_become_password: bool
     has_ssh_key_passphrase: bool
+    has_client_certificate: bool
     created_at: datetime
     updated_at: datetime
     use_count: int | None = None  # in the list: how many places it's set (GET /credentials/{id}/usage), seen or not
@@ -1081,13 +1182,13 @@ class GatewayTarget(Out):
 class InventoryIn(OwnerIn, In):
     name: Name
     description: str = ""
-    vars: Vars = {}  # the hand-made layer for "all"
+    vars: InventoryVars = {}  # the hand-made layer for "all"
 
 
 class InventoryPatch(OwnerPatch, Patch):
     name: Name | None = None
     description: str | None = None
-    vars: Vars | None = None
+    vars: InventoryVars | None = None
 
 
 class SourceSummary(BaseModel):
@@ -1132,8 +1233,8 @@ class InventoryOut(OwnerOut):
 class HostIn(In):
     name: HostName
     address: Address
-    port: Port = 22
-    vars: Vars = {}
+    port: Port | None = None  # its groups', its credential's, or its connection's default (SSH: 22)
+    vars: HostVars = {}
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
 
@@ -1142,7 +1243,7 @@ class HostPatch(Patch):
     name: HostName | None = None
     address: Address | None = None
     port: Port | None = None
-    vars: Vars | None = None
+    vars: HostVars | None = None
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
 
@@ -1160,7 +1261,7 @@ class HostOut(Out):
     id: uuid.UUID
     name: str
     address: str
-    port: int
+    port: int | None  # None: its groups' or credential's, or its connection's default
     vars: dict[str, Any]
     credential_id: uuid.UUID | None
     gateway_id: uuid.UUID | None
@@ -1172,7 +1273,7 @@ class GroupIn(In):
     name: GroupName
     hosts: list[HostName] = []
     children: list[GroupName] = []
-    vars: Vars = {}
+    vars: InventoryVars = {}
     priority: int | None = None
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
@@ -1182,7 +1283,7 @@ class GroupPatch(Patch):
     name: GroupName | None = None
     hosts: list[HostName] | None = None
     children: list[GroupName] | None = None
-    vars: Vars | None = None
+    vars: InventoryVars | None = None
     priority: int | None = None
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None

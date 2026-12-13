@@ -1383,6 +1383,62 @@ def test_execution_environments(page, ui, api):
     page.get_by_role("button", name="Cancel").click()
 
 
+def test_windows_credential(page, ui, api, resources):
+    """A machine credential's fields follow its platform and connection; what's no longer shown is removed."""
+    n = resources["n"]
+    page.goto(f"{ui}/credentials/new")
+    page.locator("#c-name").fill(f"win-{n}")
+    choose(page, "c-owner", resources["team"])
+    expect(page.locator("#c-ssh_private_key")).to_be_visible()  # Unix, the default
+    choose(page, "c-platform", "Windows")
+    expect(page.locator("#c-ssh_private_key")).to_have_count(0)
+    page.locator("#c-username").fill("LAB\\deploy")
+    create = page.get_by_role("button", name="Create credential")
+    expect(create).to_be_enabled()  # the rest may come from hosts' and groups' variables
+    choose(page, "c-auth", "Kerberos")
+    page.locator("#c-password").fill("not-used")
+    expect(create).to_be_disabled()  # Kerberos: user@domain
+    page.locator("#c-username").fill("deploy@lab.test")
+    expect(create).to_be_enabled()
+    page.locator("#c-username").fill("LAB\\deploy")
+    page.locator("#c-password").fill("")
+    choose(page, "c-auth", "CredSSP")
+    expect(create).to_be_disabled()
+    expect(page.locator("#c-client_certificate")).to_have_count(0)
+    page.locator("#c-password").fill("not-used")
+    page.get_by_role("button", name="Connection settings").click()
+    expect(page.get_by_label("Ignore certificate validation")).to_be_visible()
+    choose(page, "c-protocol", "HTTP")
+    expect(page.get_by_label("Ignore certificate validation")).to_have_count(0)
+    choose(page, "c-message_encryption", "Always")
+    page.locator("#c-port").fill("5999")
+    create.click()
+    login = page.get_by_role("region", name="Login")
+    for text in ("LAB\\deploy", "Windows", "Default: WinRM (psrp)", "CredSSP", "HTTP", "5999", "Always"):
+        expect(login).to_contain_text(text)
+    cred = next(c for c in api.call("GET", "/credentials") if c["name"] == f"win-{n}")
+    assert {k: v for k, v in cred["connection"].items() if v is not None} == {
+        "auth": "credssp",
+        "protocol": "http",
+        "port": 5999,
+        "message_encryption": "always",
+    }
+    # With a client certificate the password goes, and the protocol's choice.
+    page.get_by_role("button", name="Edit credential").click()
+    choose(page, "c-auth", "Client certificate")
+    expect(page.locator("#c-protocol")).to_have_count(0)  # HTTPS only
+    page.locator("#c-client_certificate").fill(
+        "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n"
+        "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n"
+    )
+    page.get_by_role("button", name="Save changes").click()
+    expect(page.get_by_role("heading", name=f"win-{n}", level=1)).to_be_visible()  # saved: the credential's page
+    expect(page.get_by_role("region", name="Login")).to_contain_text("Client certificate")
+    cred = api.call("GET", f"/credentials/{cred['id']}")
+    assert (cred["has_password"], cred["has_client_certificate"], cred["connection"]["protocol"]) == (False, True, None)
+    api.call("DELETE", f"/credentials/{cred['id']}")
+
+
 def test_credentials(page, ui, api, resources):
     """A credential's form page, its page with where it's used, editing it, and deleting it once nothing uses it."""
     n, team = resources["n"], resources["team"]

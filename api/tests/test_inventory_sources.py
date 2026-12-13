@@ -91,18 +91,18 @@ NETBOX = export(
 )
 
 
+WEB_VARS = {"role": "web", "ansible_connection": "ssh"}
+
+
 def test_sync_adds_hosts_and_groups(api, inv, db):
     src = add_source(api, inv, "netbox")
     changes = sync(db, src["id"], NETBOX)
     assert (changes.hosts_added, changes.groups_added) == (2, 2)
-    assert any(
-        "web1.example.com: ignored ansible_connection, ansible_user; ansible_connection only as local" in w
-        for w in changes.warnings
-    )
+    assert any("web1.example.com: ignored ansible_user; Glodrik sets connections" in w for w in changes.warnings)
 
     hosts = hosts_by_name(api, inv)
     web = hosts["web1.example.com"]
-    assert (web["address"], web["port"], web["vars"]) == ("10.0.0.11", 2222, {"role": "web"})
+    assert (web["address"], web["port"], web["vars"]) == ("10.0.0.11", 2222, WEB_VARS)
     assert web["manual"] is False and [s["name"] for s in web["sources"]] == ["netbox"]
     groups = groups_by_name(api, inv)
     dc = groups["site_vienna-dc1"]
@@ -266,7 +266,7 @@ def test_names_glodrik_cant_use_are_left_out(api, inv, db):
         ),
     )
     assert set(hosts_by_name(api, inv)) == {long, "h2"}
-    assert hosts_by_name(api, inv)["h2"]["port"] == 22
+    assert hosts_by_name(api, inv)["h2"]["port"] is None
     assert sum("left out" in w for w in changes.warnings) == 3
     assert any("ignored port" in w for w in changes.warnings)
 
@@ -449,7 +449,7 @@ def test_launch_gets_the_layers(api, inv, db, client, worker):
     job = api.post(f"/templates/{template['id']}/launch", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     web = spec["inventory"]["hosts"]["web1.example.com"]
-    assert (web["address"], web["port"], web["vars"]) == ("10.0.0.11", 2222, {"role": "web"})
+    assert (web["address"], web["port"], web["vars"]) == ("10.0.0.11", 2222, WEB_VARS)
     assert spec["inventory"]["groups"]["site_vienna-dc1"]["priority"] == 3
     assert spec["inventory"]["vars"] == {"dns": "10.0.0.53"}
 
@@ -824,7 +824,11 @@ def test_reserved_variables_are_listed(api):
     reserved = api.get("/variables/reserved")
     names = reserved["names"]
     assert "ansible_user" in names and "ansible_connection" in names and names == sorted(names)
-    assert reserved["allowed"] == {"ansible_connection": "local"}
+    assert "ansible_port" in names and reserved["allowed"] == {"ansible_connection": ["local"]}
+    inventory = api.get("/variables/reserved?of=inventory")
+    assert "ansible_port" not in inventory["names"] and "ansible_user" in inventory["names"]
+    assert inventory["allowed"] == {"ansible_connection": ["ssh", "local", "psrp", "winrm"]}
+    assert "ansible_port" in api.get("/variables/reserved?of=host")["names"]  # it has a field
 
 
 def test_sync_keeps_a_local_connection(api, inv, db):
@@ -835,17 +839,38 @@ def test_sync_keeps_a_local_connection(api, inv, db):
     assert hosts_by_name(api, inv)["localhost"]["vars"] == {"ansible_connection": {"__ansible_unsafe": "local"}}
 
 
-def test_local_connection_is_the_one_allowed(api, inv):
-    """ansible_connection: local (the host runs in the EE) on hand-made hosts and groups; no other value."""
-    host = api.post(
-        f"/inventories/{inv['id']}/hosts",
-        {"name": "localhost", "address": "127.0.0.1", "vars": {"ansible_connection": "local"}},
+def test_connection_variables(api, inv, db):
+    """Hosts, groups and inventories may say how hosts are connected to, not with whose login; jobs only "local"."""
+    here = f"/inventories/{inv['id']}"
+    winrm = {"ansible_connection": "ansible.builtin.winrm", "ansible_winrm_transport": "ntlm"}
+    host = api.post(f"{here}/hosts", {"name": "win", "address": "10.0.0.5", "vars": winrm})
+    assert host["vars"] == winrm and host["port"] is None
+    group = api.post(f"{here}/groups", {"name": "windows", "vars": {**winrm, "ansible_port": 5985}})
+    assert group["vars"]["ansible_port"] == 5985
+    api.patch(here, {"vars": {"ansible_psrp_cert_validation": "ignore"}})
+    for of, variables, why in (
+        ("hosts", {"ansible_connection": "docker"}, "ansible_connection only as ssh, local, psrp, winrm"),
+        ("hosts", {"ansible_port": 5985}, "ansible_port"),  # its field
+        ("hosts", {"ansible_winrm_password": "x"}, "ansible_winrm_password"),
+        ("groups", {"ansible_psrp_certificate_pem": "/x"}, "ansible_psrp_certificate_pem"),
+        ("groups", {"ansible_winrm_transport": "{{ t }}"}, "templates can't be used for connections"),
+    ):
+        body = {"name": f"x-{len(variables)}" if of == "hosts" else "x", "vars": variables}
+        r = api.post(f"{here}/{of}", {**body, **({"address": "10.0.0.6"} if of == "hosts" else {})}, expect=422)
+        assert why in str(r)
+
+    src = add_source(api, inv, "windows")
+    changes = sync(
+        db,
+        src["id"],
+        export(
+            {"w1": {"ansible_port": 5985}},
+            {"dc": {"hosts": ["w1"], "vars": {**winrm, "ansible_port": 5986, "ansible_password": "x"}}},
+        ),
     )
-    assert host["vars"] == {"ansible_connection": "local"}
-    r = api.post(
-        f"/inventories/{inv['id']}/groups", {"name": "here", "vars": {"ansible_connection": "ssh"}}, expect=422
-    )
-    assert "ansible_connection only as local" in str(r)
+    assert [w.split(";")[0] for w in changes.warnings] == ["group dc: ignored ansible_password"]
+    assert hosts_by_name(api, inv)["w1"]["port"] == 5985
+    assert groups_by_name(api, inv)["dc"]["vars"] == {**winrm, "ansible_port": 5986}
 
 
 LOGINS = {

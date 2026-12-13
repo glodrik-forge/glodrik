@@ -573,3 +573,101 @@ def test_ensure_gateway(client, admin, default_team, capsys):
             ensure_gateway(name, args[0], 2222, args[1], args[2])
     for g in mine():
         assert client.delete(f"/api/gateways/{g['id']}", headers=admin).status_code == 204
+
+
+# --- Windows ---------------------------------------------------------------------
+
+CLIENT_CERTIFICATE = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n" + (
+    "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"  # gitleaks:allow
+)
+
+
+def test_windows_credentials(api):
+    def make(expect=201, **body):
+        return api.post("/credentials", {"name": f"win-{uid()}", "platform": "windows", **body}, expect=expect)
+
+    plain = make(username="LAB\\ops user", password="pw")
+    assert (plain["platform"], plain["username"]) == ("windows", "LAB\\ops user")
+    assert not any(plain["connection"].values())
+    full = make(
+        username="ops@LAB.EXAMPLE.COM",
+        password="pw",
+        connection={"type": "winrm", "port": 5985, "protocol": "http", "auth": "kerberos", "cert_validation": False},
+    )
+    assert full["connection"]["auth"] == "kerberos" and full["connection"]["port"] == 5985
+    path = f"/credentials/{full['id']}"
+    changed = api.patch(path, {"connection": {"type": "ssh", "shell_type": "powershell"}})["connection"]
+    assert {k: v for k, v in changed.items() if v is not None} == {"type": "ssh", "shell_type": "powershell"}
+    cert = make(client_certificate=CLIENT_CERTIFICATE, connection={"auth": "certificate"})
+    assert cert["has_client_certificate"] and cert["username"] == "" and "AAAA" not in str(cert)
+
+    for body, why in (
+        ({"password": "pw"}, "username: required"),
+        ({"username": "a", "connection": {"auth": "ntlm"}, "client_certificate": CLIENT_CERTIFICATE}, "password"),
+        ({"username": "a", "password": "pw", "connection": {"auth": "certificate"}}, "client_certificate: required"),
+        ({"client_certificate": CLIENT_CERTIFICATE, "connection": {"type": "ssh"}}, "SSH needs"),
+        ({"client_certificate": "x"}, "PEM with the certificate"),
+        ({"username": "a", "password": "pw", "connection": {"auth": "magic"}}, "auth"),
+        ({"username": "a", "password": "pw", "certificates": "nope"}, "not PEM certificates"),
+        ({"username": 'a"b', "password": "pw"}, "username"),
+    ):
+        assert why in str(make(expect=422, **body)), body
+
+
+def test_unix_credentials_have_a_port_only(api, setup):
+    assert setup["deploy"]["platform"] == "unix"
+    c = api.patch(f"/credentials/{setup['deploy']['id']}", {"connection": {"port": 2200}})
+    assert c["connection"]["port"] == 2200
+    body = {"name": f"x-{uid()}", "username": "u", "password": "p"}
+    kerberos = {"auth": "kerberos", "domain_controllers": ["dc1.lab.test"]}
+    refused = api.post(
+        "/credentials",
+        {**body, "platform": "windows", "password": "pw", "username": "LAB\\ops", "connection": kerberos},
+        expect=422,
+    )
+    assert "user@domain" in str(refused)
+    for more in ({"connection": {"auth": "ntlm"}}, {"client_certificate": CLIENT_CERTIFICATE}, {"username": "L\\u"}):
+        api.post("/credentials", {**body, **more}, expect=422)
+    token = {"name": f"x-{uid()}", "kind": "registry", "url": "https://quay.io", "username": "u", "password": "p"}
+    assert "only for machine" in str(api.post("/credentials", {**token, "platform": "windows"}, expect=422))
+
+
+@pytest.mark.skipif(not WORKER_SRC.exists(), reason="worker/ not checked out next to api/")
+def test_windows_spec_accepted_by_worker(api, setup, client, worker):
+    """What the API sends, as the worker reads it; and the gateway may forward to what the worker works out."""
+    from glodrik_api import jobspec
+    from glodrik_api import models as m
+
+    hosts = f"/inventories/{setup['inv']['id']}/hosts"
+    cred = api.post(
+        "/credentials",
+        {
+            "name": f"win-{uid()}",
+            "platform": "windows",
+            "username": "ops",
+            "password": "pw",
+            "connection": {"type": "winrm", "port": 5999, "auth": "ntlm", "domain_controllers": ["dc1.lab.test"]},
+        },
+    )
+    api.post(f"/inventories/{setup['inv']['id']}/groups", {"name": "win", "vars": {"ansible_psrp_port": 6001}})
+    api.post(hosts, {"name": "w1", "address": "10.2.0.40", "credential_id": cred["id"]})
+    api.post(hosts, {"name": "w2", "address": "10.2.0.41", "credential_id": cred["id"], "port": 5985})
+    job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    sys.path.insert(0, str(WORKER_SRC))
+    try:
+        from glodrik_worker import connection
+        from glodrik_worker.spec import connection_settings, parse
+    finally:
+        sys.path.remove(str(WORKER_SRC))
+    parsed = parse(spec)
+    w1, w2 = (connection_settings(parsed, h) for h in ("w1", "w2"))
+    assert (w1["connection"], w1["auth"], connection.port(w1)) == ("winrm", "ntlm", 5999)
+    assert connection.port(w2) == 5985 and connection.port(connection_settings(parsed, "target9")) == 22
+
+    with client.app.state.sessions() as session:
+        allowed = jobspec.allowed_destinations(session, session.get(m.Job, uuid.UUID(job["id"])))
+    assert {"10.2.0.40:5999", "10.2.0.40:6001", "10.2.0.40:5986", "10.2.0.41:5985", "10.2.0.21:22"} <= allowed
+    assert not {"10.2.0.41:22", "10.2.0.40:3389"} & allowed
+    assert w1["domain_controllers"] == ["dc1.lab.test"]
+    assert "dc1.lab.test:88" in allowed  # another host has a gateway

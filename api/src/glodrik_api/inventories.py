@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from . import models as m
 from . import source_types
-from .schemas import ADDRESS_RE, GROUP_RE, HOST_RE, RESERVED_HOST_PREFIX, allowed_hint, bare, managed
+from .schemas import ADDRESS_RE, GROUP_RE, HOST_RE, RESERVED_HOST_PREFIX, VarsOf, allowed_hint, bare, managed
 
 # Connection settings a source reports that become fields instead of variables.
 ADDRESS_VARS = ("ansible_host", "ansible_ssh_host")
@@ -59,7 +59,7 @@ class Changes:
 @dataclass
 class EffectiveHost:
     address: str
-    port: int
+    port: int | None
     vars: dict[str, Any]
     sources: list[uuid.UUID]  # the claiming sources, in source order
 
@@ -108,7 +108,7 @@ def effective_hosts(session: Session, hosts: list[m.Host]) -> dict[uuid.UUID, Ef
         address, port = (h.address, h.port)
         merged = dict(h.vars) if h.manual else {}
         if not h.manual:
-            address, port = h.name, 22
+            address, port = h.name, None
         for c in layers:
             merged.update(c.vars)
             address = c.address or address
@@ -169,14 +169,14 @@ class _Reported:
     all_vars: dict
 
 
-def _clean_vars(raw: Any, where: str, changes: Changes) -> dict:
+def _clean_vars(raw: Any, where: str, changes: Changes, of: VarsOf = "inventory") -> dict:
     if not isinstance(raw, dict):
         return {}
-    left_out = set(managed(raw))
+    left_out = set(managed(raw, of))
     dropped = sorted(left_out - {*ADDRESS_VARS, *PORT_VARS, PRIORITY_VAR})
     if dropped:
         changes.warn(
-            f"{where}: ignored {', '.join(dropped)}{allowed_hint(dropped)}; Glodrik sets connections through "
+            f"{where}: ignored {', '.join(dropped)}{allowed_hint(dropped, of)}; Glodrik sets connections through "
             "credentials and gateways"
         )
     return {k: v for k, v in raw.items() if k not in left_out}
@@ -230,7 +230,7 @@ def parse(data: Any, changes: Changes) -> _Reported:
             address = None
         port_raw = next((bare(raw[k]) for k in PORT_VARS if k in raw), None)
         port = _port(port_raw, where, changes) if port_raw is not None else None
-        hosts[name] = (_clean_vars(raw, where, changes), address, port)
+        hosts[name] = (_clean_vars(raw, where, changes, "host"), address, port)
 
     groups: dict[str, tuple[dict, int | None]] = {}
     members: set[tuple[str, str]] = set()
@@ -296,7 +296,7 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
         )
     }
     new_hosts: list[dict[str, Any]] = [
-        {"id": uuid.uuid4(), "inventory_id": inv_id, "name": n, "manual": False, "address": n, "port": 22, "vars": {}}
+        {"id": uuid.uuid4(), "inventory_id": inv_id, "name": n, "manual": False, "address": n, "port": None, "vars": {}}
         for n in rep.hosts
         if n not in existing
     ]
