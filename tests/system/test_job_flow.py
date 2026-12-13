@@ -10,6 +10,7 @@ import uuid
 import pytest
 
 from conftest import EE, HERE
+from test_projects import PASSPHRASE, git  # noqa: F401 - the fixture
 
 
 @pytest.fixture(scope="module")
@@ -163,3 +164,41 @@ def test_masked_patterns(api, template):
     assert res["A token in a message"]["msg"] == "using $masked$ to clone"
     assert res["A variable named like a password"]["db_password"] == "$masked$"
     assert res["The settings' own pattern"]["msg"] == "customer $masked$"
+
+
+def test_key_with_a_passphrase(api, git):  # noqa: F811 - git: the fixture
+    """A machine credential's key with a passphrase logs in (to the git server, whose shell then refuses the
+    command). With the wrong passphrase the job runs, its host is unreachable and a warning names the credential."""
+    n = uuid.uuid4().hex[:6]
+    name = f"locked-{n}"
+    login = {"name": name, "username": "git", "ssh_private_key": git.key.read_text(), "ssh_key_passphrase": PASSPHRASE}
+    cred = api.call("POST", "/credentials", login)
+    address, port = git.ssh_url.removeprefix("ssh://git@").split("/")[0].split(":")
+    inv = api.call("POST", "/inventories", {"name": name})
+    api.call("POST", f"/inventories/{inv['id']}/hosts", {"name": "target", "address": address, "port": int(port)})
+    proj = api.call("POST", "/projects", {"name": name, "path": str(HERE / "project")})
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": name,
+            "project_id": proj["id"],
+            "playbook": "login.yml",
+            "limit": "all",
+            "inventory_id": inv["id"],
+            "credential_id": cred["id"],
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    out = "\n".join(e["stdout"] for e in api.call("GET", f"/jobs/{done['id']}/events"))
+    assert (done["status"], done["warnings"]) == ("successful", []), out
+    assert PASSPHRASE not in out
+
+    api.call("PATCH", f"/credentials/{cred['id']}", {"ssh_key_passphrase": "wrong"})
+    done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    out = "\n".join(e["stdout"] for e in api.call("GET", f"/jobs/{done['id']}/events"))
+    assert done["status"] == "failed" and "Permission denied" in out, out
+    assert done["warnings"] == [
+        f"Credential {name}: the key passphrase doesn't unlock its SSH key, so the key isn't used."
+    ]

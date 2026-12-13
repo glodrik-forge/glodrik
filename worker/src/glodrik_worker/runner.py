@@ -490,7 +490,7 @@ def run(
 
         # 2. Broker directory with the credentials of hosts in scope, and the
         #    gateway certificate allowing exactly their addresses.
-        gw_pub = render_broker(spec, brokerdir, in_scope, prewarm=planned)
+        gw_pub = render_broker(spec, brokerdir, in_scope, prewarm=planned, warnings=warnings)
         if gateways_in_use(spec, in_scope):
             new_key_pair(gw_pub.with_suffix(""))
             # Only the hosts in scope and the gateways chained behind others; a gateway only hosts added at

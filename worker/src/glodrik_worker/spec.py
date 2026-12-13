@@ -93,9 +93,11 @@ class Credential:
     ssh_private_key: str | None = None
     password: str | None = None
     become_password: str | None = None
+    ssh_key_passphrase: str | None = None
+    label: str | None = None  # its name in Glodrik, for messages (name is its id)
 
     def secrets(self) -> list[str]:
-        return [s for s in (self.ssh_private_key, self.password, self.become_password) if s]
+        return [s for s in (self.ssh_private_key, self.password, self.become_password, self.ssh_key_passphrase) if s]
 
 
 @dataclass(frozen=True)
@@ -929,6 +931,8 @@ def parse(data: dict) -> JobSpec:
             ssh_private_key=_optional_str(c, "ssh_private_key", where),
             password=_optional_str(c, "password", where),
             become_password=_optional_str(c, "become_password", where),
+            ssh_key_passphrase=_optional_str(c, "ssh_key_passphrase", where),
+            label=_optional_str(c, "label", where),
         )
         if not (cred.ssh_private_key or cred.password):
             raise SpecError(f"{where}: needs ssh_private_key or password")

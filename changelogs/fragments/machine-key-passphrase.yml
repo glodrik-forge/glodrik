@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - Machine credentials take SSH keys with a passphrase, as source control credentials do. If the passphrase is
+    wrong, the job gets a warning that names the credential, and only the hosts that need the key fail.
+  - An SSH key that has a passphrase can't be saved in a credential without it.
+...

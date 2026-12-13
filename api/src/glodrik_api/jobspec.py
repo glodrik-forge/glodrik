@@ -537,7 +537,7 @@ def build(
     spec_creds = {}
     for name, c in creds.items():
         secrets = _secrets(secret_key, c)
-        spec_creds[name] = {"kind": c.kind, "username": c.username, **secrets}
+        spec_creds[name] = {"kind": c.kind, "label": c.name, "username": c.username, **secrets}
 
     variables = credential_environment(t.application_credentials, secret_key, "the template")
     vaults = effective_vaults(t.vault_credentials, t.team, t.team.organization)

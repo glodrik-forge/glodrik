@@ -1,0 +1,12 @@
+# Logs in to the test git server, whose shell refuses the command.
+---
+- name: Log in
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Run a command
+      ansible.builtin.raw: id -un
+      register: login
+      changed_when: false
+      failed_when: "'unrecognized command' not in login.stdout ~ login.stderr"
+...
