@@ -765,7 +765,9 @@ packaging==26.4 \
 pluggy==1.7.0 \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
-    # via pytest
+    # via
+    #   pytest
+    #   pytest-xdist
 protobuf==7.37.0 \
     --hash=sha256:0d80590cc4d9a7b0ef96537fe9e4dcb5abc9219eea11c8f1db59156940a8ea68 \
     --hash=sha256:34913c332e903b77d163aa93648243d050ad93687dae8fdd4ea88a0a88911e6f \
@@ -1046,9 +1048,9 @@ pytest==9.2.0 \
     # via
     #   glodrik-api (pyproject.toml)
     #   pytest-xdist
-pytest-xdist==3.8.0 \
-    --hash=sha256:202ca578cfeb7370784a8c33d6d05bc6e13b4f25b5053c30a152269fd10f0b88 \
-    --hash=sha256:7e578125ec9bc6050861aa93f2d59f1d8d085595d6551c2c90b6f4fad8d3a9f1
+pytest-xdist==3.9.0 \
+    --hash=sha256:be6fc4abb8221993f209b7b10ff02a00c98c42b14cf891b917bd56910ac2d1c8 \
+    --hash=sha256:e382b84c0dbd00d6183b03ca2e10a1f39778e0fadc9f36a50096417bbb577186
     # via glodrik-api (pyproject.toml)
 requests==2.34.2 \
     --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0 \
@@ -1057,7 +1059,7 @@ requests==2.34.2 \
     #   -c requirements.txt
     #   opentelemetry-exporter-http-transport
     #   opentelemetry-exporter-otlp-proto-http
-SQLAlchemy==2.1.10 \
+sqlalchemy==2.1.10 \
     --hash=sha256:00be316a58033765b73b1a863275a973c14c21e0ea0800cca0c7e82f5ef4132c \
     --hash=sha256:00e8ad332db1bee2f77141aade7a216355359e78707cbfec50b57de0235a35ea \
     --hash=sha256:03096bcc6a05bb25b34ff6f8c33eb2a6289b613761845f5ee7b3e6e80eac901f \
