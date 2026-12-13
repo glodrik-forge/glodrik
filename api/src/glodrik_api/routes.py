@@ -22,6 +22,7 @@ from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from cryptography import x509
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
@@ -1601,6 +1602,19 @@ REGISTRY_URL_RE = re.compile(r"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$")
 CHECKMK_URL_RE = re.compile(r"^https?://[^/\s?#@]+(/[^/\s?#@]+)*/[A-Za-z0-9_-]+$")
 
 
+def _needs_passphrase(private_key: str) -> bool:
+    """Whether an SSH key has a passphrase. False for one that can't be read here: ssh may know its format."""
+    data = private_key.encode()
+    load = serialization.load_ssh_private_key if b"OPENSSH" in data else serialization.load_pem_private_key
+    try:
+        load(data, password=None)
+    except TypeError:  # encrypted, and no password given
+        return True
+    except ValueError, UnsupportedAlgorithm:
+        pass
+    return False
+
+
 def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     """Checks the credential's fields for its kind, then stores the secrets encrypted."""
     secrets = {k: v for k, v in secrets.items() if v}
@@ -1705,13 +1719,13 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
             refuse("username: required for machine credentials")
         if not s.NAME_RE.match(cred.username):
             refuse("username: letters, digits, '.', '_' and '-' for machine credentials")
-        if "ssh_key_passphrase" in secrets:
-            refuse("ssh_key_passphrase: only for source control credentials")
-    elif cred.kind == "scm":
-        if "become_password" in secrets:
-            refuse("become_password: only for machine credentials")
-        if "ssh_key_passphrase" in secrets and "ssh_private_key" not in secrets:
-            refuse("ssh_key_passphrase: needs ssh_private_key")
+    elif cred.kind == "scm" and "become_password" in secrets:
+        refuse("become_password: only for machine credentials")
+    if cred.kind in ("ssh", "scm") and "ssh_key_passphrase" in secrets and "ssh_private_key" not in secrets:
+        refuse("ssh_key_passphrase: needs ssh_private_key")
+    if "ssh_private_key" in secrets and "ssh_key_passphrase" not in secrets:
+        if _needs_passphrase(secrets["ssh_private_key"]):
+            refuse("ssh_key_passphrase: the SSH key has a passphrase, enter it too")
     cred.secret = crypto.encrypt(key, cred.id, secrets)
     cred.has_ssh_private_key = "ssh_private_key" in secrets
     cred.has_password = "password" in secrets

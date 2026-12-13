@@ -36,7 +36,7 @@ export type SecretField = keyof typeof SECRETS;
 
 /** Each kind's secrets, in the form's order. */
 export const SECRET_FIELDS: Record<CredentialKind, SecretField[]> = {
-  ssh: ["ssh_private_key", "password", "become_password"],
+  ssh: ["ssh_private_key", "ssh_key_passphrase", "password", "become_password"],
   scm: ["ssh_private_key", "ssh_key_passphrase", "password"],
   proxy: ["password"],
   ca: [],

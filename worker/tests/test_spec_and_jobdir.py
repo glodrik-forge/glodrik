@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import json
 import stat
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -358,6 +359,42 @@ def test_render_broker_for_hosts_added_at_run_time(tmp_path):
     }
     assert "IdentityFile=/broker/ssh/keys/group-cred" in rt["credentials"]["group-cred"]["options"]
     assert (out / "pw/tpl-cred").read_text() == "tpw" and (out / "ssh/keys/group-cred").exists()
+
+
+@pytest.mark.parametrize("kind", [["ed25519"], ["rsa", "-m", "PEM"]])
+def test_render_broker_unlocks_keys(tmp_path, kind):
+    """The broker gets a key without its passphrase; one its passphrase doesn't unlock is left out with a warning,
+    and the other credentials work as before. A passphrase stored for a key without one does no harm."""
+
+    def key(name, passphrase):
+        path = tmp_path / name
+        subprocess.run(["ssh-keygen", "-q", "-t", *kind, "-N", passphrase, "-f", str(path)], check=True)
+        return path.read_text(), path.with_suffix(".pub").read_text().split()[:2]
+
+    right, right_pub = key("right", "two words $x'\"")
+    wrong, _ = key("wrong", "other")
+    plain, plain_pub = key("plain", "")
+
+    def mutate(d):
+        c = d["credentials"]
+        c["group-cred"].update(ssh_private_key=right, ssh_key_passphrase="two words $x'\"")
+        c["prio-cred"].update(ssh_private_key=wrong, ssh_key_passphrase="not this", label="Web servers")
+        c["child-cred"].update(ssh_private_key=plain, ssh_key_passphrase="needless")
+
+    s = spec(mutate)
+    assert "not this" in s.credentials["prio-cred"].secrets()  # masked
+    out, warnings = tmp_path / "broker", []
+    jobdir.render_broker(s, out, set(s.hosts), warnings=warnings)
+    keys = out / "ssh/keys"
+    assert sorted(p.name for p in keys.iterdir()) == ["child-cred", "group-cred"]  # and no askpass script
+    for name, pub in (("group-cred", right_pub), ("child-cred", plain_pub)):
+        assert stat.S_IMODE((keys / name).stat().st_mode) == 0o600
+        shown = subprocess.run(["ssh-keygen", "-y", "-P", "", "-f", str(keys / name)], capture_output=True, text=True)
+        assert shown.stdout.split()[:2] == pub, shown.stderr
+    assert warnings == ["Credential Web servers: the key passphrase doesn't unlock its SSH key, so the key isn't used."]
+    everything = "".join(p.read_text() for p in out.rglob("*") if p.is_file())
+    assert "two words" not in everything and "not this" not in everything
+    assert (out / "pw/host-cred").read_text() == "pw"
 
 
 def test_scope_modes():

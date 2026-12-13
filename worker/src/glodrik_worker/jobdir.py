@@ -23,7 +23,7 @@ Broker directory, mounted at /broker in the broker only:
     broker.json           hosts in scope, password file per host, which to open at once, and how hosts
                           added at run time get their credential
     ssh/config            one Host entry per host in scope and per gateway
-    ssh/keys/<cred>       private keys, mode 0600
+    ssh/keys/<cred>       private keys, mode 0600, without their passphrase (unlock_key)
     pw/<cred>.become      become passwords, mode 0600, for the become plugins
     ssh/gateway, ssh/gateway-cert.pub   the job's gateway key and certificate
     pw/<cred>             SSH passwords, mode 0600
@@ -45,6 +45,7 @@ import configparser
 import json
 import os
 import shutil
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
@@ -484,9 +485,38 @@ def runtime_config(spec: JobSpec) -> dict:
     }
 
 
-def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str], prewarm: set[str] | None = None) -> Path:
+def unlock_key(key: Path, passphrase: str) -> bool:
+    """Removes the key file's passphrase, as ssh in the broker has nobody to ask for it. False if it's the wrong
+    one. ssh-keygen gets it through askpass: its arguments would show in the machine's process list."""
+    askpass = key.with_name(".askpass")
+    _write(askpass, "#!/bin/sh\nprintf '%s\\n' \"$GLODRIK_KEY_PASSPHRASE\"\n", 0o700)
+    try:
+        done = subprocess.run(
+            ["ssh-keygen", "-q", "-p", "-N", "", "-f", str(key)],
+            env={
+                **os.environ,
+                "SSH_ASKPASS": str(askpass),
+                "SSH_ASKPASS_REQUIRE": "force",
+                "GLODRIK_KEY_PASSPHRASE": passphrase,
+            },
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+        )
+    finally:
+        askpass.unlink()
+    return done.returncode == 0
+
+
+def render_broker(
+    spec: JobSpec,
+    brokerdir: Path,
+    scope: set[str],
+    prewarm: set[str] | None = None,
+    warnings: list[str] | None = None,
+) -> Path:
     """Broker directory with credentials for hosts in scope only, and with the inventory scope those hosts
     added at run time may get (their groups' and the job's default). prewarm: opened at once (default: all).
+    A key its passphrase doesn't unlock is left out, with a warning: only the hosts that need it fail.
 
     Returns the path of the gateway public key, which still has to be signed.
     """
@@ -501,7 +531,15 @@ def render_broker(spec: JobSpec, brokerdir: Path, scope: set[str], prewarm: set[
             return
         if cred.ssh_private_key:
             key = cred.ssh_private_key
-            _write(brokerdir / "ssh" / "keys" / cred.name, key if key.endswith("\n") else key + "\n")
+            path = brokerdir / "ssh" / "keys" / cred.name
+            _write(path, key if key.endswith("\n") else key + "\n")
+            if cred.ssh_key_passphrase and not unlock_key(path, cred.ssh_key_passphrase):
+                path.unlink()
+                if warnings is not None:
+                    warnings.append(
+                        f"Credential {cred.label or cred.name}: the key passphrase doesn't unlock its SSH key, "
+                        "so the key isn't used."
+                    )
         if cred.password:
             _write(brokerdir / "pw" / cred.name, cred.password)
         if cred.become_password:

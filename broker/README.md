@@ -12,7 +12,7 @@ The worker mounts `/broker` with:
 |---|---|
 | `broker.json` | `{"ssh_config": "...", "scope": "inventory" \| "strict", "hosts": {"<host>": {"password_file": "..."}}, "prewarm": [...], "runtime": {...}}` |
 | `ssh/config` | One entry per inventory host in scope and per gateway |
-| `ssh/keys/`, `pw/` | Keys, passwords and become passwords of the hosts in scope, their groups and the job's default |
+| `ssh/keys/`, `pw/` | Keys (the worker removes their passphrases), passwords and become passwords of the hosts in scope, their groups and the job's default |
 | `ssh/gateway`, `ssh/gateway-cert.pub` | The job's gateway key and certificate |
 
 `hosts` are the inventory hosts the job may reach (every inventory host, or with strict scope the planned ones); `prewarm` opens at once; `runtime` (not with strict scope) holds the groups with their place in Ansible's merge order, ancestors, credential and gateway, and the credentials' ssh options, for hosts the playbook adds with `add_host`.

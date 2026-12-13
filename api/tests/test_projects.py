@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import uuid
 
@@ -71,17 +72,40 @@ def test_scm_credentials(api, scm, setup):
         "/credentials", {"name": f"x-{uid()}", "kind": "scm", "password": "p", "ssh_key_passphrase": "p"}, expect=422
     )
     api.post("/credentials", {"name": f"x-{uid()}", "kind": "ssh", "ssh_private_key": KEY}, expect=422)  # no user
-    api.post(
-        "/credentials",
-        {"name": f"x-{uid()}", "kind": "ssh", "username": "u", "ssh_private_key": KEY, "ssh_key_passphrase": "p"},
-        expect=422,
-    )
+    # Machine credentials' keys may have a passphrase too.
+    machine = {"name": f"x-{uid()}", "kind": "ssh", "username": "u", "ssh_key_passphrase": "p"}
+    api.post("/credentials", {**machine, "password": "p"}, expect=422)  # for a key only
+    login = api.post("/credentials", {**machine, "password": "p", "ssh_private_key": KEY})
+    assert login["has_ssh_key_passphrase"]
+    api.patch(f"/credentials/{login['id']}", {"ssh_private_key": None}, expect=422)
+    login = api.patch(f"/credentials/{login['id']}", {"ssh_private_key": None, "ssh_key_passphrase": None})
+    assert not login["has_ssh_key_passphrase"] and login["has_password"]
     api.post("/credentials", {"name": f"x-{uid()}", "kind": "git", "password": "p"}, expect=422)
     # Hosts and groups only take machine credentials.
     i = setup["inv"]["id"]
     api.post(
         f"/inventories/{i}/hosts", {"name": f"h-{uid()}", "address": "10.0.0.5", "credential_id": scm["id"]}, expect=422
     )
+
+
+@pytest.mark.parametrize("kind", [["ed25519"], ["ecdsa"], ["rsa", "-m", "PEM"], ["rsa", "-m", "PKCS8"]])
+def test_missing_key_passphrase(api, tmp_path, kind):
+    """A key with a passphrase isn't saved without it: no job could log in."""
+
+    def key(name, passphrase):
+        subprocess.run(["ssh-keygen", "-q", "-t", *kind, "-N", passphrase, "-f", str(tmp_path / name)], check=True)
+        return (tmp_path / name).read_text()
+
+    locked, plain = key("locked", "secret"), key("plain", "")
+    for credential in ({"kind": "ssh", "username": "u"}, {"kind": "scm"}):
+        body = {**credential, "name": f"k-{uid()}"}
+        for text in (locked, locked.strip(), locked.replace("\n", "\r\n")):
+            r = api.post("/credentials", {**body, "ssh_private_key": text}, expect=422)
+            assert r["detail"] == "ssh_key_passphrase: the SSH key has a passphrase, enter it too"
+        cred = api.post("/credentials", {**body, "ssh_private_key": locked, "ssh_key_passphrase": "secret"})
+        api.patch(f"/credentials/{cred['id']}", {"ssh_key_passphrase": None}, expect=422)
+        api.patch(f"/credentials/{cred['id']}", {"ssh_private_key": plain, "ssh_key_passphrase": None})
+        api.patch(f"/credentials/{cred['id']}", {"ssh_private_key": locked}, expect=422)
 
 
 # --- projects --------------------------------------------------------------------------
