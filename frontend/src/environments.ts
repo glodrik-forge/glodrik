@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Execution environments: their state from the latest inspection, images and registries, pull policies (docs:
 // design/execution-environments.md). Shared by the list, the form and the page.
-import { type ExecutionEnvironment, PULL_POLICIES, type PullPolicy } from "./api";
+import {
+  type EnvironmentUse,
+  type ExecutionEnvironment,
+  type Organization,
+  PULL_POLICIES,
+  type PullPolicy,
+  type Team,
+} from "./api";
 import type { Owners } from "./owners";
 
 /** An image reference as podman takes it (the API checks it the same way). */
@@ -96,4 +103,46 @@ export function coreVersions(ees: ExecutionEnvironment[]): string[] {
 export function environmentLabel(ee: ExecutionEnvironment, owners: Owners): string {
   const core = ee.inspection?.ansible_core ? `ansible-core ${ee.inspection.ansible_core}, ` : "";
   return `${ee.name} (${core}${owners.ownerLabel(ee)})`;
+}
+
+/** Whose default a template's execution environment is, as pages say it. */
+export const FROM_LABELS = {
+  team: "the team's",
+  organization: "the organization's",
+  built_in: "built in",
+} as const;
+
+/** What templates without an execution environment of their own run in, as the API works it out: the team's default,
+ * else the organization's, else the built-in one. null: there's none (or they haven't loaded). */
+export function environmentDefault(
+  team: Pick<Team, "default_execution_environment_id"> | null | undefined,
+  org: Pick<Organization, "id" | "default_execution_environment_id"> | null | undefined,
+  ees: ExecutionEnvironment[] | undefined,
+): { id: string; from: keyof typeof FROM_LABELS } | null {
+  if (team?.default_execution_environment_id)
+    return { id: team.default_execution_environment_id, from: "team" };
+  if (org?.default_execution_environment_id)
+    return { id: org.default_execution_environment_id, from: "organization" };
+  const builtIn = ees?.find((x) => x.built_in && x.organization_id === org?.id);
+  return builtIn ? { id: builtIn.id, from: "built_in" } : null;
+}
+
+/** A use's kind and page (Used by, Delete). */
+export const USE_LABELS: Record<EnvironmentUse["kind"], string> = {
+  organization: "Organization default",
+  team: "Team default",
+  template: "Template",
+  inventory_source: "Inventory source",
+};
+export function environmentUseLink(u: EnvironmentUse): string {
+  switch (u.kind) {
+    case "organization":
+      return "/organization?tab=credentials";
+    case "team":
+      return `/teams/${u.id}`;
+    case "template":
+      return `/templates/${u.id}`;
+    case "inventory_source":
+      return `/inventories/${u.inventory_id}?tab=sources`;
+  }
 }

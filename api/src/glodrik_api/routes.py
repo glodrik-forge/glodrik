@@ -909,6 +909,16 @@ def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: Sessi
             set(org.default_vault_credential_ids),
             "default_vault_credential_ids",
         )
+    if "default_execution_environment_id" in body.model_fields_set:
+        use_ref(
+            session,
+            acc,
+            "execution_environment",
+            body.default_execution_environment_id,
+            "default_execution_environment_id",
+            id,
+            current=org.default_execution_environment_id,
+        )
     apply(org, body, skip=("galaxy_credential_ids", "default_vault_credential_ids"))
     commit(session)
     return with_access(org, acc.org(id))
@@ -923,6 +933,9 @@ def delete_organization(id: uuid.UUID, session: SessionDep, _: AdminUser):
     built_in = session.scalars(select(E).where(E.organization_id == id, E.built_in)).all()
     if built_in:
         try:
+            if org.default_execution_environment_id in {ee.id for ee in built_in}:
+                org.default_execution_environment_id = None
+                session.flush()
             for ee in built_in:
                 session.delete(ee)
             session.flush()
@@ -1006,6 +1019,16 @@ def update_team(id: uuid.UUID, body: s.TeamPatch, session: SessionDep, acc: Acce
             team.organization_id,
             set(team.default_vault_credential_ids),
             "default_vault_credential_ids",
+        )
+    if "default_execution_environment_id" in body.model_fields_set:
+        use_ref(
+            session,
+            acc,
+            "execution_environment",
+            body.default_execution_environment_id,
+            "default_execution_environment_id",
+            team.organization_id,
+            current=team.default_execution_environment_id,
         )
     apply(team, body, skip=("default_vault_credential_ids",))
     commit(session)
@@ -4499,7 +4522,6 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         "team_id",
         "vault_credential_ids",
         "application_credential_ids",
-        "execution_environment_id",
         "limit",
         "prompts",
     )
@@ -4609,7 +4631,7 @@ class Choices:
     execution_environment: m.ExecutionEnvironment
     branch: str | None  # chosen; None: the template's
     limit: str
-    run_settings: dict  # the credentials chosen (Job.run_settings) and the branch
+    run_settings: dict  # the credentials and execution environment chosen (Job.run_settings) and the branch
 
 
 def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
@@ -4621,7 +4643,7 @@ def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
         "credential_id": t.credential_id,
         "vault_credential_ids": t.vault_credential_ids,
         "application_credential_ids": t.application_credential_ids,
-        "execution_environment_id": t.execution_environment_id,
+        "execution_environment_id": t.effective_execution_environment_id,
         "branch": t.branch,
         "limit": t.limit,
     }
@@ -4653,7 +4675,7 @@ def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
                 set(t.application_credential_ids),
             )
             settings["application_credential_ids"] = [str(c.id) for c in apps]
-        ee = t.execution_environment
+        ee, _ = t.effective_environment
         if "execution_environment_id" in chosen:
             ee = use_ref(
                 session,
@@ -4662,6 +4684,11 @@ def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
                 chosen["execution_environment_id"],
                 "execution_environment_id",
                 org,
+            )
+            settings["execution_environment_id"] = str(ee.id)
+        if ee is None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "no execution environment: set the template's, or its team's default"
             )
         if "branch" in chosen:
             if t.project.kind != "git" or not t.project.allow_branch_override:
@@ -4851,7 +4878,10 @@ def relaunch(
             {
                 **s.Choices.model_validate({k: v for k, v in rs.items() if k != "branch"}).model_dump(),
                 "inventory_id": job.inventory_id,
-                "execution_environment_id": job.execution_environment_id,
+                # With a default, the job's own choice only: the default may be another by now.
+                "execution_environment_id": job.execution_environment_id
+                if t.execution_environment_id is not None
+                else rs.get("execution_environment_id"),
                 "branch": rs.get("branch"),
                 "limit": job.limit,
             },

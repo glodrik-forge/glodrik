@@ -187,7 +187,9 @@ REFS = (
         _team,
         ids=lambda t: [c.id for c in t.default_vault_credentials],
     ),
+    Ref(m.Team, "team", "default_execution_environment_id", "execution_environment", _team),
     Ref(m.Organization, "organization", "default_credential_id", "credential", _organization),
+    Ref(m.Organization, "organization", "default_execution_environment_id", "execution_environment", _organization),
     Ref(
         m.Organization,
         "organization",
@@ -286,6 +288,7 @@ FIELD_LABELS = {
     "default_credential_id": "default credential",
     "galaxy_credential_ids": "Galaxy servers",
     "default_vault_credential_ids": "default vault credentials",
+    "default_execution_environment_id": "default execution environment",
 }
 
 

@@ -358,7 +358,7 @@ class Plan:
     vault_credentials: list[m.Credential]
     application_credentials: list[m.Credential]
     delegate_hosts: list
-    ee_image: str
+    ee_image: str | None
     playbook: str
 
 
@@ -601,7 +601,7 @@ def build_preview(session, preview: m.VariablePreview, secret_key: bytes) -> dic
         extra_vars=dict(t.extra_vars),
         playbook=t.playbook,
         ee_image=t.ee_image,
-        execution_environment_id=t.execution_environment_id,
+        execution_environment_id=t.effective_execution_environment_id,
         strict_scope=t.strict_scope,
     )
     set_committed_value(job, "template", t)

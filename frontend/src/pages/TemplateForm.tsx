@@ -58,7 +58,7 @@ import { useLoad } from "../components/useLoad";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { VaultCredentialsPick } from "../components/VaultCredentialsPick";
 import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
-import { environmentLabel } from "../environments";
+import { environmentDefault, environmentLabel, FROM_LABELS } from "../environments";
 import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPatterns";
 import { type Owners, useOwners } from "../owners";
 import { branchLabel } from "../projects";
@@ -275,7 +275,6 @@ function TemplateForm({
     !!form.inventory_id &&
     !!form.playbook.trim() &&
     !!form.limit.trim() &&
-    !!form.execution_environment_id &&
     extraVars !== null &&
     timeoutValid;
   const back = template
@@ -312,7 +311,7 @@ function TemplateForm({
       vault_credential_ids: vaultIds,
       application_credential_ids: appIds,
       strict_scope: form.strict_scope,
-      execution_environment_id: form.execution_environment_id,
+      execution_environment_id: form.execution_environment_id || null,
       limit: form.limit.trim(),
       prompts,
       delegate_hosts: delegates,
@@ -347,7 +346,10 @@ function TemplateForm({
   // What hosts without a credential get when the template has none.
   const team = owners.team(place?.team_id);
   const org = owners.organizations.find((o) => o.id === organizationId);
-  const chosenEe = ees.data?.find((x) => x.id === form.execution_environment_id);
+  const defaultEe = environmentDefault(team, org, ees.data ?? undefined);
+  const eeName = (id: string) => ees.data?.find((x) => x.id === id)?.name ?? "one you can't see";
+  const eeId = form.execution_environment_id || defaultEe?.id;
+  const usedEe = ees.data?.find((x) => x.id === eeId);
   const apps = (creds.data ?? []).filter((c) => ENVIRONMENT_KINDS.includes(c.kind));
   const appById = Object.fromEntries(apps.map((c) => [c.id, c]));
   const credName = (id: string) =>
@@ -365,13 +367,21 @@ function TemplateForm({
       (i) => (can(i, "use") && usableBy(i, place?.team_id)) || i.id === template?.inventory_id,
     )
     .map((i) => ({ value: i.id, label: `${i.name} (${owners.ownerLabel(i)})` }));
-  const eeOptions = (ees.data ?? [])
-    .filter(
-      (x) =>
-        (can(x, "use") && usableBy(x, place?.team_id)) ||
-        x.id === template?.execution_environment_id,
-    )
-    .map((x) => ({ value: x.id, label: environmentLabel(x, owners) }));
+  const eeOptions = [
+    {
+      value: "",
+      label: defaultEe
+        ? `Default: ${eeName(defaultEe.id)} (${FROM_LABELS[defaultEe.from]})`
+        : "Default",
+    },
+    ...(ees.data ?? [])
+      .filter(
+        (x) =>
+          (can(x, "use") && usableBy(x, place?.team_id)) ||
+          x.id === template?.execution_environment_id,
+      )
+      .map((x) => ({ value: x.id, label: environmentLabel(x, owners) })),
+  ];
   const playbookOptions =
     playbooks &&
     [
@@ -651,13 +661,13 @@ function TemplateForm({
               </div>
               <FormGroup
                 label="Execution environment"
-                isRequired
                 fieldId="t-ee"
                 labelHelp={
                   <FieldHelp label="Execution environment">
                     The image the playbook runs in, with Ansible and the collections it needs: the
                     organization's <Link to="/environments">execution environments</Link> you may
-                    use.
+                    use. With the default, the template follows its team's, else the organization's,
+                    when that changes.
                   </FieldHelp>
                 }
               >
@@ -668,12 +678,9 @@ function TemplateForm({
                   options={eeOptions}
                   filter={eeOptions.length > 10}
                   isDisabled={!place}
-                  placeholder={
-                    place ? "Select an execution environment" : "Choose the folder first"
-                  }
                 />
-                {chosenEe?.missing.length ? (
-                  <Helper variant="warning">It lacks {chosenEe.missing.join(", ")}.</Helper>
+                {usedEe?.missing.length ? (
+                  <Helper variant="warning">It lacks {usedEe.missing.join(", ")}.</Helper>
                 ) : null}
                 <PromptCheckbox
                   prompt="execution_environment"

@@ -107,7 +107,7 @@ export function memberLeaves(m: Pick<OrgMember, "groups" | "roles">): string {
   return parts.length ? `They ${parts.join(" and ")}.` : "They lose access to the organization.";
 }
 
-/** A row of the Default credentials tab: the organization first, then its teams by name. source: where the hosts
+/** A row of the Defaults tab: the organization first, then its teams by name. source: where the hosts
  * without a credential of their own get theirs ("own", "organization" for a team without its own, or "none"). */
 export interface DefaultRow {
   kind: "organization" | "team";

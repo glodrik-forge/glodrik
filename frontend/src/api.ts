@@ -277,6 +277,8 @@ export interface Organization {
   default_credential_id: string | null;
   /** Vault credentials every job of the organization gets for vault IDs its own and its team's don't have. */
   default_vault_credential_ids: string[];
+  /** What templates run in that have no execution environment of their own or their team's (null: the built-in one). */
+  default_execution_environment_id: string | null;
   access: Capability[];
 }
 
@@ -289,6 +291,8 @@ export interface Team {
   default_credential_id: string | null;
   /** Vault credentials the team's jobs get for vault IDs their own don't have; before the organization's. */
   default_vault_credential_ids: string[];
+  /** What the team's templates without an execution environment of their own run in (null: the organization's). */
+  default_execution_environment_id: string | null;
   access: Capability[];
 }
 
@@ -435,9 +439,12 @@ export interface Template {
   vault_credential_ids: string[];
   /** Application credentials (environment, NetBox): their variables and files in the playbook's environment. */
   application_credential_ids: string[];
-  /** The execution environment's image (read only). */
-  ee_image: string;
-  execution_environment_id: string;
+  /** Its own execution environment; null: the team's default, else the organization's, else the built-in one. */
+  execution_environment_id: string | null;
+  /** What it runs in, with its image, and where that's set (read only; null: there's none). */
+  effective_execution_environment_id: string | null;
+  execution_environment_from: "template" | "team" | "organization" | "built_in" | null;
+  ee_image: string | null;
   /** Never empty: "all" for every host. */
   limit: string;
   /** What a launch may choose instead of the template's settings. */
@@ -483,7 +490,15 @@ export interface LaunchChoices {
 
 export type TemplateInput = Omit<
   Template,
-  "id" | "folder_path" | "last_job" | "access" | "survey" | "survey_source" | "ee_image"
+  | "id"
+  | "folder_path"
+  | "last_job"
+  | "access"
+  | "survey"
+  | "survey_source"
+  | "ee_image"
+  | "effective_execution_environment_id"
+  | "execution_environment_from"
 > & { survey?: unknown; survey_source?: string | null };
 
 export interface Named extends Owned {
@@ -1120,6 +1135,8 @@ export interface ExecutionEnvironment extends Owned {
   image: string;
   pull: PullPolicy;
   registry_credential_id: string | null;
+  /** Glodrik's management EE, one per organization. */
+  built_in: boolean;
   inspection: Inspection | null;
   inspection_status: "pending" | "running" | "ok" | "failed" | null;
   inspection_error: string | null;
@@ -1127,7 +1144,7 @@ export interface ExecutionEnvironment extends Owned {
   inspected_at: string | null;
   /** What jobs need and the inspected image lacks. */
   missing: string[];
-  /** In the list: how many templates and inventory sources use it, seen or not. */
+  /** In the list: how many templates and inventory sources use it, or organizations and teams by default, seen or not. */
   use_count?: number;
   created_at: string;
   updated_at: string;
@@ -1164,7 +1181,8 @@ export interface InventoryUsage {
 export interface EnvironmentUse {
   id: string;
   name: string;
-  kind: "template" | "inventory_source";
+  /** organization, team: as their default. */
+  kind: "organization" | "team" | "template" | "inventory_source";
   inventory_id: string | null;
 }
 /** Where an environment is used: what the user sees, and how many others there are. */

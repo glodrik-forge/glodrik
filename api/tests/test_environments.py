@@ -125,18 +125,6 @@ def test_templates_and_sources(api, setup, client, worker, tmp_path):
     e = ee(api, image="quay.io/acme/ee:1", pull="always", registry_credential_id=reg["id"])
     t = api.patch(f"/templates/{setup['template']['id']}", {"execution_environment_id": e["id"]})
     assert (t["execution_environment_id"], t["ee_image"]) == (e["id"], "quay.io/acme/ee:1")
-    api.patch(f"/templates/{t['id']}", {"execution_environment_id": None}, expect=422)
-    api.post(
-        "/templates",
-        {
-            "name": f"t-{uid()}",
-            "project_id": setup["project"]["id"],
-            "playbook": "site.yml",
-            "limit": "all",
-            "inventory_id": setup["inv"]["id"],
-        },
-        expect=422,
-    )  # an execution environment is required
     job = api.post(f"/templates/{t['id']}/launch", {})
     assert (job["ee_image"], job["execution_environment_id"]) == ("quay.io/acme/ee:1", e["id"])
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
@@ -403,3 +391,104 @@ def test_built_in_beside_one_of_the_same_name(api, client):
         session.commit()
     names = [e["name"] for e in api.get(f"/execution-environments?organization={org['id']}")]
     assert sorted(names) == ["Glodrik management EE", "Glodrik management EE 2"]
+
+
+def test_default_environments(api, setup, client, worker):
+    """A template without an execution environment runs in its team's default, else the organization's, else the
+    built-in one; changing a default changes what the next jobs run in, also a relaunch's."""
+    t = setup["template"]
+    team, path = api.get(f"/teams/{t['team_id']}"), f"/templates/{t['id']}"
+    team_path, org_path = f"/teams/{team['id']}", f"/organizations/{team['organization_id']}"
+    ours = ee(api, image="quay.io/acme/team:1")
+    theirs = api.post(
+        "/execution-environments",
+        {"name": f"ee-{uid()}", "image": "quay.io/acme/org:1", "organization_id": team["organization_id"]},
+    )
+
+    def runs_in():
+        out = api.get(path)
+        return out["ee_image"], out["execution_environment_from"], out["effective_execution_environment_id"]
+
+    def launch(**body):
+        return api.post(f"{path}/launch", body)
+
+    field = "default_execution_environment_id"
+    built_in = None
+    try:
+        assert api.get(path)["execution_environment_from"] == "template"
+        t = api.patch(path, {"execution_environment_id": None})
+        assert t["execution_environment_id"] is None
+        if runs_in()[0] is None:  # an installation without a management EE
+            assert "no execution environment" in api.post(f"{path}/launch", {}, expect=409)["detail"]
+            with client.app.state.sessions() as session:
+                built_in = m.ExecutionEnvironment(
+                    id=uuid.uuid4(),
+                    organization_id=uuid.UUID(team["organization_id"]),
+                    name=f"built-in {uid()}",
+                    image="quay.io/acme/built-in:1",
+                    built_in=True,
+                )
+                session.add(built_in)
+                session.commit()
+                built_in = built_in.id
+            assert runs_in() == ("quay.io/acme/built-in:1", "built_in", str(built_in))
+
+        # The organization's default is every team's: one the organization owns.
+        assert "isn't shared" in api.patch(org_path, {field: ours["id"]}, expect=422)["detail"]
+        assert api.patch(org_path, {field: theirs["id"]})[field] == theirs["id"]
+        assert runs_in() == ("quay.io/acme/org:1", "organization", theirs["id"])
+        first = launch()
+        assert (first["ee_image"], first["execution_environment_id"]) == ("quay.io/acme/org:1", theirs["id"])
+        spec = client.get(f"/api/internal/jobs/{first['id']}/spec", headers=worker).json()
+        assert spec["ee_image"] == "quay.io/acme/org:1"
+
+        assert api.patch(team_path, {field: ours["id"]})[field] == ours["id"]
+        assert runs_in() == ("quay.io/acme/team:1", "team", ours["id"])
+        # A relaunch follows the default; one chosen at launch stays the job's.
+        assert api.post(f"/jobs/{first['id']}/relaunch", {})["ee_image"] == "quay.io/acme/team:1"
+        launch_other = {"execution_environment_id": theirs["id"]}
+        api.post(f"{path}/launch", launch_other, expect=422)
+        api.patch(path, {"prompts": ["execution_environment"]})
+        chosen = launch(**launch_other)
+        assert chosen["ee_image"] == "quay.io/acme/org:1"
+        assert api.post(f"/jobs/{chosen['id']}/relaunch", {})["ee_image"] == "quay.io/acme/org:1"
+
+        # A default counts as a use, and keeps it from being deleted.
+        uses = api.get(f"/execution-environments/{ours['id']}/usage")["uses"]
+        assert [(u["kind"], u["id"]) for u in uses] == [("team", team["id"])]
+        assert api.get(f"/execution-environments/{theirs['id']}/usage")["uses"][0]["kind"] == "organization"
+        assert next(x for x in api.get("/execution-environments") if x["id"] == ours["id"])["use_count"] == 1
+        assert "as a default" in api.delete(f"/execution-environments/{ours['id']}", expect=409)["detail"]
+        # The template's own wins.
+        api.patch(path, {"execution_environment_id": theirs["id"]})
+        assert runs_in()[1] == "template"
+    finally:
+        api.patch(team_path, {field: None})
+        api.patch(org_path, {field: None})
+        if built_in:
+            with client.app.state.sessions() as session:
+                session.execute(
+                    update(m.Template)
+                    .where(m.Template.id == uuid.UUID(t["id"]))
+                    .values(execution_environment_id=uuid.UUID(theirs["id"]))
+                )
+                session.execute(
+                    update(m.Job)
+                    .where(m.Job.execution_environment_id == built_in)
+                    .values(execution_environment_id=None)
+                )
+                session.delete(session.get(m.ExecutionEnvironment, built_in))
+                session.commit()
+
+
+def test_delete_organization_with_built_in_default(api, client):
+    org = api.post("/organizations", {"name": f"org-{uid()}"})
+    with client.app.state.sessions() as session:
+        built_in = m.ExecutionEnvironment(
+            id=uuid.uuid4(), organization_id=uuid.UUID(org["id"]), name="built-in", image="localhost/x:1", built_in=True
+        )
+        session.add(built_in)
+        session.commit()
+        eid = str(built_in.id)
+    api.patch(f"/organizations/{org['id']}", {"default_execution_environment_id": eid})
+    api.delete(f"/organizations/{org['id']}")

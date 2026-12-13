@@ -20,11 +20,19 @@ import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-ico
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
-import { api, type Credential, can, type PlaceSummary, type Team } from "../api";
+import {
+  api,
+  type Credential,
+  can,
+  type ExecutionEnvironment,
+  type PlaceSummary,
+  type Team,
+} from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { CountTiles } from "../components/CountTiles";
 import { CredentialLink } from "../components/CredentialIcon";
 import { Card, Row } from "../components/DetailCard";
+import { DefaultEnvironment } from "../components/EnvironmentSelect";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { NotificationsTab } from "../components/NotificationsCard";
@@ -50,6 +58,16 @@ export function TeamPage() {
   const team = useLoad((s) => api.get<Team>(`/teams/${id}`, s), [id]);
   const summary = useLoad((s) => api.get<PlaceSummary>(`/teams/${id}/summary`, s), [id]);
   const t = team.data;
+  const ees = useLoad(
+    (s) =>
+      t
+        ? api.get<ExecutionEnvironment[]>(
+            `/execution-environments?organization=${t.organization_id}`,
+            s,
+          )
+        : Promise.resolve([]),
+    [t?.organization_id],
+  );
   const creds = useLoad(
     (s) =>
       t
@@ -159,7 +177,7 @@ export function TeamPage() {
             )}
             <div className="glodrik-card-grid glodrik-card-grid-even">
               <Card
-                title="Default credentials"
+                title="Defaults"
                 onEdit={orgAdmin ? () => navigate("/organization?tab=credentials") : undefined}
               >
                 <Row term="Machine credential">
@@ -179,6 +197,9 @@ export function TeamPage() {
                     defaults={vaultDefaults(null, org)}
                     creds={creds.data}
                   />
+                </Row>
+                <Row term="Execution environment">
+                  <DefaultEnvironment team={t} org={org} ees={ees.data} />
                 </Row>
               </Card>
             </div>
