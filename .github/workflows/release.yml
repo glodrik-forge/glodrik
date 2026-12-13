@@ -8,9 +8,12 @@
 #   The release commit goes to main with the environment's deploy key (secret DEPLOY_KEY), which main's
 #   ruleset lets bypass the pull request and checks; the workflow's own token can't.
 #   Run by hand without it, or every Monday: the next build of the latest release, for security updates; no
-#   approval, nothing pushed.
+#   approval, nothing pushed. It runs on the release's tag, started from main by the job "new-build", so the
+#   workflows and what they test and build are from the same commit.
 name: Release
-run-name: ${{ inputs.RELEASE_VERSION && format('Release {0}', inputs.RELEASE_VERSION) || 'New build' }}
+run-name: >-
+  ${{ inputs.RELEASE_VERSION && format('Release {0}', inputs.RELEASE_VERSION)
+  || github.ref_type == 'tag' && format('New build of {0}', github.ref_name) || 'Start a new build' }}
 
 "on":
   workflow_dispatch:
@@ -20,7 +23,7 @@ run-name: ${{ inputs.RELEASE_VERSION && format('Release {0}', inputs.RELEASE_VER
         type: string
         default: ""
   schedule:
-    - cron: "0 3 * * 1"
+    - cron: "17 3 * * 1"  # not at the full hour, when GitHub is busiest and starts them hours late
 
 permissions: {}
 
@@ -30,8 +33,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  new-build:
+    name: Start a new build of the latest release
+    if: ${{ !inputs.RELEASE_VERSION && github.ref_type != 'tag' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Run this workflow on the release's tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 .github/scripts/release.py latest)
+          test -n "$version" || { echo "::notice::There's no release to build again yet."; exit 0; }
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$version"
+          echo "::notice::Started a new build of $version."
+
   version:
     name: Version and changelog
+    if: ${{ inputs.RELEASE_VERSION || github.ref_type == 'tag' }}
     runs-on: ubuntu-26.04
     # Only a release waits for the approval and gets the deploy key; a new build runs without an environment.
     environment: ${{ inputs.RELEASE_VERSION && 'release' || '' }}
@@ -58,7 +87,10 @@ jobs:
       - name: The latest release
         id: latest
         if: ${{ !inputs.RELEASE_VERSION }}
-        run: echo "version=$(python3 .github/scripts/release.py latest)" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(python3 .github/scripts/release.py latest)
+          test "$version" = "$GITHUB_REF_NAME" || { echo "::error::$GITHUB_REF_NAME isn't the latest release"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Only main, and only with a green CI
         if: ${{ inputs.RELEASE_VERSION }}
         env:
