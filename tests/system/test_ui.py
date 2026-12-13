@@ -306,6 +306,42 @@ def test_task_error_line_breaks(page, ui, api, resources):
     expect(fatal).to_contain_text(r"failing on purpose\nfor the job pages")
 
 
+def test_job_live_updates(page, ui, api, resources):
+    """A running job's page has the other pages' Live updates: paused, its output and status stay as they are;
+    resumed, it catches up. Once the job is done there's nothing left to update, and the button goes."""
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Slow {resources['n']}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "inventory_id": resources["inventory_id"],
+            "playbook": "slow.yml",
+            "limit": "all",
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    job = api.call("POST", f"/templates/{t['id']}/launch", {})
+    page.goto(f"{ui}/jobs/{job['id']}")
+    live = page.get_by_role("button", name="Live updates")
+    paused = page.get_by_role("button", name="Paused")
+    expect(live).to_have_attribute("aria-pressed", "true")
+    lines = page.locator(".pf-v6-c-log-viewer__list-item")
+    expect(lines.filter(has_text="first message")).to_have_count(1, timeout=60000)
+    live.click()
+    expect(paused).to_have_attribute("aria-pressed", "false")
+    api.wait_finished(job["id"])
+    page.wait_for_timeout(4000)  # longer than a refresh
+    expect(lines.filter(has_text="second message")).to_have_count(0)
+    expect(page.get_by_role("button", name="Cancel")).to_be_visible()  # the status as it was: running
+    paused.click()
+    expect(lines.filter(has_text="second message")).to_have_count(1)
+    expect(page.get_by_role("main")).to_contain_text("Successful", ignore_case=True)
+    expect(live).to_have_count(0, timeout=30000)
+    expect(paused).to_have_count(0)
+
+
 def test_compare_runs(page, ui, api, resources):
     """Two runs of a template: the job page compares with the run before, the page shows the extra variable that
     differs, the grid with all results, and a cell's output of both runs with the differing line marked; two runs
@@ -1000,9 +1036,9 @@ def test_library_content_link_on_mobile(page, ui, api):
 
 def test_library_versions_and_roles(page, ui, api):
     """A collection's versions sort by every column and page; one being imported can't be deleted, nor the
-    collection then. The Roles list tells standalone roles from those in collections; a standalone role is
-    deprecated and deleted from its row, and its page has no Contents. The charts' legends above the Roles and
-    Namespaces lists set their filters."""
+    collection then, and Live updates pauses following the import. The Roles list tells standalone roles from those
+    in collections; a standalone role is deprecated and deleted from its row, and its page has no Contents. The
+    charts' legends above the Roles and Namespaces lists set their filters."""
     org = api.team["organization_id"]
     collection_id = str(uuid.uuid4())
     versions = [
@@ -1077,6 +1113,10 @@ def test_library_versions_and_roles(page, ui, api):
         f"**/api/collection-versions/{versions[23]['id']}": lambda req: req.fulfill(
             json={**versions[23], "contents": []}
         ),
+        f"**/api/collection-versions/{versions[24]['id']}": lambda req: req.fulfill(
+            json={**versions[24], "contents": []}
+        ),
+        f"**/api/collections/{collection_id}/used-by": lambda req: req.fulfill(json=[]),
         "**/api/collections?*": lambda req: req.fulfill(json=[standalone]),
         "**/api/collection-roles?*": lambda req: req.fulfill(json=[bundled]),
         "**/api/namespaces?*": lambda req: req.fulfill(json=namespaces),
@@ -1099,6 +1139,21 @@ def test_library_versions_and_roles(page, ui, api):
             "aria-disabled", "true"
         )
         page.keyboard.press("Escape")
+        # Live updates: paused, the import stays as it was; resumed, the page catches up. Once nothing is being
+        # imported, Used by has nothing to update.
+        page.get_by_role("button", name="Live updates").click()
+        versions[24]["state"] = "ok"
+        page.wait_for_timeout(3000)  # longer than a refresh
+        expect(rows.first).to_contain_text("Importing", ignore_case=True)
+        page.get_by_role("button", name="Paused").click()
+        expect(rows.first).not_to_contain_text("Importing", ignore_case=True)
+        live = page.get_by_role("button", name="Live updates")
+        expect(live).to_be_visible()
+        page.get_by_role("tab", name="Used by").click()
+        expect(live).to_have_count(0)
+        page.get_by_role("tab", name="Details").click()
+        expect(live).to_be_visible()
+        page.get_by_role("tab", name="Versions").click()
         table.get_by_role("button", name="Version", exact=True).click()
         expect(rows.first).to_contain_text("1.0.0")
         table.get_by_role("button", name="Size").click()
