@@ -54,7 +54,7 @@ import {
   secretRequired,
   usernameLabel,
 } from "../credentials";
-import { validPort } from "../gateways";
+import { GATEWAY_ADDRESS, validPort } from "../gateways";
 import { credentialIcon } from "../kindIcons";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
@@ -135,6 +135,9 @@ function CredentialForm({
   const [certificates, setCertificates] = useState(source?.certificates ?? "");
   const [platform, setPlatform] = useState<Platform>(source?.platform ?? "unix");
   const [connection, setConnection] = useState<ConnectionSettings>(source?.connection ?? {});
+  const [controllers, setControllers] = useState(
+    (source?.connection?.domain_controllers ?? []).join(", "),
+  );
   const [port, setPort] = useState(String(source?.connection?.port ?? ""));
   const [entries, setEntries] = useState<EntryDraft[]>(() =>
     (source?.environment ?? []).map((e, i) => ({
@@ -166,6 +169,9 @@ function CredentialForm({
   const windows = machine && platform === "windows";
   const settings = machine ? connectionFields(platform, connection) : [];
   const shownSecrets = secretFields(kind, platform, connection);
+  const dcs = controllers.split(/[,\s]+/).filter(Boolean);
+  const dcsOk =
+    !settings.includes("domain_controllers") || dcs.every((d) => GATEWAY_ADDRESS.test(d));
   const portOk = !port.trim() || validPort(port);
   const withCertificates =
     kind === "ca" || kind === "smtp" || (windows && settings.includes("cert_validation"));
@@ -177,7 +183,7 @@ function CredentialForm({
   const checkmkUrlOk = /^https?:\/\/[^/\s?#@]+(\/[^/\s?#@]+)*\/[A-Za-z0-9_-]+\/?$/.test(url.trim());
   const names = entries.map((e) => e.name.trim());
   const kindValid: Record<CredentialKind, boolean> = {
-    ssh: machineValid(platform, connection, u, has) && portOk,
+    ssh: machineValid(platform, connection, u, has) && portOk && dcsOk,
     scm: true,
     proxy: proxyUrlOk,
     ca: certificates.includes("-----BEGIN CERTIFICATE-----"),
@@ -237,7 +243,11 @@ function CredentialForm({
       }));
     }
     if (machine) {
-      const all = { ...connection, port: port.trim() ? Number(port) : null };
+      const all = {
+        ...connection,
+        port: port.trim() ? Number(port) : null,
+        domain_controllers: dcs.length ? dcs : null,
+      };
       body.platform = platform;
       body.connection = Object.fromEntries(settings.map((f) => [f, all[f] ?? null]));
       body.certificates = withCertificates && certificates.trim() ? certificates : null;
@@ -377,6 +387,8 @@ function CredentialForm({
       (cas ? `Certificate authorities: ${cas}` : "Certificate authorities"),
     settings.includes("cert_validation") &&
       (ignoreCertificate ? "Certificate validation: ignored" : "Certificate validation"),
+    settings.includes("domain_controllers") &&
+      (dcs.length ? `Domain controllers: ${dcs.join(", ")}` : "Domain controllers"),
   ].filter(Boolean);
 
   return (
@@ -548,7 +560,7 @@ function CredentialForm({
               {menu(
                 "auth",
                 "Login method",
-                "Negotiate uses Kerberos if it can, else NTLM. Basic and client certificates are for local users; CredSSP also lets tasks reach other servers as this user.",
+                "Negotiate uses Kerberos if it can, else NTLM. Kerberos needs the username as user@domain and hosts with their DNS name. Basic and client certificates are for local users; CredSSP also lets tasks reach other servers as this user.",
               )}
               {shownSecrets.map((f) => (
                 <SecretGroup
@@ -627,6 +639,28 @@ function CredentialForm({
                         "message_encryption",
                         "Message encryption",
                         "Basic can't encrypt over HTTP: it needs Never, and the password is sent readable.",
+                      )}
+                      {settings.includes("domain_controllers") && (
+                        <FormGroup
+                          label="Domain controllers"
+                          fieldId="c-domain-controllers"
+                          className="glodrik-form-wide"
+                          labelHelp={
+                            <FieldHelp label="Domain controllers">
+                              For Kerberos: names or IP addresses, separated by commas. Empty: DNS
+                              finds them. Needed for hosts behind a gateway, which then also leads
+                              to the domain controllers (port 88).
+                            </FieldHelp>
+                          }
+                        >
+                          <TextInput
+                            id="c-domain-controllers"
+                            value={controllers}
+                            onChange={(_e, v) => setControllers(v)}
+                            className="glodrik-mono"
+                            validated={dcsOk ? "default" : "error"}
+                          />
+                        </FormGroup>
                       )}
                       {windows && certificatesField}
                       {settings.includes("cert_validation") && (

@@ -68,8 +68,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from .winrm import Target
+    from .winrm import Kerberos, Target
 
+KRB5_CONFIG = "/tmp/krb5.conf"  # noqa: S108 - the broker's own container
+CONTROLLERS = "domain_controllers"  # a credential's setting, for Kerberos
 CONFIG = Path(os.environ.get("GLODRIK_BROKER_CONFIG", "/broker/broker.json"))
 SHARED = Path(os.environ.get("GLODRIK_BROKER_SHARED", "/cp"))
 LOGS = Path(os.environ.get("GLODRIK_BROKER_LOGS", "/broker/log"))
@@ -240,6 +242,8 @@ class Broker:
         self.winrm_port: int | None = config.get("winrm_port")
         self.targets: dict[str, Target] = {}  # the relay's hosts, as they're first asked for
         self.targets_lock = threading.Lock()
+        if self.winrm_port is not None:
+            self.kerberos = self.domain_controllers()
         self.stopping = False
         self._last_status: dict | None = None
         self.selector = selectors.DefaultSelector()
@@ -559,11 +563,27 @@ class Broker:
 
     # --- WinRM -----------------------------------------------------------------
 
+    def domain_controllers(self) -> Kerberos:
+        from .winrm import Kerberos
+
+        kerberos = Kerberos([SSH, "-F", self.ssh_config])
+        for h in self.allowed.values():
+            if w := h.get("winrm"):
+                kerberos.add(w.get("username"), w["connection"].get(CONTROLLERS) or [], h.get("gateway_alias"))
+        if self.runtime is not None:
+            for c in self.runtime.credentials.values():
+                for gateway in (None, *self.runtime.gateways.values()):
+                    kerberos.add(
+                        c.get("winrm", {}).get("username"), c.get("connection", {}).get(CONTROLLERS) or [], gateway
+                    )
+        return kerberos
+
     def start_relay(self) -> None:
         if self.winrm_port is None:
             return
         from .winrm import Relay  # its libraries only where there's Windows
 
+        self.kerberos.install(KRB5_CONFIG)
         Relay(self.target, self.winrm_port, self.record_connection).start()
 
     def target(self, host: str, query: dict[str, str]) -> Target:
@@ -579,12 +599,9 @@ class Broker:
             return self.targets[host]
 
     def winrm_target(self, host: str, query: dict[str, str]) -> Target:
-        from .winrm import Target, Tunnel
+        from .winrm import Target, Tunnel, endpoint
 
         command = [SSH, "-F", self.ssh_config]
-
-        def destination(t: Target) -> str:
-            return f"[{t.address}]:{t.port}" if ":" in t.address else f"{t.address}:{t.port}"
 
         if host in self.allowed:
             h = self.allowed[host]
@@ -593,9 +610,10 @@ class Broker:
             if "winrm" not in h:
                 raise RequestError("it's connected to over SSH, not WinRM")
             w = h["winrm"]
-            t = Target.of(w["address"], w["connection"], w, h.get("password_file"))
+            t = Target.of(w["address"], w["connection"], w, h.get("password_file"), host)
             if alias := h.get("gateway_alias"):
-                t.gateway, t.way = h.get("gateway"), Tunnel(command, alias, destination(t)).open
+                t.gateway, t.way = h.get("gateway"), Tunnel(command, alias, endpoint(t.address, t.port)).open
+                t.prepare = self.kerberos.way(t.username, alias)
             return t
         runtime = self.runtime
         if runtime is None:
@@ -604,14 +622,18 @@ class Broker:
         groups = [g for g in query.get("groups", "").split(",") if g]
         c, gateway, settings = runtime.lookup(host, address, groups)
         own: dict[str, Any] = {"port": int(query["port"])} if query.get("port", "").isdigit() else {}
-        t = Target.of(address, {**settings, **own}, c.get("winrm") or {}, c.get("password_file"))
+        t = Target.of(address, {**settings, **own}, c.get("winrm") or {}, c.get("password_file"), host)
         log(f"{host}: added at run time ({address}, groups {', '.join(groups) or 'none'}), over WinRM")
         if gateway is not None:
             m = Master(host, cert=runtime.certificate(t.address, t.port))
             t.gateway = gateway
             t.way = Tunnel(
-                command, runtime.gateways[gateway], destination(t), lambda: self.wait_for_certificate(runtime, m)
+                command,
+                runtime.gateways[gateway],
+                endpoint(t.address, t.port),
+                lambda: self.wait_for_certificate(runtime, m),
             ).open
+            t.prepare = self.kerberos.way(t.username, runtime.gateways[gateway])
         return t
 
     @staticmethod

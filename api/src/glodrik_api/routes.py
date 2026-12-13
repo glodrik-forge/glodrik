@@ -1668,6 +1668,8 @@ def _check_machine(cred: m.Credential, secrets: dict, refuse: Callable[[str], No
         refuse("SSH needs ssh_private_key or password")
     if not ssh and auth == "certificate" and not certificate:
         refuse("client_certificate: required for certificate logins")
+    if not ssh and auth == "kerberos" and "@" not in cred.username:
+        refuse("username: user@domain for Kerberos logins, with the domain's DNS name")
     if not ssh and auth not in (None, "certificate") and not secrets.get("password"):
         refuse(f"password: required for {auth} logins")
     if auth == "certificate" and settings.get("protocol") == "http":

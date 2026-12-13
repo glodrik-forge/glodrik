@@ -929,6 +929,8 @@ class ConnectionSettings(In):
     cert_validation: bool | None = None
     message_encryption: Literal["auto", "always", "never"] | None = None
     shell_type: Literal["cmd", "powershell"] | None = None
+    # Kerberos: asked for tickets, also through the hosts' gateways; DNS finds them if left out.
+    domain_controllers: list[Address] | None = Field(default=None, max_length=10)
 
 
 Platform = Literal["unix", "windows"]

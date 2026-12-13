@@ -22,6 +22,8 @@ AUTHS = ("basic", "certificate", "negotiate", "kerberos", "ntlm", "credssp")
 WINDOWS_SHELLS = ("cmd", "powershell")
 RELAY_PORT = 5985  # on the loopback of the job's own network namespace
 HTTP_PORT, HTTPS_PORT = 5985, 5986
+KDC_PORT = 88
+ADDRESS_RE = re.compile(r"^[A-Za-z0-9.:_-]{1,253}$")
 # CredSSP encrypts in pieces over HTTP, which adds up to 8 KB to a message; with psrp's own size (512000, WinRM's
 # limit) the host would refuse the largest ones.
 CREDSSP_HTTP_ENVELOPE = 500_000
@@ -164,6 +166,12 @@ def from_vars(variables: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _addresses(v: Any) -> list[str]:
+    if not isinstance(v, list) or not all(isinstance(a, str) and ADDRESS_RE.match(a) for a in v):
+        raise ValueError
+    return v
+
+
 CREDENTIAL_KEYS: dict[str, Callable[[Any], Any]] = {
     "connection": _one_of("ssh", *WINRM),
     "port": _port,
@@ -172,6 +180,7 @@ CREDENTIAL_KEYS: dict[str, Callable[[Any], Any]] = {
     "cert_validation": _bool,
     "message_encryption": _encryption,
     "shell_type": _one_of(*WINDOWS_SHELLS),
+    "domain_controllers": _addresses,  # for Kerberos; Ansible has no variable for them
 }
 
 

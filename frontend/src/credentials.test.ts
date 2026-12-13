@@ -106,6 +106,8 @@ describe("a machine credential", () => {
     expect(connectionFields("windows", { type: "ssh" })).toEqual(["type", "port", "shell_type"]);
     expect(connectionFields("windows", {})).toContain("cert_validation");
     expect(connectionFields("windows", { protocol: "http" })).toContain("message_encryption");
+    expect(connectionFields("windows", {})).toContain("domain_controllers");
+    expect(connectionFields("windows", { auth: "ntlm" })).not.toContain("domain_controllers");
     // Certificate logins are HTTPS only.
     expect(connectionFields("windows", { auth: "certificate", protocol: "http" })).not.toContain(
       "protocol",
@@ -124,6 +126,9 @@ describe("a machine credential", () => {
     expect(machineValid("windows", {}, "Administrator", having())).toBe(true);
     expect(machineValid("windows", {}, "", having("client_certificate"))).toBe(true);
     expect(machineValid("windows", { auth: "ntlm" }, "Administrator", having())).toBe(false);
+    const kerberos = { auth: "kerberos" } as const;
+    expect(machineValid("windows", kerberos, "LAB\\ops", having("password"))).toBe(false);
+    expect(machineValid("windows", kerberos, "ops@lab.test", having("password"))).toBe(true);
     expect(machineValid("windows", { type: "ssh" }, "a", having("ssh_private_key"))).toBe(true);
     expect(machineValid("windows", { type: "ssh" }, "a", having())).toBe(false);
   });

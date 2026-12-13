@@ -57,7 +57,8 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
     groups', the credentials or its connection's default may give it (the worker
     works out which: connection.py), and each gateway that is itself
     reached through another gateway (an outer gateway forwards to the inner
-    one). The gateway the broker connects to directly is never a destination.
+    one), and with gateways the credentials' domain controllers (Kerberos).
+    The gateway the broker connects to directly is never a destination.
     The worker asks only for its scope, a subset of this.
     """
     planned = plan(session, job)
@@ -76,8 +77,12 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
         for port in ({e.port} if e.port and not e.vars.keys() & PORT_OVERRIDES else ports | {e.port or 22})
         | _ports(e.vars)
     }
-    for gw in [h.gateway for h in hosts] + [g.gateway for g in groups]:
-        while gw is not None and gw.via is not None:
+    gateways = [gw for gw in [*(h.gateway for h in hosts), *(g.gateway for g in groups)] if gw is not None]
+    if gateways:
+        controllers = {dc for c in creds if c is not None for dc in (c.connection or {}).get("domain_controllers", ())}
+        allowed |= {f"{dc}:88" for dc in controllers}
+    for gw in gateways:
+        while gw.via is not None:
             allowed.add(f"{gw.address}:{gw.port}")
             gw = gw.via
     return allowed

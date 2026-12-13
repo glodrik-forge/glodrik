@@ -463,12 +463,21 @@ def gateways_in_use(spec: JobSpec, scope: set[str]) -> list[Gateway]:
 
 def gateway_destinations(spec: JobSpec, scope: set[str]) -> list[str]:
     """host:port pairs the job's gateway certificate must allow."""
-    dests = set()
+    dests: set[str] = set()
+
+    def controllers(settings: dict) -> None:  # Kerberos asks them for tickets the same way
+        dests.update(f"{dc}:{connection.KDC_PORT}" for dc in settings.get("domain_controllers", []))
+
     for host in scope:
         h = spec.hosts[host]
         _, gw = resolve(spec, host)
         if gw is not None:
-            dests.add(f"{h.address}:{connection.port(connection_settings(spec, host))}")
+            settings = connection_settings(spec, host)
+            dests.add(f"{h.address}:{connection.port(settings)}")
+            controllers(settings)
+    if spec.scope == "inventory" and any(g.gateway for g in spec.groups.values()):
+        for name in runtime_credentials(spec):
+            controllers(credential_settings(spec.credentials[name]))
     for g in gateways_in_use(spec, scope):
         if g.gateway:  # an inner gateway is a destination of the outer one
             dests.add(f"{g.address}:{g.port}")
@@ -562,6 +571,11 @@ def winrm_login(cred: Credential) -> dict:
     }
 
 
+def runtime_credentials(spec: JobSpec) -> list[str]:
+    """Those a host added at run time may get: its groups' or the job's default."""
+    return sorted({c for c in (spec.default_credential, *(g.credential for g in spec.groups.values())) if c})
+
+
 def runtime_config(spec: JobSpec) -> dict:
     """How the broker resolves a host added at run time: the groups (each with its place in Ansible's merge
     order, its ancestors, credential and gateway), and the credentials they and the job's default use."""
@@ -577,11 +591,8 @@ def runtime_config(spec: JobSpec) -> dict:
         }
         for name, g in spec.groups.items()
     }
-    names = {g.credential for g in spec.groups.values() if g.credential} | (
-        {spec.default_credential} if spec.default_credential else set()
-    )
     creds = {}
-    for name in sorted(names):
+    for name in runtime_credentials(spec):
         c = spec.credentials[name]
         creds[name] = {
             "options": [o.replace(" ", "=", 1) for o in _login_options(c) if not o.startswith('User "')],

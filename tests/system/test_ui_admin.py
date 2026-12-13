@@ -1395,6 +1395,13 @@ def test_windows_credential(page, ui, api, resources):
     page.locator("#c-username").fill("LAB\\deploy")
     create = page.get_by_role("button", name="Create credential")
     expect(create).to_be_enabled()  # the rest may come from hosts' and groups' variables
+    choose(page, "c-auth", "Kerberos")
+    page.locator("#c-password").fill("not-used")
+    expect(create).to_be_disabled()  # Kerberos: user@domain
+    page.locator("#c-username").fill("deploy@lab.test")
+    expect(create).to_be_enabled()
+    page.locator("#c-username").fill("LAB\\deploy")
+    page.locator("#c-password").fill("")
     choose(page, "c-auth", "CredSSP")
     expect(create).to_be_disabled()
     expect(page.locator("#c-client_certificate")).to_have_count(0)

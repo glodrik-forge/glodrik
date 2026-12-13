@@ -7,7 +7,8 @@ network namespace both containers share, at /<host>/wsman. The relay logs in to 
 certificate, NTLM, Kerberos, Negotiate or CredSSP), encrypts as that login does, and passes each message on. A login
 counts for one TCP connection, so every connection from the EE gets one of its own to the host.
 
-Behind a gateway, the connection goes through a Unix socket ssh forwards to the host (the EE can't reach it).
+Behind a gateway, the connection goes through a Unix socket ssh forwards to the host (the EE can't reach it), and so
+do Kerberos' requests to the domain controllers.
 
 What goes wrong is answered as a WSMan fault, the one answer whose text both plugins show.
 """
@@ -15,6 +16,7 @@ What goes wrong is answered as a WSMan fault, the one answer whose text both plu
 from __future__ import annotations
 
 import http.server
+import ipaddress
 import os
 import re
 import socket
@@ -44,6 +46,9 @@ HTTP_PORT, HTTPS_PORT = 5985, 5986
 CONNECT_TIMEOUT = 20
 # After a refused login, the same answer for a while: each further try would count towards locking the account.
 REFUSED_FOR = 10.0
+KDC_PORT = 88
+KERBEROS = ("kerberos", "negotiate")
+REALM_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$")
 # Settings (worker: connection.py) that are pypsrp's own options.
 OPTIONS = (
     "connection_timeout",
@@ -64,6 +69,10 @@ FAULT = (
 )
 
 
+def endpoint(address: str, port: int) -> str:
+    return f"[{address}]:{port}" if ":" in address else f"{address}:{port}"
+
+
 @dataclass
 class Target:
     """How a host is logged in to. options: pypsrp's (auth, cert_validation, credssp_..., negotiate_...)."""
@@ -77,9 +86,12 @@ class Target:
     options: dict[str, Any] = field(default_factory=dict)
     gateway: str | None = None  # its id, for the figures
     way: Callable[[], str] | None = None  # opens the way through the gateway: a Unix socket leading to address:port
+    prepare: Callable[[], None] = lambda: None  # opens the way to the domain controllers
 
     @classmethod
-    def of(cls, address: str, settings: dict[str, Any], login: dict[str, Any], password_file: str | None) -> Target:
+    def of(
+        cls, address: str, settings: dict[str, Any], login: dict[str, Any], password_file: str | None, host: str = ""
+    ) -> Target:
         """From the host's settings and its credential's login (worker: jobdir.winrm_login)."""
         if bad := [v["invalid"] for _, v in sorted(settings.items()) if isinstance(v, dict)]:
             raise Refused("; ".join(bad))
@@ -98,12 +110,22 @@ class Target:
             options["certificate_pem"] = options["certificate_key_pem"] = login["certificate_file"]
         elif password_file is None:
             raise Refused(f"its credential has no password, which {options['auth']} logins need")
+        username = login.get("username") or ""
+        domain = realm(username)
+        if options["auth"] == "kerberos" and not domain:
+            raise Refused("Kerberos logins need the username as user@domain, with the domain's DNS name")
+        if options["auth"] in KERBEROS and domain:
+            username = f"{username.rpartition('@')[0]}@{domain}"  # Kerberos is case-sensitive
+            if is_ip(address) and "." in host and not is_ip(host):  # a ticket is for a name
+                options.setdefault("negotiate_hostname_override", host)
+        if options["auth"] == "kerberos" and is_ip(options.get("negotiate_hostname_override", address)):
+            raise Refused(f"Kerberos needs the host's DNS name, and its address is {address}")
         return cls(
             address,
             port or (HTTP_PORT if protocol == "http" else HTTPS_PORT),
             protocol == "https",
             str(settings.get("path", "wsman")).lstrip("/"),
-            login.get("username"),
+            username or None,
             password_file,
             options,
         )
@@ -113,6 +135,20 @@ class Target:
             return None
         with open(self.password_file) as f:
             return f.read()
+
+
+def realm(username: str | None) -> str | None:
+    """The Kerberos realm of user@domain."""
+    user, _, domain = (username or "").rpartition("@")
+    return domain.upper() if user and REALM_RE.match(domain) else None
+
+
+def is_ip(address: str) -> bool:
+    try:
+        ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return True
 
 
 class Tunnel:
@@ -197,8 +233,67 @@ def _through(path: str, make_pool: Callable[..., Any]) -> Callable[..., Any]:
     return pool
 
 
+class Kerberos:
+    """Where the realms' domain controllers are, for those a credential names: as a krb5.conf of the broker's own, over
+    the image's. DNS finds the others. Behind gateways they're reached through Unix sockets, one per gateway, tried
+    before the direct way."""
+
+    def __init__(self, command: list[str]) -> None:
+        self.command = command
+        self.realms: dict[str, list[str]] = {}
+        self.tunnels: dict[tuple[str, str], list[Tunnel]] = {}  # (realm, the gateway's ssh alias)
+
+    def add(self, username: str | None, controllers: list[str], gateway: str | None) -> None:
+        if not controllers or (name := realm(username)) is None:
+            return
+        known = self.realms.setdefault(name, [])
+        known += [c for c in controllers if c not in known]
+        if gateway is not None:
+            tunnels = self.tunnels.setdefault((name, gateway), [])
+            have = {t.destination for t in tunnels}
+            tunnels += [
+                Tunnel(self.command, gateway, d) for c in controllers if (d := endpoint(c, KDC_PORT)) not in have
+            ]
+
+    def config(self) -> str:
+        lines = ["[realms]"]
+        for name, controllers in sorted(self.realms.items()):
+            sockets = [t.path for (r, _), tunnels in sorted(self.tunnels.items()) if r == name for t in tunnels]
+            kdcs = [*sockets, *(endpoint(c, KDC_PORT) for c in controllers)]
+            lines += [f"  {name} = {{", *(f"    kdc = {k}" for k in kdcs), "  }"]
+        return "\n".join(lines) + "\n"
+
+    def install(self, path: str) -> None:
+        if self.realms:
+            with open(path, "w") as f:
+                f.write(self.config())
+            os.environ["KRB5_CONFIG"] = f"{path}:{os.environ.get('KRB5_CONFIG', '/etc/krb5.conf')}"
+
+    def way(self, username: str | None, gateway: str) -> Callable[[], None]:
+        """Opens the tunnels to the user's domain controllers, until one is there."""
+
+        def prepare() -> None:
+            why = None
+            for t in self.tunnels.get((realm(username) or "", gateway), []):
+                try:
+                    t.open()
+                    return
+                except Unreachable as e:
+                    why = e
+            if why:
+                raise why
+
+        return prepare
+
+
 class Transport(_TransportHTTP):
     def __init__(self, target: Target) -> None:
+        if target.options.get("auth") in KERBEROS:
+            try:
+                target.prepare()
+            except Unreachable:
+                if target.options["auth"] == "kerberos":
+                    raise  # negotiate still has NTLM
         super().__init__(
             target.address,
             target.port,
@@ -251,13 +346,16 @@ def reason(e: Exception, target: Target) -> tuple[str, str]:
             return "unreachable", f"its gateway can't reach {where}"
         cause = re.search(r"\[Errno -?\d+\] ([^'\")]+)", str(e))
         return "unreachable", f"{where}: {cause[1] if cause else 'connection closed'}"
+    text = re.sub(r" -\d{6,}$", "", str(e))  # krb5's error codes
+    if type(e).__module__.split(".")[0] == "krb5" and "KDC" in text:
+        return "unreachable", f"no domain controller answers: {text}"
     if isinstance(e, AuthenticationError) or type(e).__module__.split(".")[0] in (
         "spnego",
         "requests_credssp",
         "gssapi",
         "krb5",
     ):
-        return "auth_failed", f"login refused ({target.options.get('auth')}): {e}"
+        return "auth_failed", f"login refused ({target.options.get('auth')}): {text}"
     return "failed", f"{type(e).__name__}: {e}"
 
 

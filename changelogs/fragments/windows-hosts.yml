@@ -3,8 +3,8 @@
 ---
 major_changes:
   - Glodrik automates Windows hosts, over WinRM (Ansible's ``psrp`` and ``winrm`` connections) or SSH, also behind
-    gateways. Logins can use Negotiate, NTLM, CredSSP, Basic or a client certificate over WinRM, and a key or a
-    password over SSH. As with SSH, the execution environment never gets the login.
+    gateways. Logins can use Negotiate, Kerberos, NTLM, CredSSP, Basic or a client certificate over WinRM, and a key
+    or a password over SSH. As with SSH, the execution environment never gets the login.
 minor_changes:
   - Machine credentials have a platform, Unix or Windows, and optional connection settings such as the login method,
     protocol and port. Variables of inventories, groups and hosts win over them.

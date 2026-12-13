@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import http.server
+import os
 import socket
 import sys
 import textwrap
@@ -230,6 +231,49 @@ def test_through_a_gateway(windows, login, tmp_path, monkeypatch):
     assert figures == [("id", "ok"), ("id", "unreachable")]
     broker.targets["up"].way.__self__.close()  # it broke: opened again
     assert post(r, "up/wsman") == (200, "<ok/>")
+
+
+def test_kerberos(tmp_path, monkeypatch):
+    """The domain controllers credentials name: a krb5.conf, behind gateways through tunnels."""
+    fake = tmp_path / "ssh"
+    fake.write_text(FAKE_SSH.format(python=sys.executable))
+    fake.chmod(0o755)
+    monkeypatch.setattr("glodrik_broker.__main__.SSH", str(fake))
+    monkeypatch.setenv("KRB5_CONFIG", "/etc/krb5.conf")
+    (tmp_path / "pw").write_text("x")
+
+    def entry(address, username="ops@lab.test", auth="kerberos", **more):
+        connection = {"connection": "psrp", "auth": auth, "domain_controllers": ["dc1.lab.test", "fd00::1"]}
+        login = {"address": address, "connection": connection, "username": username}
+        return {"password_file": str(tmp_path / "pw"), "winrm": login, **more}
+
+    broker, r, _ = relay(
+        {
+            "web.lab.test": entry("10.0.0.1"),
+            "named": entry("10.0.0.2"),
+            "behind": entry("web2.lab.test", gateway="id", gateway_alias="up"),
+            "local": entry("10.0.0.3", username="LAB\\ops"),
+        }
+    )
+    tunnels = broker.kerberos.tunnels["LAB.TEST", "up"]
+    assert [t.destination for t in tunnels] == ["dc1.lab.test:88", "[fd00::1]:88"]
+    broker.kerberos.install(str(tmp_path / "krb5.conf"))
+    assert (tmp_path / "krb5.conf").read_text().split() == [
+        *("[realms]", "LAB.TEST", "=", "{"),
+        *(w for t in tunnels for w in ("kdc", "=", t.path)),
+        *("kdc", "=", "dc1.lab.test:88", "kdc", "=", "[fd00::1]:88", "}"),
+    ]
+    assert os.environ["KRB5_CONFIG"] == f"{tmp_path}/krb5.conf:/etc/krb5.conf"
+    web = broker.target("web.lab.test", {})
+    assert web.username == "ops@LAB.TEST"
+    # A ticket is for a name: the host's, where its address is an IP address.
+    assert web.options["negotiate_hostname_override"] == "web.lab.test"
+    assert "Kerberos needs the host's DNS name, and its address is 10.0.0.2" in post(r, "named/wsman")[1]
+    broker.target("behind", {}).prepare()
+    assert os.path.exists(tunnels[0].path) and not os.path.exists(tunnels[1].path)
+    assert "need the username as user@domain" in post(r, "local/wsman")[1]
+    for t in tunnels:
+        t.close()
 
 
 def test_certificate_text():

@@ -110,9 +110,16 @@ export function connectionFields(
   if (platform !== "windows") return ["port"];
   if (c.type === "ssh") return ["type", "port", "shell_type"];
   if (c.auth === "certificate") return ["type", "auth", "port", "cert_validation"];
-  return c.protocol === "http"
-    ? ["type", "auth", "protocol", "port", "message_encryption"]
-    : ["type", "auth", "protocol", "port", "cert_validation"];
+  return [
+    "type",
+    "auth",
+    "protocol",
+    "port",
+    c.protocol === "http" ? "message_encryption" : "cert_validation",
+    ...(["kerberos", "negotiate"].includes(c.auth ?? "negotiate")
+      ? (["domain_controllers"] as const)
+      : []),
+  ];
 }
 
 /** The secrets a credential may have. Windows over WinRM: without a login method both a password and a client
@@ -143,6 +150,7 @@ export function machineValid(
   if (platform !== "windows") return Boolean(username);
   if (c.type === "ssh") return Boolean(username) && (has("ssh_private_key") || has("password"));
   if (c.auth === "certificate") return has("client_certificate");
+  if (c.auth === "kerberos" && !username.includes("@")) return false;
   if (c.auth) return Boolean(username) && has("password");
   return Boolean(username) || has("client_certificate");
 }

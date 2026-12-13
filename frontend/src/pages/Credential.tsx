@@ -278,6 +278,11 @@ function KindRows({ c }: { c: Credential }) {
       {shown.includes("message_encryption") && (
         <Row term="Message encryption">{connectionLabel(settings, "message_encryption")}</Row>
       )}
+      {shown.includes("domain_controllers") && (
+        <Row term="Domain controllers">
+          {mono(settings.domain_controllers?.join(", "), "None: DNS finds them")}
+        </Row>
+      )}
       {(c.kind === "ca" || c.kind === "smtp" || validated) && (
         <Row term={c.kind === "ca" ? "Certificates" : "Server certificate authorities"}>
           {certs ? `${certs} certificate${certs === 1 ? "" : "s"}` : none("None: the system's")}

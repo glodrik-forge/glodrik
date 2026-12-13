@@ -1204,6 +1204,8 @@ export interface ConnectionSettings {
   cert_validation?: boolean | null;
   message_encryption?: "auto" | "always" | "never" | null;
   shell_type?: "cmd" | "powershell" | null;
+  /** For Kerberos, where DNS doesn't know them. */
+  domain_controllers?: string[] | null;
 }
 
 export interface Credential extends Owned {

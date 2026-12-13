@@ -619,6 +619,13 @@ def test_unix_credentials_have_a_port_only(api, setup):
     c = api.patch(f"/credentials/{setup['deploy']['id']}", {"connection": {"port": 2200}})
     assert c["connection"]["port"] == 2200
     body = {"name": f"x-{uid()}", "username": "u", "password": "p"}
+    kerberos = {"auth": "kerberos", "domain_controllers": ["dc1.lab.test"]}
+    refused = api.post(
+        "/credentials",
+        {**body, "platform": "windows", "password": "pw", "username": "LAB\\ops", "connection": kerberos},
+        expect=422,
+    )
+    assert "user@domain" in str(refused)
     for more in ({"connection": {"auth": "ntlm"}}, {"client_certificate": CLIENT_CERTIFICATE}, {"username": "L\\u"}):
         api.post("/credentials", {**body, **more}, expect=422)
     token = {"name": f"x-{uid()}", "kind": "registry", "url": "https://quay.io", "username": "u", "password": "p"}
@@ -639,7 +646,7 @@ def test_windows_spec_accepted_by_worker(api, setup, client, worker):
             "platform": "windows",
             "username": "ops",
             "password": "pw",
-            "connection": {"type": "winrm", "port": 5999, "auth": "ntlm"},
+            "connection": {"type": "winrm", "port": 5999, "auth": "ntlm", "domain_controllers": ["dc1.lab.test"]},
         },
     )
     api.post(f"/inventories/{setup['inv']['id']}/groups", {"name": "win", "vars": {"ansible_psrp_port": 6001}})
@@ -662,3 +669,5 @@ def test_windows_spec_accepted_by_worker(api, setup, client, worker):
         allowed = jobspec.allowed_destinations(session, session.get(m.Job, uuid.UUID(job["id"])))
     assert {"10.2.0.40:5999", "10.2.0.40:6001", "10.2.0.40:5986", "10.2.0.41:5985", "10.2.0.21:22"} <= allowed
     assert not {"10.2.0.41:22", "10.2.0.40:3389"} & allowed
+    assert w1["domain_controllers"] == ["dc1.lab.test"]
+    assert "dc1.lab.test:88" in allowed  # another host has a gateway

@@ -194,6 +194,17 @@ def test_broker_gets_the_logins(tmp_path):
     assert pem in s.secrets()
 
 
+def test_domain_controllers_through_gateways():
+    dc = {**WIN, "username": "ops@lab.test", "connection": {"domain_controllers": ["dc1"]}}
+    hosts = {"w": {"credential": "dc", "gateway": "gw"}, "d": {"credential": "dc"}}
+    s = spec(hosts, credentials={"dc": dc})
+    assert jobdir.gateway_destinations(s, {"w", "d"}) == ["10.2.0.1:5986", "dc1:88"]
+    assert jobdir.gateway_destinations(s, {"d"}) == []
+    # For hosts added at run time to a group behind a gateway.
+    s = spec(hosts, groups={"g": {"credential": "dc", "gateway": "gw"}}, credentials={"dc": dc})
+    assert jobdir.gateway_destinations(s, {"d"}) == ["dc1:88"]
+
+
 def test_unix_jobs_have_no_relay(tmp_path):
     s = spec({"h": {"credential": "unix"}})
     s.credentials.pop("win")
