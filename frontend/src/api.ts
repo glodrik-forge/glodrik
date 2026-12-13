@@ -452,6 +452,8 @@ export interface Template {
   delegate_hosts: string[];
   /** Only the hosts its plays match and delegate_hosts; otherwise every inventory host and hosts added at run time. */
   strict_scope: boolean;
+  /** Its jobs may run at the same time; otherwise one waits for the one before it. */
+  allow_simultaneous: boolean;
   extra_vars: Record<string, unknown>;
   /** A dynamic survey, in the API's normal form, and the YAML it was made from. */
   survey: Survey | null;

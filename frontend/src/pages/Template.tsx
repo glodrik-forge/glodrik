@@ -144,6 +144,9 @@ function JobCard({
       <Row term="Limit">
         <span className="glodrik-mono">{t.limit}</span>
       </Row>
+      <Row term="Simultaneous jobs">
+        <SettingStatus enabled={t.allow_simultaneous} />
+      </Row>
       <Row term="Strict scope">
         <SettingStatus enabled={t.strict_scope} />
       </Row>

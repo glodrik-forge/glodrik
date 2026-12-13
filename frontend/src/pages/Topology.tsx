@@ -58,7 +58,14 @@ import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { KIND_ICONS } from "../kindIcons";
-import { LIBRARY_MAX, libraryCapacity, type WorkerLibrary } from "../library";
+import {
+  jobCapacity,
+  LIBRARY_MAX,
+  libraryCapacity,
+  PARALLEL_MAX,
+  type WorkerCapacity,
+  type WorkerLibrary,
+} from "../library";
 import "./topology.css";
 import { useSort } from "../components/useSort";
 
@@ -88,6 +95,8 @@ interface Worker {
   down_reason: string | null;
   self_heal: boolean;
   self_heal_minutes: number;
+  parallel_jobs: number | null;
+  capacity: WorkerCapacity | null;
   library_jobs: number | null;
   library_threads: number | null;
   library: WorkerLibrary | null;
@@ -823,17 +832,17 @@ function ServicesTab({ rows }: { rows: Service[] }) {
   );
 }
 
-/** A worker's settings in a few words: a copying worker's self-healing, a worker taking syncs its Library jobs;
- * [first line, second line]. */
+/** A worker's settings in a few words: its jobs at a time, then a copying worker's self-healing or, for a worker
+ * taking syncs, its Library jobs; [first line, second line]. */
 function settingsText(w: Worker): [string, string] | null {
+  if (!w.capacity) return null;
+  const n = w.capacity.jobs;
+  const first = `${n} ${n === 1 ? "job" : "jobs"} at a time`;
   if (w.role === "playbooks")
-    return ["Self-healing", w.self_heal ? `every ${w.self_heal_minutes} min` : "off"];
-  if (!w.library) return null;
-  const { jobs, threads } = w.library;
-  return [
-    `${jobs} Library ${jobs === 1 ? "job" : "jobs"}`,
-    `${threads} ${threads === 1 ? "version" : "versions"} each`,
-  ];
+    return [first, `Self-healing ${w.self_heal ? `every ${w.self_heal_minutes} min` : "off"}`];
+  if (!w.library) return [first, ""];
+  const { jobs } = w.library;
+  return [first, `${jobs} Library ${jobs === 1 ? "job" : "jobs"}`];
 }
 
 function WorkersTab({
@@ -883,9 +892,13 @@ function WorkersTab({
           <Thead>
             <Tr>
               <Th screenReaderText="Copies" />
-              <Th sort={th("name")}>Worker</Th>
+              <Th sort={th("name")} modifier="nowrap">
+                Worker
+              </Th>
               <Th sort={th("takes")}>Takes</Th>
-              <Th sort={th("state")}>State</Th>
+              <Th sort={th("state")} modifier="nowrap">
+                State
+              </Th>
               <Th sort={th("heartbeat")} modifier="nowrap">
                 Last heartbeat
               </Th>
@@ -895,7 +908,9 @@ function WorkersTab({
               <Th sort={th("version")} modifier="nowrap">
                 Version
               </Th>
-              <Th sort={th("settings")}>Settings</Th>
+              <Th sort={th("settings")} modifier="nowrap">
+                Settings
+              </Th>
               <Th screenReaderText="Actions" />
             </Tr>
           </Thead>
@@ -955,7 +970,7 @@ function WorkersTab({
                   <Td dataLabel="Version" className="glodrik-mono">
                     {w.version ?? "–"}
                   </Td>
-                  <Td dataLabel="Settings">
+                  <Td dataLabel="Settings" modifier="nowrap">
                     {settings ? (
                       <>
                         {settings[0]}
@@ -1102,8 +1117,8 @@ function CopiesTable({ w }: { w: Worker }) {
   );
 }
 
-/** A worker's settings: a copying worker's self-healing (a down worker resyncs on its own every so many
- * minutes), a worker taking syncs its Library jobs. What its environment sets is locked. */
+/** A worker's settings: its jobs at a time, a copying worker's self-healing (a down worker resyncs on its own every
+ * so many minutes), a worker taking syncs its Library jobs. What its environment sets is locked. */
 function WorkerSettingsModal({
   worker,
   onClose,
@@ -1115,6 +1130,10 @@ function WorkerSettingsModal({
 }) {
   const copying = worker.role === "playbooks";
   const reported = worker.library;
+  const capacity = worker.capacity;
+  const [parallel, setParallel] = useState(
+    worker.parallel_jobs ? String(worker.parallel_jobs) : "",
+  );
   const [on, setOn] = useState(worker.self_heal);
   const [minutes, setMinutes] = useState(String(worker.self_heal_minutes));
   const [jobs, setJobs] = useState(worker.library_jobs ? String(worker.library_jobs) : "");
@@ -1131,24 +1150,30 @@ function WorkerSettingsModal({
     reported &&
     libraryCapacity(
       reported.cpus,
+      reported.memory_mb ?? capacity?.memory_mb ?? 0,
       reported.locked.includes("jobs") ? reported.jobs : chosen.library_jobs,
       null,
     );
   const from = (n: number | undefined) =>
-    reported ? `From the ${reported.cpus} CPUs: ${n}` : "From the CPUs";
-  const changed = copying
-    ? on !== worker.self_heal || Number(minutes) !== worker.self_heal_minutes
-    : chosen.library_jobs !== worker.library_jobs ||
-      chosen.library_threads !== worker.library_threads;
+    capacity
+      ? `From ${capacity.cpus} ${capacity.cpus === 1 ? "CPU" : "CPUs"} and ${Math.round(capacity.memory_mb / 1024)} GB RAM: ${n}`
+      : "From the CPUs and RAM";
+  const parallelJobs = parallel ? Number(parallel) : null;
+  const changed =
+    parallelJobs !== worker.parallel_jobs ||
+    (copying
+      ? on !== worker.self_heal || Number(minutes) !== worker.self_heal_minutes
+      : chosen.library_jobs !== worker.library_jobs ||
+        chosen.library_threads !== worker.library_threads);
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await api.patch(
-        `/workers/${worker.id}`,
-        copying ? { self_heal: on, self_heal_minutes: Number(minutes) } : chosen,
-      );
+      await api.patch(`/workers/${worker.id}`, {
+        parallel_jobs: parallelJobs,
+        ...(copying ? { self_heal: on, self_heal_minutes: Number(minutes) } : chosen),
+      });
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1160,9 +1185,14 @@ function WorkerSettingsModal({
     LIBRARY_MAX,
     Math.max(4, reported?.cpus ?? 16, worker.library_jobs ?? 0, worker.library_threads ?? 0),
   );
-  const numbers = (from: string) => [
+  // Jobs mostly wait for their hosts: up to 4 per CPU.
+  const mostParallel = Math.min(
+    PARALLEL_MAX,
+    Math.max(8, 4 * (capacity?.cpus ?? 4), worker.parallel_jobs ?? 0),
+  );
+  const numbers = (from: string, length = most) => [
     { value: "", label: from },
-    ...Array.from({ length: most }, (_, i) => ({
+    ...Array.from({ length }, (_, i) => ({
       value: String(i + 1),
       label: String(i + 1),
     })),
@@ -1184,6 +1214,24 @@ function WorkerSettingsModal({
       <ModalBody className="glodrik-dialog-body">
         <Form id="worker-form" onSubmit={save}>
           {error && <Alert variant="danger" isInline title={error} />}
+          <FormGroup label="Jobs at a time" fieldId="parallel-jobs">
+            <MenuSelect
+              id="parallel-jobs"
+              value={capacity?.locked ? String(capacity.jobs) : parallel}
+              onChange={setParallel}
+              isDisabled={!!capacity?.locked}
+              options={numbers(
+                from(capacity ? jobCapacity(capacity.cpus, capacity.memory_mb) : undefined),
+                Math.max(mostParallel, capacity?.locked ? capacity.jobs : 0),
+              )}
+            />
+            {capacity?.locked && (
+              <Helper>
+                Set by <span className="glodrik-mono">GLODRIK_WORKER_PARALLEL_JOBS</span> on the
+                worker
+              </Helper>
+            )}
+          </FormGroup>
           {copying ? (
             <>
               <Checkbox
@@ -1217,7 +1265,10 @@ function WorkerSettingsModal({
                 />
                 {locked("jobs", "GLODRIK_WORKER_LIBRARY_JOBS")}
               </FormGroup>
-              <FormGroup label="Versions each job imports at once" fieldId="library-threads">
+              <FormGroup
+                label="Versions each Library job imports at once"
+                fieldId="library-threads"
+              >
                 <MenuSelect
                   id="library-threads"
                   value={reported?.locked.includes("threads") ? String(reported.threads) : threads}

@@ -13,6 +13,7 @@ import {
   gitRoleWhere,
   gitVersionsText,
   installCommand,
+  jobCapacity,
   largest,
   libraryCapacity,
   libraryUrl,
@@ -161,12 +162,23 @@ describe("namespace links", () => {
 });
 
 describe("libraryCapacity", () => {
-  it("works it out from the CPUs as the worker does", () => {
-    expect(libraryCapacity(1, null, null)).toEqual({ jobs: 1, threads: 1 });
-    expect(libraryCapacity(8, null, null)).toEqual({ jobs: 2, threads: 4 });
-    expect(libraryCapacity(16, null, null)).toEqual({ jobs: 4, threads: 4 });
-    expect(libraryCapacity(8, 1, null)).toEqual({ jobs: 1, threads: 8 });
-    expect(libraryCapacity(8, 3, 2)).toEqual({ jobs: 3, threads: 2 });
+  it("works it out from the CPUs and the RAM as the worker does", () => {
+    expect(libraryCapacity(1, 64000, null, null)).toEqual({ jobs: 1, threads: 1 });
+    expect(libraryCapacity(8, 64000, null, null)).toEqual({ jobs: 2, threads: 4 });
+    expect(libraryCapacity(16, 64000, null, null)).toEqual({ jobs: 4, threads: 4 });
+    expect(libraryCapacity(8, 64000, 1, null)).toEqual({ jobs: 1, threads: 8 });
+    expect(libraryCapacity(8, 64000, 3, 2)).toEqual({ jobs: 3, threads: 2 });
+    expect(libraryCapacity(8, 3700, null, null)).toEqual({ jobs: 2, threads: 1 });
+  });
+});
+
+describe("jobCapacity", () => {
+  it("works it out from the CPUs and the RAM as the worker does", () => {
+    expect(jobCapacity(1, 64000)).toBe(1);
+    expect(jobCapacity(4, 3700)).toBe(2);
+    expect(jobCapacity(8, 3700)).toBe(2);
+    expect(jobCapacity(32, 64000)).toBe(16);
+    expect(jobCapacity(8, 1000)).toBe(1);
   });
 });
 

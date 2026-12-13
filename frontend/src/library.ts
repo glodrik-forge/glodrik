@@ -313,9 +313,30 @@ export function parseLinks(text: string): {
 /** Galaxy's rule for namespace and collection names. */
 export const GALAXY_NAME = /^[a-z][a-z0-9_]{1,63}$/;
 
+/** How many playbook jobs and syncs a worker runs at a time, as it reports it; locked: set in its environment. */
+export interface WorkerCapacity {
+  cpus: number;
+  memory_mb: number;
+  jobs: number;
+  locked: boolean;
+}
+
+/** The most jobs at a time an admin may give a worker (the API's PARALLEL_MAX). */
+export const PARALLEL_MAX = 256;
+
+/** Half of a worker's RAM beside the services, in MB: one for its jobs, one for the Library's (serve.py _share). */
+const share = (memory: number) => Math.floor(Math.max(0, memory - 1536) / 2);
+
+/** The jobs at a time a worker runs without an admin's choice (serve.py job_capacity): one per 2 CPUs, as many as
+ * its RAM takes. */
+export function jobCapacity(cpus: number, memory: number): number {
+  return Math.max(1, Math.min(Math.floor(cpus / 2), Math.floor(share(memory) / 512)));
+}
+
 /** A worker's Library capacity as it reports it (Topology); locked: set in its environment. */
 export interface WorkerLibrary {
   cpus: number;
+  memory_mb: number | null;
   jobs: number;
   threads: number;
   locked: ("jobs" | "threads")[];
@@ -325,12 +346,15 @@ export interface WorkerLibrary {
 export const LIBRARY_MAX = 64;
 
 /** What a worker uses without an admin's choice, as the worker works it out (serve.py library_capacity): a job
- * per 4 CPUs, the CPUs shared among the jobs. */
+ * per 4 CPUs, the CPUs shared among the jobs, as many as its RAM takes. */
 export function libraryCapacity(
   cpus: number,
+  memory: number,
   jobs: number | null,
   threads: number | null,
 ): { jobs: number; threads: number } {
-  const j = jobs ?? Math.max(1, Math.floor(cpus / 4));
-  return { jobs: j, threads: threads ?? Math.max(1, Math.floor(cpus / j)) };
+  const ram = share(memory);
+  const j = jobs ?? Math.max(1, Math.min(Math.floor(cpus / 4), Math.floor(ram / 406)));
+  const imports = Math.floor((Math.floor(ram / j) - 256) / 150);
+  return { jobs: j, threads: threads ?? Math.max(1, Math.min(Math.floor(cpus / j), imports)) };
 }

@@ -985,6 +985,8 @@ class Template(Base):
     # Only the matched hosts and delegate_hosts, none added at run time; otherwise every host of the inventory
     # and hosts added at run time get connections on demand (docs: design/credentials-and-jump-hosts.md).
     strict_scope: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Its jobs may run at the same time; otherwise a job waits until the one before it is done (dispatch.py).
+    allow_simultaneous: Mapped[bool] = mapped_column(default=False, server_default=false())
     extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
     # A dynamic survey (docs: design/surveys.md), normalized by survey.check, and the YAML the form made it
     # from (for editing only; null if it was set without one).
@@ -1324,8 +1326,13 @@ class Worker(Base):
     resync_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The images it has, as of its last heartbeat: [{"image": "quay.io/x/ee:1", "digest": "sha256:…"}].
     images: Mapped[list] = mapped_column(Json, default=list)
-    # Library jobs at a time and versions each imports at once, as an admin chose them (None: from the CPUs), and
-    # as the worker reports them: {"cpus", "jobs", "threads", "locked": ["jobs", "threads"] set in its environment}.
+    # Playbook jobs and syncs at a time, as an admin chose it (None: from the machine), and as the worker reports
+    # it: {"cpus", "memory_mb", "jobs", "locked": set in its environment}.
+    parallel_jobs: Mapped[int | None] = mapped_column()
+    capacity: Mapped[dict | None] = mapped_column(Json)
+    # Library jobs at a time and versions each imports at once, as an admin chose them (None: from the machine), and
+    # as the worker reports them: {"cpus", "memory_mb", "jobs", "threads", "locked": ["jobs", "threads"] set in its
+    # environment}.
     library_jobs: Mapped[int | None] = mapped_column()
     library_threads: Mapped[int | None] = mapped_column()
     library: Mapped[dict | None] = mapped_column(Json)

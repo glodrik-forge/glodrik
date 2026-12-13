@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import stat
+import threading
+import time
 
 import pytest
 
@@ -738,25 +740,59 @@ def test_queue_survives_valkey_timeouts(monkeypatch):
     assert V.calls == 2
 
 
+BIG = 64_000  # MB of RAM: the CPUs decide
+
+
+def test_job_capacity():
+    """Jobs at a time: the environment wins, then an admin's choice, then the CPUs and the RAM."""
+    from glodrik_worker.serve import JobCapacity, job_capacity
+
+    def jobs(cpus, memory, env=None, chosen=None):
+        return job_capacity(env or {}, cpus, memory, chosen).jobs
+
+    assert [jobs(n, BIG) for n in (1, 2, 4, 8, 32)] == [1, 1, 2, 4, 16]
+    assert [jobs(8, mb) for mb in (1000, 3700, 7600)] == [1, 2, 4]  # 4 GB takes 2 jobs, 8 GB as many as the CPUs
+    assert jobs(8, 3700, chosen=6) == 6
+    env = {"GLODRIK_WORKER_PARALLEL_JOBS": "3"}
+    assert job_capacity(env, 8, BIG, 6) == JobCapacity(8, BIG, 3, True)
+    with pytest.raises(ValueError, match="GLODRIK_WORKER_PARALLEL_JOBS"):
+        job_capacity({"GLODRIK_WORKER_PARALLEL_JOBS": "0"}, 8, BIG)
+
+
+def test_memory_is_the_containers_if_lower(monkeypatch, tmp_path):
+    from glodrik_worker import serve
+
+    limit = tmp_path / "memory.max"
+    monkeypatch.setattr(serve, "CGROUP_MEMORY", limit)
+    whole = serve.memory_mb()  # no such file
+    limit.write_text("max\n")
+    assert serve.memory_mb() == whole
+    limit.write_text(f"{64 * 1024 * 1024}\n")
+    assert serve.memory_mb() == 64
+
+
 def test_library_capacity():
     """Library jobs at a time and versions each imports at once: the environment wins, then an admin's choice,
-    then the CPUs."""
+    then the CPUs and the RAM."""
     from glodrik_worker.serve import LibraryCapacity, library_capacity
 
-    def cap(env=None, cpus=8, chosen=(None, None)):
-        c = library_capacity(env or {}, cpus=cpus, chosen=chosen)
+    def cap(env=None, cpus=8, chosen=(None, None), memory=BIG):
+        c = library_capacity(env or {}, cpus=cpus, chosen=chosen, memory=memory)
         return c.jobs, c.threads, c.locked
 
     assert cap(cpus=1) == (1, 1, [])
     assert cap(cpus=2) == (1, 2, [])
     assert cap(cpus=8) == (2, 4, [])
     assert cap(cpus=16) == (4, 4, [])
+    assert cap(cpus=4, memory=3700) == (1, 4, [])
+    assert cap(cpus=8, memory=3700) == (2, 1, [])  # 4 GB: fewer imports at once than CPUs
+    assert cap(cpus=8, memory=1000) == (1, 1, [])
     assert cap(chosen=(1, None)) == (1, 8, [])
     assert cap(chosen=(3, 2)) == (3, 2, [])
     assert cap({"GLODRIK_WORKER_LIBRARY_JOBS": "1"}, chosen=(3, None)) == (1, 8, ["jobs"])
     env = {"GLODRIK_WORKER_LIBRARY_JOBS": "3", "GLODRIK_WORKER_LIBRARY_THREADS": "2"}
     assert cap(env, chosen=(5, 5)) == (3, 2, ["jobs", "threads"])
-    assert library_capacity({}, cpus=8) == LibraryCapacity(8, 2, 4, [])
+    assert library_capacity({}, cpus=8, memory=BIG) == LibraryCapacity(8, BIG, 2, 4, [])
     for bad in ("0", "-1", "two"):
         with pytest.raises(ValueError, match="GLODRIK_WORKER_LIBRARY_JOBS"):
             library_capacity({"GLODRIK_WORKER_LIBRARY_JOBS": bad}, cpus=8)
@@ -776,12 +812,15 @@ def test_library_settings_from_the_heartbeat():
 
     env = {"GLODRIK_WORKER_LIBRARY_THREADS": "3"}
     worker = serve.Worker(Api(), None, "p", "w", "syncs", env)
+    worker.library.memory_mb = worker.capacity.memory_mb = BIG
     beat = serve.Heartbeat(worker, None)
-    Api.answer = {"state": "online", "library_jobs": 5, "library_threads": 7}
+    Api.answer = {"state": "online", "parallel_jobs": 6, "library_jobs": 5, "library_threads": 7}
     beat.beat()
     assert (worker.library.jobs, worker.library.threads, worker.library.locked) == (5, 3, ["threads"])
-    assert worker.library_slots.limit == 5
-    assert Api.sent["library"] == {"cpus": worker.library.cpus, "jobs": 5, "threads": 3, "locked": ["threads"]}
+    assert worker.library_pool.limit == 5 and worker.jobs_pool.limit == 6
+    cpus = worker.library.cpus
+    assert Api.sent["library"] == {"cpus": cpus, "memory_mb": BIG, "jobs": 5, "threads": 3, "locked": ["threads"]}
+    assert Api.sent["capacity"] == {"cpus": cpus, "memory_mb": BIG, "jobs": 6, "locked": False}
     Api.answer = {"state": "online", "library_jobs": None, "library_threads": None}  # back to the CPUs
     beat.beat()
     assert worker.library.jobs == max(1, worker.library.cpus // 4)
@@ -789,62 +828,153 @@ def test_library_settings_from_the_heartbeat():
     # A worker that only runs playbooks has no Library jobs.
     playbooks = serve.Worker(Api(), None, "p", "w2", "playbooks", {})
     serve.Heartbeat(playbooks, None).beat()
-    assert "library" not in Api.sent
+    assert "library" not in Api.sent and Api.sent["capacity"]["jobs"] >= 1
 
 
-def test_library_jobs_run_beside_each_other(monkeypatch):
-    """Library entries run in threads, up to the worker's limit at a time; other jobs run one after another; every
-    entry is acknowledged once its job is done, and the worker waits for running Library jobs before it ends."""
-    import threading
+class Queue:
+    """A worker's queue as Valkey keeps it: new entries once, and unacknowledged ones again from a cursor."""
 
+    def __init__(self, left=(), new=()):
+        self.left, self.new = list(left), list(new)
+        self.acked: list[bytes] = []
+        self.worker = None
+        self.idle = threading.Event()  # everything was read
+
+    def xgroup_create(self, *a, **k):
+        pass
+
+    def xreadgroup(self, group, name, streams, **k):
+        cursor = next(iter(streams.values()))
+        if cursor != ">":
+            after = b"" if cursor == "0" else cursor
+            rest = [e for e in self.left if e[0] > after and e[0] not in self.acked]
+            return [(b"q", rest[:1])] if rest else [(b"q", [])]
+        if self.new:
+            return [(b"q", [self.new.pop(0)])]
+        self.idle.set()
+        time.sleep(0.01)
+        return []
+
+    def xack(self, queue, group, entry_id):
+        self.acked.append(entry_id)
+
+
+class Jobs:
+    """Jobs that run until they're let go."""
+
+    def __init__(self):
+        self.started: list[str] = []
+        self.gates: dict[str, threading.Event] = {}
+        self.cond = threading.Condition()
+
+    def run(self, job_id):
+        with self.cond:
+            gate = self.gates[job_id] = threading.Event()
+            self.started.append(job_id)
+            self.cond.notify_all()
+        assert gate.wait(10)
+
+    def wait(self, *job_ids):
+        with self.cond:
+            assert self.cond.wait_for(lambda: set(self.started) >= set(job_ids), 5), self.started
+
+    def end(self, *job_ids):
+        for j in job_ids:
+            self.gates[j].set()
+
+
+def entry(n, job_id, kind="playbook"):
+    return (str(n).encode(), {b"job_id": job_id.encode(), b"kind": kind.encode()})
+
+
+@pytest.fixture
+def serving(monkeypatch):
+    """serving(queue, jobs, parallel, library): a worker serving the queue in a thread."""
     from glodrik_worker import serve
 
-    entries = [
-        (b"1", {b"job_id": b"lib-a", b"kind": b"library_sync"}),
-        (b"2", {b"job_id": b"lib-b", b"kind": b"library_import"}),
-        (b"3", {b"job_id": b"lib-c", b"kind": b"library_import"}),
-        (b"4", {b"job_id": b"play", b"kind": b"playbook"}),
-    ]
-    acked: list[bytes] = []
-    lock = threading.Lock()
-    running, most = set(), 0
-    release = threading.Event()
+    running = []
 
-    class V:
-        def xgroup_create(self, *a, **k):
-            pass
+    def start(queue, jobs, parallel=2, library=1):
+        env = {"GLODRIK_WORKER_PARALLEL_JOBS": str(parallel), "GLODRIK_WORKER_LIBRARY_JOBS": str(library)}
+        worker = serve.Worker(None, queue, "p", "w", "all", env)
+        monkeypatch.setattr(worker, "run_job", jobs.run)
+        t = threading.Thread(target=worker.serve, daemon=True)
+        t.start()
+        running.append((worker, t, jobs))
+        return worker, t
 
-        def xreadgroup(self, group, name, streams, **k):
-            if next(iter(streams.values())) == "0":
-                return []  # nothing left from before
-            if entries:
-                return [(b"q", [entries.pop(0)])]
-            worker.stopping = True
-            release.set()
-            return []
+    yield start
+    for worker, t, jobs in running:
+        worker.stopping = True
+        t.join(0.2)
+        jobs.end(*jobs.gates)
+        t.join(5)
+        assert not t.is_alive()
 
-        def xack(self, queue, group, entry_id):
-            with lock:
-                acked.append(entry_id)
 
-    def run_job(job_id):
-        nonlocal most
-        with lock:
-            running.add(job_id)
-            most = max(most, len(running))
-        if job_id.startswith("lib-"):
-            release.wait(5)
-        with lock:
-            running.discard(job_id)
+def test_jobs_run_at_the_same_time(serving):
+    """As many as the worker takes, the others in order; Library jobs have slots of their own and neither kind holds
+    up the other. A job is acknowledged once it's done."""
+    q = Queue(
+        new=[
+            entry(1, "lib-a", "library_sync"),
+            entry(2, "lib-b", "library_import"),
+            entry(3, "a"),
+            entry(4, "b", "project_sync"),
+            entry(5, "c", "inventory_sync"),
+            entry(6, "d"),
+        ]
+    )
+    jobs = Jobs()
+    worker, _ = serving(q, jobs)
+    jobs.wait("lib-a", "a", "b")
+    assert q.idle.wait(5)
+    assert sorted(jobs.started) == ["a", "b", "lib-a"] and q.acked == [] and worker.running == 3
+    jobs.end("b")
+    jobs.wait("c")
+    assert "d" not in jobs.started and q.acked == [b"4"]
+    worker.jobs_pool.resize(3)  # an admin's choice applies at once
+    jobs.wait("d")
+    jobs.end("lib-a")
+    jobs.wait("lib-b")
 
-    env = {"GLODRIK_WORKER_LIBRARY_JOBS": "2", "GLODRIK_WORKER_LIBRARY_THREADS": "1"}
-    worker = serve.Worker(None, V(), "p", "w", "all", env)
-    monkeypatch.setattr(worker, "run_job", run_job)
-    # The third library job waits for a slot; let the first two end once the queue is read.
-    timer = threading.Timer(0.5, release.set)
-    timer.start()
-    worker.serve()
-    timer.cancel()
-    assert sorted(acked) == [b"1", b"2", b"3", b"4"]
-    assert most == 2  # two library jobs at a time; the third waited for a slot
-    assert worker.running == 0
+
+def test_stopping_leaves_waiting_jobs_for_the_next_start(serving):
+    """Stopped, the worker ends its running jobs and starts no waiting one; after the restart those run first."""
+    q = Queue(new=[entry(1, "a"), entry(2, "b"), entry(3, "c")])
+    jobs = Jobs()
+    worker, t = serving(q, jobs, parallel=1)
+    jobs.wait("a")
+    assert q.idle.wait(5)
+    worker.stopping = True
+    t.join(0.2)
+    assert t.is_alive()  # waits for the running job
+    jobs.end("a")
+    t.join(5)
+    assert not t.is_alive() and jobs.started == ["a"] and q.acked == [b"1"]
+
+    again = Queue(left=[entry(2, "b"), entry(3, "c")], new=[entry(4, "d")])
+    jobs = Jobs()
+    serving(again, jobs, parallel=3)
+    jobs.wait("b", "c", "d")
+
+
+def test_a_job_starts_once_the_api_answers(monkeypatch):
+    from glodrik_worker import serve
+
+    class Api:
+        answers = [OSError("refused"), serve.ApiError(502, "bad gateway"), True]
+
+        def start(self, job_id, name):
+            answer = Api.answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+    monkeypatch.setattr(serve.time, "sleep", lambda s: None)
+    worker = serve.Worker(Api(), None, "p", "w")
+    assert worker._start("j") is True
+    Api.answers = [OSError("refused")]
+    worker.stopping = True
+    with pytest.raises(OSError):  # not acknowledged: it runs after the restart
+        worker._start("j")

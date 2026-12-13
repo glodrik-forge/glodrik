@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - A worker runs several playbook jobs, project syncs and inventory syncs at the same time; before, one long job held
+    up all others. How many follows the machine (one per 2 CPUs, fewer if it's short of RAM) and can be changed under
+    Topology, Workers, or with ``GLODRIK_WORKER_PARALLEL_JOBS``. Library jobs keep slots of their own and no longer
+    hold up other jobs.
+  - Jobs of the same template run one after another unless the template has "Allow simultaneous jobs", also with several
+    workers.
+  - The defaults for Library jobs and the versions they import at once follow the worker's RAM as well as its CPUs.
+...

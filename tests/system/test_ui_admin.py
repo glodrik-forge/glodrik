@@ -1185,7 +1185,17 @@ def test_topology(page, ui, ui_name, api, resources):
         diagram.get_by_role("button", name=re.compile(r"brokers?: running on ")).first.click()
         expect(page.get_by_role("tab", name="Brokers", selected=True)).to_be_visible()
         page.get_by_role("tab", name="Workers").click()
-        expect(page.locator('table[aria-label="Workers"] tbody tr').first).to_contain_text("online")
+        first = page.locator('table[aria-label="Workers"] tbody tr').first
+        expect(first).to_contain_text("online")
+        expect(first).to_contain_text(re.compile(r"\d+ jobs? at a time"))
+        first.get_by_role("button", name=re.compile("^Edit")).click()
+        choose(page, "parallel-jobs", "3")
+        page.get_by_role("button", name="Save").click()
+        expect(first).to_contain_text("3 jobs at a time", timeout=40000)  # once the worker took it over
+        first.get_by_role("button", name=re.compile("^Edit")).click()
+        choose(page, "parallel-jobs", re.compile("^From "))
+        page.get_by_role("button", name="Save").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
         expect(
             page.get_by_role("region", name="Performance").get_by_role("region", name="CPU").locator("canvas")
         ).to_have_count(1, timeout=30000)
