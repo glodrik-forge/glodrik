@@ -43,40 +43,47 @@ const HINTS: Record<string, string> = {
   BLOCK_AS_IMPLICIT_KEY: 'A value with ": " in it needs quotes, e.g. url: "http://host:80/x".',
 };
 
-/** The variables Glodrik sets itself, and the one value each of some may still have (ansible_connection: local). */
+/** The variables Glodrik sets itself, and the values some may still have (ansible_connection: local). */
 export interface Reserved {
   names: Set<string>;
-  allowed: Record<string, string>;
+  allowed: Record<string, string[]>;
 }
 
-// GET /api/variables/reserved, loaded once per page load.
-let reserved: Reserved = { names: new Set(), allowed: {} };
-let loading: Promise<void> | null = null;
+/** Whose variables: a job's (templates, launches), an inventory's or its groups', or a host's. */
+export type VarsOf = "job" | "inventory" | "host";
+
+// GET /api/variables/reserved, loaded once per page load for each.
+const NONE: Reserved = { names: new Set(), allowed: {} };
+const reserved: Partial<Record<VarsOf, Reserved>> = {};
+const loading: Partial<Record<VarsOf, Promise<void>>> = {};
 
 /** Loads the reserved variables once; the field re-checks when they're there. */
-function useReserved(): Reserved {
-  const [names, setNames] = useState(reserved);
+function useReserved(of: VarsOf): Reserved {
+  const [, loaded] = useState(0);
   useEffect(() => {
-    loading ??= api
-      .get<{ names: string[]; allowed: Record<string, string> }>("/variables/reserved")
+    loading[of] ??= api
+      .get<{ names: string[]; allowed: Record<string, string[]> }>(`/variables/reserved?of=${of}`)
       .then(
         (r) => {
-          reserved = { names: new Set(r.names), allowed: r.allowed };
+          reserved[of] = { names: new Set(r.names), allowed: r.allowed };
         },
         () => {
-          loading = null;
+          delete loading[of];
         },
       );
     let live = true;
-    void loading.then(() => {
-      if (live) setNames(reserved);
+    void loading[of].then(() => {
+      if (live) loaded((n) => n + 1);
     });
     return () => {
       live = false;
     };
-  }, []);
-  return names;
+  }, [of]);
+  return reserved[of] ?? NONE;
 }
+
+const oneOf = (values: string[]) =>
+  values.length > 1 ? `${values.slice(0, -1).join(", ")} or ${values.at(-1)}` : values[0];
 
 const PRIORITY = "ansible_group_priority";
 
@@ -123,7 +130,10 @@ function withVaultTags(value: unknown): unknown {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Checks text as the field does. */
-export function checkVars(text: string, { names, allowed }: Reserved = reserved): VarsCheck {
+export function checkVars(
+  text: string,
+  { names, allowed }: Reserved = reserved.job ?? NONE,
+): VarsCheck {
   if (!text.trim()) return { vars: {}, error: null, warnings: [] };
   const lines = text.split("\n");
   const at = (line: number, col: number | undefined, message: string): VarsProblem => ({
@@ -160,7 +170,7 @@ export function checkVars(text: string, { names, allowed }: Reserved = reserved)
   for (const item of doc.contents.items) {
     const name = isScalar(item.key) ? String(item.key.value) : "";
     const value = isScalar(item.value) ? item.value.value : undefined;
-    if (names.has(name) && !(name in allowed && value === allowed[name])) {
+    if (names.has(name) && !allowed[name]?.includes(String(value))) {
       return {
         vars: null,
         warnings: [],
@@ -169,8 +179,8 @@ export function checkVars(text: string, { names, allowed }: Reserved = reserved)
           undefined,
           name === PRIORITY
             ? `${name} is a group's Priority field: set it there, not as a variable.`
-            : name in allowed
-              ? `${name} can only be ${allowed[name]} here: Glodrik sets the others through credentials and gateways.`
+            : allowed[name]
+              ? `${name} can only be ${oneOf(allowed[name])} here: Glodrik sets the others through credentials and gateways.`
               : `${name} is set by Glodrik through credentials and gateways: remove it.`,
         ),
       };
@@ -213,7 +223,8 @@ export function checkVars(text: string, { names, allowed }: Reserved = reserved)
 }
 
 /** The mapping in text, or null if it can't be saved. */
-export const parseVars = (text: string) => checkVars(text).vars;
+export const parseVars = (text: string, of: VarsOf = "job") =>
+  checkVars(text, reserved[of] ?? NONE).vars;
 
 /** Variables as the field and views show them: YAML, empty for none. Strings YAML 1.1 (Ansible's own files) would
  * read differently, such as yes, on or 2026-11-24, are quoted, so what Glodrik writes means the same to everyone. */
@@ -254,6 +265,7 @@ export function VarsField({
   help,
   placeholder = "",
   label = "Variables",
+  of = "job",
 }: {
   id: string;
   value: string;
@@ -264,8 +276,9 @@ export function VarsField({
   placeholder?: string;
   /** The field's accessible name (it sits under a card's title, not a label). */
   label?: string;
+  of?: VarsOf;
 }) {
-  const names = useReserved();
+  const names = useReserved(of);
   const check = disabled ? null : checkVars(value, names);
   const count = check?.vars ? Object.keys(check.vars).length : 0;
   return (

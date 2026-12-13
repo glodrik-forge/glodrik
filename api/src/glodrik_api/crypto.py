@@ -17,7 +17,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 VERSION = b"\x01"
-SECRET_FIELDS = ("ssh_private_key", "password", "become_password", "ssh_key_passphrase")
+SECRET_FIELDS = ("ssh_private_key", "password", "become_password", "ssh_key_passphrase", "client_certificate")
 # What the blob holds: the secret fields, and an environment credential's values ({name: value}).
 STORED = (*SECRET_FIELDS, "environment")
 

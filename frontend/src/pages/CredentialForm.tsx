@@ -20,25 +20,41 @@ import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
-import { api, type Credential, type CredentialKind, countCertificates } from "../api";
+import {
+  api,
+  type ConnectionSettings,
+  type Credential,
+  type CredentialKind,
+  countCertificates,
+  type Platform,
+} from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { CredentialIcon } from "../components/CredentialIcon";
-import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
+import { FieldHelp, HelpCheckbox, MenuSelect, MoreOptions, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
 import { SecretInput } from "../components/SecretInput";
 import { useLoad } from "../components/useLoad";
 import {
+  CONNECTION_OPTIONS,
+  type ConnectionMenu,
+  connectionFields,
+  connectionLabel,
+  defaultPort,
   isSet,
   KIND_CARD,
   KIND_HELP,
   KIND_OPTIONS,
-  SECRET_FIELDS,
+  machineValid,
+  PLATFORM_OPTIONS,
+  SECRETS,
   type SecretField,
+  secretFields,
   secretLabel,
   secretRequired,
   usernameLabel,
 } from "../credentials";
+import { validPort } from "../gateways";
 import { credentialIcon } from "../kindIcons";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
@@ -117,6 +133,9 @@ function CredentialForm({
     source?.kind === "entra" ? ((source.url ?? "").split("/").pop() ?? "") : "",
   );
   const [certificates, setCertificates] = useState(source?.certificates ?? "");
+  const [platform, setPlatform] = useState<Platform>(source?.platform ?? "unix");
+  const [connection, setConnection] = useState<ConnectionSettings>(source?.connection ?? {});
+  const [port, setPort] = useState(String(source?.connection?.port ?? ""));
   const [entries, setEntries] = useState<EntryDraft[]>(() =>
     (source?.environment ?? []).map((e, i) => ({
       key: i + 1,
@@ -143,6 +162,13 @@ function CredentialForm({
   const has = (f: SecretField) =>
     Boolean(secrets[f] || (source && isSet(source, f) && !unlocked.has(f)));
   const u = username.trim();
+  const machine = kind === "ssh";
+  const windows = machine && platform === "windows";
+  const settings = machine ? connectionFields(platform, connection) : [];
+  const shownSecrets = secretFields(kind, platform, connection);
+  const portOk = !port.trim() || validPort(port);
+  const withCertificates =
+    kind === "ca" || kind === "smtp" || (windows && settings.includes("cert_validation"));
   const proxyUrlOk = /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(url.trim());
   const smtpUrlOk = /^(smtps|smtp|smtp\+insecure):\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?\/?$/.test(
     url.trim(),
@@ -151,7 +177,7 @@ function CredentialForm({
   const checkmkUrlOk = /^https?:\/\/[^/\s?#@]+(\/[^/\s?#@]+)*\/[A-Za-z0-9_-]+\/?$/.test(url.trim());
   const names = entries.map((e) => e.name.trim());
   const kindValid: Record<CredentialKind, boolean> = {
-    ssh: Boolean(u),
+    ssh: machineValid(platform, connection, u, has) && portOk,
     scm: true,
     proxy: proxyUrlOk,
     ca: certificates.includes("-----BEGIN CERTIFICATE-----"),
@@ -210,10 +236,20 @@ function CredentialForm({
         ...(x.value ? { value: x.value } : {}),
       }));
     }
-    for (const f of SECRET_FIELDS[kind]) {
+    if (machine) {
+      const all = { ...connection, port: port.trim() ? Number(port) : null };
+      body.platform = platform;
+      body.connection = Object.fromEntries(settings.map((f) => [f, all[f] ?? null]));
+      body.certificates = withCertificates && certificates.trim() ? certificates : null;
+    }
+    for (const f of shownSecrets) {
       if (secrets[f]) body[f] = secrets[f];
       else if (unlocked.has(f)) body[f] = null;
     }
+    // Stored, but not of the platform or connection chosen now.
+    if (source)
+      for (const f of Object.keys(SECRETS) as SecretField[])
+        if (isSet(source, f) && !shownSecrets.includes(f)) body[f] = null;
     setBusy(true);
     setError(null);
     try {
@@ -263,6 +299,85 @@ function CredentialForm({
       />
     </FormGroup>
   );
+
+  const menu = (f: ConnectionMenu, label: string, help: React.ReactNode) =>
+    settings.includes(f) && (
+      <FormGroup
+        label={label}
+        fieldId={`c-${f}`}
+        labelHelp={<FieldHelp label={label}>{help}</FieldHelp>}
+      >
+        <MenuSelect
+          id={`c-${f}`}
+          value={connection[f] ?? ""}
+          onChange={(v) => setConnection((c) => ({ ...c, [f]: v || null }))}
+          options={[...CONNECTION_OPTIONS[f]]}
+        />
+      </FormGroup>
+    );
+
+  const certificatesField = withCertificates && (
+    <FormGroup
+      label={kind === "ca" ? "Certificates" : "Server certificate authorities"}
+      isRequired={kind === "ca"}
+      fieldId="c-certificates"
+      className="glodrik-form-wide"
+      labelHelp={
+        <FieldHelp label="Certificates">
+          PEM, pasted or added from files.
+          {kind === "smtp" && " Only for a server with a private CA."}
+          {windows && " Only for hosts with certificates from a private CA."}
+        </FieldHelp>
+      }
+    >
+      <TextArea
+        id="c-certificates"
+        value={certificates}
+        onChange={(_e, v) => setCertificates(v)}
+        rows={kind === "ca" ? 8 : 3}
+        className="glodrik-mono"
+        autoComplete="off"
+        resizeOrientation="vertical"
+      />
+      <FormHelperText>
+        <HelperText>
+          <HelperTextItem>
+            {countCertificates(certificates)} certificate
+            {countCertificates(certificates) === 1 ? "" : "s"} ·{" "}
+            <label className="glodrik-link-label">
+              Add files
+              <input
+                type="file"
+                accept=".pem,.crt,.cer,.ca-bundle,text/plain"
+                multiple
+                hidden
+                aria-label="Add certificate files"
+                onChange={(e) => void upload(e.target.files)}
+              />
+            </label>
+          </HelperTextItem>
+        </HelperText>
+      </FormHelperText>
+    </FormGroup>
+  );
+  const ignoreCertificate =
+    settings.includes("cert_validation") && connection.cert_validation === false;
+  const cas = countCertificates(certificates);
+  const connectionSummary = [
+    settings.includes("protocol") &&
+      (connection.protocol ? `Protocol: ${connectionLabel(connection, "protocol")}` : "Protocol"),
+    port.trim() ? `Port: ${port.trim()}` : "Port",
+    settings.includes("shell_type") &&
+      (connection.shell_type ? `Shell: ${connectionLabel(connection, "shell_type")}` : "Shell"),
+    settings.includes("message_encryption") &&
+      (connection.message_encryption
+        ? `Message encryption: ${connectionLabel(connection, "message_encryption")}`
+        : "Message encryption"),
+    settings.includes("cert_validation") &&
+      (cas ? `Certificate authorities: ${cas}` : "Certificate authorities"),
+    settings.includes("cert_validation") &&
+      (ignoreCertificate ? "Certificate validation: ignored" : "Certificate validation"),
+  ].filter(Boolean);
 
   return (
     <>
@@ -398,21 +513,60 @@ function CredentialForm({
                 })}
               {withUsername &&
                 text("c-username", usernameLabel(kind), username, setUsername, {
-                  required: ["ssh", "registry", "foreman", "aws", "checkmk"].includes(kind),
+                  required:
+                    ["registry", "foreman", "aws", "checkmk"].includes(kind) ||
+                    (machine && !(windows && has("client_certificate"))),
                   mono: false,
                   help:
                     kind === "scm"
                       ? "For HTTPS. SSH URLs usually name the user (git@…)."
-                      : kind === "proxy" || kind === "smtp"
-                        ? `Only if the ${kind === "smtp" ? "server" : "proxy"} needs a login, with the password.`
-                        : undefined,
+                      : windows
+                        ? "A local user, or a domain's as DOMAIN\\user or user@DOMAIN. Not needed for a client certificate."
+                        : kind === "proxy" || kind === "smtp"
+                          ? `Only if the ${kind === "smtp" ? "server" : "proxy"} needs a login, with the password.`
+                          : undefined,
                 })}
-              {SECRET_FIELDS[kind].map((f) => (
+              {machine && (
+                <FormGroup label="Platform" isRequired fieldId="c-platform">
+                  <MenuSelect
+                    id="c-platform"
+                    value={platform}
+                    onChange={(v) => setPlatform(v as Platform)}
+                    options={PLATFORM_OPTIONS}
+                  />
+                </FormGroup>
+              )}
+              {menu(
+                "type",
+                "Connection",
+                <>
+                  psrp and winrm are Ansible's two connections over WinRM; psrp is the faster one. A
+                  host's or group's variables (ansible_connection) win, as for the other connection
+                  settings.
+                </>,
+              )}
+              {menu(
+                "auth",
+                "Login method",
+                "Negotiate uses Kerberos if it can, else NTLM. Basic and client certificates are for local users; CredSSP also lets tasks reach other servers as this user.",
+              )}
+              {shownSecrets.map((f) => (
                 <SecretGroup
                   key={f}
                   field={f}
+                  help={
+                    f === "client_certificate"
+                      ? "PEM: the certificate and its private key, without a passphrase."
+                      : undefined
+                  }
                   label={secretLabel(kind, f)}
-                  required={secretRequired(kind, f)}
+                  required={
+                    secretRequired(kind, f) ||
+                    (windows &&
+                      connection.type !== "ssh" &&
+                      !!connection.auth &&
+                      f !== "become_password")
+                  }
                   value={secrets[f] ?? ""}
                   onChange={(v) => setSecrets((x) => ({ ...x, [f]: v }))}
                   stored={Boolean(source && isSet(source, f))}
@@ -427,48 +581,68 @@ function CredentialForm({
                   }
                 />
               ))}
-              {(kind === "ca" || kind === "smtp") && (
-                <FormGroup
-                  label={kind === "ca" ? "Certificates" : "Server certificate authorities"}
-                  isRequired={kind === "ca"}
-                  fieldId="c-certificates"
-                  className="glodrik-form-wide"
-                  labelHelp={
-                    <FieldHelp label="Certificates">
-                      PEM, pasted or added from files.
-                      {kind === "smtp" && " Only for a server with a private CA."}
-                    </FieldHelp>
-                  }
-                >
-                  <TextArea
-                    id="c-certificates"
-                    value={certificates}
-                    onChange={(_e, v) => setCertificates(v)}
-                    rows={kind === "ca" ? 8 : 3}
-                    className="glodrik-mono"
-                    autoComplete="off"
-                    resizeOrientation="vertical"
-                  />
-                  <FormHelperText>
-                    <HelperText>
-                      <HelperTextItem>
-                        {countCertificates(certificates)} certificate
-                        {countCertificates(certificates) === 1 ? "" : "s"} ·{" "}
-                        <label className="glodrik-link-label">
-                          Add files
-                          <input
-                            type="file"
-                            accept=".pem,.crt,.cer,.ca-bundle,text/plain"
-                            multiple
-                            hidden
-                            aria-label="Add certificate files"
-                            onChange={(e) => void upload(e.target.files)}
-                          />
-                        </label>
-                      </HelperTextItem>
-                    </HelperText>
-                  </FormHelperText>
-                </FormGroup>
+              {!windows && certificatesField}
+              {machine && (
+                <div className="glodrik-form-wide glodrik-form-mores">
+                  <MoreOptions
+                    title="Connection settings"
+                    set={
+                      !!(
+                        source &&
+                        Object.entries(source.connection ?? {}).some(
+                          ([k, v]) => v !== null && k !== "type" && k !== "auth",
+                        )
+                      ) || !!source?.certificates
+                    }
+                    summary={connectionSummary.join(" · ")}
+                  >
+                    <div className="glodrik-form-grid">
+                      {menu("protocol", "Protocol", "What the hosts' WinRM listener speaks.")}
+                      <FormGroup
+                        label="Port"
+                        fieldId="c-port"
+                        labelHelp={
+                          <FieldHelp label="Port">
+                            For hosts and groups that don't set one. Empty:{" "}
+                            {defaultPort(platform, connection)}.
+                          </FieldHelp>
+                        }
+                      >
+                        <TextInput
+                          id="c-port"
+                          type="number"
+                          min={1}
+                          max={65535}
+                          value={port}
+                          onChange={(_e, v) => setPort(v)}
+                          validated={portOk ? "default" : "error"}
+                        />
+                      </FormGroup>
+                      {menu(
+                        "shell_type",
+                        "Shell",
+                        "The hosts' OpenSSH default shell: cmd, unless their DefaultShell was changed to PowerShell.",
+                      )}
+                      {menu(
+                        "message_encryption",
+                        "Message encryption",
+                        "Basic can't encrypt over HTTP: it needs Never, and the password is sent readable.",
+                      )}
+                      {windows && certificatesField}
+                      {settings.includes("cert_validation") && (
+                        <HelpCheckbox
+                          id="c-skip-tls"
+                          label="Ignore certificate validation"
+                          isChecked={ignoreCertificate}
+                          onChange={(_e, on) =>
+                            setConnection((c) => ({ ...c, cert_validation: on ? false : null }))
+                          }
+                          help="Jobs don't check the hosts' certificates, so they can't tell a host from an impostor. Prefer adding their CA."
+                        />
+                      )}
+                    </div>
+                  </MoreOptions>
+                </div>
               )}
               {kind === "environment" && (
                 <FormGroup
@@ -508,6 +682,7 @@ function SecretGroup({
   field,
   label,
   required,
+  help,
   value,
   onChange,
   stored,
@@ -517,6 +692,7 @@ function SecretGroup({
   field: SecretField;
   label: string;
   required: boolean;
+  help?: string;
   value: string;
   onChange: (v: string) => void;
   stored: boolean;
@@ -524,12 +700,14 @@ function SecretGroup({
   onUnlock: (on: boolean) => void;
 }) {
   const id = `c-${field}`;
+  const multiline = field === "ssh_private_key" || field === "client_certificate";
   return (
     <FormGroup
       label={label}
       isRequired={required}
       fieldId={id}
-      className={field === "ssh_private_key" ? "glodrik-form-wide" : undefined}
+      labelHelp={help ? <FieldHelp label={label}>{help}</FieldHelp> : undefined}
+      className={multiline ? "glodrik-form-wide" : undefined}
     >
       <SecretInput
         id={id}
@@ -539,7 +717,7 @@ function SecretGroup({
         stored={stored}
         unlocked={unlocked}
         onUnlock={onUnlock}
-        multiline={field === "ssh_private_key" ? 4 : undefined}
+        multiline={multiline ? 4 : undefined}
       />
       {stored && unlocked && !value && !required && (
         <FormHelperText>

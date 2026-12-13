@@ -3,11 +3,13 @@
 // Credential kinds: what each holds and is for, its secrets' labels, and where one is used (docs:
 // design/credentials-and-jump-hosts.md). Shared by the credentials list, form and page.
 import {
+  type ConnectionSettings,
   CREDENTIAL_KINDS,
   type Credential,
   type CredentialKind,
   type CredentialUse,
   type Organization,
+  type Platform,
   type Team,
 } from "./api";
 
@@ -31,10 +33,11 @@ export const SECRETS = {
   password: "Password",
   become_password: "Become password",
   ssh_key_passphrase: "Key passphrase",
+  client_certificate: "Client certificate",
 } as const;
 export type SecretField = keyof typeof SECRETS;
 
-/** Each kind's secrets, in the form's order. */
+/** Each kind's secrets, in the form's order; a machine credential's depend on its connection (secretFields). */
 export const SECRET_FIELDS: Record<CredentialKind, SecretField[]> = {
   ssh: ["ssh_private_key", "ssh_key_passphrase", "password", "become_password"],
   scm: ["ssh_private_key", "ssh_key_passphrase", "password"],
@@ -51,6 +54,98 @@ export const SECRET_FIELDS: Record<CredentialKind, SecretField[]> = {
   vault: ["password"],
   registry: ["password"],
 };
+
+export const PLATFORM_OPTIONS: { value: Platform; label: string }[] = [
+  { value: "unix", label: "Unix" },
+  { value: "windows", label: "Windows" },
+];
+export const platformLabel = (p: Platform | null) =>
+  PLATFORM_OPTIONS.find((o) => o.value === (p ?? "unix"))!.label;
+
+/** The connection settings chosen from a menu: empty is the default, for hosts whose variables don't say. */
+export const CONNECTION_OPTIONS = {
+  type: [
+    { value: "", label: "Default: WinRM (psrp)" },
+    { value: "psrp", label: "WinRM (psrp)" },
+    { value: "winrm", label: "WinRM (winrm)" },
+    { value: "ssh", label: "SSH" },
+  ],
+  auth: [
+    { value: "", label: "Default: Negotiate" },
+    { value: "negotiate", label: "Negotiate" },
+    { value: "kerberos", label: "Kerberos" },
+    { value: "ntlm", label: "NTLM" },
+    { value: "credssp", label: "CredSSP" },
+    { value: "basic", label: "Basic" },
+    { value: "certificate", label: "Client certificate" },
+  ],
+  protocol: [
+    { value: "", label: "Default: HTTPS" },
+    { value: "https", label: "HTTPS" },
+    { value: "http", label: "HTTP" },
+  ],
+  message_encryption: [
+    { value: "", label: "Default: if the login can" },
+    { value: "auto", label: "If the login can" },
+    { value: "always", label: "Always" },
+    { value: "never", label: "Never" },
+  ],
+  shell_type: [
+    { value: "", label: "Default: cmd" },
+    { value: "cmd", label: "cmd" },
+    { value: "powershell", label: "PowerShell" },
+  ],
+} as const;
+export type ConnectionMenu = keyof typeof CONNECTION_OPTIONS;
+
+export const connectionLabel = (c: ConnectionSettings, f: ConnectionMenu) =>
+  CONNECTION_OPTIONS[f].find((o) => o.value === (c[f] ?? ""))!.label;
+
+/** The connection settings that apply to a machine credential, given those already chosen: the form shows and saves
+ * these, its page lists them. */
+export function connectionFields(
+  platform: Platform | null,
+  c: ConnectionSettings,
+): (keyof ConnectionSettings)[] {
+  if (platform !== "windows") return ["port"];
+  if (c.type === "ssh") return ["type", "port", "shell_type"];
+  if (c.auth === "certificate") return ["type", "auth", "port", "cert_validation"];
+  return c.protocol === "http"
+    ? ["type", "auth", "protocol", "port", "message_encryption"]
+    : ["type", "auth", "protocol", "port", "cert_validation"];
+}
+
+/** The secrets a credential may have. Windows over WinRM: without a login method both a password and a client
+ * certificate, as hosts may choose either. */
+export function secretFields(
+  kind: CredentialKind,
+  platform: Platform | null,
+  c: ConnectionSettings,
+): SecretField[] {
+  if (kind !== "ssh" || platform !== "windows" || c.type === "ssh") return SECRET_FIELDS[kind];
+  if (!c.auth) return ["password", "client_certificate", "become_password"];
+  return [c.auth === "certificate" ? "client_certificate" : "password", "become_password"];
+}
+
+/** The port used if neither the credential nor the host's variables name one. */
+export function defaultPort(platform: Platform | null, c: ConnectionSettings): number {
+  if (platform !== "windows" || c.type === "ssh") return 22;
+  return c.protocol === "http" && c.auth !== "certificate" ? 5985 : 5986;
+}
+
+/** Whether a machine credential has what its connection needs, as the API checks it. */
+export function machineValid(
+  platform: Platform | null,
+  c: ConnectionSettings,
+  username: string,
+  has: (f: SecretField) => boolean,
+): boolean {
+  if (platform !== "windows") return Boolean(username);
+  if (c.type === "ssh") return Boolean(username) && (has("ssh_private_key") || has("password"));
+  if (c.auth === "certificate") return has("client_certificate");
+  if (c.auth) return Boolean(username) && has("password");
+  return Boolean(username) || has("client_certificate");
+}
 
 /** What a kind is for: the Type's help. */
 export const KIND_HELP: Record<CredentialKind, string> = {
@@ -124,6 +219,7 @@ export function isSet(c: Credential, f: SecretField): boolean {
     password: c.has_password,
     become_password: c.has_become_password,
     ssh_key_passphrase: c.has_ssh_key_passphrase,
+    client_certificate: c.has_client_certificate,
   }[f];
 }
 

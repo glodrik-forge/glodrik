@@ -14,7 +14,7 @@ import re
 import secrets
 import time
 import uuid
-from collections.abc import Sequence, Set
+from collections.abc import Callable, Sequence, Set
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, NoReturn, TypeVar, overload
@@ -1639,6 +1639,41 @@ def _needs_passphrase(private_key: str) -> bool:
     return False
 
 
+def _check_machine(cred: m.Credential, secrets: dict, refuse: Callable[[str], NoReturn]) -> None:
+    """A machine credential's platform, username and connection settings."""
+    cred.platform = cred.platform or "unix"
+    settings = cred.connection = {k: v for k, v in (cred.connection or {}).items() if v is not None}
+    if cred.platform == "unix":
+        if not cred.username:
+            refuse("username: required for machine credentials")
+        if not s.NAME_RE.match(cred.username):
+            refuse("username: letters, digits, '.', '_' and '-' for Unix machine credentials")
+        if others := sorted(settings.keys() - {"port"}):
+            refuse(f"connection: {', '.join(others)}: only for Windows")
+        return
+    certificate = secrets.get("client_certificate")
+    if not cred.username and not certificate:
+        refuse("username: required, unless the login is a client certificate")
+    if cred.username and not s.WINDOWS_USER_RE.match(cred.username):
+        refuse("username: user, DOMAIN\\user or user@DOMAIN")
+    if cred.certificates:
+        cred.certificates = _pem_certificates(cred.certificates, "certificates")
+    if certificate:
+        if "-----BEGIN CERTIFICATE-----" not in certificate or "PRIVATE KEY-----" not in certificate:
+            refuse("client_certificate: PEM with the certificate and its private key")
+        if "ENCRYPTED" in certificate:
+            refuse("client_certificate: its private key must not have a passphrase")
+    auth, ssh = settings.get("auth"), settings.get("type") == "ssh"
+    if ssh and not (secrets.get("ssh_private_key") or secrets.get("password")):
+        refuse("SSH needs ssh_private_key or password")
+    if not ssh and auth == "certificate" and not certificate:
+        refuse("client_certificate: required for certificate logins")
+    if not ssh and auth not in (None, "certificate") and not secrets.get("password"):
+        refuse(f"password: required for {auth} logins")
+    if auth == "certificate" and settings.get("protocol") == "http":
+        refuse("connection: certificate logins need HTTPS")
+
+
 def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     """Checks the credential's fields for its kind, then stores the secrets encrypted."""
     secrets = {k: v for k, v in secrets.items() if v}
@@ -1661,8 +1696,13 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
         refuse("url: smtps://, smtp:// or smtp+insecure:// for SMTP credentials, http(s):// for the others")
     if cred.auth_url is not None and cred.kind != "galaxy":
         refuse("auth_url: only for Galaxy credentials")
-    if cred.certificates is not None and cred.kind not in ("ca", "smtp"):
-        refuse("certificates: only for CA and SMTP credentials")
+    windows = cred.kind == "ssh" and cred.platform == "windows"
+    if cred.certificates is not None and cred.kind not in ("ca", "smtp") and not windows:
+        refuse("certificates: only for CA, SMTP and Windows machine credentials")
+    if cred.kind != "ssh" and (cred.platform is not None or cred.connection is not None):
+        refuse("platform, connection: only for machine credentials")
+    if "client_certificate" in secrets and not windows:
+        refuse("client_certificate: only for Windows machine credentials")
     if cred.kind == "ca":
         if secrets or cred.username:
             refuse("CA credentials have certificates, nothing else")
@@ -1734,15 +1774,12 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
             refuse("url: a proxy URL is http:// or https://, a host and a port, without a login")
         if set(secrets) - {"password"} or bool(cred.username) != bool(secrets):
             refuse("proxy credentials have a URL and optionally a username with a password, nothing else")
-    elif not (secrets.get("ssh_private_key") or secrets.get("password")):
-        refuse("needs ssh_private_key or password")
+    elif not (secrets.get("ssh_private_key") or secrets.get("password") or secrets.get("client_certificate")):
+        refuse("needs ssh_private_key or password" + (" or client_certificate" if windows else ""))
     if "ssh_private_key" in secrets and "PRIVATE KEY" not in secrets["ssh_private_key"]:
         refuse("ssh_private_key is not a private key")
     if cred.kind == "ssh":
-        if not cred.username:
-            refuse("username: required for machine credentials")
-        if not s.NAME_RE.match(cred.username):
-            refuse("username: letters, digits, '.', '_' and '-' for machine credentials")
+        _check_machine(cred, secrets, refuse)
     elif cred.kind == "scm" and "become_password" in secrets:
         refuse("become_password: only for machine credentials")
     if cred.kind in ("ssh", "scm") and "ssh_key_passphrase" in secrets and "ssh_private_key" not in secrets:
@@ -1755,6 +1792,7 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     cred.has_password = "password" in secrets
     cred.has_become_password = "become_password" in secrets
     cred.has_ssh_key_passphrase = "ssh_key_passphrase" in secrets
+    cred.has_client_certificate = "client_certificate" in secrets
 
 
 @admin.get("/credentials", response_model=list[s.CredentialOut])
@@ -1851,6 +1889,8 @@ def create_credential(body: s.CredentialIn, session: SessionDep, request: Reques
         url=body.url,
         auth_url=body.auth_url,
         certificates=body.certificates,
+        platform=body.platform,
+        connection=body.connection.model_dump(exclude_none=True) if body.connection else None,
         **_owner(session, acc, body),
     )
     key = request.app.state.settings.secret_key
@@ -1877,9 +1917,19 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
     _no_nulls(body, "username")
     _no_nulls(body, "environment")
     servers = _servers(cred)
-    apply(cred, body, skip=(*crypto.SECRET_FIELDS, "team_id", "environment"))
+    apply(cred, body, skip=(*crypto.SECRET_FIELDS, "team_id", "environment", "connection"))
+    if "connection" in body.model_fields_set:
+        cred.connection = body.connection.model_dump(exclude_none=True) if body.connection else None
     changed = body.model_fields_set & set(crypto.SECRET_FIELDS)
-    if changed or body.model_fields_set & {"username", "url", "auth_url", "certificates", "environment"}:
+    if changed or body.model_fields_set & {
+        "username",
+        "url",
+        "auth_url",
+        "certificates",
+        "environment",
+        "platform",
+        "connection",
+    }:
         key = request.app.state.settings.secret_key
         try:
             secrets: dict[str, Any] = dict(crypto.decrypt(key, cred.id, cred.secret))
@@ -2122,10 +2172,11 @@ def _counted(session, invs: list[m.Inventory]) -> list[m.Inventory]:
 
 
 @admin.get("/variables/reserved", response_model=s.ReservedVarsOut)
-def reserved_variables(_: AccessDep):
-    """The variables Glodrik sets itself (connections through credentials and gateways), which hosts, groups,
-    inventories and templates can't set, except with their allowed value; the UI flags them while they're typed."""
-    return s.ReservedVarsOut(names=sorted(s.RESERVED_VARS), allowed=s.ALLOWED_VALUES)
+def reserved_variables(_: AccessDep, of: s.VarsOf = "job"):
+    """The variables Glodrik sets itself (connections through credentials and gateways), which a job (templates,
+    launches), an inventory and its groups, or a host can't set, except with their allowed values; the UI flags them
+    while they're typed."""
+    return s.ReservedVarsOut(names=sorted(s.reserved_names(of)), allowed=s.allowed_values(of))
 
 
 @admin.get("/inventories", response_model=list[s.InventoryOut])

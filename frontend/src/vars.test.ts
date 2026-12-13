@@ -5,7 +5,7 @@ import { checkVars, parseVars, plainVars, varsText } from "./components/VarsFiel
 
 const reserved = {
   names: new Set(["ansible_user", "ansible_connection", "ansible_group_priority"]),
-  allowed: { ansible_connection: "local" },
+  allowed: { ansible_connection: ["local"] },
 };
 
 describe("variables in forms", () => {
@@ -60,6 +60,14 @@ describe("variables in forms", () => {
     });
     expect(checkVars("ansible_connection: ssh", reserved).error).toMatchObject({
       message: expect.stringContaining("ansible_connection can only be local here"),
+    });
+  });
+
+  it("name every value a reserved variable may have", () => {
+    const inventory = { ...reserved, allowed: { ansible_connection: ["ssh", "local", "psrp"] } };
+    expect(checkVars("ansible_connection: psrp", inventory).error).toBeNull();
+    expect(checkVars("ansible_connection: docker", inventory).error).toMatchObject({
+      message: expect.stringContaining("can only be ssh, local or psrp here"),
     });
   });
 

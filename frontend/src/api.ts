@@ -1001,7 +1001,8 @@ export interface Host {
   id: string;
   name: string;
   address: string;
-  port: number;
+  /** null: its groups' or credential's, else the connection's default. */
+  port: number | null;
   vars: Record<string, unknown>;
   credential_id: string | null;
   gateway_id: string | null;
@@ -1193,6 +1194,18 @@ export interface EnvironmentUsage {
   hidden: number;
 }
 
+export type Platform = "unix" | "windows";
+/** A machine credential's connection settings. Unset ones come from the hosts' variables (which win), else the default. */
+export interface ConnectionSettings {
+  type?: "psrp" | "winrm" | "ssh" | null;
+  auth?: "negotiate" | "kerberos" | "ntlm" | "credssp" | "basic" | "certificate" | null;
+  protocol?: "https" | "http" | null;
+  port?: number | null;
+  cert_validation?: boolean | null;
+  message_encryption?: "auto" | "always" | "never" | null;
+  shell_type?: "cmd" | "powershell" | null;
+}
+
 export interface Credential extends Owned {
   id: string;
   name: string;
@@ -1202,14 +1215,18 @@ export interface Credential extends Owned {
   url: string | null;
   /** A Galaxy credential's SSO token URL (Automation Hub). */
   auth_url: string | null;
-  /** A CA credential's certificates (PEM); not secret. */
+  /** A CA credential's certificates (PEM), or the CAs of a mail server or Windows hosts; not secret. */
   certificates: string | null;
   /** An environment credential's entries, without their values. */
   environment: EnvironmentEntry[] | null;
+  /** A machine credential's hosts, and how they're connected to; null for other kinds. */
+  platform: Platform | null;
+  connection: ConnectionSettings | null;
   has_ssh_private_key: boolean;
   has_password: boolean;
   has_become_password: boolean;
   has_ssh_key_passphrase: boolean;
+  has_client_certificate: boolean;
   created_at: string;
   updated_at: string;
   /** In the list: how many places it's set, seen or not. */

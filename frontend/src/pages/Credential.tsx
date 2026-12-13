@@ -40,10 +40,14 @@ import { LiveUpdates } from "../components/LiveUpdates";
 import { PermissionsView } from "../components/Permissions";
 import { useLoad } from "../components/useLoad";
 import {
+  connectionFields,
+  connectionLabel,
+  defaultPort,
   isSet,
   KIND_CARD,
   placeLink,
-  SECRET_FIELDS,
+  platformLabel,
+  secretFields,
   secretLabel,
   USE_KINDS,
   usernameLabel,
@@ -225,6 +229,9 @@ function KindRows({ c }: { c: Credential }) {
   const mono = (v: string | null | undefined, empty?: string) =>
     v ? <span className="glodrik-mono glodrik-break">{v}</span> : none(empty);
   const certs = countCertificates(c.certificates ?? "");
+  const settings = c.connection ?? {};
+  const shown = c.kind === "ssh" ? connectionFields(c.platform, settings) : [];
+  const validated = shown.includes("cert_validation");
   return (
     <>
       {c.kind === "proxy" && <Row term="Proxy URL">{mono(c.url)}</Row>}
@@ -251,14 +258,34 @@ function KindRows({ c }: { c: Credential }) {
           {c.username || none(c.kind === "scm" ? "None: the URL names it" : "None")}
         </Row>
       )}
-      {SECRET_FIELDS[c.kind].map((f) => (
+      {c.kind === "ssh" && <Row term="Platform">{platformLabel(c.platform)}</Row>}
+      {shown.includes("type") && <Row term="Connection">{connectionLabel(settings, "type")}</Row>}
+      {shown.includes("auth") && <Row term="Login method">{connectionLabel(settings, "auth")}</Row>}
+      {secretFields(c.kind, c.platform, settings).map((f) => (
         <Row key={f} term={secretLabel(c.kind, f)}>
           <SettingStatus enabled={isSet(c, f)}>{isSet(c, f) ? "Set" : "Not set"}</SettingStatus>
         </Row>
       ))}
-      {(c.kind === "ca" || c.kind === "smtp") && (
+      {shown.includes("protocol") && (
+        <Row term="Protocol">{connectionLabel(settings, "protocol")}</Row>
+      )}
+      {shown.includes("port") && (
+        <Row term="Port">{settings.port ?? `Default: ${defaultPort(c.platform, settings)}`}</Row>
+      )}
+      {shown.includes("shell_type") && (
+        <Row term="Shell">{connectionLabel(settings, "shell_type")}</Row>
+      )}
+      {shown.includes("message_encryption") && (
+        <Row term="Message encryption">{connectionLabel(settings, "message_encryption")}</Row>
+      )}
+      {(c.kind === "ca" || c.kind === "smtp" || validated) && (
         <Row term={c.kind === "ca" ? "Certificates" : "Server certificate authorities"}>
           {certs ? `${certs} certificate${certs === 1 ? "" : "s"}` : none("None: the system's")}
+        </Row>
+      )}
+      {validated && (
+        <Row term="Ignore certificate validation">
+          <SettingStatus enabled={settings.cert_validation === false} />
         </Row>
       )}
       {c.kind === "environment" && (

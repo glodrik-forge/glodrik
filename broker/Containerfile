@@ -1,18 +1,27 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Glodrik connection broker: holds a job's SSH credentials and master connections.
+# Glodrik connection broker: holds a job's credentials, its SSH master connections and WinRM logins.
+FROM quay.io/hummingbird/python:3.15-builder AS packages
+USER 0
+# gssapi and krb5 have no wheels.
+RUN dnf -y --setopt=install_weak_deps=0 install gcc krb5-devel python3.15-devel
+COPY requirements.txt /tmp/requirements.txt
+RUN python3.15 -m pip install --no-cache-dir --target=/packages --root-user-action=ignore \
+      --require-hashes -r /tmp/requirements.txt
+
 FROM quay.io/hummingbird/python:3.15-builder
 
 USER 0
-RUN dnf -y --setopt=install_weak_deps=0 install openssh-clients util-linux-core \
+RUN dnf -y --setopt=install_weak_deps=0 install openssh-clients util-linux-core krb5-libs \
  && dnf clean all \
  && echo 'glodrik:x:65532:65532:Glodrik broker:/tmp:/usr/sbin/nologin' >> /etc/passwd \
  && echo 'glodrik:x:65532:' >> /etc/group
 COPY rootfs/ /
+COPY --from=packages /packages /opt/glodrik-broker/packages
 COPY src/ /opt/glodrik-broker/
 RUN chmod 0755 /usr/local/libexec/glodrik-askpass
 
-ENV PYTHONPATH=/opt/glodrik-broker PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/opt/glodrik-broker:/opt/glodrik-broker/packages PYTHONUNBUFFERED=1
 USER 65532:65532
 # Hummingbird's container user. The worker maps it and the EE's user to the
 # same host UID, because an OpenSSH master only accepts clients with its own UID.

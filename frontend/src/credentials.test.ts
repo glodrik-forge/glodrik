@@ -3,10 +3,16 @@
 import { describe, expect, it } from "vitest";
 import type { Credential, CredentialUse } from "./api";
 import {
+  connectionFields,
+  connectionLabel,
   credentialSummary,
+  defaultPort,
   inheritedVaults,
   KIND_OPTIONS,
+  machineValid,
   placeLink,
+  type SecretField,
+  secretFields,
   secretLabel,
   secretRequired,
   vaultDefaults,
@@ -25,6 +31,9 @@ const cred = (patch: Partial<Credential>): Credential => ({
   has_password: false,
   has_become_password: false,
   has_ssh_key_passphrase: false,
+  has_client_certificate: false,
+  platform: null,
+  connection: null,
   created_at: "",
   updated_at: "",
   organization_id: "o",
@@ -74,6 +83,49 @@ describe("credentials", () => {
     expect(placeLink(use({ kind: "inventory_source" }))).toBe("/inventories/i?tab=sources");
     expect(placeLink(use({ kind: "team", id: "t" }))).toBe("/templates?team=t");
     expect(placeLink(use({ kind: "execution_environment", id: "e" }))).toBe("/environments/e");
+  });
+});
+
+describe("a machine credential", () => {
+  const having =
+    (...set: SecretField[]) =>
+    (f: SecretField) =>
+      set.includes(f);
+
+  it("shows what its platform and connection use", () => {
+    expect(connectionFields("unix", {})).toEqual(["port"]);
+    expect(secretFields("ssh", "unix", {})).toContain("ssh_private_key");
+    expect(secretFields("ssh", "windows", {})).toEqual([
+      "password",
+      "client_certificate",
+      "become_password",
+    ]);
+    expect(secretFields("ssh", "windows", { auth: "certificate" })).not.toContain("password");
+    expect(secretFields("ssh", "windows", { auth: "ntlm" })).not.toContain("client_certificate");
+    expect(secretFields("ssh", "windows", { type: "ssh" })).toContain("ssh_private_key");
+    expect(connectionFields("windows", { type: "ssh" })).toEqual(["type", "port", "shell_type"]);
+    expect(connectionFields("windows", {})).toContain("cert_validation");
+    expect(connectionFields("windows", { protocol: "http" })).toContain("message_encryption");
+    // Certificate logins are HTTPS only.
+    expect(connectionFields("windows", { auth: "certificate", protocol: "http" })).not.toContain(
+      "protocol",
+    );
+    expect(connectionLabel({}, "type")).toBe("Default: WinRM (psrp)");
+  });
+  it("has its connection's default port", () => {
+    expect(defaultPort("unix", {})).toBe(22);
+    expect(defaultPort("windows", { type: "ssh" })).toBe(22);
+    expect(defaultPort("windows", {})).toBe(5986);
+    expect(defaultPort("windows", { protocol: "http" })).toBe(5985);
+  });
+  it("needs the login its connection uses, the rest is optional", () => {
+    expect(machineValid("unix", {}, "root", having())).toBe(true);
+    expect(machineValid("unix", {}, "", having("password"))).toBe(false);
+    expect(machineValid("windows", {}, "Administrator", having())).toBe(true);
+    expect(machineValid("windows", {}, "", having("client_certificate"))).toBe(true);
+    expect(machineValid("windows", { auth: "ntlm" }, "Administrator", having())).toBe(false);
+    expect(machineValid("windows", { type: "ssh" }, "a", having("ssh_private_key"))).toBe(true);
+    expect(machineValid("windows", { type: "ssh" }, "a", having())).toBe(false);
   });
 });
 

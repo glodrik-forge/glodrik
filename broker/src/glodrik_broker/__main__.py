@@ -6,7 +6,8 @@ Runs next to a job's execution environment (EE) and holds the job's SSH
 credentials. It opens an authenticated OpenSSH master connection per host when
 the EE first needs one (connections on demand), with its control socket in a
 directory shared with the EE. Ansible in the EE only reuses these connections,
-so the EE never needs an SSH key or password.
+so the EE never needs an SSH key or password. For Windows hosts it runs a
+WinRM relay (winrm.py) on the loopback of the network the EE shares with it.
 
 Input, /broker/broker.json:
 
@@ -14,12 +15,15 @@ Input, /broker/broker.json:
      "scope": "inventory",                  # or "strict"
      "hosts": {"target9": {}, "delegate": {"password_file": "/broker/pw/ops"}},
      "prewarm": ["target9"],
-     "runtime": {...}}                      # hosts added at run time, see Runtime
+     "runtime": {...},                      # hosts added at run time, see Runtime
+     "winrm_port": 5985}                    # run the WinRM relay here
 
 "hosts" are the inventory hosts the job may reach: every host of the
 inventory, or with strict scope only the hosts the plays match and the
-declared delegates. They have an entry in ssh_config. "prewarm" are opened at
-once, the others on request. "runtime" (not with strict scope) says how hosts
+declared delegates. They have an entry in ssh_config, or "winrm" with how the
+relay logs in ("address", "connection": the worker's settings, "username", ...),
+or "error": why they can't be connected to. "prewarm" are opened at once, the
+others on request. "runtime" (not with strict scope) says how hosts
 the playbook adds with add_host get their credential.
 
 Output, in the shared directory (/cp, read-only for the EE):
@@ -57,10 +61,14 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from .winrm import Target
 
 CONFIG = Path(os.environ.get("GLODRIK_BROKER_CONFIG", "/broker/broker.json"))
 SHARED = Path(os.environ.get("GLODRIK_BROKER_SHARED", "/cp"))
@@ -93,7 +101,9 @@ class Master:
     become_file: str | None = None
     # ssh options for a runtime host (address, port, login); inventory hosts have theirs in ssh_config.
     options: list[str] = field(default_factory=list)
+    ssh_config: str | None = None  # a runtime host's, if its login needs one of its own
     gateway: str | None = None  # the gateway it's reached through (its id), for the figures
+    winrm: bool = False  # the relay connects to it; here only for its become password
     proc: subprocess.Popen | None = None
     started: float = 0.0
     up: bool = False
@@ -122,6 +132,10 @@ class RequestError(Exception):
     pass
 
 
+def is_winrm(settings: dict) -> bool:
+    return settings.get("connection") in ("psrp", "winrm")
+
+
 class Runtime:
     """How a host the playbook added at run time gets its credential and gateway: from the groups add_host put
     it in and their parents, in Ansible's merge order (the worker sends each group's ancestors and sort key),
@@ -137,45 +151,59 @@ class Runtime:
         self.gateways: dict[str, str] = config.get("gateways") or {}
         self.cert_requests = Path(config.get("cert_requests") or "/broker/certreq")
         self.certificates = Path(config.get("certificates") or "/broker/ssh/runtime")
+        self.connection: dict = config.get("connection") or {}
         self.ssh_config = ssh_config
         self.count = 0
+        self.lock = threading.Lock()  # the relay's threads ask too
 
-    def master(self, host: str, address: str, port: int, groups: list[str]) -> Master:
+    def lookup(self, host: str, address: str, groups: list[str]) -> tuple[dict, str | None, dict]:
+        """The credential, gateway and connection settings a host gets from its groups."""
         if not NAME_RE.match(host) or any(host.startswith(p) for p in self.reserved):
             raise RequestError(f"{host!r} can't be a host's name")
         if not ADDRESS_RE.match(address):
             raise RequestError(f"{address!r} isn't an address")
-        if not 0 < port < 65536:
-            raise RequestError(f"{port!r} isn't a port")
         member: set[str] = set()
         for g in groups:
             if g in self.groups:
                 member.add(g)
                 member.update(self.groups[g]["ancestors"])
         cred = gateway = None
+        settings = dict(self.connection)
         for g in sorted(member, key=lambda name: self.groups[name]["order"]):
             cred = self.groups[g].get("credential") or cred
             gateway = self.groups[g].get("gateway") or gateway
+            settings.update(self.groups[g].get("connection") or {})
         cred = cred or self.default
         if cred is None:
             raise RequestError("no credential: none of its groups has one, and the job has no default")
+        if gateway is not None and gateway not in self.gateways:
+            raise RequestError(f"unknown gateway {gateway}")
         c = self.credentials[cred]
+        return c, gateway, {**(c.get("connection") or {}), **settings}
+
+    def certificate(self, address: str, port: int) -> tuple[int, str, str]:
+        with self.lock:
+            self.count += 1
+            return self.count, f"{address}:{port}", str(self.certificates / f"{self.count}-cert.pub")
+
+    def master(self, host: str, address: str, port: int, groups: list[str]) -> Master:
+        c, gateway, settings = self.lookup(host, address, groups)
+        if not 0 < port < 65536:
+            raise RequestError(f"{port!r} isn't a port")
         m = Master(
             host,
             c.get("password_file"),
             c.get("become_file"),
             [f"HostName={address}", f"Port={port}", *c["options"]],
+            ssh_config=c.get("ssh_config"),
             gateway=gateway,
+            winrm=is_winrm(settings),
         )
-        if gateway is not None:
-            if gateway not in self.gateways:
-                raise RequestError(f"unknown gateway {gateway}")
-            self.count += 1
-            cert = str(self.certificates / f"{self.count}-cert.pub")
-            m.cert = (self.count, f"{address}:{port}", cert)
+        if gateway is not None and not m.winrm:
+            m.cert = self.certificate(address, port)
             # Its own certificate first: the gateway allows what the first one it accepts names.
             m.options.append(
-                f"ProxyCommand=setsid ssh -F {self.ssh_config} -o CertificateFile={cert} "
+                f"ProxyCommand=setsid ssh -F {self.ssh_config} -o CertificateFile={m.cert[2]} "
                 f"-W '[%h]:%p' {self.gateways[gateway]}"
             )
         return m
@@ -207,18 +235,20 @@ class Broker:
         )
         self.masters: dict[str, Master] = {}
         for host in config.get("prewarm", list(self.allowed)):
-            if host in self.allowed:
-                self.masters[host] = Master(
-                    host,
-                    self.allowed[host].get("password_file"),
-                    self.allowed[host].get("become_file"),
-                    gateway=self.allowed[host].get("gateway"),
-                )
+            if host in self.allowed and not {"winrm", "error"} & self.allowed[host].keys():
+                self.masters[host] = self.inventory_master(host)
+        self.winrm_port: int | None = config.get("winrm_port")
+        self.targets: dict[str, Target] = {}  # the relay's hosts, as they're first asked for
+        self.targets_lock = threading.Lock()
         self.stopping = False
         self._last_status: dict | None = None
         self.selector = selectors.DefaultSelector()
         self.listener: socket.socket | None = None
         self.buffers: dict[socket.socket, bytes] = {}
+
+    def inventory_master(self, host: str) -> Master:
+        h = self.allowed[host]
+        return Master(host, h.get("password_file"), h.get("become_file"), gateway=h.get("gateway"), winrm="winrm" in h)
 
     # --- shared directory -----------------------------------------------------
 
@@ -314,6 +344,9 @@ class Broker:
         except ValueError, KeyError, TypeError:
             self.reply(sock, {"error": "malformed request"})
             return
+        if m.winrm:
+            self.reply(sock, self.ok(m, True) if become else {"error": "it's connected to over WinRM, not SSH"})
+            return
         if m.up and m.socket.exists():
             self.reply(sock, self.ok(m, become))
             return
@@ -342,12 +375,9 @@ class Broker:
         if host in self.masters:
             return self.masters[host]
         if host in self.allowed:
-            m = Master(
-                host,
-                self.allowed[host].get("password_file"),
-                self.allowed[host].get("become_file"),
-                gateway=self.allowed[host].get("gateway"),
-            )
+            if "error" in self.allowed[host]:
+                raise RequestError(self.allowed[host]["error"])
+            m = self.inventory_master(host)
         elif self.runtime is None:
             raise RequestError("not in this job's scope" + (" (strict scope)" if self.strict else ""))
         else:
@@ -356,7 +386,8 @@ class Broker:
                 raise ValueError
             m = self.runtime.master(host, str(req.get("address") or host), int(req.get("port") or 22), groups)
             log(f"{host}: added at run time ({req.get('address')}, groups {', '.join(groups) or 'none'})")
-        self.masters[host] = m
+        if not m.winrm:
+            self.masters[host] = m
         return m
 
     def answer(self, m: Master, result: dict) -> None:
@@ -382,7 +413,7 @@ class Broker:
         cmd = [
             SSH,
             "-F",
-            self.ssh_config,
+            m.ssh_config or self.ssh_config,
             "-N",
             "-o",
             "ControlMaster=yes",
@@ -416,16 +447,13 @@ class Broker:
         m.proc = None
         m.socket.unlink(missing_ok=True)
 
+    def record(self, m: Master, result: str) -> None:
+        self.record_connection(m.gateway, result, max(time.monotonic() - m.started, 0.0) if m.started else 0.0)
+
     @staticmethod
-    def record(m: Master, result: str) -> None:
+    def record_connection(gateway: str | None, result: str, seconds: float) -> None:
         """A connection attempt for the worker's figures (connections.jsonl): no host names, no reasons."""
-        line = json.dumps(
-            {
-                "gateway": m.gateway,
-                "result": result,
-                "seconds": round(max(time.monotonic() - m.started, 0.0), 3) if m.started else 0.0,
-            }
-        )
+        line = json.dumps({"gateway": gateway, "result": result, "seconds": round(seconds, 3)})
         try:
             with (LOGS / "connections.jsonl").open("a") as f:
                 f.write(line + "\n")
@@ -529,9 +557,84 @@ class Broker:
             return ""
         return lines[-1][:300] if lines else ""
 
+    # --- WinRM -----------------------------------------------------------------
+
+    def start_relay(self) -> None:
+        if self.winrm_port is None:
+            return
+        from .winrm import Relay  # its libraries only where there's Windows
+
+        Relay(self.target, self.winrm_port, self.record_connection).start()
+
+    def target(self, host: str, query: dict[str, str]) -> Target:
+        """The relay's question: how a host is logged in to. query: what the EE says of a host added at run time."""
+        from .winrm import Refused
+
+        with self.targets_lock:
+            if host not in self.targets:
+                try:
+                    self.targets[host] = self.winrm_target(host, query)
+                except RequestError as e:
+                    raise Refused(str(e)) from None
+            return self.targets[host]
+
+    def winrm_target(self, host: str, query: dict[str, str]) -> Target:
+        from .winrm import Target, Tunnel
+
+        command = [SSH, "-F", self.ssh_config]
+
+        def destination(t: Target) -> str:
+            return f"[{t.address}]:{t.port}" if ":" in t.address else f"{t.address}:{t.port}"
+
+        if host in self.allowed:
+            h = self.allowed[host]
+            if "error" in h:
+                raise RequestError(h["error"])
+            if "winrm" not in h:
+                raise RequestError("it's connected to over SSH, not WinRM")
+            w = h["winrm"]
+            t = Target.of(w["address"], w["connection"], w, h.get("password_file"))
+            if alias := h.get("gateway_alias"):
+                t.gateway, t.way = h.get("gateway"), Tunnel(command, alias, destination(t)).open
+            return t
+        runtime = self.runtime
+        if runtime is None:
+            raise RequestError("not in this job's scope" + (" (strict scope)" if self.strict else ""))
+        address = query.get("address") or host
+        groups = [g for g in query.get("groups", "").split(",") if g]
+        c, gateway, settings = runtime.lookup(host, address, groups)
+        own: dict[str, Any] = {"port": int(query["port"])} if query.get("port", "").isdigit() else {}
+        t = Target.of(address, {**settings, **own}, c.get("winrm") or {}, c.get("password_file"))
+        log(f"{host}: added at run time ({address}, groups {', '.join(groups) or 'none'}), over WinRM")
+        if gateway is not None:
+            m = Master(host, cert=runtime.certificate(t.address, t.port))
+            t.gateway = gateway
+            t.way = Tunnel(
+                command, runtime.gateways[gateway], destination(t), lambda: self.wait_for_certificate(runtime, m)
+            ).open
+        return t
+
+    @staticmethod
+    def wait_for_certificate(runtime: Runtime, m: Master) -> list[str]:
+        """ssh's option for the gateway certificate of a host added at run time, once the worker had it signed."""
+        from .winrm import Unreachable
+
+        assert m.cert is not None  # noqa: S101 - made with one
+        if not os.path.exists(m.cert[2]):
+            runtime.ask_certificate(m)
+            deadline = time.monotonic() + CERT_TIMEOUT
+            while not os.path.exists(m.cert[2]):
+                if error := runtime.certificate_error(m):
+                    raise Unreachable(error)
+                if time.monotonic() > deadline:
+                    raise Unreachable(f"no gateway certificate after {CERT_TIMEOUT:.0f}s")
+                time.sleep(POLL)
+        return ["-o", f"CertificateFile={m.cert[2]}"]
+
     # --- main loop ------------------------------------------------------------
 
     def run(self) -> None:
+        self.start_relay()
         self.prepare_shared()
         log(
             f"{len(self.allowed)} inventory hosts allowed, {len(self.masters)} opened at once"

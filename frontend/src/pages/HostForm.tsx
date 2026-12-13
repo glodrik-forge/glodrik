@@ -14,7 +14,7 @@ import { KindTitle } from "../components/KindTitle";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { useLoad } from "../components/useLoad";
 import { parseVars, plainVars, VarsField, varsText } from "../components/VarsField";
-import { choosableGateways, gatewayOption } from "../gateways";
+import { choosableGateways, gatewayOption, validPort } from "../gateways";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 
@@ -164,7 +164,7 @@ function HostForm({
   const [form, setForm] = useState({
     name: host?.name ?? "",
     address: host && host.address !== host.name ? host.address : "",
-    port: String(host?.port ?? 22),
+    port: host?.port ? String(host.port) : "",
     vars: varsText(sourced ? plainVars(host?.vars) : host?.vars),
     credential_id: host?.credential_id ?? "",
     gateway_id: host?.gateway_id ?? "",
@@ -173,9 +173,8 @@ function HostForm({
   const [busy, setBusy] = useState(false);
   const choices = useConnectionChoices(inventory.organization_id);
 
-  const vars = parseVars(form.vars);
-  const port = Number(form.port);
-  const portOk = Number.isInteger(port) && port >= 1 && port <= 65535;
+  const vars = parseVars(form.vars, "host");
+  const portOk = !form.port.trim() || validPort(form.port);
   const valid = !!form.name.trim() && vars !== null && portOk;
   const set = (field: keyof typeof form) => (_e: unknown, v: string) =>
     setForm((f) => ({ ...f, [field]: v }));
@@ -200,7 +199,7 @@ function HostForm({
       : {
           name,
           address: form.address.trim() || name,
-          port,
+          port: form.port.trim() ? Number(form.port) : null,
           vars: vars!,
           ...connection,
         };
@@ -284,7 +283,12 @@ function HostForm({
               <FormGroup
                 label="Port"
                 fieldId="h-port"
-                labelHelp={<FieldHelp label="Port">The SSH port (ansible_port).</FieldHelp>}
+                labelHelp={
+                  <FieldHelp label="Port">
+                    The port jobs connect to (ansible_port). Empty: the groups' or the credential's,
+                    else the connection's default: 22 for SSH, 5986 for WinRM.
+                  </FieldHelp>
+                }
               >
                 <TextInput
                   id="h-port"
@@ -317,6 +321,7 @@ function HostForm({
           <Section title="Variables">
             <VarsField
               id="h-vars"
+              of="host"
               value={form.vars}
               onChange={(v) => setForm((f) => ({ ...f, vars: v }))}
               disabled={sourced}

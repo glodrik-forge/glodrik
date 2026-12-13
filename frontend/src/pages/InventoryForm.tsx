@@ -52,7 +52,7 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
   const [name, setName] = useState(inventory?.name ?? "");
   const [description, setDescription] = useState(inventory?.description ?? "");
   const [varsInput, setVarsInput] = useState(varsText(inventory?.vars));
-  const vars = parseVars(varsInput);
+  const vars = parseVars(varsInput, "inventory");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const valid = !!name.trim() && !!owner && vars !== null;
@@ -141,6 +141,7 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
           <Section title="Variables">
             <VarsField
               id="i-vars"
+              of="inventory"
               label="Variables"
               value={varsInput}
               onChange={setVarsInput}
