@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   ansible-test:
-    uses: ansible-community/antsibull-nox/.github/workflows/reusable-nox-matrix.yml@main
+    uses: ansible-community/antsibull-nox/.github/workflows/reusable-nox-matrix.yml@8ca8e4310567395c15923105dd6924af1900876a # main
     with:
       change-detection-in-prs: true
       upload-codecov: true

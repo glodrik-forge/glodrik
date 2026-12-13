@@ -12,7 +12,7 @@ pytz==2026.6
 # theforeman.foreman's inventory plugin.
 requests==2.34.2
 # amazon.aws's.
-boto3==1.44.18
+boto3==1.44.22
 # Windows: Ansible's psrp and winrm connections, which talk to the connection broker's relay.
 pypsrp==0.9.1
 pywinrm==0.5.0
