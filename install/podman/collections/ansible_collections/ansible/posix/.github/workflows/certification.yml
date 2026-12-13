@@ -32,4 +32,4 @@ concurrency:
 # for each affected version of ansible-core (for example, `tests/sanity/ignore-2.18.txt`) and add corresponding entries.
 jobs:
   call:
-    uses: ansible-collections/partner-certification-checker/.github/workflows/certification-reusable.yml@a930fadb8b6799461bbbbce27b669f83e877fafa # v0.1
+    uses: ansible-collections/partner-certification-checker/.github/workflows/certification-reusable.yml@cc3a031e4875784f2b57a3072c8ffd27b3643ac8 # v7.0.0
