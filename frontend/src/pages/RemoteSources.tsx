@@ -117,7 +117,7 @@ export function RemoteSourcesPage() {
       (!q ||
         [
           r.name,
-          r.url,
+          r.server_url,
           r.description,
           ...r.collections.map((c) => c.name),
           ...r.roles.map((x) => x.name),

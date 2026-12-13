@@ -201,7 +201,7 @@ def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UU
         "timeout": job.timeout_seconds,
         "source": {
             "kind": src.kind,
-            "url": conn.url,
+            "url": src.server_url,
             "token": token,
             "auth_url": auth_url,
             "git_credential": git,

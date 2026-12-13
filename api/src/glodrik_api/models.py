@@ -492,7 +492,8 @@ class LibraryRemoteSource(Owned, Base):
     """Where the Library copies collections and roles from (docs: design/library.md#remote-sources-and-syncing):
     kind "galaxy", a Galaxy server (galaxy.ansible.com, an Automation Hub or another Glodrik's Library), or kind
     "git", a git repository with roles, reached through a git project's settings (project) or its own (url, a
-    source control credential, proxy, CAs). What to sync is a list like a requirements.yml's, {name, version}: a
+    source control credential, proxy, CAs). A Galaxy server with a credential is the credential's (url ""), so its
+    token goes nowhere else. What to sync is a list like a requirements.yml's, {name, version}: a
     namespace alone is all of it, version a range. A git source's roles are {name, path}: a role (in path, else
     roles/<name> or the repository's top) or a namespace (every role in path, else roles/); its versions are the
     tags (git_mode "tags": all the filters pick, or git_tag alone), each one every role's, or the commits of a
@@ -512,7 +513,7 @@ class LibraryRemoteSource(Owned, Base):
     kind: Mapped[str] = mapped_column(String(10), default="galaxy")  # galaxy or git
     project_id: Mapped[uuid.UUID | None] = _fk("projects.id")  # git: the project's URL and connection
     project: Mapped[Project | None] = relationship()
-    url: Mapped[str] = mapped_column(Text)  # git with a project: ""
+    url: Mapped[str] = mapped_column(Text)  # git with a project, galaxy with a credential: ""
     # galaxy: a galaxy credential (token and SSO URL); git: a source control credential
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     credential: Mapped[Credential | None] = relationship(foreign_keys=[credential_id])
@@ -546,6 +547,15 @@ class LibraryRemoteSource(Owned, Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    @property
+    def server_url(self) -> str:
+        """Where a sync goes: the project's repository, the Galaxy credential's server, else the source's url."""
+        if self.kind == "git" and self.project is not None:
+            return self.project.url or ""
+        if self.kind == "galaxy" and self.credential is not None:
+            return self.credential.url or ""
+        return self.url
 
 
 class Gateway(Owned, Base):

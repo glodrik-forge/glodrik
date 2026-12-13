@@ -468,7 +468,6 @@ def test_remote_sources(api, client, admin, worker, settings):
     ssh = api.post("/credentials", {"name": f"ssh-{uid()}", "username": "x", "password": "y"})
     body = {
         "name": f"Galaxy {uid()}",
-        "url": "https://galaxy.example.com/",
         "credential_id": galaxy_cred["id"],
         "collections": [{"name": "community.general", "version": ">=8.0,<10"}, {"name": "acme"}],
         "latest_count": 3,
@@ -477,9 +476,20 @@ def test_remote_sources(api, client, admin, worker, settings):
     for bad in ({"collections": [{"name": "Not Valid"}]}, {"version_regex": "("}, {"url": "ftp://x"}):
         api.post("/remote-sources", {**body, **bad}, expect=422)
     api.post("/remote-sources", {**body, "credential_id": ssh["id"]}, expect=422)
+    # With a credential, its server: the token goes nowhere else.
+    api.post("/remote-sources", {**body, "url": "https://elsewhere.example.com/"}, expect=422)
+    api.post("/remote-sources", {**body, "credential_id": None}, expect=422)  # neither a URL nor a credential
     src = api.post("/remote-sources", body)
     assert (src["team_id"], src["dependencies"], src["prereleases"]) == (api.team["id"], True, False)
+    assert (src["url"], src["server_url"]) == ("", "https://hub.example.com/")
     assert api.patch(f"/remote-sources/{src['id']}", {"prereleases": True})["prereleases"] is True
+    api.patch(f"/remote-sources/{src['id']}", {"url": "https://elsewhere.example.com/"}, expect=422)
+    api.patch(f"/remote-sources/{src['id']}", {"credential_id": None}, expect=422)
+    anonymous = api.patch(f"/remote-sources/{src['id']}", {"credential_id": None, "url": "https://galaxy.example.com/"})
+    assert (anonymous["url"], anonymous["server_url"]) == ("https://galaxy.example.com/", "https://galaxy.example.com/")
+    api.patch(f"/remote-sources/{src['id']}", {"credential_id": galaxy_cred["id"]}, expect=422)
+    src = api.patch(f"/remote-sources/{src['id']}", {"credential_id": galaxy_cred["id"], "url": ""})
+    assert src["server_url"] == "https://hub.example.com/"
 
     # A published namespace of the same name refuses synced content.
     published = namespace(api, name="acme_published_" + uid().replace("-", "_")[:8])
@@ -488,6 +498,7 @@ def test_remote_sources(api, client, admin, worker, settings):
     api.post(f"/remote-sources/{src['id']}/sync", {}, expect=409)
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["source"]["token"] == "t0k" and spec["source"]["latest_count"] == 3
+    assert spec["source"]["url"] == "https://hub.example.com/"
     assert spec["source"]["collections"][0] == {"name": "community.general", "version": ">=8.0,<10"}
     assert client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker).status_code == 200
     data = tarball("community", "general", "9.0.0")
@@ -953,7 +964,7 @@ def test_git_sources(api, client, worker, db):  # noqa: F811
     api.post("/remote-sources", {**on, "credential_id": scm["id"]}, expect=422)
     api.post("/remote-sources", {**on, "kind": "galaxy"}, expect=422)
     src = api.post("/remote-sources", on)
-    assert (src["project_id"], src["url"]) == (project["id"], "")
+    assert (src["project_id"], src["url"], src["server_url"]) == (project["id"], "", project["url"])
     job = api.post(f"/remote-sources/{src['id']}/sync", {})
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["source"]
     assert (spec["url"], spec["skip_tls_verify"]) == (project["url"], True)

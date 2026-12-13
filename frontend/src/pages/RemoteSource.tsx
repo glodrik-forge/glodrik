@@ -277,7 +277,7 @@ export function RemoteSourcePage() {
                     </Row>
                   ) : (
                     <Row term="URL">
-                      <span className="glodrik-mono glodrik-break">{r.url}</span>
+                      <span className="glodrik-mono glodrik-break">{r.server_url}</span>
                     </Row>
                   )}
                   {!r.project_id && (
