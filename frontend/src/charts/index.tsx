@@ -344,12 +344,15 @@ export function HBars({
   height,
   onBarClick,
   label,
+  labelWidth = 160,
   chosen = [],
 }: {
   categories: string[];
   series: Series[];
   height?: number;
   label: string;
+  /** Pixels for the categories' names; longer ones are cut off. */
+  labelWidth?: number;
   onBarClick?: (index: number, series: string) => void;
   /** The bars a filter has chosen (their indexes): the others fade until it's cleared. */
   chosen?: number[];
@@ -382,7 +385,7 @@ export function HBars({
         inverse: true,
         ...axis(t, {
           splitLine: { show: false },
-          axisLabel: { color: t.text, fontFamily: t.font, width: 160, overflow: "truncate" },
+          axisLabel: { color: t.text, fontFamily: t.font, width: labelWidth, overflow: "truncate" },
         }),
       },
       series: series.map((s, n) => ({

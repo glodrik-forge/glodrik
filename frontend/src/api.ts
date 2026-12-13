@@ -1071,7 +1071,7 @@ export const CREDENTIAL_KINDS: Record<CredentialKind, string> = {
   scm: "Source control",
   proxy: "Proxy",
   ca: "Certificate authorities",
-  galaxy: "Galaxy / Automation Hub",
+  galaxy: "Galaxy / Automation Hub / Library",
   netbox: "NetBox",
   foreman: "Foreman / Red Hat Satellite",
   aws: "Amazon Web Services",
