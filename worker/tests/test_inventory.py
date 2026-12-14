@@ -59,6 +59,8 @@ def test_parse():
         {"environment": {"ANSIBLE_INVENTORY_UNPARSED_FAILED": "False"}},
         {"environment": {"PATH": "/x"}},
         {"environment": {"LD_PRELOAD": "/x.so"}},
+        {"environment": {"GLODRIK_JOB": ""}},
+        {"environment": {"GLODRIK_URL_X": "x"}},
         {"files": {"NETBOX_API": "x"}},
         {"environment": {"A": 1}},
         {"project_revision": "main"},
@@ -70,6 +72,11 @@ def test_parse():
 def test_bad_specs_rejected(bad):
     with pytest.raises(SpecError):
         parse_any(spec(**bad))
+
+
+def test_the_platform_collections_connection_is_allowed():
+    given = {"GLODRIK_URL": "https://glodrik.example.com", "GLODRIK_TOKEN": "t"}
+    assert parse_any(spec(environment=given)).environment == given
 
 
 def test_render_keeps_secrets_to_the_task(tmp_path, monkeypatch):

@@ -397,6 +397,9 @@ def test_environment_credentials(api, inv, settings):
         "NETBOX_TOKEN",
         "PYTHONPATH",
         "https_proxy",
+        "GLODRIK_JOB",
+        "GLODRIK_REPORT_TOKEN",
+        "GLODRIK_URL_X",
     ):
         api.post(
             "/credentials",

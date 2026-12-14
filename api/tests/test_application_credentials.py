@@ -64,6 +64,12 @@ def test_template_application_credentials(api, setup, client, admin, worker):
     assert spec["environment"] == {} and spec["files"] == {}
 
 
+def test_the_platform_collections_connection_is_allowed(api):
+    names = ("URL", "TOKEN", "USERNAME", "PASSWORD", "VALIDATE_CERTS", "CA_FILE")
+    entries = [{"name": f"GLODRIK_{x}", "value": "x"} for x in names]
+    api.post("/credentials", {"name": f"app-{uid()}", "kind": "environment", "environment": entries})
+
+
 def test_bad_template_application_credentials(api, setup):
     path = f"/templates/{setup['template']['id']}"
     a = env_cred(api, [{"name": "SATELLITE_TOKEN", "value": "x"}])
