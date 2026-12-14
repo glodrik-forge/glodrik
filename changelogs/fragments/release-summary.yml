@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+release_summary:
+  "Glodrik 0.2.0 brings the Library, a Galaxy server of your own, automates Windows hosts, and lets templates ask
+   for more at launch. Updating from 0.1.0 needs a maintenance window, as the database moves to PostgreSQL 19.
+   Documentation: https://docs.glodrik.com/\n\
+   \n\
+   **The Library**\n\
+   \n\
+   - Every organization has its own Galaxy server for collections and standalone roles. Publish collections with
+   ``ansible-galaxy``, or upload collections and roles in the web UI, and install them with ``ansible-galaxy`` as
+   usual. Projects install from it without further setup.\n\
+   - Each version is checked when it's imported. Its README, documentation, dependencies and versions are shown in
+   the web UI.\n\
+   - Remote sources copy the collections and roles you choose from galaxy.ansible.com, Automation Hub or another
+   Glodrik, and import roles from Git repositories, on demand or on a schedule.\n\
+   \n\
+   **Windows hosts**\n\
+   \n\
+   - Run playbooks on Windows over WinRM or SSH, also behind gateways. WinRM logins can use Negotiate, Kerberos,
+   NTLM, CredSSP, Basic or a client certificate.\n\
+   - As with SSH on Linux, the execution environment never gets the login.\n\
+   \n\
+   **Launching and running jobs**\n\
+   \n\
+   - Prompt on launch: a template can ask for its inventory, credentials, execution environment, branch, limit and
+   extra variables. Schedules store their own choices.\n\
+   - A worker runs several jobs at the same time. Jobs of the same template still run one after another, unless the
+   template allows simultaneous jobs.\n\
+   - Organizations and teams can set a default execution environment.\n\
+   - Job output has colours, and a failed task's message is readable with its line breaks.\n\
+   - Machine credentials take SSH keys with a passphrase.\n\
+   \n\
+   **Installation**\n\
+   \n\
+   - The installer is an Ansible playbook now. It installs Glodrik over SSH or on the machine itself, and sets up
+   gateways too. Each release has its own installer to download.\n\
+   - The worker no longer uses the host's Podman socket, so a compromised worker can't control Glodrik's other
+   containers.\n\
+   \n\
+   **Before updating from 0.1.0**\n\
+   \n\
+   - PostgreSQL 19 can't open the database of PostgreSQL 18. Save the database before the update and restore it
+   afterwards, step by step in
+   https://docs.glodrik.com/administration/backup-and-upgrade#upgrade-from-glodrik-010-to-020\n\
+   - ``setup.sh`` is gone. The new installer updates existing installations and keeps their secrets.\n\
+   - A launch can change only what its template prompts for, including the limit and extra variables. Check the
+   templates that you launch through the API or with a limit or extra variables of your own. Templates whose
+   schedules set them get these prompts automatically.\n\
+   - A template's limit is required. Templates without one get ``all``, so they run on the same hosts as before."
+...
