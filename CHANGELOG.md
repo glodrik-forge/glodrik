@@ -2,24 +2,57 @@
 
 **Topics**
 
-- <a href="#v0-2-0rc2">v0\.2\.0rc2</a>
-- <a href="#v0-2-0rc1">v0\.2\.0rc1</a>
+- <a href="#v0-2-0">v0\.2\.0</a>
+    - <a href="#release-summary">Release Summary</a>
     - <a href="#major-changes">Major Changes</a>
     - <a href="#minor-changes">Minor Changes</a>
     - <a href="#breaking-changes--porting-guide">Breaking Changes / Porting Guide</a>
     - <a href="#security-fixes">Security Fixes</a>
     - <a href="#bugfixes">Bugfixes</a>
 - <a href="#v0-1-0">v0\.1\.0</a>
-    - <a href="#release-summary">Release Summary</a>
+    - <a href="#release-summary-1">Release Summary</a>
     - <a href="#minor-changes-1">Minor Changes</a>
     - <a href="#security-fixes-1">Security Fixes</a>
     - <a href="#bugfixes-1">Bugfixes</a>
 
-<a id="v0-2-0rc2"></a>
-## v0\.2\.0rc2
+<a id="v0-2-0"></a>
+## v0\.2\.0
 
-<a id="v0-2-0rc1"></a>
-## v0\.2\.0rc1
+<a id="release-summary"></a>
+### Release Summary
+
+Glodrik 0\.2\.0 brings the Library\, a Galaxy server of your own\, automates Windows hosts\, and lets templates ask for more at launch\. Updating from 0\.1\.0 needs a maintenance window\, as the database moves to PostgreSQL 19\. Documentation\: [https\://docs\.glodrik\.com/](https\://docs\.glodrik\.com/)
+
+<strong>The Library</strong>
+
+- Every organization has its own Galaxy server for collections and standalone roles\. Publish collections with <code>ansible\-galaxy</code>\, or upload collections and roles in the web UI\, and install them with <code>ansible\-galaxy</code> as usual\. Projects install from it without further setup\.
+- Each version is checked when it\'s imported\. Its README\, documentation\, dependencies and versions are shown in the web UI\.
+- Remote sources copy the collections and roles you choose from galaxy\.ansible\.com\, Automation Hub or another Glodrik\, and import roles from Git repositories\, on demand or on a schedule\.
+
+<strong>Windows hosts</strong>
+
+- Run playbooks on Windows over WinRM or SSH\, also behind gateways\. WinRM logins can use Negotiate\, Kerberos\, NTLM\, CredSSP\, Basic or a client certificate\.
+- As with SSH on Linux\, the execution environment never gets the login\.
+
+<strong>Launching and running jobs</strong>
+
+- Prompt on launch\: a template can ask for its inventory\, credentials\, execution environment\, branch\, limit and extra variables\. Schedules store their own choices\.
+- A worker runs several jobs at the same time\. Jobs of the same template still run one after another\, unless the template allows simultaneous jobs\.
+- Organizations and teams can set a default execution environment\.
+- Job output has colours\, and a failed task\'s message is readable with its line breaks\.
+- Machine credentials take SSH keys with a passphrase\.
+
+<strong>Installation</strong>
+
+- The installer is an Ansible playbook now\. It installs Glodrik over SSH or on the machine itself\, and sets up gateways too\. Each release has its own installer to download\.
+- The worker no longer uses the host\'s Podman socket\, so a compromised worker can\'t control Glodrik\'s other containers\.
+
+<strong>Before updating from 0\.1\.0</strong>
+
+- PostgreSQL 19 can\'t open the database of PostgreSQL 18\. Save the database before the update and restore it afterwards\, step by step in [https\://docs\.glodrik\.com/administration/backup\-and\-upgrade\#upgrade\-from\-glodrik\-010\-to\-020](https\://docs\.glodrik\.com/administration/backup\-and\-upgrade\#upgrade\-from\-glodrik\-010\-to\-020)
+- <code>setup\.sh</code> is gone\. The new installer updates existing installations and keeps their secrets\.
+- A launch can change only what its template prompts for\, including the limit and extra variables\. Check the templates that you launch through the API or with a limit or extra variables of your own\. Templates whose schedules set them get these prompts automatically\.
+- A template\'s limit is required\. Templates without one get <code>all</code>\, so they run on the same hosts as before\.
 
 <a id="major-changes"></a>
 ### Major Changes
@@ -40,6 +73,7 @@
 * A job\'s output shows task results in their colours\, as the results\' badges do\: ok green\, changed amber\, failed red\, unreachable dark red\, skipped blue and ignored teal\; warnings amber and errors red\. The recap colours each count above 0 and each host by its worst result\. Jobs that already ran show their colours too\.
 * A worker runs several playbook jobs\, project syncs and inventory syncs at the same time\; before\, one long job held up all others\. How many follows the machine \(one per 2 CPUs\, fewer if it\'s short of RAM\) and can be changed under Topology\, Workers\, or with <code>GLODRIK\_WORKER\_PARALLEL\_JOBS</code>\. Library jobs keep slots of their own and no longer hold up other jobs\.
 * An SSH key that has a passphrase can\'t be saved in a credential without it\.
+* Environment credentials can have the connection of the <code>glodrik\.platform</code> collection\, such as <code>GLODRIK\_URL</code> and <code>GLODRIK\_TOKEN</code>\, so a job can configure Glodrik\. The other <code>GLODRIK\_</code> variables are still refused\.
 * Hosts\, groups and inventories may set <code>ansible\_connection\: local</code>\, from a source or by hand\; such a host runs in the execution environment\. Other values of Glodrik\'s connection variables are still refused\.
 * Inventories\, groups and hosts can set <code>ansible\_connection</code> to <code>ssh</code>\, <code>psrp</code> or <code>winrm</code>\, and Ansible\'s variables for these connections except logins\.
 * Inventory syncs render addresses and ports that are templates of the host\'s own variables\, such as <code>ansible\_host\: \"\{\{ qemu\_vm\_ip \}\}\"</code> with <code>qemu\_vm\_ip</code> in <code>host\_vars</code>\, as Ansible does on the command line\; before\, such an address was left out with a warning\. One that can\'t be rendered\, such as one with an undefined variable\, is still left out\, with the reason in the sync\'s output\.
@@ -92,7 +126,7 @@
 <a id="v0-1-0"></a>
 ## v0\.1\.0
 
-<a id="release-summary"></a>
+<a id="release-summary-1"></a>
 ### Release Summary
 
 Glodrik is a self\-hosted automation platform for Ansible\. It syncs your playbooks from Git\, keeps inventories\, credentials and execution environments in one place\, and runs playbooks as repeatable jobs from templates\. You follow every run live and see afterwards what happened on each host\. 0\.1\.0 is the first release\. Documentation\: [https\://docs\.glodrik\.com/](https\://docs\.glodrik\.com/)
