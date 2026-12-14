@@ -7,6 +7,6 @@ contact_links:
     url: https://github.com/glodrik-forge/glodrik/security/policy
     about: Follow the private reporting instructions for vulnerabilities.
   - name: Installation guide
-    url: https://github.com/glodrik-forge/glodrik/blob/main/install/podman/README.md
+    url: https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/README.md
     about: Find setup and update instructions for a Podman installation.
 ...

@@ -39,7 +39,7 @@ def files() -> list[tuple[Path, re.Pattern[str]]]:
     return [
         *((ROOT / p / "pyproject.toml", PYPROJECT) for p in PYPROJECTS),
         (ROOT / "cli/src/glodrik_cli/__init__.py", CLI),
-        *((path, DOCSIBLE) for path in sorted(ROOT.glob("install/podman/roles/*/.docsible"))),
+        *((path, DOCSIBLE) for path in sorted(ROOT.glob("install/ansible/roles/*/.docsible"))),
     ]
 
 

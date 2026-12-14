@@ -83,7 +83,7 @@ jobs:
       - name: hadolint
         if: ${{ !cancelled() && needs.changes.outputs.containerfiles == 'true' }}
         run: >-
-          git ls-files '*Containerfile' ':!install/podman/collections'
+          git ls-files '*Containerfile' ':!install/ansible/collections'
           | xargs podman run --rm -v "$PWD:/repo:ro" -w /repo "$HADOLINT_IMAGE" hadolint -c .hadolint.yaml
 
   lint:
@@ -141,7 +141,7 @@ jobs:
         run: yamllint .
       - name: ansible-lint
         if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.ansible == 'true' }}
-        run: ANSIBLE_COLLECTIONS_PATH=install/podman/collections ansible-lint
+        run: ANSIBLE_COLLECTIONS_PATH=install/ansible/collections ansible-lint
       - name: The installer roles' README and argument_specs
         if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.ansible == 'true' }}
         run: python3 .github/scripts/role_docs.py check
@@ -157,7 +157,7 @@ jobs:
       - name: shellcheck
         if: ${{ !cancelled() && steps.linters.outcome == 'success' && needs.changes.outputs.shell == 'true' }}
         run: >-
-          git grep -lE '^#!.*[/ ](ba|da)?sh( |$)|^# shellcheck shell=' -- ':!install/podman/collections'
+          git grep -lE '^#!.*[/ ](ba|da)?sh( |$)|^# shellcheck shell=' -- ':!install/ansible/collections'
           | xargs shellcheck
 
   api:

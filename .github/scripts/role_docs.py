@@ -23,7 +23,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-ROLES = ROOT / "install/podman/roles"
+ROLES = ROOT / "install/ansible/roles"
 TEMPLATES = ROOT / ".github/docsible"
 GENERATED = ("README.md", "meta/argument_specs.yml", ".docsible")
 

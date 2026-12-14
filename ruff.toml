@@ -3,7 +3,7 @@
 line-length = 120
 target-version = "py315"
 src = ["api/src", "api/tests", "worker/src", "broker/src", "cli/src", "tests/system"]
-extend-exclude = ["deploy", "install/podman/collections"]
+extend-exclude = ["deploy", "install/ansible/collections"]
 
 # What runs outside Glodrik's own images, on whatever Python is there.
 [per-file-target-version]

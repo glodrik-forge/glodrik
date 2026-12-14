@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The installer's tarball for a release: what install/podman/ has in git, without the linters' settings, with
+"""The installer's tarball for a release: what install/ansible/ has in git, without the linters' settings, with
 VERSION set to the release, images.txt (every image the release uses, to mirror them) and the license texts.
 
     installer.py VERSION DIR   writes DIR/glodrik-installer-VERSION.tar.gz and its .sha256
@@ -24,7 +24,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-INSTALLER = "install/podman"
+INSTALLER = "install/ansible"
 LEFT_OUT = {".ansible-lint", ".yamllint", ".gitignore", ".docsible"}
 IMAGES = "{{ (glodrik_images + glodrik_images_worker + [glodrik_gateway_image]) | unique }}"
 
@@ -34,7 +34,7 @@ def git(*args: str) -> str:
 
 
 def files() -> list[str]:
-    """The installer's files in git, relative to install/podman, and the license texts."""
+    """The installer's files in git, relative to install/ansible, and the license texts."""
     out = []
     for path in git("ls-files", "-z", INSTALLER).split("\0"):
         rel = path.removeprefix(INSTALLER + "/")

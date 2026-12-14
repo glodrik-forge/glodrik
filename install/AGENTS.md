@@ -1,10 +1,10 @@
 # AGENTS.md: installing
 
-Adds to the [repository's rules](../AGENTS.md). The guide is [`podman/README.md`](podman/README.md).
+Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md`](ansible/README.md).
 
 ## Rules
 
-- `podman/` installs Glodrik on one machine with rootless podman and Quadlets, and its gateways: the guide and an
+- `ansible/` installs Glodrik on one machine with rootless podman and Quadlets, and its gateways: the guide and an
   Ansible playbook (`playbook.yml`, only plays that include roles). Everything else is in its roles: `glodrik`
   (Glodrik's containers, settings, secrets and database) and `glodrik_gateway` (the gateway's container and the
   key it trusts) have only their own steps. What both need is in `glodrik_runtime`: each play runs its main
@@ -21,7 +21,7 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`podman/README.md`
   published by rootless podman would hide the users' addresses, which the audit log needs. nginx only takes over a
   socket that one of its `listen` lines matches, so `nginx.conf` listens on `glodrik_port` too.
 - Users get the installer as a tarball from each GitHub release (`.github/scripts/installer.py`, run by the release
-  workflow; CI builds one and checks its playbook): what `install/podman/` has in git without the linters' settings,
+  workflow; CI builds one and checks its playbook): what `install/ansible/` has in git without the linters' settings,
   with `VERSION` set to the release, `images.txt` and the license texts. `VERSION` stays `latest` in git, so a run
   from a checkout (`dev/images.sh`, the lab) installs `latest`. The roles take their image tags from it
   (`glodrik_version`, `glodrik_gateway_version`), and `glodrik` records the installed version in
@@ -40,9 +40,9 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`podman/README.md`
 ## Checks
 
 ```sh
-ANSIBLE_COLLECTIONS_PATH=install/podman/collections ansible-lint install  # the production profile (../.ansible-lint)
+ANSIBLE_COLLECTIONS_PATH=install/ansible/collections ansible-lint install  # the production profile (../.ansible-lint)
 python3 .github/scripts/role_docs.py check
-cd install/podman && ansible-playbook --syntax-check -i localhost, playbook.yml
+cd install/ansible && ansible-playbook --syntax-check -i localhost, playbook.yml
 ```
 
 There are no automated tests of the installation; say which steps were tried and where.

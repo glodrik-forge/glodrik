@@ -33,5 +33,5 @@ that build.
 
 These are known and don't need a report:
 
-- The installer (`install/podman`) creates a self-signed certificate. Replace it for production (install guide, "The
+- The installer (`install/ansible`) creates a self-signed certificate. Replace it for production (install guide, "The
   certificate").
