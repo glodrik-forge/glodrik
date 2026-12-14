@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
 import uuid
 from pathlib import Path
 
@@ -104,6 +105,21 @@ def _cheap_password_hashing(monkeypatch_session):
     from glodrik_api import auth
 
     monkeypatch_session.setattr(auth, "_hasher", PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _one_dispatch_at_a_time(monkeypatch_session):
+    """The dispatcher thread and a request's own dispatch skip the jobs the other has locked, so a launch could
+    answer before its job has a worker or a reason. Tests read both from the answer: here one waits for the other."""
+    from glodrik_api import dispatch
+
+    real, lock = dispatch.dispatch, threading.RLock()
+
+    def locked(*args, **kwargs):
+        with lock:
+            return real(*args, **kwargs)
+
+    monkeypatch_session.setattr(dispatch, "dispatch", locked)
 
 
 @pytest.fixture(scope="session")
