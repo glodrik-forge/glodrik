@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Set up rootless Docker for the service account
+  ansible.builtin.include_tasks:
+    file: docker_daemon.yml
+    apply:
+      become: true
+      become_user: "{{ glodrik_runtime_user }}"
+      environment: "{{ glodrik_runtime_environment }}"
+  vars:
+    glodrik_runtime_uid: "{{ _glodrik_runtime_account['uid'] }}"
+
+- name: Read the user IDs of the service account's containers
+  ansible.builtin.slurp:
+    src: /etc/subuid
+  register: _glodrik_runtime_subuids
+
+- name: Note the first user ID of the service account's containers
+  ansible.builtin.set_fact:
+    _glodrik_runtime_first_subuid: "{{ _glodrik_runtime_subuid_start | first | int }}"
+  vars:
+    _glodrik_runtime_subuid_start: >-
+      {{ _glodrik_runtime_subuids['content'] | b64decode
+      | regex_findall('(?m)^' ~ glodrik_runtime_user ~ ':([0-9]+):') }}
+
+...

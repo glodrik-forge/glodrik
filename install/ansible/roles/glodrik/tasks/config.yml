@@ -92,12 +92,12 @@
 
 - name: Check for container registry credentials
   ansible.builtin.stat:
-    path: "{{ glodrik_home }}/.config/containers/auth.json"
+    path: "{{ glodrik_registry_logins[glodrik_container_engine] }}"
   register: _glodrik_logins
 
 - name: Configure the worker to use the saved registry credentials
   ansible.builtin.copy:
-    src: "{{ glodrik_home }}/.config/containers/auth.json"
+    src: "{{ glodrik_registry_logins[glodrik_container_engine] }}"
     remote_src: true
     dest: "{{ glodrik_home }}/.config/glodrik/registry-auth.json"
     owner: "{{ glodrik_user }}"

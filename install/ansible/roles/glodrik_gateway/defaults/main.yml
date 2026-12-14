@@ -3,6 +3,12 @@
 
 ---
 
+# title: Container engine that runs the gateway
+# required: false
+# choices: podman, docker
+# description: With docker, Docker Engine, its Compose plugin and its rootless extras must be installed already.
+glodrik_gateway_container_engine: podman
+
 # title: Dedicated Linux account for running the gateway
 # required: false
 glodrik_gateway_user: glodrik
@@ -49,7 +55,7 @@ glodrik_gateway_pull: true
 
 # title: Registry credentials file for the image download
 # required: false
-# description: Leave empty to use Podman’s default registry credentials.
+# description: Podman only. Leave empty to use its default registry credentials.
 glodrik_gateway_image_auth_file: ""
 
 # title: Registry and repository prefix for the gateway image
@@ -65,7 +71,7 @@ glodrik_gateway_version: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/VER
 # required: false
 glodrik_gateway_image: "{{ glodrik_gateway_image_ghcr_registry }}/glodrik-gateway:{{ glodrik_gateway_version }}"
 
-# title: Container settings for the gateway
+# title: Container settings for the gateway (Podman only)
 # required: false
 # description-lines:
 # Each entry needs name, description and container.
@@ -82,5 +88,22 @@ glodrik_gateway_containers:
     service:
       # The first start with a new image can take minutes: podman copies it for the user mapping.
       TimeoutStartSec: 900
+
+# title: Compose project of the gateway (Docker only)
+# required: false
+glodrik_gateway_compose:
+  name: glodrik-gateway
+  services:
+    gateway:
+      container_name: glodrik-gateway
+      hostname: glodrik-gateway
+      image: "{{ glodrik_gateway_image }}"
+      restart: always
+      ports: ["2222:2222"]
+      volumes:
+        - state:/etc/glodrik-gateway
+        - ./user_ca.pub:/etc/glodrik-gateway/user_ca.pub:ro
+  volumes:
+    state: {name: glodrik-gateway}
 
 ...

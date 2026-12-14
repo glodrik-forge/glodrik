@@ -38,6 +38,7 @@
     tasks_from: images
   vars:
     glodrik_runtime_component: glodrik-gateway
+    glodrik_runtime_engine: "{{ glodrik_gateway_container_engine }}"
     glodrik_runtime_user: "{{ glodrik_gateway_user }}"
     glodrik_runtime_uid: "{{ glodrik_gateway_uid }}"
     glodrik_runtime_images:
@@ -61,16 +62,19 @@
   when: glodrik_gateway_register | bool
 
 - name: Register the gateway in Glodrik
-  containers.podman.podman_container_exec:
-    name: glodrik-api
-    argv: "{{ glodrik_gateway_register_command }}"
-  delegate_to: "{{ glodrik_gateway_glodrik_host }}"
-  become: true
-  become_user: "{{ glodrik_gateway_glodrik_user }}"
-  environment:
-    XDG_RUNTIME_DIR: /run/user/{{ ansible_facts['getent_passwd'][glodrik_gateway_glodrik_user][1] }}
-  register: _glodrik_gateway_registration
-  changed_when: "'already set up' not in _glodrik_gateway_registration['stdout']"
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_gateway_glodrik_engine }}_register.yml"
+    apply:
+      delegate_to: "{{ glodrik_gateway_glodrik_host }}"
+      become: true
+      become_user: "{{ glodrik_gateway_glodrik_user }}"
+      environment: "{{ _glodrik_gateway_glodrik_environment }}"
+  vars:
+    _glodrik_gateway_glodrik_uid: "{{ ansible_facts['getent_passwd'][glodrik_gateway_glodrik_user][1] }}"
+    _glodrik_gateway_glodrik_runtime_dir: /run/user/{{ _glodrik_gateway_glodrik_uid }}
+    _glodrik_gateway_glodrik_environment:
+      XDG_RUNTIME_DIR: "{{ _glodrik_gateway_glodrik_runtime_dir }}"
+      DOCKER_HOST: unix://{{ _glodrik_gateway_glodrik_runtime_dir }}/docker.sock
   when: glodrik_gateway_register | bool
 
 ...

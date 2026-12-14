@@ -5,11 +5,18 @@ argument_specs:
   main:
     short_description: Validation of role glodrik
     description:
-      - Installs or updates Glodrik on one machine with rootless podman and Quadlets
+      - Installs or updates Glodrik on one machine with rootless Podman or Docker
     author:
       - René Koch
     options:
       # defaults/main.yml
+      glodrik_container_engine:
+        type: "str"
+        required: false
+        description: "Container engine that runs Glodrik"
+        choices:
+          - "podman"
+          - "docker"
       glodrik_user:
         type: "str"
         required: false
@@ -18,6 +25,10 @@ argument_specs:
         type: "str"
         required: true
         description: "User ID of the Glodrik account"
+      glodrik_first_subuid:
+        type: "int"
+        required: false
+        description: "First user ID of the account's containers (Docker only)"
       glodrik_name:
         type: "str"
         required: false
@@ -49,11 +60,11 @@ argument_specs:
       glodrik_secrets_driver:
         type: "str"
         required: false
-        description: "Podman secret storage driver"
+        description: "Podman secret storage driver (Podman only)"
       glodrik_secrets_driver_opts:
         type: "dict"
         required: false
-        description: "Options for the selected secret storage driver"
+        description: "Options for the selected secret storage driver (Podman only)"
       glodrik_image_auth_file:
         type: "str"
         required: false
@@ -101,19 +112,23 @@ argument_specs:
       glodrik_container_networks:
         type: "list"
         required: false
-        description: "Container networks for Glodrik services"
+        description: "Container networks for Glodrik services (Podman only)"
       glodrik_container_volumes:
         type: "list"
         required: false
-        description: "Persistent storage volumes for Glodrik services"
+        description: "Persistent storage volumes for Glodrik services (Podman only)"
       glodrik_container_volumes_recreate:
         type: "bool"
         required: false
-        description: "Remove changed or unlisted storage volumes (deletes their data)"
+        description: "Remove changed or unlisted storage volumes and their data (Podman only)"
       glodrik_containers:
         type: "list"
         required: false
         description: "Container settings for Glodrik services"
+      glodrik_compose:
+        type: "dict"
+        required: false
+        description: "Compose project of Glodrik (Docker only)"
       # vars/main.yml
       glodrik_app_services:
         type: "list"
@@ -130,7 +145,7 @@ argument_specs:
       glodrik_environment:
         type: "dict"
         required: false
-        description: "Environment for Podman and systemd as the Glodrik account"
+        description: "Environment for the container engine and systemd as the Glodrik account"
       glodrik_tls_subject_alt_name:
         type: "list"
         required: false
@@ -143,10 +158,38 @@ argument_specs:
         type: "str"
         required: false
         description: "Container settings for the Glodrik API"
+      glodrik_worker_container:
+        type: "str"
+        required: false
+        description: "Container settings for the Glodrik worker"
       glodrik_api_networks:
         type: "str"
         required: false
         description: "Names of the networks used by the Glodrik API"
+      glodrik_registry_logins:
+        type: "dict"
+        required: false
+        description: "Saved registry logins of the Glodrik account by container engine"
+      glodrik_secrets_dir:
+        type: "str"
+        required: false
+        description: "Directory with the secrets (Docker only)"
+      glodrik_docker_secret_users:
+        type: "dict"
+        required: false
+        description: "User IDs in the containers that read a secret, if not 65532 (Docker only)"
+      glodrik_compose_app_services:
+        type: "list"
+        required: false
+        description: "Glodrik services of the Compose project in shutdown order (Docker only)"
+      glodrik_api_secrets:
+        type: "dict"
+        required: false
+        description: "Environment settings of the API with its secret files (Docker only)"
+      glodrik_worker_secrets:
+        type: "dict"
+        required: false
+        description: "Environment settings of the worker with its secret files (Docker only)"
       glodrik_admin_environment:
         type: "str"
         required: false

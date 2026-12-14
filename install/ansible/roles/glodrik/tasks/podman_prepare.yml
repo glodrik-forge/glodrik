@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Configure the Glodrik container networks
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: networks
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_engine: "{{ glodrik_container_engine }}"
+    glodrik_runtime_user: "{{ glodrik_user }}"
+    glodrik_runtime_uid: "{{ glodrik_uid }}"
+    glodrik_runtime_networks: "{{ glodrik_container_networks }}"
+
+- name: Configure persistent storage for Glodrik
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: volumes
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_engine: "{{ glodrik_container_engine }}"
+    glodrik_runtime_user: "{{ glodrik_user }}"
+    glodrik_runtime_uid: "{{ glodrik_uid }}"
+    glodrik_runtime_volumes: "{{ glodrik_container_volumes }}"
+    glodrik_runtime_volumes_recreate: "{{ glodrik_container_volumes_recreate }}"
+
+- name: Read the container network settings
+  containers.podman.podman_network_info: {}
+  register: _glodrik_network_infos
+
+- name: Configure the web proxies to find Glodrik services
+  ansible.builtin.template:
+    src: etc/nginx/glodrik/resolver.conf.j2
+    dest: "{{ glodrik_home }}/.config/glodrik/resolver-{{ item['name'] }}.conf"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  loop: "{{ _glodrik_network_infos['networks'] | selectattr('name', 'in', glodrik_network_names) }}"
+  loop_control:
+    label: "{{ item['name'] }}"
+  register: _glodrik_resolvers
+
+- name: Configure the Glodrik HTTPS listener
+  ansible.builtin.template:
+    src: config/systemd/user/glodrik-proxy.socket.j2
+    dest: "{{ glodrik_home }}/.config/systemd/user/glodrik-proxy.socket"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  register: _glodrik_socket
+
+- name: Configure the Glodrik containers
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: containers
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_engine: "{{ glodrik_container_engine }}"
+    glodrik_runtime_user: "{{ glodrik_user }}"
+    glodrik_runtime_uid: "{{ glodrik_uid }}"
+    glodrik_runtime_containers: "{{ glodrik_containers }}"
+    glodrik_runtime_units_changed: "{{ _glodrik_socket is changed }}"
+
+- name: Note whether the container configuration has changed
+  ansible.builtin.set_fact:
+    _glodrik_containers_new: "{{ _glodrik_containers_written is any }}"
+  vars:
+    _glodrik_containers_written:
+      - "{{ _glodrik_resolvers is changed }}"
+      - "{{ _glodrik_runtime_containers_new }}"
+      - "{{ _glodrik_socket is changed }}"
+
+...

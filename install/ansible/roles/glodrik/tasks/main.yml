@@ -40,6 +40,7 @@
     tasks_from: images
   vars:
     glodrik_runtime_component: glodrik
+    glodrik_runtime_engine: "{{ glodrik_container_engine }}"
     glodrik_runtime_user: "{{ glodrik_user }}"
     glodrik_runtime_uid: "{{ glodrik_uid }}"
     glodrik_runtime_images: "{{ glodrik_images }}"

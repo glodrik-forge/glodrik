@@ -28,6 +28,8 @@ COPY --from=runtime / /rootfs
 COPY api/requirements.txt /tmp/requirements.txt
 RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
       --require-hashes -r /tmp/requirements.txt
+# The Library's directory: a new Docker volume there gets its owner.
+RUN mkdir -p /rootfs/var/lib/glodrik/library && chown 65532:65532 /rootfs/var/lib/glodrik/library
 COPY api/pyproject.toml /tmp/api/
 COPY api/src /tmp/api/src
 RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \

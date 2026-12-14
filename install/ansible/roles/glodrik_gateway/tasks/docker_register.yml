@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Register the gateway in Glodrik
+  community.docker.docker_compose_v2_exec:
+    project_src: "{{ glodrik_gateway_glodrik_home }}/.config/glodrik"
+    service: api
+    argv: "{{ glodrik_gateway_register_command }}"
+  register: _glodrik_gateway_registration
+  changed_when: "'already set up' not in _glodrik_gateway_registration['stdout']"
+
+...

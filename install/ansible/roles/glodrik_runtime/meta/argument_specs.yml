@@ -5,7 +5,7 @@ argument_specs:
   main:
     short_description: Validation of role glodrik_runtime
     description:
-      - Prepares a host for Glodrik's containers and runs them with rootless podman and Quadlets
+      - Prepares a host for Glodrik's containers and runs them with rootless Podman or Docker
     author:
       - René Koch
     options:
@@ -14,6 +14,13 @@ argument_specs:
         type: "str"
         required: true
         description: "Glodrik component that the containers belong to"
+      glodrik_runtime_engine:
+        type: "str"
+        required: false
+        description: "Container engine"
+        choices:
+          - "podman"
+          - "docker"
       glodrik_runtime_user:
         type: "str"
         required: false
@@ -22,6 +29,14 @@ argument_specs:
         type: "int"
         required: false
         description: "User ID of the service account"
+      glodrik_runtime_docker_daemon:
+        type: "dict"
+        required: false
+        description: "Settings of the account's rootless Docker daemon (Docker only)"
+      glodrik_runtime_compose:
+        type: "dict"
+        required: false
+        description: "Compose project (Docker only)"
       glodrik_runtime_ports:
         type: "list"
         required: false
@@ -41,11 +56,11 @@ argument_specs:
       glodrik_runtime_networks:
         type: "list"
         required: false
-        description: "Container networks"
+        description: "Container networks (Podman only)"
       glodrik_runtime_volumes:
         type: "list"
         required: false
-        description: "Persistent storage volumes"
+        description: "Persistent storage volumes (Podman only)"
       glodrik_runtime_volumes_recreate:
         type: "bool"
         required: false
@@ -53,7 +68,7 @@ argument_specs:
       glodrik_runtime_containers:
         type: "list"
         required: false
-        description: "Containers"
+        description: "Containers (Podman only)"
       glodrik_runtime_units_changed:
         type: "bool"
         required: false
@@ -66,7 +81,7 @@ argument_specs:
       glodrik_runtime_environment:
         type: "dict"
         required: false
-        description: "Environment for Podman and systemd as the service account"
+        description: "Environment for the container engine and systemd as the service account"
       glodrik_runtime_config_dir:
         type: "str"
         required: false
@@ -75,6 +90,18 @@ argument_specs:
         type: "str"
         required: false
         description: "Directory for the container, network and storage definitions"
+      glodrik_runtime_directories:
+        type: "dict"
+        required: false
+        description: "Directories for settings and container definitions by container engine"
+      glodrik_runtime_other_engine_files:
+        type: "dict"
+        required: false
+        description: "Files that show an installation with the other container engine"
+      glodrik_runtime_docker_kernel_modules:
+        type: "list"
+        required: false
+        description: "Kernel modules that rootless Docker needs"
       glodrik_runtime_marker:
         type: "str"
         required: false

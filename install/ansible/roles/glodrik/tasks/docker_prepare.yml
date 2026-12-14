@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Configure the web proxies to find Glodrik services
+  ansible.builtin.copy:
+    src: etc/nginx/glodrik/resolver-docker.conf
+    dest: "{{ glodrik_home }}/.config/glodrik/resolver-docker.conf"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  register: _glodrik_resolvers
+
+- name: Configure the system calls the worker may use
+  ansible.builtin.copy:
+    src: config/glodrik/seccomp.json
+    dest: "{{ glodrik_home }}/.config/glodrik/seccomp.json"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  register: _glodrik_seccomp
+
+- name: Configure the Glodrik containers
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: compose
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_engine: "{{ glodrik_container_engine }}"
+    glodrik_runtime_user: "{{ glodrik_user }}"
+    glodrik_runtime_uid: "{{ glodrik_uid }}"
+    glodrik_runtime_compose: "{{ glodrik_compose }}"
+
+- name: Note whether the container configuration has changed
+  ansible.builtin.set_fact:
+    _glodrik_containers_new: "{{ _glodrik_containers_written is any }}"
+  vars:
+    _glodrik_containers_written:
+      - "{{ _glodrik_resolvers is changed }}"
+      - "{{ _glodrik_seccomp is changed }}"
+      - "{{ _glodrik_runtime_containers_new }}"
+
+...

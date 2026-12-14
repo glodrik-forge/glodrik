@@ -21,6 +21,9 @@ glodrik:
     # If users reach Glodrik by another address, such as through a load balancer.
     # glodrik_url: https://glodrik.example.com
 
+    # podman or docker. Docker must be installed already (README.md).
+    glodrik_container_engine: podman
+
     # Linux user that runs Glodrik. Use it for nothing else.
     glodrik_user: glodrik
 
@@ -31,14 +34,16 @@ glodrik:
     # Registries for the images, such as a local Harbor or Quay with copies of them.
     glodrik_image_ghcr_registry: ghcr.io/glodrik-forge
     glodrik_image_hummingbird_registry: quay.io/hummingbird
-    # If they need credentials, run podman login as glodrik_user on the Glodrik machine first; the worker
-    # uses that login too. Another credentials file, for the playbook's downloads only:
+    # If they need credentials, run podman login (or docker login) as glodrik_user on the Glodrik machine
+    # first; the worker uses that login too. Another credentials file, for the playbook's downloads only:
     # glodrik_image_auth_file: /etc/glodrik/auth.json
 
 # glodrik_gateways:
 #   hosts:
 #     gateway.example.com:
 #   vars:
+#     # podman or docker, as glodrik_container_engine.
+#     glodrik_gateway_container_engine: podman
 #     glodrik_gateway_user: glodrik
 #     # Addresses that may reach the gateway on port 2222. Empty: only the Glodrik machine.
 #     glodrik_gateway_allow_from: []

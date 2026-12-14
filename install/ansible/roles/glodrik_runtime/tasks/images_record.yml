@@ -4,11 +4,13 @@
 ---
 
 - name: Record the container images of this successful run
-  ansible.builtin.include_tasks:
-    file: podman_images_record.yml
-    apply:
-      become: true
-      become_user: "{{ glodrik_runtime_user }}"
-      environment: "{{ glodrik_runtime_environment }}"
+  ansible.builtin.copy:
+    content: "{{ _glodrik_runtime_images_now }}"
+    dest: "{{ glodrik_runtime_images_state }}"
+    owner: "{{ glodrik_runtime_user }}"
+    group: "{{ glodrik_runtime_user }}"
+    mode: "0600"
+  become: true
+  become_user: "{{ glodrik_runtime_user }}"
 
 ...

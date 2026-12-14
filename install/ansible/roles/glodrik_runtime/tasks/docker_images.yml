@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Download the container images
+  community.docker.docker_image_pull:
+    name: "{{ item }}"
+    pull: always
+  loop: "{{ glodrik_runtime_images }}"
+  when: glodrik_runtime_pull | bool
+
+- name: Check which container images are available
+  community.docker.docker_image_info:
+    name: "{{ glodrik_runtime_images }}"
+  register: _glodrik_runtime_image_infos
+
+...

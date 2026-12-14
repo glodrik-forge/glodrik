@@ -20,11 +20,12 @@ glodrik_url_host: "{{ glodrik_url | ansible.builtin.urlsplit('hostname') }}"
 # required: false
 glodrik_home: /home/{{ glodrik_user }}
 
-# title: Environment for Podman and systemd as the Glodrik account
+# title: Environment for the container engine and systemd as the Glodrik account
 # required: false
 glodrik_environment:
   XDG_RUNTIME_DIR: /run/user/{{ glodrik_uid }}
   DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/{{ glodrik_uid }}/bus
+  DOCKER_HOST: "{{ 'unix:///run/user/%s/docker.sock' % glodrik_uid if glodrik_container_engine == 'docker' else '' }}"
 
 # title: Hostname or IP address on the generated HTTPS certificate
 # required: false
@@ -39,9 +40,51 @@ glodrik_network_names: "{{ glodrik_container_networks | map(attribute='name') }}
 # required: false
 glodrik_api_container: "{{ glodrik_containers | selectattr('name', 'eq', 'glodrik-api') | first }}"
 
+# title: Container settings for the Glodrik worker
+# required: false
+glodrik_worker_container: "{{ glodrik_containers | selectattr('name', 'eq', 'glodrik-worker') | first }}"
+
 # title: Names of the networks used by the Glodrik API
 # required: false
 glodrik_api_networks: "{{ glodrik_api_container['container']['Network'] | map('splitext') | map('first') }}"
+
+# title: Saved registry logins of the Glodrik account by container engine
+# required: false
+glodrik_registry_logins:
+  podman: "{{ glodrik_home }}/.config/containers/auth.json"
+  docker: "{{ glodrik_home }}/.docker/config.json"
+
+# title: Directory with the secrets (Docker only)
+# required: false
+glodrik_secrets_dir: "{{ glodrik_home }}/.config/glodrik/secrets"
+
+# title: User IDs in the containers that read a secret, if not 65532 (Docker only)
+# required: false
+glodrik_docker_secret_users:
+  glodrik-postgres-password: 999
+
+# title: Glodrik services of the Compose project in shutdown order (Docker only)
+# required: false
+glodrik_compose_app_services:
+  - worker
+  - proxy
+  - frontend
+  - api
+
+# title: Environment settings of the API with its secret files (Docker only)
+# required: false
+glodrik_api_secrets:
+  GLODRIK_DATABASE_URL_FILE: /run/secrets/glodrik-database-url
+  GLODRIK_VALKEY_URL_FILE: /run/secrets/glodrik-valkey-url
+  GLODRIK_WORKER_TOKEN_FILE: /run/secrets/glodrik-worker-token
+  GLODRIK_SECRET_KEY_FILE: /run/secrets/glodrik-secret-key
+  GLODRIK_CA_KEY: /run/secrets/glodrik-user-ca
+
+# title: Environment settings of the worker with its secret files (Docker only)
+# required: false
+glodrik_worker_secrets:
+  GLODRIK_VALKEY_URL_FILE: /run/secrets/glodrik-valkey-url
+  GLODRIK_WORKER_TOKEN_FILE: /run/secrets/glodrik-worker-token
 
 # title: Environment settings used to create the initial admin account
 # required: false

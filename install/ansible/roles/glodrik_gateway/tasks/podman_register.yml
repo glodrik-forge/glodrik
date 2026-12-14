@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Register the gateway in Glodrik
+  containers.podman.podman_container_exec:
+    name: glodrik-api
+    argv: "{{ glodrik_gateway_register_command }}"
+  register: _glodrik_gateway_registration
+  changed_when: "'already set up' not in _glodrik_gateway_registration['stdout']"
+
+...

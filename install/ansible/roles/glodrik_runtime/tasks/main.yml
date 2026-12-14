@@ -3,12 +3,23 @@
 
 ---
 
-- name: Install Podman
-  ansible.builtin.package:
-    name:
-      - podman
-      - acl
-    state: present
+- name: Find an installation with the other container engine
+  ansible.builtin.find:
+    paths: "{{ glodrik_runtime_other_engine_files[glodrik_runtime_engine]['path'] }}"
+    patterns: "{{ glodrik_runtime_other_engine_files[glodrik_runtime_engine]['pattern'] }}"
+  register: _glodrik_runtime_other_engine
+
+- name: Make sure the container engine of an existing installation stays the same
+  ansible.builtin.assert:
+    that: _glodrik_runtime_other_engine['matched'] == 0
+    fail_msg: >-
+      This machine runs {{ glodrik_runtime_component }} with another container engine than
+      {{ glodrik_runtime_engine }}. To switch, make a backup, remove the installation and restore the backup.
+    quiet: true
+
+- name: Install the container engine or check that it is there
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_runtime_engine }}_packages.yml"
 
 - name: "Create the service account {{ glodrik_runtime_user }}"
   ansible.builtin.user:
@@ -24,19 +35,19 @@
   args:
     creates: /var/lib/systemd/linger/{{ glodrik_runtime_user }}
 
-- name: Configure Podman for interactive sign-ins
-  ansible.builtin.template:
-    src: etc/profile.d/podman.sh.j2
-    dest: /etc/profile.d/podman.sh
-    owner: root
-    group: root
-    mode: "0644"
-
 - name: Create the directories for settings and container definitions
+  ansible.builtin.file:
+    path: "{{ item }}"
+    owner: "{{ glodrik_runtime_user }}"
+    group: "{{ glodrik_runtime_user }}"
+    mode: "0700"
+    state: directory
+  loop: "{{ glodrik_runtime_directories[glodrik_runtime_engine] }}"
+  become: true
+  become_user: "{{ glodrik_runtime_user }}"
+
+- name: Set up the container engine for the service account
   ansible.builtin.include_tasks:
-    file: podman_directories.yml
-    apply:
-      become: true
-      become_user: "{{ glodrik_runtime_user }}"
+    file: "{{ glodrik_runtime_engine }}_account.yml"
 
 ...

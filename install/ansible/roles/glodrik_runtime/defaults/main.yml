@@ -8,6 +8,12 @@
 # description: Such as glodrik or glodrik-gateway. Its settings are in ~/.config/<component>.
 glodrik_runtime_component: ""
 
+# title: Container engine
+# required: false
+# choices: podman, docker
+# description: With docker, Docker Engine, its Compose plugin and its rootless extras must be installed already.
+glodrik_runtime_engine: podman
+
 # title: Dedicated Linux account that runs the containers
 # required: false
 glodrik_runtime_user: glodrik
@@ -16,6 +22,16 @@ glodrik_runtime_user: glodrik
 # required: false
 # description: The containers' tasks run with this account's runtime directory.
 glodrik_runtime_uid: 1000
+
+# title: Settings of the account's rootless Docker daemon (Docker only)
+# required: false
+# description: Without the userland proxy, the audit log has the users' addresses instead of the container network's.
+glodrik_runtime_docker_daemon:
+  userland-proxy: false
+
+# title: Compose project (Docker only)
+# required: false
+glodrik_runtime_compose: {}
 
 # title: TCP ports to open in firewalld
 # required: false
@@ -35,15 +51,15 @@ glodrik_runtime_pull: true
 
 # title: Registry credentials file for image downloads
 # required: false
-# description: Leave empty to use Podman’s default registry credentials.
+# description: Podman only. Leave empty to use its default registry credentials.
 glodrik_runtime_image_auth_file: ""
 
-# title: Container networks
+# title: Container networks (Podman only)
 # required: false
 # description: Each entry needs a name. Optional keys are internal, driver, subnet, gateway, ip_range, dns and routes.
 glodrik_runtime_networks: []
 
-# title: Persistent storage volumes
+# title: Persistent storage volumes (Podman only)
 # required: false
 # description: Each entry needs a name. Optional settings include driver, type, device, options and labels.
 glodrik_runtime_volumes: []
@@ -52,7 +68,7 @@ glodrik_runtime_volumes: []
 # required: false
 glodrik_runtime_volumes_recreate: false
 
-# title: Containers
+# title: Containers (Podman only)
 # required: false
 # description-lines:
 # Each entry needs name, description and container.

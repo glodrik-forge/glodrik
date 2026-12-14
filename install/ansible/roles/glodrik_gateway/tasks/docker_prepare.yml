@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Configure the gateway container
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: compose
+  vars:
+    glodrik_runtime_component: glodrik-gateway
+    glodrik_runtime_engine: "{{ glodrik_gateway_container_engine }}"
+    glodrik_runtime_user: "{{ glodrik_gateway_user }}"
+    glodrik_runtime_uid: "{{ glodrik_gateway_uid }}"
+    glodrik_runtime_compose: "{{ glodrik_gateway_compose }}"
+
+...

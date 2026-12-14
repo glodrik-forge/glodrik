@@ -97,6 +97,10 @@ podman run -d --name glodrik-worker --env-file worker.env --network host \
   have one of their own.
 - Glodrik's own images are pulled when needed (step 6b), with the logins in `REGISTRY_AUTH_FILE` if set. An image
   built on the host goes in with `podman save IMAGE | podman exec -i glodrik-worker podman load`.
+- In rootless Docker, the options are `--security-opt seccomp=seccomp.json` with podman's own list of system calls
+  (`install/ansible/roles/glodrik/files/config/glodrik/seccomp.json`), `--security-opt systempaths=unconfined`,
+  `--device /dev/net/tun` and `--tmpfs /run/user/65532:rw,exec,mode=0700,uid=65532,gid=65532`: Docker mounts a tmpfs
+  `noexec`, and jobs run programs from their directory.
 - `--network host` reaches a backend on the host's loopback, as in development. On the backend's container network,
   use that network instead.
 

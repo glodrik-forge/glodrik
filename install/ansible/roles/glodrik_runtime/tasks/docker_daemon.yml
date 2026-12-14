@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Configure the Docker daemon
+  ansible.builtin.copy:
+    content: "{{ glodrik_runtime_docker_daemon | to_nice_json }}\n"
+    dest: "{{ glodrik_runtime_home }}/.config/docker/daemon.json"
+    owner: "{{ glodrik_runtime_user }}"
+    group: "{{ glodrik_runtime_user }}"
+    mode: "0644"
+  register: _glodrik_runtime_docker_settings
+
+- name: Create the service of the rootless Docker daemon
+  ansible.builtin.command: dockerd-rootless-setuptool.sh install
+  args:
+    creates: "{{ glodrik_runtime_home }}/.config/systemd/user/docker.service"
+
+- name: Run the rootless Docker daemon now and at boot
+  ansible.builtin.systemd_service:
+    name: docker.service
+    scope: user
+    enabled: true
+    state: "{{ 'restarted' if _glodrik_runtime_docker_settings is changed else 'started' }}"
+
+...

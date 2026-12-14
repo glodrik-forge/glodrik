@@ -16,6 +16,7 @@
         name: glodrik_runtime
       vars:
         glodrik_runtime_component: glodrik
+        glodrik_runtime_engine: "{{ glodrik_container_engine | default('podman') }}"
         glodrik_runtime_user: "{{ glodrik_user | default('glodrik') }}"
 
     - name: Include role glodrik
@@ -23,6 +24,7 @@
         name: glodrik
       vars:
         glodrik_uid: "{{ _glodrik_runtime_account['uid'] }}"
+        glodrik_first_subuid: "{{ _glodrik_runtime_first_subuid | default(0) }}"
 
 - name: Install and update Glodrik gateways
   hosts: glodrik_gateways
@@ -35,6 +37,7 @@
         name: glodrik_runtime
       vars:
         glodrik_runtime_component: glodrik-gateway
+        glodrik_runtime_engine: "{{ glodrik_gateway_container_engine | default('podman') }}"
         glodrik_runtime_user: "{{ glodrik_gateway_user | default('glodrik') }}"
 
     - name: Include role glodrik_gateway

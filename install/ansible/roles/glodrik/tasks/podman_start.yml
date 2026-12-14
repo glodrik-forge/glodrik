@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Start the Glodrik application services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: started
+  loop: "{{ glodrik_app_services | reverse }}"
+
+- name: Enable the HTTPS listener at boot
+  ansible.builtin.systemd_service:
+    name: glodrik-proxy.socket
+    scope: user
+    enabled: true
+    state: started
+
+- name: Download the container images the worker needs
+  containers.podman.podman_container_exec:
+    name: glodrik-worker
+    argv: [podman, pull, -q, "{{ item }}"]
+  loop: "{{ glodrik_images_worker }}"
+  changed_when: false
+  when: glodrik_pull | bool
+
+...

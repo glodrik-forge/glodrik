@@ -1,4 +1,4 @@
-# :package: Install Glodrik with Podman
+# :package: Install Glodrik with Podman or Docker
 
 Use this guide to run the Glodrik web UI, API, worker, PostgreSQL, Valkey, and HTTPS proxy on one Linux machine.
 The services run as rootless containers, and systemd starts them at boot.
@@ -8,6 +8,7 @@ The services run as rootless containers, and systemd starts them at boot.
 ## :clipboard: Prerequisites
 
 - A Linux machine (x86_64) with systemd. Tested on AlmaLinux 10.3 and Red Hat Enterprise Linux 10.3, with podman 6.1.
+- Podman, which the playbook installs, or [Docker](#docker), which has to be installed already.
 - At least 3 GB of memory and 20 GB of free disk space, plus room for the Library's collections (volume `glodrik-library`).
 - A machine to run the installer from, which can be the same one, with `ansible-core` 2.17 or newer. It signs in to the
   Glodrik machine over SSH as a user who can use `sudo`, or as root.
@@ -56,10 +57,35 @@ If GHCR requires authentication, sign in on the machine as the `glodrik` user be
 `podman login ghcr.io --authfile ~/.config/containers/auth.json` with a GitHub token that has `read:packages`.
 The playbook gives this login to the worker too, which pulls the images it runs jobs with itself.
 
+## Docker
+
+Glodrik runs with rootless Podman unless you choose Docker. The playbook doesn't install Docker: install Docker Engine
+with the Compose plugin and the rootless extras (`docker-ce`, `docker-compose-plugin` and `docker-ce-rootless-extras`)
+from [Docker's repository](https://docs.docker.com/engine/install/) or your own mirror of it first. Without them, the
+playbook stops before it changes anything. Then set the engine in `inventory.yml`:
+
+```yaml
+glodrik_container_engine: docker
+glodrik_gateway_container_engine: docker   # for gateways, independent of Glodrik's own
+```
+
+Glodrik runs with rootless Docker too: the user `glodrik` gets its own Docker daemon, so the system-wide one can stay
+off. The containers are the Compose project `~/.config/glodrik/compose.yml`. Tested on AlmaLinux 10.3 with Docker 29.10
+and Compose 5.8.
+
+- The secrets are files in `~/.config/glodrik/secrets`, which only the containers' users and root can read.
+- SELinux doesn't separate the containers from each other, as it does with Podman.
+- The playbook loads the kernel modules `nf_tables` and `br_netfilter` at boot, which rootless Docker needs.
+- If GHCR requires authentication, use `docker login ghcr.io` instead of `podman login`.
+
+To switch an existing installation to the other engine, [make a backup, remove it](#floppy_disk-backup-and-restore) and
+restore the backup with the other engine set in `inventory.yml`.
+
 ## The certificate
 
 The playbook makes a self-signed certificate, so browsers show a warning. To use your own, replace `tls.crt` (with its
-chain) and `tls.key` in `~/.config/glodrik/tls`, run `chmod 644` on both, then `systemctl --user restart glodrik-proxy`.
+chain) and `tls.key` in `~/.config/glodrik/tls`, run `chmod 644` on both, then `systemctl --user restart glodrik-proxy`
+(Docker: `docker restart glodrik-proxy`).
 Run the playbook again afterwards: the worker gets a copy of the certificate, which jobs trust when they install
 collections and roles from the Library.
 
@@ -68,7 +94,8 @@ collections and roles from the Library.
 A job needs a project, an inventory, a credential and an execution environment. For a first try, use the image
 `glodrik-management-ee` from `images.txt` as the execution environment's image.
 
-Containers can't reach the machine they run on by its own address, so Glodrik can't manage its own machine this way.
+With Podman, containers can't reach the machine they run on by its own address, so Glodrik can't manage its own machine
+this way.
 
 To see how that's set up, load the demo data into the organization `Default`: a credential, a project
 (https://github.com/glodrik-forge/demo), an inventory and two templates that run on `localhost`, in the execution
@@ -79,6 +106,8 @@ conditional questions.
 podman exec glodrik-api python -m glodrik_api demo-data            # --organization and --team for others
 podman exec glodrik-api python -m glodrik_api demo-data --remove   # deletes them with their jobs
 ```
+
+With Docker, use `docker exec` instead.
 
 ## Without internet access
 
@@ -123,12 +152,19 @@ registers the gateway in Glodrik, owned by the organization `Default`, so the in
 
 All commands run as the user `glodrik`. After `sudo -iu glodrik`, first run `export XDG_RUNTIME_DIR=/run/user/$(id -u)`.
 
-| What | Command |
+| What | Command with Podman |
 |---|---|
 | State | `systemctl --user status 'glodrik-*'` |
 | Logs | `podman logs glodrik-api` (or `-worker`, `-frontend`, `-proxy`, `-postgres`, `-valkey`) |
 | Stop | `systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api glodrik-postgres glodrik-valkey` |
 | Start | `systemctl --user start glodrik-worker glodrik-proxy` |
+
+| What | Command with Docker, in `~/.config/glodrik` |
+|---|---|
+| State | `docker compose ps` |
+| Logs | `docker compose logs api` (or `worker`, `frontend`, `proxy`, `postgres`, `valkey`) |
+| Stop | `docker compose stop` |
+| Start | `docker compose start` |
 
 Stopping the worker lets a running job finish, for at most 5 minutes.
 
@@ -159,6 +195,15 @@ the new one: take the database out with the old version, start with an empty one
    podman volume rm glodrik-postgres
    ```
 
+   With Docker:
+
+   ```sh
+   docker exec glodrik-postgres pg_dump -U glodrik -Fc glodrik > glodrik.dump
+   docker stop glodrik-worker glodrik-proxy glodrik-frontend glodrik-api glodrik-postgres
+   docker rm glodrik-postgres
+   docker volume rm glodrik-postgres
+   ```
+
 2. Update as above, with the new release's installer.
 3. On the machine, as `glodrik`:
 
@@ -169,12 +214,21 @@ the new one: take the database out with the old version, start with an empty one
    podman exec -i glodrik-postgres pg_restore -U glodrik -d glodrik < glodrik.dump
    ```
 
+   With Docker:
+
+   ```sh
+   docker stop glodrik-worker glodrik-proxy glodrik-frontend glodrik-api
+   docker exec glodrik-postgres dropdb -U glodrik glodrik
+   docker exec glodrik-postgres createdb -U glodrik glodrik
+   docker exec -i glodrik-postgres pg_restore -U glodrik -d glodrik < glodrik.dump
+   ```
+
 4. Run the playbook again.
 
 ## :floppy_disk: Backup and restore
 
 A backup is the database, the Library's volume `glodrik-library` (its collection tarballs), the directory
-`~/.config/glodrik` and the installation's podman secrets. **Without the key in the secret `glodrik-secret-key`, the
+`~/.config/glodrik` and the installation's secrets. **Without the key in the secret `glodrik-secret-key`, the
 credentials stored in the database can't be read.** Keep them together somewhere safe.
 
 ```sh
@@ -188,19 +242,33 @@ for s in POSTGRES_PASSWORD=glodrik-postgres-password VALKEY_PASSWORD=glodrik-val
 done > glodrik-secrets.env
 ```
 
-To restore on a new machine:
+With Docker, which makes the same files:
+
+```sh
+umask 077
+docker exec glodrik-postgres pg_dump -U glodrik -Fc glodrik > glodrik.dump
+tar -C ~/.config --exclude=glodrik/secrets --exclude=glodrik/user_ca --exclude=glodrik/compose.yml \
+  -czf glodrik-config.tar.gz glodrik
+docker cp -q glodrik-api:/var/lib/glodrik/library/. - > glodrik-library.tar
+for s in POSTGRES_PASSWORD=glodrik-postgres-password VALKEY_PASSWORD=glodrik-valkey-password \
+  GLODRIK_WORKER_TOKEN=glodrik-worker-token GLODRIK_SECRET_KEY=glodrik-secret-key; do
+  echo "${s%%=*}=$(rootlesskit cat ~/.config/glodrik/secrets/"${s#*=}")"
+done > glodrik-secrets.env
+```
+
+To restore on a new machine, with either engine:
 
 1. As root there, create the user: `useradd -m glodrik`.
 2. As `glodrik`, unpack the directory and put the secrets in it:
 
    ```sh
    mkdir -p ~/.config
-   tar -C ~/.config -xzf glodrik-config.tar.gz
+   tar -C ~/.config -xpzf glodrik-config.tar.gz
    install -m 600 glodrik-secrets.env ~/.config/glodrik/secrets.env
    ```
 
-3. Install as above, with the new machine in the inventory. The playbook stores the secrets from `secrets.env` as
-   podman secrets and removes the file.
+3. Install as above, with the new machine in the inventory. The playbook takes over the secrets from
+   `secrets.env` and removes the file.
 4. On the machine, as `glodrik`, replace the database and the Library's files:
 
    ```sh
@@ -211,7 +279,19 @@ To restore on a new machine:
    podman volume import glodrik-library glodrik-library.tar
    ```
 
+   With Docker:
+
+   ```sh
+   docker stop glodrik-worker glodrik-proxy glodrik-frontend glodrik-api
+   docker exec glodrik-postgres dropdb -U glodrik glodrik
+   docker exec glodrik-postgres createdb -U glodrik glodrik
+   docker exec -i glodrik-postgres pg_restore -U glodrik -d glodrik < glodrik.dump
+   docker cp - glodrik-api:/var/lib/glodrik/library < glodrik-library.tar
+   rootlesskit chown -R 65532:65532 ~/.local/share/docker/volumes/glodrik-library/_data
+   ```
+
 5. Run the playbook again.
+6. Sync the projects in Glodrik: their clones aren't in the backup.
 
 ## Remove
 
@@ -219,12 +299,18 @@ To restore on a new machine:
 
 ```sh
 systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api glodrik-postgres glodrik-valkey
-systemctl --user stop glodrik-network glodrik-postgres-volume glodrik-valkey-volume glodrik-library-volume \
-  glodrik-worker-volume
 systemctl --user disable glodrik-proxy.socket
 rm ~/.config/containers/systemd/glodrik* ~/.config/systemd/user/glodrik-proxy.socket
 systemctl --user daemon-reload
 podman volume rm glodrik-postgres glodrik-valkey glodrik-library glodrik-worker
-podman network rm glodrik
+podman network rm glodrik-web glodrik-api glodrik-db glodrik-valkey glodrik-egress
+podman secret rm $(podman secret ls -q --filter name=glodrik-)
 rm -rf ~/.config/glodrik ~/.local/share/glodrik
+```
+
+With Docker:
+
+```sh
+docker compose -f ~/.config/glodrik/compose.yml down -v
+rootlesskit rm -rf ~/.config/glodrik
 ```

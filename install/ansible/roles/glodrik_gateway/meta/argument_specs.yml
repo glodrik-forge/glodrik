@@ -5,11 +5,18 @@ argument_specs:
   main:
     short_description: Validation of role glodrik_gateway
     description:
-      - Installs or updates a Glodrik gateway with rootless podman
+      - Installs or updates a Glodrik gateway with rootless Podman or Docker
     author:
       - René Koch
     options:
       # defaults/main.yml
+      glodrik_gateway_container_engine:
+        type: "str"
+        required: false
+        description: "Container engine that runs the gateway"
+        choices:
+          - "podman"
+          - "docker"
       glodrik_gateway_user:
         type: "str"
         required: false
@@ -69,7 +76,11 @@ argument_specs:
       glodrik_gateway_containers:
         type: "list"
         required: false
-        description: "Container settings for the gateway"
+        description: "Container settings for the gateway (Podman only)"
+      glodrik_gateway_compose:
+        type: "dict"
+        required: false
+        description: "Compose project of the gateway (Docker only)"
       # vars/main.yml
       glodrik_gateway_home:
         type: "str"
@@ -78,7 +89,11 @@ argument_specs:
       glodrik_gateway_environment:
         type: "dict"
         required: false
-        description: "Environment for Podman and systemd as the gateway account"
+        description: "Environment for the container engine and systemd as the gateway account"
+      glodrik_gateway_glodrik_engine:
+        type: "str"
+        required: false
+        description: "Container engine on the Glodrik host"
       glodrik_gateway_glodrik_user:
         type: "str"
         required: false

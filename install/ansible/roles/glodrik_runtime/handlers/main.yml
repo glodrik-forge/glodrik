@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Load the kernel modules for rootless Docker
+  ansible.builtin.systemd_service:
+    name: systemd-modules-load.service
+    state: restarted
+
+...

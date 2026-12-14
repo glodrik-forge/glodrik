@@ -7,11 +7,19 @@
 # required: false
 glodrik_gateway_home: /home/{{ glodrik_gateway_user }}
 
-# title: Environment for Podman and systemd as the gateway account
+# title: Environment for the container engine and systemd as the gateway account
 # required: false
 glodrik_gateway_environment:
   XDG_RUNTIME_DIR: /run/user/{{ glodrik_gateway_uid }}
   DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/{{ glodrik_gateway_uid }}/bus
+  DOCKER_HOST: >-
+    {{ 'unix:///run/user/%s/docker.sock' % glodrik_gateway_uid
+    if glodrik_gateway_container_engine == 'docker' else '' }}
+
+# title: Container engine on the Glodrik host
+# required: false
+glodrik_gateway_glodrik_engine: >-
+  {{ hostvars[glodrik_gateway_glodrik_host]['glodrik_container_engine'] | default('podman') }}
 
 # title: Glodrik account on the Glodrik host
 # required: false
