@@ -45,8 +45,8 @@ After a crash, it first looks at the entries it had read but not acknowledged; t
 
 | Setting | Meaning |
 |---|---|
-| `GLODRIK_API_URL`, `GLODRIK_WORKER_TOKEN` | The API and the worker's token |
-| `GLODRIK_VALKEY_URL`, `GLODRIK_VALKEY_PREFIX` | Queue and event stream; the prefix must match the API's |
+| `GLODRIK_API_URL`, `GLODRIK_WORKER_TOKEN` | The API and the worker's token. `GLODRIK_WORKER_TOKEN_FILE` names a file with the token instead |
+| `GLODRIK_VALKEY_URL`, `GLODRIK_VALKEY_PREFIX` | Queue and event stream; the prefix must match the API's. `GLODRIK_VALKEY_URL_FILE` names a file with the URL instead |
 | `GLODRIK_WORKER_NAME` | Default the hostname. The API knows the worker, its copies and its queue by this name, so it should stay the same across restarts; set it for several workers on one machine |
 | `GLODRIK_MANAGEMENT_EE` | EE for project and inventory syncs and for extracting commits, default `localhost/glodrik-management-ee:latest`: Glodrik's management EE, built from `management-ee/` |
 | `GLODRIK_PROJECT_CACHE` | The worker's clones of git projects, default `~/.local/share/glodrik/projects` (in the image: `/var/lib/glodrik/projects`) |

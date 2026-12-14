@@ -2,12 +2,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Installation-wide settings on the settings page (settings.FIELDS, settings_store.py; docs: design/settings.md)."""
 
+import base64
+import os
+
 import pytest
 from sqlalchemy import delete
 
 from conftest import sign_in
 from glodrik_api import models as m
 from glodrik_api import settings_store
+from glodrik_api.settings import Settings, SettingsError, env_values
 from test_oidc import fake  # noqa: F401 - fixture
 from test_resources import api, setup  # noqa: F401 - fixtures
 from test_users import PASSWORD, make_user  # noqa: F401 - fixture
@@ -171,3 +175,41 @@ def test_about(client, make_user):
     r = client.get("/api/about", headers=headers)
     assert r.status_code == 200 and r.json()["version"]
     assert client.get("/api/about").status_code == 401
+
+
+# --- secrets from files -------------------------------------------------------------
+
+
+def test_secrets_from_files(monkeypatch, tmp_path, settings):
+    values = {}
+    for name in ("GLODRIK_DATABASE_URL", "GLODRIK_VALKEY_URL", "GLODRIK_WORKER_TOKEN", "GLODRIK_SECRET_KEY"):
+        values[name] = os.environ[name]
+        (tmp_path / name).write_text(values[name] + "\n")
+        monkeypatch.delenv(name)
+        monkeypatch.setenv(f"{name}_FILE", str(tmp_path / name))
+    monkeypatch.delenv("GLODRIK_OIDC_CLIENT_SECRET", raising=False)
+    (tmp_path / "oidc").write_text("from a file\n")
+    monkeypatch.setenv("GLODRIK_OIDC_CLIENT_SECRET_FILE", str(tmp_path / "oidc"))
+
+    got = Settings.from_env()
+    assert got.database_url == values["GLODRIK_DATABASE_URL"]
+    assert got.valkey_url == values["GLODRIK_VALKEY_URL"]
+    assert got.worker_token == values["GLODRIK_WORKER_TOKEN"]
+    assert got.secret_key == base64.b64decode(values["GLODRIK_SECRET_KEY"])
+    assert env_values()["oidc_client_secret"] == "from a file"
+
+
+def test_secret_file_problems_are_named(monkeypatch, tmp_path, settings):
+    path = tmp_path / "token"
+    monkeypatch.setenv("GLODRIK_WORKER_TOKEN_FILE", str(path))
+    with pytest.raises(SettingsError, match="GLODRIK_WORKER_TOKEN and GLODRIK_WORKER_TOKEN_FILE are both set"):
+        Settings.from_env()
+    monkeypatch.delenv("GLODRIK_WORKER_TOKEN")
+    with pytest.raises(SettingsError, match="GLODRIK_WORKER_TOKEN_FILE: .*No such file"):
+        Settings.from_env()
+    path.write_text("\n")
+    with pytest.raises(SettingsError, match="is empty"):
+        Settings.from_env()
+    monkeypatch.delenv("GLODRIK_WORKER_TOKEN_FILE")
+    with pytest.raises(SettingsError, match="GLODRIK_WORKER_TOKEN is not set"):
+        Settings.from_env()

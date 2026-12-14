@@ -29,6 +29,8 @@ import valkey
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
 
+from .settings import secret_env
+
 log = logging.getLogger("glodrik.metrics")
 
 SLOTS = 240  # 15 s values in an hour
@@ -92,7 +94,7 @@ HOURS_SQL = text("""
 
 def engine_for(main: Engine) -> Engine:
     """GLODRIK_METRICS_DATABASE_URL's engine, or Glodrik's own."""
-    url = os.environ.get("GLODRIK_METRICS_DATABASE_URL")
+    url = secret_env("GLODRIK_METRICS_DATABASE_URL")
     return create_engine(url, pool_pre_ping=True, pool_size=3) if url else main
 
 

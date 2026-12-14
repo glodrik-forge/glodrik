@@ -17,6 +17,31 @@ class SettingsError(RuntimeError):
     pass
 
 
+def secret_env(name: str) -> str | None:
+    """A secret from the variable or from the file that <name>_FILE names (a container platform's mounted secret),
+    without the line break at its end; None without either."""
+    value, path = os.environ.get(name), os.environ.get(f"{name}_FILE")
+    if not path:
+        return value or None
+    if value:
+        raise SettingsError(f"{name} and {name}_FILE are both set")
+    try:
+        value = Path(path).read_text().rstrip("\r\n")
+    except (OSError, UnicodeDecodeError) as e:
+        raise SettingsError(f"{name}_FILE: {e}") from None
+    if not value:
+        raise SettingsError(f"{name}_FILE: {path} is empty")
+    return value
+
+
+def need_secret(name: str) -> str:
+    """secret_env, for one that must be set."""
+    value = secret_env(name)
+    if value is None:
+        raise SettingsError(f"{name} is not set")
+    return value
+
+
 @dataclass(frozen=True)
 class OidcSettings:
     """Signing in through an OpenID Connect provider (oidc.py, docs: design/oidc.md); on when an issuer is set."""
@@ -170,7 +195,14 @@ BY_KEY = {f.key: f for f in FIELDS}
 
 def env_values() -> dict[str, Any]:
     """The settings the environment sets (and so locks), checked."""
-    return {f.key: f.parse_env(os.environ[f.env]) for f in FIELDS if os.environ.get(f.env, "").strip()}
+    values = {}
+    for f in FIELDS:
+        # Not OpenTelemetry's own variables: its SDK reads them itself.
+        own_secret = f.kind == "secret" and f.env.startswith("GLODRIK_")
+        raw = secret_env(f.env) if own_secret else os.environ.get(f.env)
+        if raw and raw.strip():
+            values[f.key] = f.parse_env(raw)
+    return values
 
 
 def oidc_settings(values: dict[str, Any], public_url: str | None) -> OidcSettings | None:
@@ -258,25 +290,19 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        def need(name: str) -> str:
-            value = os.environ.get(name)
-            if not value:
-                raise SettingsError(f"{name} is not set")
-            return value
-
-        worker = need("GLODRIK_WORKER_TOKEN")
+        worker = need_secret("GLODRIK_WORKER_TOKEN")
         if len(worker) < 32:
             raise SettingsError("GLODRIK_WORKER_TOKEN must be at least 32 characters")
 
-        key = base64.b64decode(need("GLODRIK_SECRET_KEY"))
+        key = base64.b64decode(need_secret("GLODRIK_SECRET_KEY"))
         if len(key) != 32:
             raise SettingsError("GLODRIK_SECRET_KEY must be 32 bytes, base64-encoded")
 
         ca = os.environ.get("GLODRIK_CA_KEY")
         library = os.environ.get("GLODRIK_LIBRARY_DIR")
         base = cls(
-            database_url=need("GLODRIK_DATABASE_URL"),
-            valkey_url=need("GLODRIK_VALKEY_URL"),
+            database_url=need_secret("GLODRIK_DATABASE_URL"),
+            valkey_url=need_secret("GLODRIK_VALKEY_URL"),
             worker_token=worker,
             secret_key=key,
             ca_key=Path(ca) if ca else None,
