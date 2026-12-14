@@ -17,12 +17,13 @@ The services run as rootless containers, and systemd starts them at boot.
 Download the installer of a release from [the releases](https://github.com/glodrik-forge/glodrik/releases):
 `glodrik-installer-<version>.tar.gz` and its `.sha256` file. It has a playbook with the roles `glodrik` and
 `glodrik_gateway` (and `glodrik_runtime`, which both use), the collections they use, and `images.txt` with the images
-of that release.
+of that release. Set `version` to the release you downloaded:
 
 ```sh
-sha256sum -c glodrik-installer-0.1.0.tar.gz.sha256
-tar -xzf glodrik-installer-0.1.0.tar.gz
-cd glodrik-installer-0.1.0
+version=0.2.0
+sha256sum -c "glodrik-installer-$version.tar.gz.sha256"
+tar -xzf "glodrik-installer-$version.tar.gz"
+cd "glodrik-installer-$version"
 cp inventory.yml.example inventory.yml
 ```
 
@@ -136,12 +137,10 @@ Settings are on Glodrik's settings page. The playbook writes the files in `~/.co
 
 ## Update
 
-Make a backup, download and unpack the new release's installer as above, take your inventory along, and run the
-playbook:
+Make a backup, then download and unpack the new release's installer as above. Copy the `inventory.yml` of the
+installer you used before into its directory, and run the playbook there:
 
 ```sh
-cd glodrik-installer-0.2.0
-cp ../glodrik-installer-0.1.0/inventory.yml .
 ansible-playbook playbook.yml
 ```
 
