@@ -12,7 +12,7 @@ adds the rules of that part; read it before changing something there.
 | `frontend/` | The web UI: React, PatternFly 6 | [`frontend/AGENTS.md`](frontend/AGENTS.md) |
 | `gateway/` | The SSH gateway image | [`gateway/AGENTS.md`](gateway/AGENTS.md) |
 | `management-ee/` | The worker's own execution environment | [`management-ee/AGENTS.md`](management-ee/AGENTS.md) |
-| `install/` | Installing with podman | [`install/AGENTS.md`](install/AGENTS.md) |
+| `install/` | Installing with podman or Docker | [`install/AGENTS.md`](install/AGENTS.md) |
 | `tests/` | System and UI tests of everything together | [`tests/AGENTS.md`](tests/AGENTS.md) |
 | `dev/` | `dev.py`: the local development services and app | this file |
 | `changelogs/` | Release note fragments | this file |
@@ -54,9 +54,9 @@ The linters CI runs on the whole repository, from `requirements-lint.txt`:
 python3 -m venv /tmp/glodrik-lint && /tmp/glodrik-lint/bin/pip install --require-hashes -r requirements-lint.txt
 PATH=/tmp/glodrik-lint/bin:$PATH
 ruff check . && ruff format --check .
-yamllint . && ANSIBLE_COLLECTIONS_PATH=install/podman/collections ansible-lint && reuse lint && antsibull-changelog lint
+yamllint . && ANSIBLE_COLLECTIONS_PATH=install/ansible/collections ansible-lint && reuse lint && antsibull-changelog lint
 actionlint && zizmor --offline .github                      # after changing .github/
-git grep -lE '^#!.*[/ ](ba|da)?sh( |$)|^# shellcheck shell=' -- ':!install/podman/collections' | xargs shellcheck
+git grep -lE '^#!.*[/ ](ba|da)?sh( |$)|^# shellcheck shell=' -- ':!install/ansible/collections' | xargs shellcheck
 ```
 
 Ruff: 120 characters, Python 3.15, except `cli/` (3.12) and `worker/src/glodrik_worker/scripts/` (3.10), which run

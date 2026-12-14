@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Stop Glodrik services before applying the changes
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: stopped
+  loop: "{{ glodrik_app_services }}"
+  when: _glodrik_update | bool
+
+- name: Start the database and job queue
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: "{{ 'restarted' if _glodrik_update | bool else 'started' }}"
+  loop:
+    - glodrik-postgres
+    - glodrik-valkey
+
+- name: Check whether the database needs an update
+  containers.podman.podman_container:
+    name: glodrik-schema-check
+    image: "{{ glodrik_api_container['container']['Image'] }}"
+    network: "{{ glodrik_api_networks }}"
+    env: "{{ glodrik_api_container['container']['Environment'] }}"
+    secrets: "{{ glodrik_api_container['container']['Secret'] }}"
+    command: [alembic, current]
+    detach: false
+    rm: true
+    state: started
+  register: _glodrik_schema
+  changed_when: false
+  when: not _glodrik_update | bool
+
+- name: Note whether the database needs an update
+  ansible.builtin.set_fact:
+    _glodrik_schema_outdated: "{{ _glodrik_schema is not skipped and '(head)' not in _glodrik_schema['stdout'] }}"
+
+- name: Stop Glodrik services before updating the database
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: stopped
+  loop: "{{ glodrik_app_services }}"
+  when: _glodrik_schema_outdated | bool
+
+- name: Update the Glodrik database
+  containers.podman.podman_container:
+    name: glodrik-schema-update
+    image: "{{ glodrik_api_container['container']['Image'] }}"
+    network: "{{ glodrik_api_networks }}"
+    env: "{{ glodrik_api_container['container']['Environment'] }}"
+    secrets: "{{ glodrik_api_container['container']['Secret'] }}"
+    command: [alembic, upgrade, head]
+    detach: false
+    rm: true
+    state: started
+  register: _glodrik_migration
+  changed_when: "'Running upgrade' in _glodrik_migration['stderr']"
+  when: _glodrik_update | bool or _glodrik_schema_outdated | bool
+
+...

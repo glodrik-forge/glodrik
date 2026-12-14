@@ -54,6 +54,11 @@ It listens on every address of its container network, port 8000; don't publish t
 System administrators can also set options marked ⚙ in the UI. An environment variable takes precedence and
 locks the corresponding field. The other options can only be set in the environment.
 
+Secrets can also come from files, such as a container platform's mounted secrets: `GLODRIK_DATABASE_URL_FILE` names a
+file with the value of `GLODRIK_DATABASE_URL`. The same goes for `GLODRIK_VALKEY_URL`, `GLODRIK_WORKER_TOKEN`,
+`GLODRIK_SECRET_KEY`, `GLODRIK_METRICS_DATABASE_URL`, `GLODRIK_OIDC_CLIENT_SECRET` and `GLODRIK_ADMIN_PASSWORD`. Setting
+both a variable and its file is an error.
+
 | Variable | Meaning |
 |---|---|
 | `GLODRIK_DATABASE_URL` | `postgresql+psycopg://...` |

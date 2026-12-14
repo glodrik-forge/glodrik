@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Create the initial admin account
+  containers.podman.podman_container:
+    name: glodrik-admin
+    image: "{{ glodrik_api_container['container']['Image'] }}"
+    network: "{{ glodrik_api_networks }}"
+    env: "{{ glodrik_admin_environment }}"
+    secrets: "{{ glodrik_api_container['container']['Secret'] }}"
+    command: [python3.15, -m, glodrik_api, ensure-admin, admin]
+    detach: false
+    rm: true
+    state: started
+  no_log: true
+
+...

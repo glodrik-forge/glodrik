@@ -14,7 +14,7 @@ The gateway keeps no per-job state. Each job gets a new key and a short-lived ce
 ## :wrench: Run a gateway
 
 The gateway runs in rootless Podman. Its SSH server uses UID 65532 (`glodrik`), the only account it accepts.
-Follow the [gateway setup guide](../install/podman/README.md#gateways) for the Quadlet and installation steps.
+Follow the [gateway setup guide](../install/ansible/README.md#gateways) for the Quadlet and installation steps.
 
 `~/.config/glodrik-gateway` must contain `user_ca.pub`, the public key of Glodrik's user CA. The entrypoint creates `ssh_host_ed25519_key` there on first start unless one is provided. The gateway listens on port 2222.
 

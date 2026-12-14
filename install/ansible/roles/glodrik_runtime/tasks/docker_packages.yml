@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Look for Docker, its Compose plugin and its rootless extras
+  ansible.builtin.command: "{{ item }}"
+  loop:
+    - docker --version
+    - docker compose version
+    - dockerd-rootless-setuptool.sh --help
+  register: _glodrik_runtime_docker
+  changed_when: false
+  failed_when: false
+
+- name: Make sure Docker is installed
+  ansible.builtin.assert:
+    that: _glodrik_runtime_docker['results'] | rejectattr('rc', 'eq', 0) | length == 0
+    fail_msg: >-
+      Docker isn't complete on this machine. Install Docker Engine with the Compose plugin and the rootless extras
+      (docker-ce, docker-compose-plugin and docker-ce-rootless-extras), then run the playbook again.
+    quiet: true
+
+- name: Install the packages for managing containers
+  ansible.builtin.package:
+    name:
+      - acl
+      - python3-requests
+    state: present
+
+- name: Load the kernel modules for rootless Docker at boot
+  ansible.builtin.copy:
+    content: "{{ glodrik_runtime_docker_kernel_modules | join('\n') }}\n"
+    dest: /etc/modules-load.d/glodrik-docker.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Load the kernel modules for rootless Docker
+
+- name: Load the kernel modules before Docker starts
+  ansible.builtin.meta: flush_handlers
+
+...

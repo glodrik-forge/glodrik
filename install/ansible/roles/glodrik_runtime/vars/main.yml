@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+# title: Home directory of the service account
+# required: false
+glodrik_runtime_home: /home/{{ glodrik_runtime_user }}
+
+# title: Environment for the container engine and systemd as the service account
+# required: false
+glodrik_runtime_environment:
+  XDG_RUNTIME_DIR: /run/user/{{ glodrik_runtime_uid }}
+  DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/{{ glodrik_runtime_uid }}/bus
+  DOCKER_HOST: >-
+    {{ 'unix:///run/user/%s/docker.sock' % glodrik_runtime_uid if glodrik_runtime_engine == 'docker' else '' }}
+
+# title: Directory for the component's settings
+# required: false
+glodrik_runtime_config_dir: "{{ glodrik_runtime_home }}/.config/{{ glodrik_runtime_component }}"
+
+# title: Directory for the container, network and storage definitions
+# required: false
+glodrik_runtime_quadlet_dir: "{{ glodrik_runtime_home }}/.config/containers/systemd"
+
+# title: Directories for settings and container definitions by container engine
+# required: false
+glodrik_runtime_directories:
+  podman:
+    - "{{ glodrik_runtime_config_dir }}"
+    - "{{ glodrik_runtime_quadlet_dir }}"
+  docker:
+    - "{{ glodrik_runtime_config_dir }}"
+    - "{{ glodrik_runtime_home }}/.config/docker"
+
+# title: Files that show an installation with the other container engine
+# required: false
+glodrik_runtime_other_engine_files:
+  podman:
+    path: "{{ glodrik_runtime_config_dir }}"
+    pattern: compose.yml
+  docker:
+    path: "{{ glodrik_runtime_quadlet_dir }}"
+    pattern: glodrik-*.container
+
+# title: Kernel modules that rootless Docker needs
+# required: false
+glodrik_runtime_docker_kernel_modules:
+  - nf_tables
+  - br_netfilter
+
+# title: Line that marks the component's definitions
+# required: false
+glodrik_runtime_marker: X-Glodrik-Component={{ glodrik_runtime_component }}
+
+# title: Lowest port to open
+# required: false
+glodrik_runtime_lowest_port: "{{ glodrik_runtime_ports | map(attribute='port') | map('int') | min | default(1024) }}"
+
+# title: Ports open to everyone
+# required: false
+glodrik_runtime_public_ports: "{{ glodrik_runtime_ports | rejectattr('sources', 'defined') | map(attribute='port') }}"
+
+# title: Ports with the addresses that may connect to them
+# required: false
+glodrik_runtime_port_sources: "{{ glodrik_runtime_ports | subelements('sources', skip_missing=true) }}"
+
+# title: File with the image IDs of the last successful run
+# required: false
+glodrik_runtime_images_state: "{{ glodrik_runtime_config_dir }}/images"
+
+...

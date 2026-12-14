@@ -11,7 +11,7 @@ Adds to the [repository's rules](../AGENTS.md). How access works and how to run 
   remote forwarding. A change never loosens one of them without the user asking for it.
 - The certificate's key ID format (`glodrik-job=<id>;open=<addr>:<port>,...`) is shared with the API
   (`api/src/glodrik_api/certs.py`) and the worker (`worker/src/glodrik_worker/issuer.py`). Change all sides together.
-- Its Quadlet and setup steps are in `install/podman/`; keep them in step.
+- Its Quadlet and setup steps are in `install/ansible/`; keep them in step.
 
 ## Checks
 

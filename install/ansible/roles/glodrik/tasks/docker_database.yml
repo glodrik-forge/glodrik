@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Stop Glodrik services before applying the changes
+  community.docker.docker_compose_v2:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    services: "{{ glodrik_compose_app_services }}"
+    state: stopped
+  when: _glodrik_update | bool
+
+- name: Start the database and job queue
+  community.docker.docker_compose_v2:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    services:
+      - postgres
+      - valkey
+    wait: true
+    state: present
+
+- name: Check whether the database needs an update
+  community.docker.docker_compose_v2_run:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    service: api
+    argv: [alembic, current]
+    no_deps: true
+    cleanup: true
+  register: _glodrik_schema
+  changed_when: false
+  when: not _glodrik_update | bool
+
+- name: Note whether the database needs an update
+  ansible.builtin.set_fact:
+    _glodrik_schema_outdated: "{{ _glodrik_schema is not skipped and '(head)' not in _glodrik_schema['stdout'] }}"
+
+- name: Stop Glodrik services before updating the database
+  community.docker.docker_compose_v2:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    services: "{{ glodrik_compose_app_services }}"
+    state: stopped
+  when: _glodrik_schema_outdated | bool
+
+- name: Update the Glodrik database
+  community.docker.docker_compose_v2_run:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    service: api
+    argv: [alembic, upgrade, head]
+    no_deps: true
+    cleanup: true
+  register: _glodrik_migration
+  changed_when: "'Running upgrade' in _glodrik_migration['stderr']"
+  when: _glodrik_update | bool or _glodrik_schema_outdated | bool
+
+...

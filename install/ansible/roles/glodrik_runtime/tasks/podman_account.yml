@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Configure Podman for interactive sign-ins
+  ansible.builtin.template:
+    src: etc/profile.d/podman.sh.j2
+    dest: /etc/profile.d/podman.sh
+    owner: root
+    group: root
+    mode: "0644"
+
+...

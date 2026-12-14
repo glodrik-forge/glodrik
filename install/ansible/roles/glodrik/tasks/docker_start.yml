@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Start the Glodrik application services
+  community.docker.docker_compose_v2:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    recreate: "{{ 'always' if _glodrik_update | bool else 'auto' }}"
+    dependencies: false
+    services: "{{ glodrik_compose_app_services }}"
+    remove_orphans: true
+    state: present
+
+- name: Download the container images the worker needs
+  community.docker.docker_compose_v2_exec:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    service: worker
+    argv: [podman, pull, -q, "{{ item }}"]
+  loop: "{{ glodrik_images_worker }}"
+  changed_when: false
+  when: glodrik_pull | bool
+
+...

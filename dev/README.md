@@ -50,7 +50,7 @@ inventories, surveys, Library, and job history. The Library's collections and ro
 
 ## :package: Try changes on an installation
 
-To try a checkout on a machine installed with the [installer](../install/podman/README.md), build the images there
+To try a checkout on a machine installed with the [installer](../install/ansible/README.md), build the images there
 as the user that runs Glodrik, from the repository root, and run the playbook without pulling:
 
 ```sh

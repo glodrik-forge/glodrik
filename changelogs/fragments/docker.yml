@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+major_changes:
+  - "Glodrik and its gateways also run with rootless Docker. Install Docker first, then set
+     ``glodrik_container_engine: docker`` or ``glodrik_gateway_container_engine: docker``."
+
+...

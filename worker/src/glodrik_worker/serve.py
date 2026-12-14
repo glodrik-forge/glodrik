@@ -1019,14 +1019,34 @@ class Cleanup(threading.Thread):
         self.stopping.set()
 
 
+def secret_env(name: str, env: Mapping[str, str]) -> str:
+    """A secret from the variable or from the file that <name>_FILE names (a container platform's mounted secret),
+    without the line break at its end, as the API reads its own (settings.py there). Without either, the worker
+    can't start."""
+    value, path = env.get(name), env.get(f"{name}_FILE")
+    if value and path:
+        raise SystemExit(f"{name} and {name}_FILE are both set")
+    if path:
+        try:
+            value = Path(path).read_text().rstrip("\r\n")
+        except (OSError, UnicodeDecodeError) as e:
+            raise SystemExit(f"{name}_FILE: {e}") from None
+        if not value:
+            raise SystemExit(f"{name}_FILE: {path} is empty")
+    if not value:
+        raise SystemExit(f"{name} is not set")
+    return value
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
     env = os.environ
     telemetry.setup("glodrik-worker", version(), env.get("GLODRIK_WORKER_NAME") or socket.gethostname())
     prefix = env.get("GLODRIK_VALKEY_PREFIX", "glodrik")
+    valkey_url = secret_env("GLODRIK_VALKEY_URL", env)
     worker = Worker(
-        Api(env["GLODRIK_API_URL"], env["GLODRIK_WORKER_TOKEN"]),
-        valkey.Valkey.from_url(env["GLODRIK_VALKEY_URL"]),
+        Api(env["GLODRIK_API_URL"], secret_env("GLODRIK_WORKER_TOKEN", env)),
+        valkey.Valkey.from_url(valkey_url),
         prefix,
         # Stable across restarts: the API knows the worker, its copies and its queue by this name.
         env.get("GLODRIK_WORKER_NAME") or socket.gethostname(),
@@ -1041,13 +1061,11 @@ def main() -> None:
     )
     copier = None
     if worker.role == "playbooks":
-        copier = Copier(worker, valkey.Valkey.from_url(env["GLODRIK_VALKEY_URL"]), prefix)
+        copier = Copier(worker, valkey.Valkey.from_url(valkey_url), prefix)
         copier.request_all()  # everything, at start
     inspector = Inspector(worker) if worker.role in images_roles() else None
     # Variable previews run in a template's EE, so on the workers that run playbooks.
-    previewer = (
-        Previewer(worker, valkey.Valkey.from_url(env["GLODRIK_VALKEY_URL"])) if worker.role in images_roles() else None
-    )
+    previewer = Previewer(worker, valkey.Valkey.from_url(valkey_url)) if worker.role in images_roles() else None
     heartbeat = Heartbeat(worker, copier, inspector)
     try:
         heartbeat.beat()  # registered before copying and taking jobs

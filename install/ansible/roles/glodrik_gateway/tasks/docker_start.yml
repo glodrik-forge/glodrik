@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Start the gateway
+  community.docker.docker_compose_v2:
+    project_src: "{{ glodrik_gateway_home }}/.config/glodrik-gateway"
+    recreate: "{{ 'always' if _glodrik_gateway_update | bool else 'auto' }}"
+    remove_orphans: true
+    state: present
+
+...

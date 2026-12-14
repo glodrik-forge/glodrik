@@ -46,6 +46,6 @@ exclude_paths:
   - .vagrant/
   - changelogs/
   - docs/
-  - install/podman/collections/
+  - install/ansible/collections/
 
 ...

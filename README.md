@@ -21,8 +21,8 @@
 
 ## :rocket: Get started
 
-- [Install with rootless Podman](install/podman/README.md) to try Glodrik on one Linux machine.
-- [Run your first demo job](install/podman/README.md#the-first-job) with a sample project, inventory, and templates.
+- [Install with rootless Podman or Docker](install/ansible/README.md) to try Glodrik on one Linux machine.
+- [Run your first demo job](install/ansible/README.md#the-first-job) with a sample project, inventory, and templates.
 - [Read the documentation](https://docs.glodrik.com/) to use and administer Glodrik.
 
 These are development releases. Don't use them in production yet.

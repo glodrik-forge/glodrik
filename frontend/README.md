@@ -43,7 +43,7 @@ podman run -d --name glodrik-frontend --network glodrik -p 8080:8080 localhost/g
 
 nginx serves the UI on port 8080 and forwards `/api/` to `glodrik-api:8000`. Mount a file at
 `/etc/nginx/glodrik/api-upstream.conf` to use a different upstream. The
-[Podman installation guide](../install/podman/README.md) sets up the HTTPS reverse proxy.
+[Podman installation guide](../install/ansible/README.md) sets up the HTTPS reverse proxy.
 
 The container's [reporter](reporter/glodrik_frontend_reporter.py) sends nginx and container metrics to the API
 for the topology page. Run its tests with `python3 -m pytest reporter`.

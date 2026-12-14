@@ -19,7 +19,6 @@ into an organization and one of its teams ("Default" for both, or --organization
 
 import argparse
 import getpass
-import os
 import sys
 import uuid
 
@@ -32,9 +31,9 @@ def ensure_admin(username: str) -> None:
     from . import auth
     from . import models as m
     from . import schemas as s
-    from .settings import Settings
+    from .settings import Settings, secret_env
 
-    password = os.environ.get("GLODRIK_ADMIN_PASSWORD") or getpass.getpass(f"Password for {username}: ")
+    password = secret_env("GLODRIK_ADMIN_PASSWORD") or getpass.getpass(f"Password for {username}: ")
     try:
         username = TypeAdapter(s.Username).validate_python(username)
         TypeAdapter(s.Password).validate_python(password)

@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Create the initial admin account
+  community.docker.docker_compose_v2_run:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    service: api
+    argv: [python3.15, -m, glodrik_api, ensure-admin, admin]
+    env:
+      GLODRIK_ADMIN_PASSWORD: "{{ glodrik_admin_password }}"
+    no_deps: true
+    cleanup: true
+  no_log: true
+
+...

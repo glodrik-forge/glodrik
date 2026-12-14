@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Find an installation with the other container engine
+  ansible.builtin.find:
+    paths: "{{ glodrik_runtime_other_engine_files[glodrik_runtime_engine]['path'] }}"
+    patterns: "{{ glodrik_runtime_other_engine_files[glodrik_runtime_engine]['pattern'] }}"
+  register: _glodrik_runtime_other_engine
+
+- name: Make sure the container engine of an existing installation stays the same
+  ansible.builtin.assert:
+    that: _glodrik_runtime_other_engine['matched'] == 0
+    fail_msg: >-
+      This machine runs {{ glodrik_runtime_component }} with another container engine than
+      {{ glodrik_runtime_engine }}. To switch, make a backup, remove the installation and restore the backup.
+    quiet: true
+
+- name: Install the container engine or check that it is there
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_runtime_engine }}_packages.yml"
+
+- name: "Create the service account {{ glodrik_runtime_user }}"
+  ansible.builtin.user:
+    name: "{{ glodrik_runtime_user }}"
+    home: "{{ glodrik_runtime_home }}"
+    shell: /bin/bash
+    create_home: true
+    state: present
+  register: _glodrik_runtime_account
+
+- name: Keep the services running after sign-out
+  ansible.builtin.command: "loginctl enable-linger {{ glodrik_runtime_user }}"
+  args:
+    creates: /var/lib/systemd/linger/{{ glodrik_runtime_user }}
+
+- name: Create the directories for settings and container definitions
+  ansible.builtin.file:
+    path: "{{ item }}"
+    owner: "{{ glodrik_runtime_user }}"
+    group: "{{ glodrik_runtime_user }}"
+    mode: "0700"
+    state: directory
+  loop: "{{ glodrik_runtime_directories[glodrik_runtime_engine] }}"
+  become: true
+  become_user: "{{ glodrik_runtime_user }}"
+
+- name: Set up the container engine for the service account
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_runtime_engine }}_account.yml"
+
+...

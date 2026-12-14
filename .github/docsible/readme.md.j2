@@ -147,7 +147,7 @@ Available variables are listed below, along with default values.
 |--------------|--------------|-------------|-------------|-------------|-------------|
 {%- for key, details in defaultfile.data.items() %}
 {%- set var_type = details.value.__class__.__name__ %}
-| [{{ key }}]({{ role.docsible.git_repo }}/blob/main/install/podman/roles/{{ role.meta.galaxy_info.role_name }}/defaults/{{ defaultfile.file }}#L{{details.line}})   | {% if ns.details_required %} {{ details.required }} {% endif %} | {{ var_type }}   | `{{ details.value | replace('|', '¦') }}`  | {% if details.choices | default('n/a') == 'n/a' %} {% else %}`{{ details.choices }}` {% endif %} | {% if ns.details_title %} {{ details.title | replace('|', '¦') }} |{% endif %}
+| [{{ key }}]({{ role.docsible.git_repo }}/blob/main/install/ansible/roles/{{ role.meta.galaxy_info.role_name }}/defaults/{{ defaultfile.file }}#L{{details.line}})   | {% if ns.details_required %} {{ details.required }} {% endif %} | {{ var_type }}   | `{{ details.value | replace('|', '¦') }}`  | {% if details.choices | default('n/a') == 'n/a' %} {% else %}`{{ details.choices }}` {% endif %} | {% if ns.details_title %} {{ details.title | replace('|', '¦') }} |{% endif %}
 {%- endfor %}
 {%- endfor %}
 
@@ -195,7 +195,7 @@ Available variables are listed below, along with default values.
 |--------------|--------------|-------------|-------------|-------------|-------------|
 {%- for key, details in varsfile.data.items() %}
 {%- set var_type = details.value.__class__.__name__ %}
-| [{{ key }}]({{ role.docsible.git_repo }}/blob/main/install/podman/roles/{{ role.meta.galaxy_info.role_name }}/vars/{{ varsfile.file }}#L{{details.line}})   | {% if ns.details_required %} {{ details.required }} {% endif %} | {{ var_type }}   | `{{ details.value | replace('|', '¦') }}`  | {% if details.choices | default('n/a') == 'n/a' %} {% else %}`{{ details.choices }}` {% endif %} | {% if ns.details_title %} {{ details.title | replace('|', '¦') }} |{% endif %}
+| [{{ key }}]({{ role.docsible.git_repo }}/blob/main/install/ansible/roles/{{ role.meta.galaxy_info.role_name }}/vars/{{ varsfile.file }}#L{{details.line}})   | {% if ns.details_required %} {{ details.required }} {% endif %} | {{ var_type }}   | `{{ details.value | replace('|', '¦') }}`  | {% if details.choices | default('n/a') == 'n/a' %} {% else %}`{{ details.choices }}` {% endif %} | {% if ns.details_title %} {{ details.title | replace('|', '¦') }} |{% endif %}
 {%- endfor %}
 {%- endfor %}
 

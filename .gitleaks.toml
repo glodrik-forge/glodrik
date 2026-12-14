@@ -19,7 +19,8 @@ targetRules = ["generic-api-key", "jwt", "private-key"]
 paths = ['''(^|/)tests/''']
 
 # The installer's collections, as Ansible publishes them: object identifiers, examples and PEM headers of parsers.
+# In install/podman/ until 0.2.0: the whole history is scanned.
 [[allowlists]]
 description = "Collections"
 targetRules = ["generic-api-key", "private-key"]
-paths = ['''^install/podman/collections/''']
+paths = ['''^install/(ansible|podman)/collections/''']

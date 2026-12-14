@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Download the container images
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_runtime_engine }}_images.yml"
+    apply:
+      become: true
+      become_user: "{{ glodrik_runtime_user }}"
+      environment: "{{ glodrik_runtime_environment }}"
+
+- name: Compare the container images with those of the last run
+  ansible.builtin.include_tasks:
+    file: images_compare.yml
+    apply:
+      become: true
+      become_user: "{{ glodrik_runtime_user }}"
+
+...

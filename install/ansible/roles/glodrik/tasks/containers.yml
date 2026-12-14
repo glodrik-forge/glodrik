@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Configure the Glodrik containers
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_container_engine }}_prepare.yml"
+
+- name: Check whether the changes require a Glodrik restart
+  ansible.builtin.set_fact:
+    _glodrik_update: "{{ _glodrik_changes is any }}"
+  vars:
+    _glodrik_changes:
+      - "{{ _glodrik_runtime_images_new }}"
+      - "{{ _glodrik_settings_new }}"
+      - "{{ _glodrik_secrets_created is changed }}"
+      - "{{ _glodrik_containers_new }}"
+
+- name: Start and update the database
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_container_engine }}_database.yml"
+
+- name: Check whether the initial admin account was already set up
+  ansible.builtin.stat:
+    path: "{{ glodrik_home }}/.config/glodrik/admin-created"
+  register: _glodrik_admin
+
+- name: Validate the password for the initial admin account
+  ansible.builtin.assert:
+    that: glodrik_admin_password | length >= 12
+    fail_msg: Set glodrik_admin_password (or GLODRIK_ADMIN_PASSWORD), at least 12 characters, for the first admin.
+    quiet: true
+  when: not _glodrik_admin['stat']['exists']
+
+- name: Create the initial admin account
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_container_engine }}_admin.yml"
+  when: not _glodrik_admin['stat']['exists']
+
+- name: Record that the initial admin setup is complete
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ glodrik_home }}/.config/glodrik/admin-created"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0600"
+
+- name: Start Glodrik
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_container_engine }}_start.yml"
+
+- name: Wait for Glodrik to respond over HTTPS
+  ansible.builtin.uri:
+    url: https://127.0.0.1:{{ glodrik_port }}/api/health
+    validate_certs: false
+  register: _glodrik_health
+  until: _glodrik_health['status'] == 200
+  retries: 60
+  delay: 2
+
+- name: Record the container images of this successful installation
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: images_record
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_engine: "{{ glodrik_container_engine }}"
+    glodrik_runtime_user: "{{ glodrik_user }}"
+    glodrik_runtime_uid: "{{ glodrik_uid }}"
+
+- name: Record the installed Glodrik version
+  ansible.builtin.copy:
+    content: "{{ glodrik_version }}\n"
+    dest: "{{ glodrik_home }}/.config/glodrik/version"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+
+...
