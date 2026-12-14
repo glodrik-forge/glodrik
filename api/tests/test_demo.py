@@ -31,7 +31,8 @@ def org(api, client):  # noqa: F811 - the fixture
     with client.app.state.sessions() as session:
         environments.ensure_built_in(session, "localhost/glodrik-ee:1", uuid.UUID(o["id"]))
         session.commit()
-    return o
+    yield o
+    _run(client, o["name"], removing=True)  # test_environments.py deletes the built-in environment they use
 
 
 def test_load_and_remove(api, client, org):  # noqa: F811 - the fixture
