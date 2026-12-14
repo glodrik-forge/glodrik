@@ -4,15 +4,17 @@
 """Fill the dev instance with two weeks of made-up use, for screenshots: dev/showcase.py [--days 14] [--yes].
 
 DELETES ALL DATA of the dev instance (its database and its Valkey keys), then builds the fictional company
-"Acme": teams Linux, Web and Database, their users and groups, credentials, gateways, two inventories (one
-synced from NetBox), three git projects, templates in folders, schedules and notifiers, and runs their jobs
-over the last --days days, as if Glodrik had been in use all that time. Run it again whenever you like: the
-history always ends now, and the same seed gives the same story.
+"Acme": teams Linux, Windows, Web and Database, their users and groups, credentials, gateways, execution
+environments, three inventories (two synced from NetBox), four git projects, the Library with Acme's own and
+public collections and roles (showcase_library.py), templates in folders, schedules and notifiers, and runs
+their jobs over the last --days days, as if Glodrik had been in use all that time. Run it again whenever you
+like: the history always ends now, and the same seed gives the same story.
 
 Everything goes through Glodrik's own code: the API runs in this process (like the API tests), the users sign
 in and click through it, schedules run with routes.run_schedule, and a made-up worker with this machine's
 name (the dev worker's) takes the jobs, sends their events and finishes them. Nothing is reachable: hosts,
-git servers and NetBox exist only here, so the jobs' output, syncs and inventory are made up too. Afterwards,
+git servers and NetBox exist only here, so the jobs' output, syncs and inventory are made up too. Only the
+Library's imports are real: they run in the dev management EE (GLODRIK_MANAGEMENT_EE), without network. Afterwards,
 the times are moved into the past: jobs, events, objects, sign-ins and the audit log (whose hash chain is
 written again; the database refuses changes to it otherwise).
 
@@ -26,6 +28,7 @@ Runs with the API's virtualenv (api/.venv), and switches to it on its own.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import heapq
 import json
 import os
@@ -47,6 +50,8 @@ if Path(sys.prefix).resolve() != (REPO / "api" / ".venv").resolve():
         sys.exit(f"showcase: {API_PYTHON} not found: set up the API's virtualenv first (api/README.md)")
     os.execv(str(API_PYTHON), [str(API_PYTHON), __file__, *sys.argv[1:]])  # noqa: S606 - the API's own Python
 
+import showcase_library as library  # noqa: E402 - beside this script, once the right Python runs
+
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "glodrik-dev"
 WORKER = "worker-1"  # the dev worker's name (dev.py sets GLODRIK_WORKER_NAME)
 TZ = "Europe/Vienna"
@@ -61,17 +66,29 @@ USERS = {
     "jonas.wagner": ("Jonas Wagner", "Linux", "operator", "10.8.0.34"),
     "lena.fischer": ("Lena Fischer", "Web", "admin", "10.8.0.17"),
     "tom.novak": ("Tom Novak", "Web", "operator", "10.8.0.52"),
+    "sarah.klein": ("Sarah Klein", "Windows", "admin", "10.8.0.29"),
+    "paul.gruber": ("Paul Gruber", "Windows", "operator", "10.8.0.45"),
     "david.huber": ("David Huber", "Database", "admin", "10.8.0.40"),
     "marco.rossi": ("Marco Rossi", None, "viewer", "10.8.0.63"),  # security, sees the whole organization
 }
 GROUPS = {  # name: (description, members, team or None for the organization, role)
     "linux-admins": ("Linux operations", ["anna.berger"], "Linux", "admin"),
     "linux-operators": ("Run the Linux team's templates", ["jonas.wagner"], "Linux", "operator"),
+    "windows-admins": ("Windows servers and Active Directory", ["sarah.klein"], "Windows", "admin"),
+    "windows-operators": ("Run the Windows team's templates", ["paul.gruber"], "Windows", "operator"),
     "web-admins": ("Web platform", ["lena.fischer"], "Web", "admin"),
     "web-operators": ("Deploy the shop", ["tom.novak"], "Web", "operator"),
     "dba": ("Database administrators", ["david.huber"], "Database", "admin"),
     "security": ("Security team: reads everything", ["marco.rossi"], None, "viewer"),
 }
+TEAM_ADMINS = {team: user for user, (_n, team, role, _ip) in USERS.items() if role == "admin"}
+PEOPLE = [  # new colleagues: name, login, department
+    ("Nina Steiner", "n.steiner", "Sales"),
+    ("Felix Bauer", "f.bauer", "Logistics"),
+    ("Julia Moser", "j.moser", "Finance"),
+    ("Lukas Winter", "l.winter", "IT"),
+    ("Clara Egger", "c.egger", "Sales"),
+]
 AGENTS = [
     "Mozilla/5.0 (X11; Fedora; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
@@ -91,6 +108,21 @@ PRODUCTION = {
 }
 ADDED = ("web-07", ("10.20.1.17", "web", "vie1"))
 REMOVED = "app-04"
+# The Windows servers, from NetBox too: name -> (DNS name, role, site, update ring).
+WINDOWS = {
+    name: (f"{name}.{DOMAIN}", role, site, ring)
+    for name, role, site, ring in (
+        ("dc-01", "domain-controller", "vie1", "ring2"),
+        ("dc-02", "domain-controller", "vie2", "ring1"),
+        ("iis-01", "iis", "vie1", "ring2"),
+        ("iis-02", "iis", "vie2", "ring2"),
+        ("iis-03", "iis", "vie1", "ring1"),
+        ("sql-01", "mssql", "vie1", "ring2"),
+        ("sql-02", "mssql", "vie2", "ring1"),
+        ("fs-01", "fileserver", "vie1", "ring2"),
+        ("fs-02", "fileserver", "vie2", "ring1"),
+    )
+}
 STAGING = {  # name -> (address, groups)
     "web-stg-01": ("10.21.1.11", ["web"]),
     "web-stg-02": ("10.21.1.12", ["web"]),
@@ -98,7 +130,8 @@ STAGING = {  # name -> (address, groups)
     "db-stg-01": ("10.21.3.11", ["db"]),
 }
 
-# project: (team, description, playbooks: path -> (name, hosts, tags), roles, collections)
+# project: (team, description, playbooks: path -> (name, hosts, tags), its own roles, and what its requirements.yml
+# installs from the Library: collections, roles)
 PROJECTS = {
     "linux-baseline": (
         "Linux",
@@ -111,7 +144,29 @@ PROJECTS = {
             "cis-audit.yml": ("CIS benchmark audit", "all", ["level1", "level2"]),
         },
         ["common", "sshd", "chrony", "users", "cis"],
-        [("ansible.posix", "2.1.0"), ("community.general", "12.0.1")],
+        ["acme.toolkit", "acme_linux.baseline", "ansible.posix", "community.crypto", "community.general"],
+        ["acme_linux.node_exporter"],
+    ),
+    "windows-servers": (
+        "Windows",
+        "Baseline, updates, Active Directory and IIS",
+        {
+            "baseline.yml": ("Windows baseline", "all", ["policy", "defender", "time"]),
+            "updates.yml": ("Windows updates", "all", ["updates", "reboot"]),
+            "intranet.yml": ("Deploy the intranet", "iis", []),
+            "onboarding.yml": ("Onboard a colleague", "domain-controller", []),
+            "sql-backup.yml": ("SQL Server backup", "mssql", []),
+        },
+        ["intranet", "onboarding"],
+        [
+            "acme.toolkit",
+            "acme_windows.server",
+            "ansible.windows",
+            "community.windows",
+            "microsoft.ad",
+            "microsoft.iis",
+        ],
+        ["acme_windows.sql_backup"],
     ),
     "shop-deploy": (
         "Web",
@@ -122,7 +177,8 @@ PROJECTS = {
             "smoke-test.yml": ("Smoke test", "lb", []),
         },
         ["nginx", "shop"],
-        [("community.general", "12.0.1")],
+        ["acme.toolkit", "acme_shop.release", "community.general"],
+        ["acme_linux.haproxy"],
     ),
     "db-ops": (
         "Database",
@@ -133,16 +189,57 @@ PROJECTS = {
             "pg-failover-test.yml": ("Failover test", "db", []),
         },
         ["postgresql"],
-        [("community.postgresql", "4.1.0")],
+        ["acme.toolkit", "community.postgresql"],
+        ["acme_db.pgbouncer", "acme_db.postgres_exporter"],
     ),
+}
+
+# Acme's own content in the Library, as its teams publish it: day -> (user, how, name, version). "upload" in the UI,
+# "publish" with ansible-galaxy. Day 0 is the setup.
+PUBLISHED = {
+    0: [
+        ("admin", "publish", "acme.toolkit", "1.3.0"),
+        ("admin", "upload", "acme.legacy_monitoring", "0.9.4"),
+        ("anna.berger", "publish", "acme_linux.baseline", "2.0.0"),
+        ("anna.berger", "publish", "acme_linux.baseline", "2.1.0"),
+        ("anna.berger", "upload", "acme_linux.haproxy", "1.3.0"),
+        ("anna.berger", "upload", "acme_linux.node_exporter", "2.4.0"),
+        ("sarah.klein", "upload", "acme_windows.server", "1.0.0"),
+        ("sarah.klein", "upload", "acme_windows.sql_backup", "1.0.0"),
+        ("admin", "publish", "acme.toolkit", "1.4.0"),
+        ("lena.fischer", "publish", "acme_shop.release", "4.1.0"),
+    ],
+    3: [("anna.berger", "publish", "acme_linux.baseline", "2.2.0")],
+    5: [("sarah.klein", "upload", "acme_windows.server", "1.1.0")],  # fails, see story_windows_release
+    7: [("lena.fischer", "publish", "acme_shop.release", "4.2.0")],
+    9: [("anna.berger", "upload", "acme_linux.haproxy", "1.4.0")],
+    11: [("admin", "publish", "acme.toolkit", "1.5.0")],
+    12: [("anna.berger", "publish", "acme_linux.baseline", "2.3.0")],
+}
+# What the remote sources bring: source -> {name: the days its versions come, in their order}; no day: at once.
+SYNCED: dict[str, dict[str, list[int]]] = {
+    "Automation Hub": {
+        "ansible.posix": [0, 0, 4],
+        "ansible.windows": [0, 0, 6],
+        "microsoft.ad": [0, 0, 10],
+        "microsoft.iis": [0, 8],
+    },
+    "Ansible Galaxy": {
+        "community.crypto": [0, 9],
+        "community.general": [0, 0, 5],
+        "community.library_inventory_filtering_v1": [0],
+        "community.postgresql": [0, 0, 12],
+        "community.windows": [0, 7],
+    },
+    "Database roles": {"acme_db.pgbouncer": [0, 0, 8], "acme_db.postgres_exporter": [0, 8]},
 }
 
 # What each playbook does: tasks (name, module, seconds per host (low, high), what happens).
 # what: "ok", "changed", a probability of changed (0..1), "skip", "debug:<msg>", or a callable(host, run) -> str.
 Task = tuple[str, str, tuple[float, float], object]
 FACTS: Task = ("Gathering Facts", "ansible.builtin.gather_facts", (1.2, 3.5), "ok")
-PLAYBOOKS: dict[str, list[Task]] = {
-    "baseline.yml": [
+PLAYBOOKS: dict[str, list[Task]] = {  # by the playbook's name
+    "Baseline configuration": [
         FACTS,
         ("common : Install base packages", "ansible.builtin.dnf", (2.0, 6.0), 0.08),
         ("common : Set the message of the day", "ansible.builtin.template", (0.4, 0.9), "ok"),
@@ -152,7 +249,7 @@ PLAYBOOKS: dict[str, list[Task]] = {
         ("Make sure firewalld runs", "ansible.builtin.systemd_service", (0.5, 1.1), "ok"),
         ("sshd : Restart sshd", "ansible.builtin.systemd_service", (0.8, 1.5), "skip"),
     ],
-    "patch.yml": [
+    "Patch Linux servers": [
         FACTS,
         ("Refresh the package cache", "ansible.builtin.dnf", (4.0, 12.0), "ok"),
         ("Apply all updates", "ansible.builtin.dnf", (45.0, 260.0), "changed"),
@@ -161,19 +258,19 @@ PLAYBOOKS: dict[str, list[Task]] = {
         ("Wait for the services", "ansible.builtin.wait_for", (1.0, 8.0), "ok"),
         ("Report the kernel", "ansible.builtin.debug", (0.0, 0.1), "kernel"),
     ],
-    "reboot.yml": [
+    "Rolling reboot": [
         FACTS,
         ("Reboot", "ansible.builtin.reboot", (55.0, 140.0), "changed"),
         ("Wait for the services", "ansible.builtin.wait_for", (1.0, 8.0), "ok"),
     ],
-    "users.yml": [
+    "Manage local users": [
         FACTS,
         ("users : Create the group ops", "ansible.builtin.group", (0.3, 0.7), "ok"),
         ("users : Manage the user", "ansible.builtin.user", (0.5, 1.2), "changed"),
         ("users : Set the authorized key", "ansible.posix.authorized_key", (0.4, 0.9), "changed"),
         ("users : Allow sudo", "community.general.sudoers", (0.3, 0.8), 0.5),
     ],
-    "cis-audit.yml": [
+    "CIS benchmark audit": [
         FACTS,
         ("cis : 1.1.1 Disable unused file systems", "ansible.builtin.command", (0.5, 1.5), "ok"),
         ("cis : 1.4.1 Bootloader password is set", "ansible.builtin.command", (0.3, 0.9), "ok"),
@@ -182,7 +279,7 @@ PLAYBOOKS: dict[str, list[Task]] = {
         ("cis : 6.1.10 No world-writable files", "ansible.builtin.find", (3.0, 14.0), "cis_files"),
         ("cis : Write the report", "ansible.builtin.template", (0.4, 1.0), "changed"),
     ],
-    "deploy.yml": [
+    "Deploy the shop": [
         FACTS,
         ("shop : Download the release", "ansible.builtin.get_url", (2.0, 7.0), "changed"),
         ("shop : Unpack the release", "ansible.builtin.unarchive", (1.5, 4.0), "changed"),
@@ -192,33 +289,88 @@ PLAYBOOKS: dict[str, list[Task]] = {
         ("shop : Restart the shop", "ansible.builtin.systemd_service", (1.5, 4.0), "changed"),
         ("shop : Wait until it answers", "ansible.builtin.uri", (1.0, 6.0), "health"),
     ],
-    "rollback.yml": [
+    "Roll back the shop": [
         FACTS,
         ("shop : Switch to the previous release", "ansible.builtin.file", (0.2, 0.5), "changed"),
         ("shop : Restart the shop", "ansible.builtin.systemd_service", (1.5, 4.0), "changed"),
         ("shop : Wait until it answers", "ansible.builtin.uri", (1.0, 6.0), "ok"),
     ],
-    "smoke-test.yml": [
+    "Smoke test": [
         ("Shop start page answers", "ansible.builtin.uri", (0.2, 1.5), "ok"),
         ("Checkout API answers", "ansible.builtin.uri", (0.2, 2.5), "smoke"),
     ],
-    "pg-backup.yml": [
+    "PostgreSQL backup": [
         FACTS,
         ("postgresql : Find the primary", "community.postgresql.postgresql_info", (0.4, 1.0), "ok"),
         ("postgresql : Dump the databases", "ansible.builtin.command", (60.0, 420.0), "backup"),
         ("postgresql : Upload to object storage", "ansible.builtin.command", (20.0, 90.0), "changed"),
         ("postgresql : Remove dumps older than 7 days", "ansible.builtin.find", (0.5, 2.0), 0.9),
     ],
-    "pg-maintenance.yml": [
+    "PostgreSQL maintenance": [
         FACTS,
         ("postgresql : Vacuum and analyze", "community.postgresql.postgresql_query", (40.0, 300.0), "changed"),
         ("postgresql : Reindex bloated indexes", "community.postgresql.postgresql_query", (20.0, 120.0), 0.6),
     ],
-    "pg-failover-test.yml": [
+    "Failover test": [
         FACTS,
         ("postgresql : Promote the replica", "ansible.builtin.command", (4.0, 12.0), "changed"),
         ("postgresql : Point the application at it", "ansible.builtin.template", (0.4, 1.0), "changed"),
         ("postgresql : Rebuild the old primary as replica", "ansible.builtin.command", (90.0, 240.0), "changed"),
+    ],
+    "Windows baseline": [
+        FACTS,
+        ("acme_windows.server.baseline : Turn off SMBv1", "ansible.windows.win_optional_feature", (2.0, 5.0), "ok"),
+        (
+            "acme_windows.server.baseline : Set the security policy",
+            "community.windows.win_security_policy",
+            (1.0, 2.5),
+            0.06,
+        ),
+        (
+            "acme_windows.server.baseline : Check Microsoft Defender",
+            "acme_windows.server.win_defender_status",
+            (1.5, 3.5),
+            "defender",
+        ),
+        ("acme_windows.server.baseline : Set the time zone", "community.windows.win_timezone", (0.6, 1.4), "ok"),
+        ("acme_windows.server.baseline : Size the event logs", "community.windows.win_eventlog", (0.8, 1.8), 0.04),
+        ("Make sure the firewall is on", "community.windows.win_firewall", (0.8, 1.9), "ok"),
+    ],
+    "Windows updates": [
+        FACTS,
+        ("Silence the monitoring", "acme.toolkit.maintenance", (0.4, 0.9), "changed"),
+        ("acme_windows.server.updates : Look for updates", "acme_windows.server.win_update_report", (15, 60), "kbs"),
+        ("acme_windows.server.updates : Install the updates", "ansible.windows.win_updates", (280, 1100), "updates"),
+        ("acme_windows.server.updates : Restart", "ansible.windows.win_reboot", (90, 260), "reboot"),
+        (
+            "acme_windows.server.updates : Wait for the services",
+            "ansible.windows.win_service_info",
+            (2, 12),
+            "ok",
+        ),
+        ("Report the build", "ansible.builtin.debug", (0.0, 0.1), "build"),
+    ],
+    "Deploy the intranet": [
+        FACTS,
+        ("intranet : Download the release", "ansible.windows.win_get_url", (3.0, 9.0), "changed"),
+        ("intranet : Unpack the release", "community.windows.win_unzip", (3.0, 8.0), "changed"),
+        ("acme_windows.server.iis_site : Set up the application pool", "microsoft.iis.web_app_pool", (1.0, 2.5), "ok"),
+        ("acme_windows.server.iis_site : Set up the website", "microsoft.iis.website", (1.0, 2.5), 0.3),
+        ("intranet : Restart the application pool", "microsoft.iis.web_app_pool", (1.5, 4.0), "changed"),
+        ("intranet : Wait until it answers", "ansible.windows.win_uri", (1.0, 6.0), "ok"),
+    ],
+    "Onboard a colleague": [
+        FACTS,
+        ("onboarding : Create the account", "microsoft.ad.user", (1.0, 2.5), "changed"),
+        ("onboarding : Add it to the department's groups", "microsoft.ad.group", (0.8, 2.0), "changed"),
+        ("onboarding : Create the home directory", "ansible.windows.win_file", (0.6, 1.5), "changed"),
+        ("onboarding : Set its permissions", "ansible.windows.win_acl", (0.6, 1.5), "changed"),
+    ],
+    "SQL Server backup": [
+        FACTS,
+        ("acme_windows.sql_backup : Back up the databases", "ansible.windows.win_powershell", (80, 380), "changed"),
+        ("acme_windows.sql_backup : Check the backups", "ansible.windows.win_powershell", (20, 70), "ok"),
+        ("acme_windows.sql_backup : Remove old backups", "ansible.windows.win_file", (0.8, 2.5), 0.9),
     ],
 }
 
@@ -251,11 +403,29 @@ def recap_line(host: str, c: dict) -> str:
     return f"{host:<26} : " + " ".join(f"{k}={c.get(k, 0):<4}" for k in keys)
 
 
-def ssh_key(name: str) -> str:
+def ssh_key(name: str, passphrase: str = "") -> str:
     with tempfile.TemporaryDirectory() as d:
         key = Path(d) / "key"
-        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", str(key)], check=True)
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", passphrase, "-C", name, "-f", str(key)], check=True)
         return key.read_text()
+
+
+def ca_certificate(name: str) -> str:
+    with tempfile.TemporaryDirectory() as d:
+        new = [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "3650",
+            "-subj",
+            f"/O=Acme/CN={name}",
+        ]
+        subprocess.run([*new, "-keyout", "/dev/null", "-out", f"{d}/ca.pem"], check=True, capture_output=True)
+        return Path(d, "ca.pem").read_text()
 
 
 def survey(*questions: dict) -> dict:
@@ -299,6 +469,14 @@ class Client:
     def patch(self, path, body):
         return self.call("PATCH", path, body)
 
+    def send(self, method: str, path: str, data: bytes, content_type: str = "application/octet-stream", **params):
+        """A file as the body."""
+        headers = {**self.headers, "Content-Type": content_type}
+        r = self.http.request(method, f"/api{path}", content=data, headers=headers, params=params)
+        if r.status_code >= 400:
+            sys.exit(f"showcase: {method} {path}: {r.status_code} {r.text}")
+        return r.json() if r.content else None
+
 
 @dataclass
 class World:
@@ -313,6 +491,10 @@ class World:
     sources: dict = field(default_factory=dict)
     ees: dict = field(default_factory=dict)
     revisions: dict = field(default_factory=dict)  # project name -> current commit
+    namespaces: dict = field(default_factory=dict)  # the Library's, name -> namespace
+    remotes: dict = field(default_factory=dict)  # remote source name -> remote source
+    library: dict = field(default_factory=dict)  # collection or role -> its newest version in the Library
+    tokens: dict = field(default_factory=dict)  # username -> personal API token
 
 
 class Showcase:
@@ -330,6 +512,10 @@ class Showcase:
         self.created: dict[tuple[str, str], datetime] = {}  # (table, id) -> time
         self.job_times: dict[str, dict] = {}  # job id -> {created_at, started_at, finished_at}
         self.sign_ins: dict[str, datetime] = {}  # username -> last sign-in
+        log("importing the Library's collections and roles in the management EE")
+        self.content = library.prepare(env["GLODRIK_MANAGEMENT_EE"])
+        self.synced_sources: set[str] = set()
+        self.here: dict[str, set[str]] = {name: set() for names in SYNCED.values() for name in names}
 
     # --- the database and the app ---
 
@@ -365,6 +551,9 @@ class Showcase:
         for key in v.scan_iter(f"{prefix}:*"):
             v.delete(key)
         v.close()
+        for tarball in Path(self.env["GLODRIK_LIBRARY_DIR"]).rglob("*"):  # the deleted database's files
+            if tarball.is_file():
+                tarball.unlink()
 
     def open_app(self):
         from fastapi.testclient import TestClient
@@ -437,9 +626,14 @@ class Showcase:
             self.mark()
 
     def heartbeat(self) -> None:
-        r = self.http.post(
-            f"/api/internal/workers/{WORKER}/heartbeat", json={"role": "all", "version": "dev"}, headers=self.worker
-        )
+        capacity = {"cpus": 8, "memory_mb": 32000, "jobs": 4}
+        body = {
+            "role": "all",
+            "version": "dev",
+            "capacity": capacity,
+            "library": {"cpus": 8, "memory_mb": 32000, "jobs": 2, "threads": 4},
+        }
+        r = self.http.post(f"/api/internal/workers/{WORKER}/heartbeat", json=body, headers=self.worker)
         if r.status_code != 200:
             sys.exit(f"showcase: heartbeat: {r.status_code} {r.text}")
 
@@ -456,7 +650,11 @@ class Showcase:
         oid = w.org["id"]
         default = admin.get(f"/teams?organization={oid}")[0]
         w.teams["Linux"] = admin.patch(f"/teams/{default['id']}", {"name": "Linux", "description": "Linux operations"})
-        for name, desc in (("Web", "Web platform and the shop"), ("Database", "PostgreSQL and backups")):
+        for name, desc in (
+            ("Windows", "Windows servers and Active Directory"),
+            ("Web", "Web platform and the shop"),
+            ("Database", "PostgreSQL and backups"),
+        ):
             w.teams[name] = self.made(
                 "teams", admin.post("/teams", {"organization_id": oid, "name": name, "description": desc})
             )
@@ -521,8 +719,8 @@ class Showcase:
                 "gateways",
                 admin.post("/gateways", {"organization_id": oid, "name": f"{site}-gateway", "address": address}),
             )
-        self.gateways = gateways
         self.mark("admin")
+        self.environments()
 
         # The Linux team: its credentials, the inventories and the NetBox source.
         self.now += timedelta(hours=1, minutes=10)
@@ -536,7 +734,8 @@ class Showcase:
                     "team_id": linux,
                     "name": "linux-automation",
                     "username": "ansible",
-                    "ssh_private_key": ssh_key("ansible@acme"),
+                    "ssh_private_key": ssh_key("ansible@acme", "not-a-real-passphrase"),
+                    "ssh_key_passphrase": "not-a-real-passphrase",
                     "become_password": "not-a-real-one",
                 },
             ),
@@ -555,47 +754,61 @@ class Showcase:
             ),
         )
         anna.patch(f"/teams/{linux}", {"default_credential_id": w.creds["linux"]["id"]})
-        for inv, desc in (
-            ("Production", "Every production server, from NetBox"),
-            ("Staging", "The shop's staging servers"),
+        sarah = self.as_("sarah.klein")
+        for inv, c, desc in (
+            ("Production", admin, "Every production server, from NetBox"),
+            ("Staging", admin, "The shop's staging servers"),
+            ("Windows", sarah, "Every Windows server, from NetBox"),
         ):
+            owner = {"organization_id": oid} if c is admin else {"team_id": w.teams["Windows"]["id"]}
             w.inventories[inv] = self.made(
-                "inventories",
-                admin.post(
-                    "/inventories",
-                    {
-                        "organization_id": oid,
-                        "name": inv,
-                        "description": desc,
-                    },
-                ),
+                "inventories", c.post("/inventories", {**owner, "name": inv, "description": desc})
             )
+            self.mark("admin" if c is admin else "sarah.klein")
         stg = w.inventories["Staging"]["id"]
         for name, (address, _groups) in STAGING.items():
             admin.post(f"/inventories/{stg}/hosts", {"name": name, "address": address})
         for group in ("web", "app", "db"):
             hosts = [h for h, (_a, gs) in STAGING.items() if group in gs]
             admin.post(f"/inventories/{stg}/groups", {"name": group, "hosts": hosts})
-        w.sources["NetBox"] = admin.post(
-            f"/inventories/{w.inventories['Production']['id']}/sources",
-            {
-                "name": "NetBox",
-                "kind": "netbox",
-                "credential_ids": [w.creds["NetBox"]["id"]],
-                "options": {"group_by": ["device_roles", "sites"], "group_names_raw": True},
-            },
-        )
-        self.mark("admin")
-        self.netbox_sync(admin, first=True)
-        for site, gw in gateways.items():
-            g = self.group("Production", site)
-            admin.patch(f"/inventories/{w.inventories['Production']['id']}/groups/{g['id']}", {"gateway_id": gw["id"]})
-        self.mark("admin")
+        options = {"group_by": ["device_roles", "sites"], "group_names_raw": True}
+        for inv, user, more in (
+            ("Production", "admin", {"query_filters": [{"platform": "rocky-linux-9"}]}),
+            (
+                "Windows",
+                "sarah.klein",
+                {
+                    "group_by": ["device_roles", "sites", "tags"],
+                    "query_filters": [{"platform": "windows-server-2025"}],
+                    "ansible_host_dns_name": True,  # Kerberos needs the names
+                },
+            ),
+        ):
+            c = self.as_(user)
+            w.sources[inv] = c.post(
+                f"/inventories/{w.inventories[inv]['id']}/sources",
+                {
+                    "name": "NetBox",
+                    "kind": "netbox",
+                    "credential_ids": [w.creds["NetBox"]["id"]],
+                    "options": {**options, **more},
+                },
+            )
+            self.mark(user)
+            self.netbox_sync(c, inv)
+            for site, gw in gateways.items():
+                g = self.group(inv, site)
+                c.patch(f"/inventories/{w.inventories[inv]['id']}/groups/{g['id']}", {"gateway_id": gw["id"]})
+            self.mark(user)
+            self.now += timedelta(minutes=4)
+        self.windows_credentials()
+        self.now += timedelta(minutes=15)
+        self.library_setup()
 
         # Projects, synced once.
         self.now += timedelta(minutes=40)
         for pname, (team, desc, *_x) in PROJECTS.items():
-            owner = {"Linux": "anna.berger", "Web": "lena.fischer", "Database": "david.huber"}[team]
+            owner = TEAM_ADMINS[team]
             c = self.as_(owner)
             p = self.made(
                 "projects",
@@ -624,10 +837,328 @@ class Showcase:
         self.templates_linux()
         self.now = self.now.replace(hour=13, minute=5)
         self.templates_web()
-        self.now += timedelta(minutes=50)
+        self.now += timedelta(minutes=30)
+        self.templates_windows()
+        self.now += timedelta(minutes=20)
         self.templates_db()
         self.now += timedelta(minutes=35)
         self.schedules_and_notifiers()
+
+    def environments(self) -> None:
+        """The organization's default execution environment and the Windows team's, with a worker's inspection."""
+        admin, oid = self.as_("admin"), self.w.org["id"]
+        registry = admin.post(
+            "/credentials",
+            {
+                "organization_id": oid,
+                "name": "Acme registry",
+                "kind": "registry",
+                "url": f"https://registry.{DOMAIN}",
+                "username": "glodrik",
+                "password": "not-a-real-token",
+            },
+        )
+        self.w.creds["registry"] = self.made("credentials", registry)
+        common = {"ansible.posix": "2.2.2", "ansible.utils": "6.1.1", "community.general": "14.1.0"}
+        for name, team, image, description, collections in (
+            (
+                "acme-ee",
+                None,
+                "ee/acme:2026.12",
+                "What every team's playbooks run in",
+                {**common, "community.crypto": "3.6.0", "community.postgresql": "5.1.3"},
+            ),
+            (
+                "windows-ee",
+                "Windows",
+                "ee/windows:2026.12",
+                "With pypsrp and the Windows collections",
+                {**common, "ansible.windows": "3.9.2", "community.windows": "3.3.0", "microsoft.ad": "1.12.1"},
+            ),
+        ):
+            owner = {"team_id": self.w.teams[team]["id"]} if team else {"organization_id": oid}
+            ee = admin.post(
+                "/execution-environments",
+                {
+                    **owner,
+                    "name": name,
+                    "description": description,
+                    "image": f"registry.{DOMAIN}/{image}",
+                    "registry_credential_id": registry["id"],
+                },
+            )
+            self.w.ees[name] = self.made("execution_environments", ee)
+            self.heartbeat()  # the worker takes the inspection
+            found = {
+                "digest": "sha256:" + hashlib.sha256(image.encode()).hexdigest(),
+                "python": "3.14.2",
+                "ansible_core": "2.20.1",
+                "ansible_runner": "2.4.2",
+                "collections": [{"name": n, "version": v} for n, v in sorted(collections.items())],
+                "tools": dict.fromkeys(("ansible-runner", "ssh", "setsid", "sshpass", "git"), True),
+                "os": "Red Hat Universal Base Image 10",
+            }
+            Client(self.http, self.settings.worker_token).call(
+                "PUT", f"/internal/execution-environments/{ee['id']}/inspection", {"status": "ok", "inspection": found}
+            )
+            target = f"/teams/{self.w.teams[team]['id']}" if team else f"/organizations/{oid}"
+            admin.patch(target, {"default_execution_environment_id": ee["id"]})
+        self.mark("admin")
+
+    def windows_credentials(self) -> None:
+        """The Windows team's logins: Kerberos for its servers, another account for the domain controllers, and SSH
+        for the file servers."""
+        w, c = self.w, self.as_("sarah.klein")
+        team = w.teams["Windows"]["id"]
+        kerberos = {
+            "type": "psrp",
+            "protocol": "https",
+            "auth": "kerberos",
+            "domain_controllers": [f"dc-01.{DOMAIN}", f"dc-02.{DOMAIN}"],
+        }
+        ca = ca_certificate("Acme Issuing CA")
+        for key, name, login in (
+            (
+                "windows",
+                "windows-automation",
+                {"username": f"ansible@{DOMAIN}", "password": "not-a-real-one", "connection": kerberos},
+            ),
+            (
+                "domain",
+                "domain-controllers",
+                {"username": f"ansible-t0@{DOMAIN}", "password": "not-a-real-one", "connection": kerberos},
+            ),
+            (
+                "windows-ssh",
+                "file-servers-ssh",
+                {
+                    "username": "ACME\\ansible",
+                    "ssh_private_key": ssh_key("ansible@acme-windows"),
+                    "connection": {"type": "ssh", "shell_type": "powershell"},
+                },
+            ),
+        ):
+            certificates = {"certificates": ca} if login["connection"]["type"] == "psrp" else {}
+            body = {"team_id": team, "name": name, "platform": "windows", **login, **certificates}
+            w.creds[key] = self.made("credentials", c.post("/credentials", body))
+            self.now += timedelta(minutes=2)
+        c.patch(f"/teams/{team}", {"default_credential_id": w.creds["windows"]["id"]})
+        for group, key in (("domain-controller", "domain"), ("fileserver", "windows-ssh")):
+            g = self.group("Windows", group)
+            c.patch(
+                f"/inventories/{w.inventories['Windows']['id']}/groups/{g['id']}",
+                {"credential_id": w.creds[key]["id"]},
+            )
+        self.mark("sarah.klein")
+
+    # --- the Library ---
+
+    def library_setup(self) -> None:
+        """Namespaces with their icons, the remote sources with their first syncs, and what the teams publish first."""
+        w, oid = self.w, self.w.org["id"]
+        for name, user, team, description in (
+            ("acme", "admin", None, "For every team: the CMDB, maintenance windows and change tickets"),
+            ("acme_linux", "anna.berger", "Linux", "Baseline and roles for Linux servers"),
+            ("acme_windows", "sarah.klein", "Windows", "Baseline, updates and roles for Windows servers"),
+            ("acme_shop", "lena.fischer", "Web", "Releases of the Acme shop"),
+            ("acme_db", "david.huber", "Database", "Roles for PostgreSQL"),
+        ):
+            c = self.as_(user)
+            body = {
+                "name": name,
+                "description": description,
+                "links": [
+                    {"name": "Repositories", "url": GIT},
+                    {"name": "Wiki", "url": f"https://wiki.{DOMAIN}/automation/{name.replace('_', '-')}"},
+                ],
+                **({"team_id": w.teams[team]["id"]} if team else {"organization_id": oid}),
+            }
+            ns = self.made("library_namespaces", c.post("/namespaces", body))
+            w.namespaces[name] = ns
+            c.send("PUT", f"/namespaces/{ns['id']}/avatar", library.ICONS[name])
+            self.mark(user)
+            self.now += timedelta(minutes=2)
+        # The Linux team's roles are for the others too.
+        for team in ("Web", "Database"):
+            self.as_("anna.berger").post(
+                "/grants",
+                {
+                    "role": "use",
+                    "scope_type": "namespace",
+                    "scope_id": w.namespaces["acme_linux"]["id"],
+                    "grantee_team_id": w.teams[team]["id"],
+                },
+            )
+        self.mark("anna.berger")
+
+        admin = self.as_("admin")
+        w.creds["hub"] = self.made(
+            "credentials",
+            admin.post(
+                "/credentials",
+                {
+                    "organization_id": oid,
+                    "name": "Automation Hub",
+                    "kind": "galaxy",
+                    "url": f"https://hub.{DOMAIN}/api/galaxy/content/published/",
+                    "password": "not-a-real-token",
+                },
+            ),
+        )
+        david = self.as_("david.huber")
+        for name, c, body in (
+            (
+                "Automation Hub",
+                admin,
+                {
+                    "organization_id": oid,
+                    "description": "Certified collections",
+                    "credential_id": w.creds["hub"]["id"],
+                    "collections": [{"name": n} for n in SYNCED["Automation Hub"]],
+                    "latest_count": 3,
+                },
+            ),
+            (
+                "Ansible Galaxy",
+                admin,
+                {
+                    "organization_id": oid,
+                    "description": "Community collections, the last three versions",
+                    "url": "https://galaxy.ansible.com/",
+                    "collections": [
+                        {"name": "community.crypto"},
+                        {"name": "community.general", "version": ">=14.0.0"},
+                        {"name": "community.postgresql"},
+                        {"name": "community.windows"},
+                    ],
+                    "latest_count": 3,
+                    "ansible_version": "2.20",
+                },
+            ),
+            (
+                "Database roles",
+                david,
+                {
+                    "team_id": w.teams["Database"]["id"],
+                    "description": "Every tag of the team's repository",
+                    "kind": "git",
+                    "url": f"{GIT}/database-roles.git",
+                    "credential_id": w.creds["GitLab"]["id"],
+                    "roles": [{"name": "acme_db"}],
+                },
+            ),
+        ):
+            src = self.made("library_remote_sources", c.post("/remote-sources", {"name": name, **body}))
+            w.remotes[name] = src
+            self.mark("admin" if c is admin else "david.huber")
+            self.library_sync(name, c)
+            self.now += timedelta(minutes=4)
+        for entry in PUBLISHED[0]:
+            self.publish(*entry)
+            self.now += timedelta(minutes=2)
+        legacy = next(c for c in admin.get("/collections") if c["name"] == "legacy_monitoring")
+        admin.patch(f"/collections/{legacy['id']}", {"deprecated": True})
+        self.mark("admin")
+
+    def token(self, user: str) -> str:
+        """The user's personal API token, for ansible-galaxy."""
+        if user not in self.w.tokens:
+            made = self.as_(user).post("/me/tokens", {"name": "ansible-galaxy in GitLab CI"})
+            self.created[("api_tokens", made["id"])] = self.now
+            self.w.tokens[user] = made["token"]
+            self.mark(user)
+        return self.w.tokens[user]
+
+    def publish(self, user: str, how: str, name: str, version: str) -> None:
+        """A version comes into the Library, and its import runs."""
+        v = self.content[(name, version)]
+        ns, short = name.split(".")
+        at = f"/namespaces/{self.w.namespaces[ns]['id']}"
+        if v.kind == "role":
+            made = self.as_(user).send("POST", f"{at}/roles", v.data, "application/gzip", name=short, version=version)
+            job_id = made["import_job_id"]
+        elif how == "upload":
+            job_id = self.as_(user).send("POST", f"{at}/upload", v.data, "application/gzip")["import_job_id"]
+        else:
+            boundary = "glodrik-showcase"
+            part = f"--{boundary}\r\nContent-Disposition: form-data; name="
+            form = (
+                f'{part}"sha256"\r\n\r\n{v.sha256}\r\n{part}"file"; filename="{ns}-{short}-{version}.tar.gz"\r\n'
+                "Content-Type: application/octet-stream\r\n\r\n"
+            ).encode()
+            made = Client(self.http, self.token(user)).send(
+                "POST",
+                f"/library/{self.w.org['name']}/api/v3/artifacts/collections/",
+                form + v.data + f"\r\n--{boundary}--\r\n".encode(),
+                f"multipart/form-data; boundary={boundary}",
+            )
+            job_id = made["task"].rstrip("/").rsplit("/", 1)[1]
+        self.job_times[job_id] = {"created_at": self.now}
+        started = self.now + timedelta(seconds=self.rng.uniform(1, 3))
+        self.take(job_id, started)
+        ok = v.result["ok"]
+        events, finished = library_events(self.rng, job_id, started, [("Import", v.log)], v.result.get("error"))
+        self.finish(
+            job_id, events, finished, status="successful" if ok else "failed", rc=0 if ok else 2, library=v.result
+        )
+        if ok:
+            self.w.library[name] = version
+        self.mark(user)
+
+    def library_sync(self, name: str, c: Client | None = None, job_id: str | None = None) -> None:
+        """A remote source's sync brings the versions that are out by now and not here yet."""
+        src = self.w.remotes[name]
+        if job_id is None:
+            job_id = (c or self.as_("admin")).post(f"/remote-sources/{src['id']}/sync", {})["id"]
+        self.job_times[job_id] = {"created_at": self.now}
+        started = self.now + timedelta(seconds=self.rng.uniform(1, 4))
+        self.take(job_id, started)
+        worker = Client(self.http, self.settings.worker_token)
+        git, day = src["kind"] == "git", (self.now - self.start).days
+        first = name not in self.synced_sources
+        new: list[library.Imported] = []
+        listed = [] if git else [f"Galaxy API at {src['server_url']}"]
+        for what, days in SYNCED[name].items():
+            versions = [v for v in self.content.values() if v.name == what]
+            fresh = [v for v, d in zip(versions, days, strict=True) if d <= day and v.version not in self.here[what]]
+            self.here[what] |= {v.version for v in fresh}
+            new += fresh
+            listed.append(f"{what}: {len(self.here[what])} versions match, {len(fresh)} new")
+            listed += [f"  {v.version}: new" for v in fresh]
+        listed.append(f"{len(new)} new versions, 0 no longer picked")
+        for v in new:
+            worker.send("PUT", f"/internal/jobs/{job_id}/library-artifacts/{v.sha256}", v.data)
+            entry = {
+                "kind": v.kind,
+                "name": v.name,
+                "version": v.version,
+                "sha256": v.sha256,
+                "size": len(v.data),
+                "manifest": v.manifest,
+                "import": v.result,
+            }
+            worker.post(f"/internal/jobs/{job_id}/library-versions", {"versions": [entry]})
+            self.w.library[v.name] = v.version
+        avatars = []
+        if first and not git:
+            for ns in sorted({v.name.split(".")[0] for v in new}):
+                icon = library.ICONS[ns]
+                sha256 = hashlib.sha256(icon).hexdigest()
+                worker.send("PUT", f"/internal/jobs/{job_id}/library-artifacts/{sha256}", icon)
+                avatars.append({"namespace": ns, "sha256": sha256, "size": len(icon)})
+        steps = [("Download from the remote source", listed)]
+        if new:
+            steps.append(("Import", [line for v in new for line in v.log]))
+        events, finished = library_events(self.rng, job_id, started, steps, None)
+        self.finish(
+            job_id,
+            events,
+            finished,
+            status="successful",
+            rc=0,
+            library={"versions": [], "remove": [], "avatars": avatars, "warnings": []},
+        )
+        self.synced_sources.add(name)
 
     def group(self, inventory: str, name: str) -> dict:
         groups = self.as_("admin").get(f"/inventories/{self.w.inventories[inventory]['id']}/groups")
@@ -645,8 +1176,7 @@ class Showcase:
             "playbook": playbook,
             "limit": extra.pop("limit", "all"),
             "inventory_id": self.w.inventories[inventory]["id"],
-            "execution_environment_id": extra.pop("ee", self.w.ees["management"]["id"]),
-            **extra,
+            **extra,  # without an execution environment: the team's default, else the organization's
         }
         t = self.made("templates", c.post("/templates", body))
         self.w.templates[name] = t
@@ -670,6 +1200,7 @@ class Showcase:
             "baseline.yml",
             "Production",
             description="sshd, chrony, packages and the motd on every server",
+            prompts=["limit", "execution_environment"],
             vault_credential_ids=[self.w.creds["vault"]["id"]],
         )
         reboot_survey = survey(
@@ -726,7 +1257,94 @@ class Showcase:
                 "default": "present",
             },
         )
-        self.template(u, "Linux", "Manage users", "linux-baseline", "users.yml", "Production", **users_survey)
+        self.template(
+            u,
+            "Linux",
+            "Manage users",
+            "linux-baseline",
+            "users.yml",
+            "Production",
+            description="Accounts on Linux servers, production or staging",
+            prompts=["inventory", "credential", "limit"],
+            **users_survey,
+        )
+
+    def templates_windows(self) -> None:
+        u, project, inventory = "sarah.klein", "windows-servers", "Windows"
+        updates, services = self.folder(u, "Windows", "Updates"), self.folder(u, "Windows", "Services")
+        self.template(
+            u,
+            "Windows",
+            "Windows baseline",
+            project,
+            "baseline.yml",
+            inventory,
+            description="Security policy, Defender, event logs and time on every Windows server",
+            prompts=["limit"],
+        )
+        restart = survey(
+            {
+                "variable": "updates_reboot",
+                "label": "Restart if needed?",
+                "type": "choice",
+                "choices": ["yes", "no"],
+                "default": "yes",
+                "required": True,
+            }
+        )
+        self.template(
+            u,
+            "Windows",
+            "Windows updates",
+            project,
+            "updates.yml",
+            inventory,
+            folder=updates,
+            description="Security and critical updates, ring by ring",
+            prompts=["limit", "extra_vars"],
+            timeout_seconds=14400,
+            **restart,
+        )
+        version = survey(
+            {"variable": "intranet_version", "label": "Release", "type": "text", "required": True, "default": "7.2.0"}
+        )
+        self.template(
+            u,
+            "Windows",
+            "Deploy intranet",
+            project,
+            "intranet.yml",
+            inventory,
+            folder=services,
+            limit="iis",
+            description="The intranet on IIS",
+            prompts=["limit"],
+            **version,
+        )
+        colleague = survey(
+            {"variable": "full_name", "label": "Name", "type": "text", "required": True},
+            {"variable": "login", "label": "Login", "type": "text", "required": True},
+            {
+                "variable": "department",
+                "label": "Department",
+                "type": "choice",
+                "choices": ["Sales", "Finance", "Logistics", "IT"],
+                "default": "Sales",
+            },
+        )
+        self.template(
+            u,
+            "Windows",
+            "Onboard a colleague",
+            project,
+            "onboarding.yml",
+            inventory,
+            folder=services,
+            limit="dc-01",
+            description="Account, groups and home directory in Active Directory",
+            **colleague,
+        )
+        self.template(u, "Windows", "SQL Server backup", project, "sql-backup.yml", inventory, limit="mssql")
 
     def templates_web(self) -> None:
         # The Linux team lets the Web team log in with its credential.
@@ -755,6 +1373,7 @@ class Showcase:
             "Staging",
             folder=shop,
             **version,
+            allow_simultaneous=True,
             credential_id=self.w.creds["linux"]["id"],
         )
         self.template(
@@ -853,6 +1472,25 @@ class Showcase:
                 "Smoke test",
                 {"frequency": "hours", "interval": 2, "start": start + "00:30"},
             ),
+            (
+                "Windows baseline",
+                "sarah.klein",
+                "Windows baseline",
+                {"frequency": "hours", "interval": 6, "start": start + "00:45"},
+            ),
+            (
+                "Windows updates, ring 1",
+                "sarah.klein",
+                "Windows updates",
+                {"frequency": "weeks", "weekdays": ["tue"], "start": start + "21:00"},
+            ),
+            (
+                "Windows updates, ring 2",
+                "sarah.klein",
+                "Windows updates",
+                {"frequency": "weeks", "weekdays": ["thu"], "start": start + "21:00"},
+            ),
+            ("SQL Server backup", "sarah.klein", "SQL Server backup", {"frequency": "days", "start": start + "02:15"}),
             ("Nightly backup", "david.huber", "PostgreSQL backup", {"frequency": "days", "start": start + "01:30"}),
             (
                 "Sunday maintenance",
@@ -870,21 +1508,45 @@ class Showcase:
                     "timezone": TZ,
                     "rule": rule,
                     **({"survey": {"reboot": "yes"}} if "Patch" in template else {}),
+                    **(
+                        {"survey": {"updates_reboot": "yes"}, "limit": name.split(", ")[1].replace(" ", "")}
+                        if template == "Windows updates"
+                        else {}
+                    ),
                 },
             )
             w.schedules[name] = self.made("schedules", s)
             self.mark(user)
             self.now += timedelta(minutes=2)
-        s = admin.post(
-            "/schedules",
-            {
-                "name": "NetBox every 6 hours",
-                "inventory_source_id": w.sources["NetBox"]["id"],
-                "timezone": TZ,
-                "rule": {"frequency": "hours", "interval": 6, "start": start + "00:05"},
-            },
-        )
-        w.schedules["NetBox every 6 hours"] = self.made("schedules", s)
+        for name, target, rule in (
+            (
+                "NetBox every 6 hours",
+                {"inventory_source_id": w.sources["Production"]["id"]},
+                {"frequency": "hours", "interval": 6, "start": start + "00:05"},
+            ),
+            (
+                "NetBox every 6 hours (Windows)",
+                {"inventory_source_id": w.sources["Windows"]["id"]},
+                {"frequency": "hours", "interval": 6, "start": start + "00:08"},
+            ),
+            (
+                "Library: Automation Hub",
+                {"remote_source_id": w.remotes["Automation Hub"]["id"]},
+                {"frequency": "days", "start": start + "04:00"},
+            ),
+            (
+                "Library: Ansible Galaxy",
+                {"remote_source_id": w.remotes["Ansible Galaxy"]["id"]},
+                {"frequency": "days", "start": start + "04:10"},
+            ),
+            (
+                "Library: database roles",
+                {"remote_source_id": w.remotes["Database roles"]["id"]},
+                {"frequency": "days", "start": start + "04:20"},
+            ),
+        ):
+            s = admin.post("/schedules", {"name": name, **target, "timezone": TZ, "rule": rule})
+            w.schedules[name] = self.made("schedules", s)
         oid = w.org["id"]
         slack = self.made(
             "notifiers",
@@ -967,20 +1629,27 @@ class Showcase:
         jid = job["id"]
         self.job_times.setdefault(jid, {})["created_at"] = self.now
         started = self.now + timedelta(seconds=self.rng.uniform(1.5, 6))
-        events, finished, failed = Playbook(self.rng, playbook, hosts, fate, jid).run(started)
+        name = next(PROJECTS[p][2][playbook][0] for p, o in self.w.projects.items() if o["id"] == job["project_id"])
+        events, finished, failed = Playbook(self.rng, playbook, name, hosts, fate, jid).run(started)
         self.take(jid, started)
         status = "failed" if failed else "successful"
         self.finish(jid, events, finished, status=status, rc=2 if failed else 0, scope=sorted(hosts))
 
     def launch(
-        self, user: str, template: str, fate: dict | None = None, limit: str | None = None, survey: dict | None = None
+        self,
+        user: str,
+        template: str,
+        fate: dict | None = None,
+        limit: str | None = None,
+        survey: dict | None = None,
+        **choices,
     ) -> None:
         t = self.w.templates[template]
-        body = {"limit": limit} if limit else {}
+        body = {**choices, **({"limit": limit} if limit else {})}
         if survey:
             body["survey"] = survey
         job = self.as_(user).post(f"/templates/{t['id']}/launch", body)
-        self.run_job(job, self.hosts_of(t, limit), t["playbook"], fate or {})
+        self.run_job(job, self.hosts_of(job), t["playbook"], fate or {})
 
     def scheduled(self, name: str, fate: dict | None = None) -> None:
         from sqlalchemy import select
@@ -997,16 +1666,22 @@ class Showcase:
             if job is None:
                 return
             jid, kind, template_id = str(job.id), job.kind, job.template_id
+            source = next((n for n, x in self.w.sources.items() if x["id"] == str(job.inventory_source_id)), "")
+            remote = next((n for n, x in self.w.remotes.items() if x["id"] == str(job.library_remote_source_id)), "")
         if kind == "inventory_sync":
-            self.netbox_sync(None, job_id=jid)
+            self.netbox_sync(None, source, job_id=jid)
+            return
+        if kind == "library_sync":
+            self.library_sync(remote, job_id=jid)
             return
         t = next(t for t in self.w.templates.values() if t["id"] == str(template_id))
-        self.run_job({"id": jid}, self.hosts_of(t, None), t["playbook"], fate or {})
+        started = self.clients["admin"].get(f"/jobs/{jid}")
+        self.run_job(started, self.hosts_of(started), t["playbook"], fate or {})
 
-    def hosts_of(self, t: dict, limit: str | None) -> list[str]:
-        inv = next(n for n, i in self.w.inventories.items() if i["id"] == t["inventory_id"])
+    def hosts_of(self, job: dict) -> list[str]:
+        inv = next(n for n, i in self.w.inventories.items() if i["id"] == job["inventory_id"])
         hosts = self.hosts(inv)
-        pattern = limit or t["limit"]
+        pattern = job["limit"]
         if pattern == "all":
             return sorted(hosts)
         wanted = set()
@@ -1018,6 +1693,8 @@ class Showcase:
         """The inventory's hosts now, with their groups."""
         if inventory == "Staging":
             return {h: set(gs) for h, (_a, gs) in STAGING.items()}
+        if inventory == "Windows":
+            return {h: {role, site, ring} for h, (_a, role, site, ring) in WINDOWS.items()}
         return {h: {role, site} for h, (_a, role, site) in self.production().items()}
 
     def production(self) -> dict:
@@ -1058,7 +1735,7 @@ class Showcase:
         if failed:
             self.finish(jid, events, finished, status="failed", rc=2, error=failed)
             return
-        _team, _desc, books, roles, collections = PROJECTS[pname]
+        _team, _desc, books, roles, collections, library_roles = PROJECTS[pname]
         catalog = {
             "playbooks": [
                 {
@@ -1069,15 +1746,21 @@ class Showcase:
                 }
                 for path, (name, hosts, tags) in books.items()
             ],
-            "roles": [{"name": r, "path": f"roles/{r}", "source": "repository"} for r in roles],
+            "roles": [
+                *({"name": r, "path": f"roles/{r}", "source": "repository"} for r in roles),
+                *(
+                    {"name": r, "path": f"roles/{r}", "source": "requirements", "version": self.w.library[r]}
+                    for r in library_roles
+                ),
+            ],
             "collections": [
                 {
                     "name": n,
                     "path": f"collections/ansible_collections/{n.replace('.', '/')}",
                     "source": "requirements",
-                    "version": v,
+                    "version": self.w.library[n],
                 }
-                for n, v in collections
+                for n in collections
             ],
         }
         self.finish(
@@ -1092,19 +1775,20 @@ class Showcase:
             catalog=catalog,
         )
 
-    def netbox_sync(self, c: Client | None, first: bool = False, job_id: str | None = None) -> None:
-        src = self.w.sources["NetBox"]
-        inv = self.w.inventories["Production"]["id"]
+    def netbox_sync(self, c: Client | None, inventory_name: str, job_id: str | None = None) -> None:
+        src = self.w.sources[inventory_name]
+        inv = self.w.inventories[inventory_name]["id"]
         if job_id is None:
             job_id = (c or self.as_("admin")).post(f"/inventories/{inv}/sources/{src['id']}/sync", {})["id"]
         self.job_times[job_id] = {"created_at": self.now}
         started = self.now + timedelta(seconds=self.rng.uniform(1, 4))
         self.take(job_id, started)
-        hosts = self.production()
+        windows = inventory_name == "Windows"
+        hosts = WINDOWS if windows else {h: (*of, None) for h, of in self.production().items()}
         groups: dict[str, list[str]] = {}
-        for h, (_a, role, site) in hosts.items():
-            groups.setdefault(role, []).append(h)
-            groups.setdefault(site, []).append(h)
+        for h, (_a, *names) in hosts.items():
+            for group in filter(None, names):
+                groups.setdefault(group, []).append(h)
         inventory = {
             "_meta": {
                 "hostvars": {
@@ -1112,12 +1796,12 @@ class Showcase:
                         "ansible_host": a,
                         "device_roles": [role],
                         "sites": [site],
-                        "platforms": ["rocky-linux-9"],
+                        "platforms": ["windows-server-2025" if windows else "rocky-linux-9"],
                         "status": {"label": "Active", "value": "active"},
-                        "tags": ["managed"],
-                        "custom_fields": {"backup": role == "db", "owner": "it-ops"},
+                        "tags": [ring or "managed"],
+                        "custom_fields": {"backup": role in ("db", "mssql"), "owner": "it-ops"},
                     }
-                    for h, (a, role, site) in hosts.items()
+                    for h, (a, role, site, ring) in hosts.items()
                 }
             },
             "all": {"children": ["ungrouped", *sorted(groups)]},
@@ -1141,12 +1825,37 @@ class Showcase:
                     lambda: self.scheduled("Nightly baseline", self.fate(0.04)),
                 )
                 self.at(day + timedelta(hours=h - 1, minutes=5), lambda: self.scheduled("NetBox every 6 hours"))
+                self.at(
+                    day + timedelta(hours=h - 1, minutes=8), lambda: self.scheduled("NetBox every 6 hours (Windows)")
+                )
+                self.at(
+                    day + timedelta(hours=h - 1, minutes=45),
+                    lambda: self.scheduled("Windows baseline", self.fate(0.015, defender=0.06)),
+                )
             for h in range(0, 24, 2):
                 self.at(
                     day + timedelta(hours=h - 1, minutes=30),
                     lambda: self.scheduled("Smoke test", self.fate(0.03, smoke=0.03)),
                 )
             self.at(day + timedelta(minutes=30), lambda: self.scheduled("Nightly backup", self.fate(0.0, backup=0.07)))
+            self.at(day + timedelta(hours=1, minutes=15), lambda: self.scheduled("SQL Server backup", self.fate(0.0)))
+            for minute, name in (
+                (0, "Library: Automation Hub"),
+                (10, "Library: Ansible Galaxy"),
+                (20, "Library: database roles"),
+            ):
+                self.at(day + timedelta(hours=3, minutes=minute), lambda n=name: self.scheduled(n))
+            for entry in PUBLISHED.get(d, []) if d else []:
+                # A fixed time, so the day's other work keeps its own.
+                self.at(day + timedelta(hours=10, minutes=25), lambda e=entry: self.publish(*e))
+            if weekday in (1, 3):
+                name = "Windows updates, ring 1" if weekday == 1 else "Windows updates, ring 2"
+                self.at(
+                    day + timedelta(hours=20),
+                    lambda n=name, d=d: self.scheduled(
+                        n, self.fate(0.0, reboot=0.9, updates=n.endswith("2") and d < 7)
+                    ),
+                )
             if weekday < 5:
                 self.at(
                     day + timedelta(hours=5), lambda: self.scheduled("CIS audit on workdays", self.fate(0.02, cis=True))
@@ -1192,12 +1901,37 @@ class Showcase:
                         "Manage users",
                         self.fate(0.0),
                         survey={"username": rng.choice(["k.meier", "s.wolf", "p.lang", "r.haas"]), "state": "present"},
+                        **({"inventory_id": self.w.inventories["Staging"]["id"]} if rng.random() < 0.4 else {}),
+                    ),
+                )
+            if rng.random() < 0.5:
+                person = rng.choice(PEOPLE)
+                self.at(
+                    day + timedelta(hours=rng.uniform(8, 15)),
+                    lambda who=person: self.launch(
+                        "paul.gruber",
+                        "Onboard a colleague",
+                        self.fate(0.0),
+                        survey=dict(zip(("full_name", "login", "department"), who, strict=True)),
+                    ),
+                )
+            if d % 3 == 1:
+                version = f"7.2.{d // 3}"
+                self.at(
+                    day + timedelta(hours=rng.uniform(9, 12)),
+                    lambda: self.push("windows-servers", "sarah.klein"),
+                )
+                self.at(
+                    day + timedelta(hours=rng.uniform(13, 16)),
+                    lambda v=version: self.launch(
+                        "paul.gruber", "Deploy intranet", self.fate(0.0), survey={"intranet_version": v}
                     ),
                 )
             if rng.random() < 0.25:
                 self.at(day + timedelta(hours=rng.uniform(9, 16)), lambda: self.push("db-ops", "david.huber"))
             self.at(day + timedelta(hours=rng.uniform(8, 9.5)), lambda: self.as_("marco.rossi"))
         # One-off stories.
+        self.at(day0 + timedelta(days=5, hours=10, minutes=52), self.story_windows_release)
         self.at(day0 + timedelta(days=2, hours=10, minutes=12), self.story_rollback)
         self.at(day0 + timedelta(days=3, hours=14, minutes=40), self.story_edit_patch)
         self.at(
@@ -1215,6 +1949,12 @@ class Showcase:
         self.as_(user)  # whoever pushed has signed in today
         self.project_sync(None, pname, trigger="webhook")
 
+    def story_windows_release(self) -> None:
+        """The version before it failed to import; this one is built properly. The project gets it right away."""
+        self.publish("sarah.klein", "publish", "acme_windows.server", "1.2.0")
+        self.now += timedelta(minutes=5)
+        self.push("windows-servers", "sarah.klein")
+
     def story_rollback(self) -> None:
         self.launch(
             "lena.fischer", "Deploy shop (production)", self.fate(0.0, health=1.0), survey={"shop_version": "4.18.2"}
@@ -1230,7 +1970,10 @@ class Showcase:
 
     def story_rotate(self) -> None:
         c = self.w.creds["linux"]
-        self.as_("anna.berger").patch(f"/credentials/{c['id']}", {"ssh_private_key": ssh_key("ansible@acme")})
+        self.as_("anna.berger").patch(
+            f"/credentials/{c['id']}",
+            {"ssh_private_key": ssh_key("ansible@acme", "not-a-real-passphrase")},
+        )
 
     def story_patch_production(self) -> None:
         self.launch("anna.berger", "Patch servers", self.fate(0.0, reboot=0.6), limit="vie1", survey={"reboot": "yes"})
@@ -1274,6 +2017,40 @@ class Showcase:
                     )
                 if "updated_at" in table.c and "created_at" in table.c:
                     s.execute(text(f"UPDATE {table.name} SET updated_at = created_at"))  # noqa: S608 - the models' tables
+            # The Library's versions came with their jobs, and a collection changes with its versions.
+            s.execute(
+                text(
+                    "UPDATE library_collection_versions v SET created_at = j.created_at, imported_at = j.finished_at"
+                    " FROM jobs j WHERE j.id = v.import_job_id"
+                )
+            )
+            s.execute(
+                text(
+                    "UPDATE library_collections c SET created_at = v.first, updated_at = v.last FROM"
+                    " (SELECT collection_id, min(created_at) AS first, max(imported_at) AS last"
+                    " FROM library_collection_versions GROUP BY collection_id) v WHERE v.collection_id = c.id"
+                )
+            )
+            s.execute(
+                text(
+                    "UPDATE library_namespaces n SET created_at = c.first, updated_at = c.first FROM (SELECT"
+                    " namespace_id, min(created_at) AS first FROM library_collections GROUP BY namespace_id) c"
+                    " WHERE c.namespace_id = n.id AND n.synced"
+                )
+            )
+            for remote in s.scalars(select(m.LibraryRemoteSource)):
+                remote.synced_at = s.scalar(select(m.Job.finished_at).where(m.Job.id == remote.sync_job_id))
+            s.execute(text("UPDATE api_tokens SET last_used_at = NULL WHERE last_used_at IS NOT NULL"))
+            s.execute(
+                text("UPDATE execution_environments SET inspected_at = created_at WHERE inspected_at IS NOT NULL")
+            )
+            # The built-in one's inspection is the dev worker's: it has the image.
+            s.execute(
+                text(
+                    "UPDATE execution_environments SET inspection_status = 'pending'"
+                    " WHERE inspection_status = 'running'"
+                )
+            )
             s.execute(text("UPDATE workers SET registered_at = :t, last_seen_at = now()"), {"t": self.start})
             for p in s.scalars(select(m.Project)):
                 last = s.scalar(
@@ -1354,7 +2131,8 @@ class Showcase:
 class Playbook:
     """The events of one run of a playbook (ansible-runner's, as the worker sends them)."""
 
-    def __init__(self, rng: random.Random, path: str, hosts: list[str], fate: dict, job_id: str) -> None:
+    def __init__(self, rng: random.Random, path: str, name: str, hosts: list[str], fate: dict, job_id: str) -> None:
+        self.name = name
         self.rng, self.path, self.hosts, self.fate, self.job_id = rng, path, hosts, fate, job_id
         self.events: list[dict] = []
         self.pb_uuid = str(uuid.uuid4())
@@ -1394,6 +2172,42 @@ class Playbook:
         if what == "kernel":
             msg = "Running kernel 5.14.0-611.13.1.el9_7.x86_64"
             return "ok", {"msg": msg}, ' => {\r\n    "msg": "' + msg + '"\r\n}'
+        if what == "build":
+            msg = "Windows Server 2025, build 26100.7462"
+            return "ok", {"msg": msg}, ' => {\r\n    "msg": "' + msg + '"\r\n}'
+        if what == "kbs":
+            updates = [{"kb": "KB5072033", "severity": "Critical"}, {"kb": "KB5071142", "severity": "Important"}]
+            return "ok", {"changed": False, "updates": updates}, ""
+        if what == "updates":
+            if run.get("updates_fail") == host:
+                return (
+                    "failed",
+                    {
+                        "changed": True,
+                        "failed_update_count": 1,
+                        "found_update_count": 2,
+                        "installed_update_count": 1,
+                        "reboot_required": True,
+                        "msg": "Failed to install one or more updates\n"
+                        "KB5072033: 0x80070070 (ERROR_DISK_FULL)\n"
+                        "Drive C: has 1.4 GB free, the update needs 8.2 GB",
+                    },
+                    "",
+                )
+            return "changed", {"changed": True, "found_update_count": 2, "installed_update_count": 2}, ""
+        if what == "defender":
+            if run.get("defender_fail") == host:
+                return (
+                    "failed",
+                    {
+                        "changed": False,
+                        "signature_age": 5,
+                        "msg": "The signatures are 5 days old, 3 are allowed\n"
+                        "Last try: 0x8024402c, the proxy's name couldn't be resolved",
+                    },
+                    "",
+                )
+            return "ok", {"changed": False, "signature_age": 0, "real_time_protection": True}, ""
         if what == "cis_ssh":
             if host in run["cis_hosts"]:
                 return (
@@ -1478,13 +2292,15 @@ class Playbook:
             else None,
             "health_fail": rng.random() < fate.get("health", 0),
             "smoke_fail": rng.random() < fate.get("smoke", 0),
+            "updates_fail": rng.choice(hosts) if hosts and fate.get("updates") else None,
+            "defender_fail": rng.choice(hosts) if hosts and rng.random() < fate.get("defender", 0) else None,
             "backup_fail": None,
             "primary": next((h for h in hosts if h.startswith("db")), None),
         }
         if run["primary"] and rng.random() < fate.get("backup", 0):
             run["backup_fail"] = run["primary"]
         down = {h for h in hosts if rng.random() < fate.get("unreachable", 0)}
-        name = PROJECT_BOOKS.get(self.path, self.path)
+        name = self.name
         t = start
         self.emit("playbook_on_start", t)
         play_uuid = str(uuid.uuid4())
@@ -1504,7 +2320,7 @@ class Playbook:
         }
         alive = list(hosts)
         line = 3
-        for task_name, action, (low, high), what in PLAYBOOKS[self.path]:
+        for task_name, action, (low, high), what in PLAYBOOKS[name]:
             if not alive:
                 break
             task_uuid = str(uuid.uuid4())
@@ -1538,6 +2354,11 @@ class Playbook:
                     msg = (
                         f"Failed to connect to the host via ssh: ssh: connect to host {h} port 22: Connection timed out"
                     )
+                    if h in WINDOWS:
+                        msg = (
+                            f"Failed to connect to the host via PSRP: HTTPSConnectionPool(host='{WINDOWS[h][0]}', "
+                            "port=5986): Max retries exceeded (connect timeout=30)"
+                        )
                     res = {"changed": False, "msg": msg, "unreachable": True}
                     self.emit(
                         "runner_on_unreachable",
@@ -1588,13 +2409,16 @@ class Playbook:
         return self.events, t + timedelta(seconds=rng.uniform(1, 3)), failed
 
 
-PROJECT_BOOKS = {
-    path: name for _p, (_t, _d, books, _r, _c) in PROJECTS.items() for path, (name, _h, _tags) in books.items()
-}
-
-
-def _local_play(rng, job_id: str, start: datetime, play: str, tasks: list[tuple[str, str]], failed: str | None = None):
-    """A sync's events: one play on localhost; tasks (name, ok/skipped), the last failing if failed."""
+def _local_play(
+    rng,
+    job_id: str,
+    start: datetime,
+    play: str,
+    tasks: list[tuple[str, str]] | list[tuple[str, str, list[str]]],
+    failed: str | None = None,
+):
+    """A sync's events: one play on localhost; tasks (name, ok/skipped, the lines a debug task shows), the last
+    failing if failed."""
     events: list[dict] = []
     pb_uuid, play_uuid = str(uuid.uuid4()), str(uuid.uuid4())
 
@@ -1617,7 +2441,7 @@ def _local_play(rng, job_id: str, start: datetime, play: str, tasks: list[tuple[
     emit("playbook_on_start", t)
     emit("playbook_on_play_start", t, banner("PLAY", play), name=play, play=play, play_uuid=play_uuid)
     c = {"ok": 0, "skipped": 0, "failed": 0}
-    for i, (name, status) in enumerate(tasks):
+    for i, (name, status, *shown) in enumerate(tasks):
         tu = str(uuid.uuid4())
         common = {"play": play, "play_uuid": play_uuid, "task": name, "task_uuid": tu, "host": "localhost"}
         emit(
@@ -1638,7 +2462,11 @@ def _local_play(rng, job_id: str, start: datetime, play: str, tasks: list[tuple[
             )
             c["failed"] += 1
         elif status == "ok":
-            emit("runner_on_ok", e, "ok: [localhost]", res={"changed": False}, **common, **timing)
+            text, res = "ok: [localhost]", {"changed": False}
+            if shown:
+                res = {"changed": False, "msg": shown[0]}
+                text += " => " + json.dumps({"msg": shown[0]}, indent=4).replace("\n", "\r\n")
+            emit("runner_on_ok", e, text, res=res, **common, **timing)
             c["ok"] += 1
         else:
             emit("runner_on_skipped", e, "skipping: [localhost]", res={"changed": False}, **common, **timing)
@@ -1678,6 +2506,19 @@ def sync_events(rng, job_id: str, start: datetime, rev: str, failed: str | None)
         ("Report the commit", "ok"),
     ]
     return _local_play(rng, job_id, start, "Sync project", tasks)
+
+
+def library_events(rng, job_id: str, start: datetime, steps: list[tuple[str, list[str]]], failed: str | None):
+    """The worker's library.yml: what a download or import printed, and the import's failure."""
+    tasks: list = [
+        ("Find the EE's certificate authorities", "skipped"),
+        ("Add the source's certificate authorities", "skipped"),
+        ("Unlock the SSH key", "skipped"),
+    ]
+    for name, lines in steps:
+        tasks += [(name, "ok"), ("Import log", "ok", lines)]
+    tasks.append(("Check the import", "ok" if failed else "skipped"))
+    return _local_play(rng, job_id, start, "Library", tasks, failed)
 
 
 def inventory_sync_events(rng, job_id: str, start: datetime, _hosts: int):
