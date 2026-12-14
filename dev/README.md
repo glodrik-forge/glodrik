@@ -43,8 +43,9 @@ the version pinned in [`api/Containerfile`](../api/Containerfile).
 
 ## :test_tube: Test data
 
-`dev/showcase.py` fills the dev instance with a fictional organization's teams, projects, inventories, surveys,
-and job history. **It replaces all data in the dev instance.** It asks for confirmation by default. Run
+`dev/showcase.py` fills the dev instance with a fictional organization's teams, projects, Linux and Windows
+inventories, surveys, Library, and job history. The Library's collections and roles are in
+`dev/showcase_library.py`. **It replaces all data in the dev instance.** It asks for confirmation by default. Run
 `dev/showcase.py --help` for the available options.
 
 ## :package: Try changes on an installation
