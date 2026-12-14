@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - Environment credentials can have the connection of the ``glodrik.platform`` collection, such as ``GLODRIK_URL`` and
+    ``GLODRIK_TOKEN``, so a job can configure Glodrik. The other ``GLODRIK_`` variables are still refused.
+...

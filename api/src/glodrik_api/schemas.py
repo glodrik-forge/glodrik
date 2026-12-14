@@ -876,10 +876,12 @@ CREDENTIAL_KINDS = "^(ssh|scm|proxy|ca|galaxy|netbox|foreman|aws|checkmk|environ
 # An environment credential's entries: variable names as the shell takes them. Names that would change how
 # Ansible, Python or the shell behave are refused (ANSIBLE_*, PYTHON*, LD_*, PATH, HOME, …): a credential
 # could otherwise turn off the sync's safety settings. The variables netbox credentials set are refused too.
+# Of Glodrik's own, those of the glodrik.platform collection are allowed: a job may configure Glodrik with it.
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 RESERVED_ENV_RE = re.compile(
     r"^(ANSIBLE_.*|PYTHON.*|LD_.*|PATH|HOME|USER|SHELL|TMPDIR|PWD|LANG|LC_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE"
-    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NETBOX_API|NETBOX_TOKEN|GLODRIK_.*)$"
+    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NETBOX_API|NETBOX_TOKEN"
+    r"|GLODRIK_(?!(URL|TOKEN|USERNAME|PASSWORD|VALIDATE_CERTS|CA_FILE)$).*)$"
 )
 ENV_ENTRIES_MAX = 50
 # Machine credentials need a name-like username (checked per kind in the routes); source control and proxy

@@ -516,7 +516,8 @@ def parse_any(data: dict) -> JobSpec | SyncSpec | InventorySyncSpec | LibraryImp
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 RESERVED_ENV_RE = re.compile(
     r"^(ANSIBLE_.*|PYTHON.*|LD_.*|PATH|HOME|USER|SHELL|TMPDIR|PWD|LANG|LC_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE"
-    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|GLODRIK_.*)$"
+    r"|CURL_CA_BUNDLE|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy"
+    r"|GLODRIK_(?!(URL|TOKEN|USERNAME|PASSWORD|VALIDATE_CERTS|CA_FILE)$).*)$"
 )
 
 
