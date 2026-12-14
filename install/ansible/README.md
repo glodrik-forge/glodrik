@@ -111,19 +111,74 @@ With Docker, use `docker exec` instead.
 
 ## Without internet access
 
-The machines download the images in `images.txt`. Without access to their registries, copy them into your own, keeping
-their paths, for example with `skopeo`:
+The collections are in the installer, so the machine that runs it needs nothing from the internet. The machines need the
+packages of their distribution and the images in `images.txt`, from your own registry or from files.
 
-```sh
-while read -r image; do
-  skopeo copy --all "docker://$image" "docker://registry.example.com/${image#*/}"
-done < images.txt
+### Your own registry
+
+Mirror these repositories with these tags. `<version>` is Glodrik's version:
+
+| Repository | Tag | Needed by |
+|---|---|---|
+| `ghcr.io/glodrik-forge/glodrik-api` | `<version>` | Glodrik |
+| `ghcr.io/glodrik-forge/glodrik-worker` | `<version>` | Glodrik |
+| `ghcr.io/glodrik-forge/glodrik-frontend` | `<version>` | Glodrik |
+| `ghcr.io/glodrik-forge/glodrik-broker` | `<version>` | Glodrik's worker |
+| `ghcr.io/glodrik-forge/glodrik-management-ee` | `<version>` | Glodrik's worker |
+| `ghcr.io/glodrik-forge/glodrik-gateway` | `<version>` | Gateways |
+| `quay.io/hummingbird/postgresql` | `19` | Glodrik |
+| `quay.io/hummingbird/valkey` | `9` | Glodrik |
+| `quay.io/hummingbird/nginx` | `1` | Glodrik |
+
+The tags of `quay.io/hummingbird` get updates, so sync them regularly. Then set the registries in `inventory.yml`; the
+name and tag of each image stay the same:
+
+```yaml
+glodrik_image_ghcr_registry: registry.example.com/glodrik-forge
+glodrik_image_hummingbird_registry: registry.example.com/hummingbird
+glodrik_gateway_image_ghcr_registry: registry.example.com/glodrik-forge
 ```
 
-Then set the registries in `inventory.yml`: `glodrik_image_ghcr_registry: registry.example.com/glodrik-forge` and
-`glodrik_image_hummingbird_registry: registry.example.com/hummingbird` for Glodrik, and
-`glodrik_gateway_image_ghcr_registry: registry.example.com/glodrik-forge` for gateways. The machine that runs the
-installer needs nothing else from the internet: the collections are in the installer.
+The last one is for gateways.
+
+### Image files
+
+1. On a machine with internet access and Podman, in the unpacked installer, download the images and save them:
+
+   ```sh
+   xargs -n 1 podman pull < images.txt
+   podman save -m -o glodrik-images.tar $(grep -vE 'broker|management-ee|gateway' images.txt)
+   podman save -m -o glodrik-worker-images.tar $(grep -E 'broker|management-ee' images.txt)
+   podman save -o glodrik-gateway-image.tar $(grep gateway images.txt)
+   ```
+
+   The last file is only for gateways. With Docker, use `docker pull` and `docker save` without `-m`.
+
+2. Copy the files to the Glodrik machine, where the user `glodrik` can read them, and the gateway's file to the
+   gateways' machines.
+3. Set `glodrik_pull: false` in `inventory.yml`, and `glodrik_gateway_pull: false` for gateways. Run the playbook. On a
+   new machine, it sets up the user `glodrik` and stops with `Some required images are not present on the host.`
+4. On the Glodrik machine, import the images as `glodrik`:
+
+   ```sh
+   export XDG_RUNTIME_DIR=/run/user/$(id -u)
+   podman load -i glodrik-images.tar
+   ```
+
+   With Docker, use `docker load` instead of `podman load`.
+
+5. Run the playbook again. It starts Glodrik. On new gateway machines, it then stops with the same message: import
+   `glodrik-gateway-image.tar` there as in step 4 and run it once more.
+6. The worker keeps its images in its own storage. On the Glodrik machine, import them as `glodrik`:
+
+   ```sh
+   podman exec -i glodrik-worker podman load < glodrik-worker-images.tar
+   ```
+
+   With Docker, use `docker exec` instead of `podman exec`.
+
+For an update, import the new release's files on all machines before you run its playbook. Import the images of your own
+execution environments as in step 6 too, and set their pull policy to **If missing** or **Never**.
 
 ## Gateways
 
@@ -180,7 +235,8 @@ installer you used before into its directory, and run the playbook there:
 ansible-playbook playbook.yml
 ```
 
-It pulls the new release's images (mirror them first without internet access). If an image or a setting changed, it
+It pulls the new release's images ([mirror or import them](#without-internet-access) first without
+internet access). If an image or a setting changed, it
 updates the database and restarts Glodrik. Gateways are updated the same way. An installer older than the installed
 Glodrik stops before it changes anything: the database can't go back to an older version.
 
