@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Glodrik's troubleshooting container: tools that the minimal images lack, started beside one of them by
+# "glodrikctl debug", in its process and network namespaces.
+FROM quay.io/hummingbird/core-runtime:latest-builder
+
+USER 0
+# Hummingbird's packages, then from Fedora Rawhide (which Hummingbird builds on) what it doesn't have; Hummingbird
+# stays first for their dependencies.
+RUN dnf -y --setopt=install_weak_deps=0 install \
+      bash bind-utils curl diffutils file findutils gawk grep gzip hostname iproute jq less ncurses openssl \
+      postgresql procps-ng psmisc sed tar util-linux valkey vim-minimal which \
+      fedora-gpg-keys fedora-repos-rawhide \
+ && dnf -y --setopt=install_weak_deps=0 --enablerepo=rawhide --setopt=rawhide.priority=200 install \
+      iputils lsof nmap-ncat strace tcpdump traceroute \
+ && dnf -y remove fedora-repos-rawhide fedora-repos \
+ && dnf clean all
+
+COPY rootfs/ /
+RUN chmod 0755 /usr/local/libexec/glodrik-debug
+
+ENTRYPOINT ["/usr/local/libexec/glodrik-debug"]

@@ -100,6 +100,10 @@ glodrik_image_valkey: "{{ glodrik_image_hummingbird_registry }}/valkey:9"
 # required: false
 glodrik_image_nginx: "{{ glodrik_image_hummingbird_registry }}/nginx:1"
 
+# title: Troubleshooting image for glodrikctl debug
+# required: false
+glodrik_image_debug: "{{ glodrik_image_ghcr_registry }}/glodrik-debug:{{ glodrik_version }}"
+
 # title: Container images to download on the Glodrik host
 # required: false
 glodrik_images:
@@ -109,6 +113,7 @@ glodrik_images:
   - "{{ glodrik_image_postgresql }}"
   - "{{ glodrik_image_valkey }}"
   - "{{ glodrik_image_nginx }}"
+  - "{{ glodrik_image_debug }}"
 
 # title: SSH connection broker image for jobs
 # required: false

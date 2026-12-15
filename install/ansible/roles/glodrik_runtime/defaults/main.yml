@@ -45,6 +45,11 @@ glodrik_runtime_ports: []
 # required: false
 glodrik_runtime_images: []
 
+# title: Troubleshooting image for glodrikctl debug
+# required: false
+# description: One of glodrik_runtime_images.
+glodrik_runtime_debug_image: ""
+
 # title: Download container images (false uses images already on the host)
 # required: false
 glodrik_runtime_pull: true

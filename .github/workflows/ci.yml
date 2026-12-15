@@ -44,6 +44,7 @@ jobs:
       reporter: ${{ steps.changes.outputs.reporter }}
       management_ee: ${{ steps.changes.outputs.management_ee }}
       gateway: ${{ steps.changes.outputs.gateway }}
+      debug: ${{ steps.changes.outputs.debug }}
       python: ${{ steps.changes.outputs.python }}
       yaml: ${{ steps.changes.outputs.yaml }}
       ansible: ${{ steps.changes.outputs.ansible }}
@@ -424,6 +425,28 @@ jobs:
       - name: Build
         run: podman build gateway
 
+  debug:
+    name: Troubleshooting image
+    needs: changes
+    if: needs.changes.outputs.debug == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: podman build -t localhost/glodrik-debug:test debug
+      - name: Its tools
+        run: >-
+          podman run --rm localhost/glodrik-debug:test
+          sh -c 'ps --version && ss --version && strace -V && tcpdump --version && psql --version'
+
   system:
     name: System and UI tests
     needs: changes
@@ -448,6 +471,7 @@ jobs:
       - reporter
       - management-ee
       - gateway
+      - debug
       - system
     if: always()
     runs-on: ubuntu-26.04

@@ -26,7 +26,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 INSTALLER = "install/ansible"
 LEFT_OUT = {".ansible-lint", ".yamllint", ".gitignore", ".docsible"}
-IMAGES = "{{ (glodrik_images + glodrik_images_worker + [glodrik_gateway_image]) | unique }}"
+IMAGES = (
+    "{{ (glodrik_images + glodrik_images_worker + [glodrik_gateway_image, glodrik_gateway_debug_image]) | unique }}"
+)
 
 
 def git(*args: str) -> str:

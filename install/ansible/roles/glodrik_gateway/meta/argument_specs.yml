@@ -73,6 +73,10 @@ argument_specs:
         type: "str"
         required: false
         description: "Gateway image"
+      glodrik_gateway_debug_image:
+        type: "str"
+        required: false
+        description: "Troubleshooting image for glodrikctl debug"
       glodrik_gateway_containers:
         type: "list"
         required: false

@@ -69,6 +69,7 @@ the [security policy](SECURITY.md).
 | [`worker/`](worker/README.md) | Job execution, Git project syncs, and inventory source syncs |
 | [`broker/`](broker/README.md) | SSH connections used by a job's execution environment |
 | [`gateway/`](gateway/README.md) | Certificate-based TCP forwarding into a network zone |
+| [`debug/`](debug/README.md) | Troubleshooting container started beside the others by `glodrikctl debug` |
 | [`management-ee/`](management-ee/README.md) | Execution environment for Glodrik's sync and maintenance tasks |
 | [`cli/`](cli/README.md) | Command-line client for local test runs |
 | [`tests/system/`](tests/system/README.md) | Tests that exercise the application across its components |

@@ -25,6 +25,7 @@ AREAS = {
     "reporter": (r"^frontend/reporter/",),
     "management_ee": (r"^management-ee/",),
     "gateway": (r"^gateway/",),
+    "debug": (r"^debug/",),
     "python": (r"\.py$", r"^ruff\.toml$", r"pyproject\.toml$", LINT),
     "yaml": (r"\.ya?ml$", r"\.yml\.example$", r"^\.yamllint$", LINT),
     "ansible": (

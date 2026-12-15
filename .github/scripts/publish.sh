@@ -8,7 +8,7 @@
 # REGISTRY: such as ghcr.io/glodrik-forge. REPOSITORY_URL: the source's address. REVISION: the release's commit.
 set -euo pipefail
 
-IMAGES=(api worker broker frontend gateway management-ee)
+IMAGES=(api worker broker frontend gateway management-ee debug)
 command=$1 version=$2
 
 build_one() {
@@ -54,6 +54,7 @@ case $command in
     try frontend --entrypoint python3.15 "$i-frontend:release" -c \
       'import subprocess; subprocess.run(["nginx", "-v"], check=True); open("/usr/share/nginx/html/index.html")'
     try gateway --entrypoint /usr/sbin/sshd "$i-gateway:release" -V
+    try debug "$i-debug:release" sh -c 'ps --version && ss --version && strace -V && tcpdump --version && psql --version'
     try management-ee "$i-management-ee:release" ansible-playbook --version
     try management-ee "$i-management-ee:release" git lfs version
     ;;

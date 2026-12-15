@@ -93,6 +93,10 @@ argument_specs:
         type: "str"
         required: false
         description: "nginx HTTPS proxy image"
+      glodrik_image_debug:
+        type: "str"
+        required: false
+        description: "Troubleshooting image for glodrikctl debug"
       glodrik_images:
         type: "list"
         required: false

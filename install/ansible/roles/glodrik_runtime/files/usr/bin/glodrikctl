@@ -8,9 +8,13 @@ Podman (Quadlets) or rootless Docker (Compose), as their service account.
     glodrikctl start
     glodrikctl stop      Glodrik's worker lets a running job finish, for at most 5 minutes
     glodrikctl restart
+    glodrikctl debug CONTAINER [COMMAND...]
+                         a shell (or the command) in a troubleshooting container beside CONTAINER: its processes,
+                         network and files (/proc/1/root, where the shell starts)
 
 Run it as the service account or as root. The installer writes ~/.config/glodrikctl.conf into the service account's
-home, owned by it: the component and the container engine. Root runs this command again as the account that has it.
+home, owned by it: the component, the container engine and the troubleshooting image. Root runs this command again as
+the account that has it.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from pathlib import Path
 from typing import NoReturn
 
 CONFIG = ".config/glodrikctl.conf"
-COMMANDS = ("status", "start", "stop", "restart")
+COMMANDS = ("status", "start", "stop", "restart", "debug")
 NOT_UP = 3
 
 
@@ -124,6 +128,11 @@ class Podman:
         if not self.containers:
             fail(f"no containers of {component} in {home}/.config/containers/systemd.")
 
+    engine = "podman"
+
+    def names(self) -> list[str]:
+        return self.containers
+
     def services(self) -> list[str]:
         return [f"{name}.socket" for name in self.sockets] + [f"{name}.service" for name in self.containers]
 
@@ -184,6 +193,15 @@ class Docker:
             return run(*command)
         return subprocess.CompletedProcess(command, subprocess.run(command).returncode, "", "")
 
+    engine = "docker"
+
+    def names(self) -> list[str]:
+        r = self.compose("config", "--format", "json")
+        if r.returncode != 0:
+            fail(r.stderr.strip() or "docker compose config failed.")
+        services = json.loads(r.stdout).get("services", {})
+        return [settings.get("container_name", name) for name, settings in services.items()]
+
     def daemon_running(self) -> bool:
         return run("systemctl", "--user", "is-active", "--quiet", "docker.service").returncode == 0
 
@@ -230,8 +248,29 @@ class Docker:
         return self.compose("stop", check=True).returncode
 
 
+def debug(stack: Podman | Docker, image: str, name: str, command: list[str]) -> int:
+    """Runs the troubleshooting image in the process and network namespaces of one of the component's containers.
+    It gets no user mapping of its own: its root may read the files of a container with one (keep-id)."""
+    if name not in stack.names():
+        fail(f"{name} isn't one of the containers: {', '.join(stack.names())}.")
+    r = run(stack.engine, "inspect", "--format", "{{.State.Running}}", name)
+    if r.stdout.strip() != "true":
+        fail(f"{name} isn't running.")
+    tty = ["--tty"] if sys.stdin.isatty() and sys.stdout.isatty() else []
+    argv = [stack.engine, "run", "--rm", "--interactive", *tty, "--pull=missing"]
+    argv += [f"--pid=container:{name}", f"--network=container:{name}"]
+    argv += [
+        "--cap-add=SYS_PTRACE",
+        "--cap-add=NET_RAW",
+        "--security-opt=label=disable",
+        f"--env=GLODRIK_DEBUG_TARGET={name}",
+    ]
+    return subprocess.run([*argv, image, *command]).returncode
+
+
 def main() -> int:
-    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+    debugging = len(sys.argv) >= 3 and sys.argv[1] == "debug"
+    if not debugging and (len(sys.argv) != 2 or sys.argv[1] not in COMMANDS[:-1]):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     account = service_account()
@@ -245,6 +284,10 @@ def main() -> int:
     else:
         fail(f"~/{CONFIG}: unknown engine {config['engine']}.")
     command = sys.argv[1]
+    if debugging:
+        if not config.get("debug_image"):
+            fail(f"~/{CONFIG} has no debug_image: run the installer again.")
+        return debug(stack, config["debug_image"], sys.argv[2], sys.argv[3:])
     if command == "status":
         return stack.status()
     if command in ("stop", "restart"):

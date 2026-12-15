@@ -43,6 +43,8 @@
     glodrik_runtime_uid: "{{ glodrik_gateway_uid }}"
     glodrik_runtime_images:
       - "{{ glodrik_gateway_image }}"
+      - "{{ glodrik_gateway_debug_image }}"
+    glodrik_runtime_debug_image: "{{ glodrik_gateway_debug_image }}"
     glodrik_runtime_pull: "{{ glodrik_gateway_pull }}"
     glodrik_runtime_image_auth_file: "{{ glodrik_gateway_image_auth_file }}"
 
