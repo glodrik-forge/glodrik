@@ -1715,8 +1715,6 @@ Description of all tasks and used modules.
 | Configure the Glodrik containers | ansible.builtin.include_tasks | False |
 | Check whether the changes require a Glodrik restart | ansible.builtin.set_fact | False |
 | Start and update the database | ansible.builtin.include_tasks | False |
-| Check whether the initial admin account was already set up | ansible.builtin.stat | False |
-| Validate the password for the initial admin account | ansible.builtin.assert | True |
 | Create the initial admin account | ansible.builtin.include_tasks | True |
 | Record that the initial admin setup is complete | ansible.builtin.copy | False |
 | Start Glodrik | ansible.builtin.include_tasks | False |
@@ -1855,6 +1853,13 @@ Description of all tasks and used modules.
 | Enable the HTTPS listener at boot | ansible.builtin.systemd_service | False |
 | Start the proxy | ansible.builtin.systemd_service | False |
 | Download the container images the worker needs | containers.podman.podman_container_exec | True |
+
+#### File: tasks/preflight.yml
+
+| Name | Module | Has Conditions |
+| ---- | ------ | --------- |
+| Check whether the initial admin account was already set up | ansible.builtin.stat | False |
+| Validate the password for the initial admin account | ansible.builtin.assert | True |
 
 #### File: tasks/secrets.yml
 
