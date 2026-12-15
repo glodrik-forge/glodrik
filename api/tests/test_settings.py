@@ -213,3 +213,26 @@ def test_secret_file_problems_are_named(monkeypatch, tmp_path, settings):
     monkeypatch.delenv("GLODRIK_WORKER_TOKEN_FILE")
     with pytest.raises(SettingsError, match="GLODRIK_WORKER_TOKEN is not set"):
         Settings.from_env()
+
+
+def test_library_bucket(monkeypatch, tmp_path, settings):
+    for name in [k for k in os.environ if k.startswith("GLODRIK_LIBRARY_S3_")]:
+        monkeypatch.delenv(name)
+    assert Settings.from_env().library_s3 is None
+
+    monkeypatch.setenv("GLODRIK_LIBRARY_S3_BUCKET", "library")
+    monkeypatch.setenv("GLODRIK_LIBRARY_S3_ENDPOINT", "https://s3.example.com")
+    monkeypatch.setenv("GLODRIK_LIBRARY_S3_ACCESS_KEY", "access")
+    with pytest.raises(SettingsError, match="go together"):
+        Settings.from_env()
+    (tmp_path / "secret").write_text("secret\n")
+    monkeypatch.setenv("GLODRIK_LIBRARY_S3_SECRET_KEY_FILE", str(tmp_path / "secret"))
+    got = Settings.from_env().library_s3
+    assert got is not None
+    assert (got.bucket, got.endpoint, got.access_key, got.secret_key) == (
+        "library",
+        "https://s3.example.com",
+        "access",
+        "secret",
+    )
+    assert "secret" not in repr(got)

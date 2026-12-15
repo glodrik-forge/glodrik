@@ -49,6 +49,14 @@ argument_specs:
         type: "str"
         required: false
         description: "Public URL users open to reach Glodrik"
+      glodrik_proxy_trusted:
+        type: "list"
+        required: false
+        description: "Load balancers in front of Glodrik (addresses or networks) whose client addresses the proxy uses"
+      glodrik_proxy_protocol:
+        type: "bool"
+        required: false
+        description: "The load balancers send the PROXY protocol instead of X-Forwarded-For"
       glodrik_local_names:
         type: "list"
         required: false

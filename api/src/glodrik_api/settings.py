@@ -8,7 +8,7 @@ from __future__ import annotations
 import base64
 import os
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -243,6 +243,37 @@ def apply(base: "Settings", values: dict[str, Any]) -> "Settings":
 
 
 @dataclass(frozen=True)
+class LibraryS3:
+    """The Library's tarballs in an S3-compatible bucket (library_store.S3Store) instead of GLODRIK_LIBRARY_DIR."""
+
+    bucket: str
+    endpoint: str | None = None  # none: AWS S3
+    region: str | None = None
+    access_key: str | None = None  # none: boto3's own chain (AWS_* variables, an instance or pod role)
+    secret_key: str | None = field(default=None, repr=False)
+    prefix: str = ""
+    ca: str | None = None  # a CA bundle file for the endpoint
+
+
+def library_s3_from_env() -> LibraryS3 | None:
+    bucket = os.environ.get("GLODRIK_LIBRARY_S3_BUCKET")
+    if not bucket:
+        return None
+    access, secret = secret_env("GLODRIK_LIBRARY_S3_ACCESS_KEY"), secret_env("GLODRIK_LIBRARY_S3_SECRET_KEY")
+    if (access is None) != (secret is None):
+        raise SettingsError("GLODRIK_LIBRARY_S3_ACCESS_KEY and GLODRIK_LIBRARY_S3_SECRET_KEY go together")
+    return LibraryS3(
+        bucket=bucket,
+        endpoint=os.environ.get("GLODRIK_LIBRARY_S3_ENDPOINT") or None,
+        region=os.environ.get("GLODRIK_LIBRARY_S3_REGION") or None,
+        access_key=access,
+        secret_key=secret,
+        prefix=os.environ.get("GLODRIK_LIBRARY_S3_PREFIX", ""),
+        ca=os.environ.get("GLODRIK_LIBRARY_S3_CA_FILE") or None,
+    )
+
+
+@dataclass(frozen=True)
 class Settings:
     database_url: str
     valkey_url: str
@@ -272,10 +303,12 @@ class Settings:
     # sync, the project's commit and those of unfinished jobs); older ones may go (retention.py). 0 keeps all.
     commit_retention_days: int = 90
     test_run_max_mb: float = 50.0  # the largest working copy a test run may upload (compressed)
-    # The Library (docs: design/library.md): the largest collection tarball, and the directory its tarballs are
-    # stored in, by SHA-256 (shared by every API instance); none: nothing can be published.
+    # The Library (docs: design/library.md): the largest collection tarball, and where its tarballs are stored, by
+    # SHA-256, shared by every API instance: an S3-compatible bucket, else a directory (with a bucket, the directory
+    # only takes uploads while they are checked); neither: nothing can be published.
     library_max_mb: float = 100.0
     library_dir: Path | None = None
+    library_s3: LibraryS3 | None = None
     # The admins' own masking patterns, besides the worker's built-in detectors (worker: mask.py); in every job spec.
     mask_patterns: tuple[str, ...] = ()
     # Where the API and the workers send OpenTelemetry's signals (telemetry.py): an OTLP/HTTP base address and its
@@ -307,6 +340,7 @@ class Settings:
             secret_key=key,
             ca_key=Path(ca) if ca else None,
             library_dir=Path(library) if library else None,
+            library_s3=library_s3_from_env(),
             management_ee=os.environ.get("GLODRIK_MANAGEMENT_EE") or None,
             valkey_prefix=os.environ.get("GLODRIK_VALKEY_PREFIX", "glodrik"),
             maintenance_interval=float(os.environ.get("GLODRIK_MAINTENANCE_INTERVAL", "5")),

@@ -95,6 +95,20 @@ chain) and `tls.key` in `~/.config/glodrik/tls`, run `chmod 644` on both, then `
 Run the playbook again afterwards: the worker gets a copy of the certificate, which jobs trust when they install
 collections and roles from the Library.
 
+## Behind a load balancer
+
+A load balancer in front of Glodrik (nginx, HAProxy, Traefik, NetScaler, …) holds Glodrik's address and forwards to
+`glodrik_port` over HTTPS. Set `glodrik_url` to the address users open. So that the audit log shows the users'
+addresses instead of the load balancer's, list the load balancers' addresses or networks in `glodrik_proxy_trusted`:
+the proxy then takes the client's address from their `X-Forwarded-For` header, and from nobody else. If they pass the
+connection on as TCP with the PROXY protocol instead, also set `glodrik_proxy_protocol: true`; Glodrik's port then
+accepts only connections that start with it.
+
+```yaml
+glodrik_url: https://glodrik.example.com
+glodrik_proxy_trusted: [192.0.2.10, 192.0.2.11]
+```
+
 ## The first job
 
 A job needs a project, an inventory, a credential and an execution environment. For a first try, use the image

@@ -63,6 +63,18 @@
   until: _glodrik_health['status'] == 200
   retries: 60
   delay: 2
+  when: not glodrik_proxy_protocol
+
+- name: Wait for Glodrik to respond over HTTPS with the PROXY protocol
+  ansible.builtin.script:
+    cmd: proxy_protocol_health.py {{ glodrik_port }}
+    executable: "{{ ansible_facts['python']['executable'] }}"
+  register: _glodrik_health_proxy_protocol
+  until: _glodrik_health_proxy_protocol is succeeded
+  retries: 60
+  delay: 2
+  changed_when: false
+  when: glodrik_proxy_protocol
 
 - name: Record the container images of this successful installation
   ansible.builtin.include_role:

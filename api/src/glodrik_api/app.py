@@ -68,7 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.sessions,
                 app.state.settings.event_retention_days,
                 settings.maintenance_interval,
-                settings.library_dir,
+                settings,
             )
             threads.append(app.state.maintenance)
             threads[-1].start()

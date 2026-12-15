@@ -25,6 +25,7 @@ env:
   # yamllint disable rule:line-length
   GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
   HADOLINT_IMAGE: ghcr.io/hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  SEAWEEDFS_IMAGE: docker.io/chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
   # yamllint enable rule:line-length
   PYTHON_IMAGE: quay.io/hummingbird/python:3.15-builder
 
@@ -182,9 +183,15 @@ jobs:
       - name: Start the development services
         working-directory: .
         run: python dev/dev.py up --no-sso  # the tests have a fake OIDC provider of their own
+      - name: Start an S3 server for the Library's tests
+        run: |
+          printf '%s' '{"identities":[{"name":"ci","actions":["Admin","Read","Write","List"],
+          "credentials":[{"accessKey":"glodrik-ci","secretKey":"glodrik-ci-key"}]}]}' > "$RUNNER_TEMP/s3.json"
+          podman run -d --name glodrik-s3 -p 127.0.0.1:9100:8333 -v "$RUNNER_TEMP/s3.json:/etc/s3.json:ro" \
+          "$SEAWEEDFS_IMAGE" server -dir=/tmp -s3 -s3.config=/etc/s3.json
       - name: mypy and pytest in the image's Python
         run: |
-          podman run --rm --network host --user 0 -e HOME=/root \
+          podman run --rm --network host --user 0 -e HOME=/root -e GLODRIK_TEST_S3=http://127.0.0.1:9100 \
           -v "$PWD:/src" -v "$HOME/.local/state:/root/.local/state" \
           "$PYTHON_IMAGE" /src/.github/scripts/api.sh
 

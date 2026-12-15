@@ -77,7 +77,11 @@ both a variable and its file is an error.
 | ⚙ `GLODRIK_OIDC_CA_FILE` | The provider's CA (PEM), besides the system's |
 | ⚙ `GLODRIK_TEST_RUN_MAX_MB` | The largest working copy a test run may upload (compressed), default 50; it may unpack to 4 times that, at most 20,000 files |
 | ⚙ `GLODRIK_LIBRARY_MAX_MB` | The largest collection tarball the Library takes (publish or upload), default 100, at most 10240 |
-| `GLODRIK_LIBRARY_DIR` | Where the Library keeps collection tarballs, by SHA-256 (`<dir>/<sha[:2]>/<sha>.tar.gz`, uploads in progress in `.incoming`); shared by all API instances. Without it, uploads answer 503 |
+| `GLODRIK_LIBRARY_DIR` | Where the Library keeps collection tarballs, by SHA-256 (`<dir>/<sha[:2]>/<sha>.tar.gz`, uploads in progress in `.incoming`); shared by all API instances. With a bucket (`GLODRIK_LIBRARY_S3_BUCKET`) only `.incoming` is used, which needs no sharing (default with a bucket: the system's temporary directory). Without either, uploads answer 503 |
+| `GLODRIK_LIBRARY_S3_BUCKET` | The Library's tarballs in this S3-compatible bucket instead (`library_store.S3Store`), under the same names as in the directory, after `GLODRIK_LIBRARY_S3_PREFIX` if set: `aws s3 sync <dir> s3://<bucket>/<prefix>` moves an installation's files |
+| `GLODRIK_LIBRARY_S3_ENDPOINT`, `GLODRIK_LIBRARY_S3_REGION` | The S3 server's address (none: AWS) and region; with an endpoint, path-style addressing |
+| `GLODRIK_LIBRARY_S3_ACCESS_KEY`, `GLODRIK_LIBRARY_S3_SECRET_KEY` | The bucket's keys, also from files (`_FILE`); without them boto3's own chain (`AWS_*` variables, an instance or pod role) |
+| `GLODRIK_LIBRARY_S3_CA_FILE` | A CA bundle file (PEM) for the endpoint, instead of the system's |
 | `GLODRIK_CLI_DIR` | The CLI's source (`cli/src`), served as `glodrik.pyz` at `/api/cli/glodrik.pyz`; default this repository's |
 | `GLODRIK_COLLECTION_DIR` | A checkout of the `glodrik.report` collection's repository ([ansible-collection-glodrik.report](https://github.com/glodrik-forge/ansible-collection-glodrik.report)), served as a tarball at `/api/external/collection` without what its `galaxy.yml` lists in `build_ignore`. The image has the version `api/Containerfile` pins; without it, none is served (404). |
 | `GLODRIK_CA_KEY` | SSH user CA that signs gateway certificates. In development, the lab's CA. |
