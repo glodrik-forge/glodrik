@@ -7,8 +7,10 @@ The services run as rootless containers, and systemd starts them at boot.
 
 ## :clipboard: Prerequisites
 
-- A Linux machine (x86_64) with systemd. Tested on AlmaLinux 10.3 and Red Hat Enterprise Linux 10.3, with podman 6.1.
-- Podman, which the playbook installs, or [Docker](#docker), which has to be installed already.
+- A Linux machine (x86_64) with systemd. Tested on AlmaLinux 10.3 and Red Hat Enterprise Linux 10.3 with podman 6.1,
+  Debian 13 with podman 5.4 and Ubuntu 26.04 LTS with podman 5.7.
+- Podman, which the playbook installs, or [Docker](#docker), which the playbook installs on Debian and Ubuntu and which
+  has to be installed already elsewhere.
 - At least 3 GB of memory and 20 GB of free disk space, plus room for the Library's collections (volume `glodrik-library`).
 - A machine to run the installer from, which can be the same one, with `ansible-core` 2.17 or newer. It signs in to the
   Glodrik machine over SSH as a user who can use `sudo`, or as root.
@@ -41,7 +43,7 @@ ansible-playbook playbook.yml
 Then open Glodrik by that name on port 8443, such as `https://glodrik.example.com:8443`.
 
 The playbook installs podman, creates the user `glodrik` with its services running at boot, opens port 8443 if
-firewalld runs, and starts Glodrik as that user. Use the user for nothing else. Settings, keys and the certificate are
+firewalld or ufw is active, and starts Glodrik as that user. Use the user for nothing else. Settings, keys and the certificate are
 in its `~/.config/glodrik`.
 
 | Variable | Default | Meaning |
@@ -59,10 +61,11 @@ The playbook gives this login to the worker too, which pulls the images it runs 
 
 ## Docker
 
-Glodrik runs with rootless Podman unless you choose Docker. The playbook doesn't install Docker: install Docker Engine
-with the Compose plugin and the rootless extras (`docker-ce`, `docker-compose-plugin` and `docker-ce-rootless-extras`)
-from [Docker's repository](https://docs.docker.com/engine/install/) or your own mirror of it first. Without them, the
-playbook stops before it changes anything. Then set the engine in `inventory.yml`:
+Glodrik runs with rootless Podman unless you choose Docker. On Debian and Ubuntu, the playbook installs Docker from
+their own repositories (`docker.io`, their Compose plugin and `rootlesskit`). Elsewhere it doesn't install Docker:
+install Docker Engine with the Compose plugin and the rootless extras (`docker-ce`, `docker-compose-plugin` and
+`docker-ce-rootless-extras`) from [Docker's repository](https://docs.docker.com/engine/install/) or your own mirror of
+it first. Without them, the playbook stops before it changes anything. Then set the engine in `inventory.yml`:
 
 ```yaml
 glodrik_container_engine: docker
@@ -70,12 +73,15 @@ glodrik_gateway_container_engine: docker   # for gateways, independent of Glodri
 ```
 
 Glodrik runs with rootless Docker too: the user `glodrik` gets its own Docker daemon, so the system-wide one can stay
-off. The containers are the Compose project `~/.config/glodrik/compose.yml`. Tested on AlmaLinux 10.3 with Docker 29.10
-and Compose 5.8.
+off (`sudo systemctl disable --now docker.service docker.socket`; Debian's and Ubuntu's packages start it). The
+containers are the Compose project `~/.config/glodrik/compose.yml`. Tested on AlmaLinux 10.3 with Docker 29.10 and
+Compose 5.8, Debian 13 with Docker 26.1 and Compose 2.26, and Ubuntu 26.04 LTS with Docker 29.1 and Compose 2.40.
 
 - The secrets are files in `~/.config/glodrik/secrets`, which only the containers' users and root can read.
 - SELinux doesn't separate the containers from each other, as it does with Podman.
 - The playbook loads the kernel modules `nf_tables` and `br_netfilter` at boot, which rootless Docker needs.
+- Before Docker 29 (Debian 13), rootless Docker publishes ports only through its userland proxy, so the audit log shows
+  the container network's address instead of the users'.
 - If GHCR requires authentication, use `docker login ghcr.io` instead of `podman login`.
 
 To switch an existing installation to the other engine, [make a backup, remove it](#floppy_disk-backup-and-restore) and
@@ -188,8 +194,8 @@ Uncomment `glodrik_gateways` in `inventory.yml`, replace `gateway.example.com` w
 playbook again.
 
 The playbook creates the user `glodrik` there too, copies the public key of Glodrik's user CA to it (never the private
-key), and starts the gateway on port 2222. If firewalld runs, only Glodrik's machine may reach that port. Then it
-registers the gateway in Glodrik, owned by the organization `Default`, so the inventories can use it right away.
+key), and starts the gateway on port 2222. If firewalld or ufw is active, only Glodrik's machine may reach that port.
+Then it registers the gateway in Glodrik, owned by the organization `Default`, so the inventories can use it right away.
 
 | Variable | Default | Meaning |
 |---|---|---|

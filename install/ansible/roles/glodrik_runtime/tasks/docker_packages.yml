@@ -3,12 +3,19 @@
 
 ---
 
+- name: Install Docker, its Compose plugin and rootlesskit from the distribution
+  ansible.builtin.package:
+    name: "{{ glodrik_runtime_docker_packages[ansible_facts['distribution']] }}"
+    state: present
+  when: ansible_facts['distribution'] in glodrik_runtime_docker_packages
+
 - name: Look for Docker, its Compose plugin and its rootless extras
   ansible.builtin.command: "{{ item }}"
   loop:
     - docker --version
     - docker compose version
-    - dockerd-rootless-setuptool.sh --help
+    - test -x {{ glodrik_runtime_docker_rootless_dir }}/dockerd-rootless.sh
+    - rootlesskit --version
   register: _glodrik_runtime_docker
   changed_when: false
   failed_when: false

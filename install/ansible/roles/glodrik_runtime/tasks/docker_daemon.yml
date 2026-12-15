@@ -5,23 +5,36 @@
 
 - name: Configure the Docker daemon
   ansible.builtin.copy:
-    content: "{{ glodrik_runtime_docker_daemon | to_nice_json }}\n"
+    content: "{{ _glodrik_runtime_docker_daemon | to_nice_json }}\n"
     dest: "{{ glodrik_runtime_home }}/.config/docker/daemon.json"
     owner: "{{ glodrik_runtime_user }}"
     group: "{{ glodrik_runtime_user }}"
     mode: "0644"
+  vars:
+    _glodrik_runtime_docker_version: >-
+      {{ _glodrik_runtime_docker['results'][0]['stdout'] | regex_search('[0-9]+[.][0-9]+[.][0-9]+') }}
+    _glodrik_runtime_docker_daemon: >-
+      {{ glodrik_runtime_docker_daemon | combine({'userland-proxy': true})
+      if _glodrik_runtime_docker_version is version('29', '<') else glodrik_runtime_docker_daemon }}
   register: _glodrik_runtime_docker_settings
 
 - name: Create the service of the rootless Docker daemon
-  ansible.builtin.command: dockerd-rootless-setuptool.sh install
-  args:
-    creates: "{{ glodrik_runtime_home }}/.config/systemd/user/docker.service"
+  ansible.builtin.template:
+    src: config/systemd/user/docker.service.j2
+    dest: "{{ glodrik_runtime_home }}/.config/systemd/user/docker.service"
+    owner: "{{ glodrik_runtime_user }}"
+    group: "{{ glodrik_runtime_user }}"
+    mode: "0644"
+  register: _glodrik_runtime_docker_service
 
 - name: Run the rootless Docker daemon now and at boot
   ansible.builtin.systemd_service:
     name: docker.service
     scope: user
     enabled: true
-    state: "{{ 'restarted' if _glodrik_runtime_docker_settings is changed else 'started' }}"
+    daemon_reload: "{{ _glodrik_runtime_docker_service is changed }}"
+    state: >-
+      {{ 'restarted' if _glodrik_runtime_docker_settings is changed or _glodrik_runtime_docker_service is changed
+      else 'started' }}
 
 ...
