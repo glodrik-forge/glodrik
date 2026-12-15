@@ -45,9 +45,10 @@ RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local 
  && echo 'runner:x:1000:1000:runner User:/home/runner:/bin/bash' >> /rootfs/etc/passwd \
  && echo 'runner:x:1000:' >> /rootfs/etc/group \
  && mkdir -p /rootfs/runner /rootfs/home/runner/.ansible /rootfs/usr/share/ansible/collections \
- && chown -R 1000:1000 /rootfs/runner /rootfs/home/runner \
+ && chown -R 1000:0 /rootfs/runner /rootfs/home/runner \
  && chmod 2775 /rootfs/runner \
- && chmod 0775 /rootfs/home/runner /rootfs/home/runner/.ansible
+ && chmod 0775 /rootfs/home/runner /rootfs/home/runner/.ansible \
+ && chmod 0664 /rootfs/etc/passwd
 
 FROM scratch
 COPY --from=build /rootfs /
