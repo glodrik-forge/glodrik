@@ -20,6 +20,8 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md
   `community.library_inventory_filtering_v1`, `containers.podman`), which are in git so `ansible-core` is
   enough to run them. `collections/requirements.yml` pins their versions; an update is
   `ansible-galaxy collection install -r collections/requirements.yml -p collections --force`, without `__pycache__`.
+  The installer supports `ansible-core` 2.16 (Red Hat Enterprise Linux 10): `community.crypto` stays below 3 and
+  `community.docker` below 5 (`renovate.json`), and `community.general` needs a newer `ansible-core`.
 - The playbook installs Docker only from Debian's and Ubuntu's own repositories (`glodrik_runtime_docker_packages`);
   elsewhere it only checks for it: companies mirror Docker's repository under their own names. The rootless daemon's
   unit comes from a template, not `dockerd-rootless-setuptool.sh`, which expects its scripts and `docker` in one

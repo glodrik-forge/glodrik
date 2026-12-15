@@ -3,7 +3,11 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: luks_device
@@ -14,7 +18,7 @@ description:
   - Module manages L(LUKS,https://en.wikipedia.org/wiki/Linux_Unified_Key_Setup) on given device. Supports creating, destroying,
     opening and closing of LUKS container and adding or removing new keys and passphrases.
 extends_documentation_fragment:
-  - community.crypto._attributes
+  - community.crypto.attributes
 
 attributes:
   check_mode:
@@ -37,9 +41,9 @@ options:
       - V(present) will create LUKS container unless already present. Requires O(device) and either O(keyfile) or O(passphrase)
         options to be provided.
       - V(absent) will remove existing LUKS container if it exists. Requires O(device) or O(name) to be specified.
-      - V(opened) will unlock the LUKS container. Requires O(device) and one of O(keyfile), O(passphrase), O(tpm2_device) to be specified.
-        If the container does not exist it will be created first, however O(tpm2_device) can not be used for creation.
-        Use the O(name) option to set the name of the opened container. Otherwise the name will be generated automatically and returned as a part of the result.
+      - V(opened) will unlock the LUKS container. If it does not exist it will be created first. Requires O(device) and either
+        O(keyfile) or O(passphrase) to be specified. Use the O(name) option to set the name of the opened container. Otherwise
+        the name will be generated automatically and returned as a part of the result.
       - V(closed) will lock the LUKS container. However if the container does not exist it will be created. Requires O(device)
         and either O(keyfile) or O(passphrase) options to be provided. If container does already exist O(device) or O(name)
         will suffice.
@@ -65,15 +69,6 @@ options:
         another encoding, use the O(passphrase_encoding) option and provide the passphrase Base64 encoded.
     type: str
     version_added: '1.0.0'
-  tpm2_device:
-    description:
-      - Used to unlock the container, but can not be used for container creation. A device node path referring to a TPM2 chip (for example V(/dev/tpmrm0)).
-        Alternatively the special value V(auto) may be specified, in order to automatically determine the device node of a currently
-        discovered TPM2 device (of which there must be exactly one).
-      - B(Note) that only LUKS2 containers are supported
-      - B(Note) that systemd-cryptsetup (v256 or newer) is required.
-    type: str
-    version_added: '3.1.0'
   passphrase_encoding:
     description:
       - Determine how passphrases are provided to parameters such as O(passphrase), O(new_passphrase), and O(remove_passphrase).
@@ -90,7 +85,6 @@ options:
     description:
       - Adds the O(keyfile) or O(passphrase) to a specific keyslot when creating a new container on O(device). Parameter value
         is the number of the keyslot.
-      - Defines the keyslot whose priority will be changed by O(keyslot_priority)
       - B(Note) that a device of O(type=luks1) supports the keyslot numbers V(0)-V(7) and a device of O(type=luks2) supports
         the keyslot numbers V(0)-V(31). In order to use the keyslots V(8)-V(31) when creating a new container, setting O(type)
         to V(luks2) is required.
@@ -127,21 +121,6 @@ options:
         the keyslot numbers V(0)-V(31).
     type: int
     version_added: '2.16.0'
-  new_tpm2:
-    description:
-      - Adds a TPM2 security chip to given container on O(device). Expects a device node path referring to the TPM2 chip (e.g. V(/dev/tpmrm0)).
-        Alternatively the special value V(auto) may be specified, in order to automatically determine the device node of a currently
-        discovered TPM2 device (of which there must be exactly one). Requires O(new_tpm2_pcrs).
-      - B(Note) that O(new_keyslot) does not affect the keyslot for TPM2 enrollment.
-      - B(Note) that only LUKS2 containers are supported.
-      - B(Note) that systemd-cryptsetup (v248 or newer) is required.
-    type: str
-    version_added: '3.1.0'
-  new_tpm2_pcrs:
-    description:
-      - TPM2 PCRs (Platform Configuration Registers) to bind to. See systemd-cryptenroll documentation for details (C(--tpm2-pcrs) argument).
-    type: str
-    version_added: '3.1.0'
   remove_keyfile:
     description:
       - Removes given key from the container on O(device). Does not remove the keyfile from filesystem. Parameter value is
@@ -161,15 +140,6 @@ options:
         another encoding, use the O(passphrase_encoding) option and provide the passphrase Base64 encoded.
     type: str
     version_added: '1.0.0'
-  remove_tpm2:
-    description:
-      - Removes B(all) key slots on O(device) that are unlocked by a TPM2 device.
-        Needs O(keyfile), O(passphrase), or O(tpm2_device) for authorization.
-      - B(Note) that systemd-cryptsetup (v248 or newer) is required.
-      - B(Note) that you should avoid using O(tpm2_device) to authorize removal of all TPM2 slots to ensure that you can still access the container afterwards.
-    type: bool
-    default: false
-    version_added: '3.1.0'
   remove_keyslot:
     description:
       - Removes the key in the given slot on O(device). Needs O(keyfile) or O(passphrase) for authorization.
@@ -178,13 +148,6 @@ options:
       - B(Note) that the given O(keyfile) or O(passphrase) must not be in the slot to be removed.
     type: int
     version_added: '2.16.0'
-  keyslot_priority:
-    description:
-      - Sets the keyslot priority for the keyslot specified by O(keyslot).
-      - B(Note) that keyslot priority is only supported for LUKS2 containers.
-    type: str
-    choices: [prefer, normal, ignore]
-    version_added: '3.1.0'
   force_remove_last_key:
     description:
       - If set to V(true), allows removing the last key from a container.
@@ -324,7 +287,6 @@ requirements:
   - "wipefs (when O(state) is V(absent))"
   - "lsblk"
   - "blkid (when O(label) or O(uuid) options are used)"
-  - "systemd-cryptsetup (for TPM2 only)"
 
 author: Jan Pokorny (@japokorn)
 """
@@ -448,23 +410,6 @@ EXAMPLES = r"""
     device: "/dev/loop0"
     keyfile: "/vault/keyfile"
     remove_keyslot: 4
-
-- name: Enroll a TPM2 device using a keyfile to unlock the container
-  community.crypto.luks_device:
-    keyfile: "/vault/keyfile"
-    new_tpm2: "auto"
-    new_tpm2_pcrs: "1+3+5+7+11+12+14"
-
-- name: Remove all enrolled TPM2 devices
-  community.crypto.luks_device:
-    tpm2_device: "auto"
-    remove_tpm2: true
-
-- name: Set the priority of keyslot 0 to 'prefer'
-  community.crypto.luks_device:
-    device: "/dev/loop0"
-    keyslot: 0
-    keyslot_priority: prefer
 """
 
 RETURN = r"""
@@ -475,15 +420,18 @@ name:
   sample: "luks-c1da9a58-2fde-4256-9d9f-6ab008b4dd1b"
 """
 
-import json
 import os
 import re
 import stat
-import typing as t
 from base64 import b64decode
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible.module_utils.common.text.converters import to_bytes, to_text
+from ansible.module_utils.common.text.converters import to_bytes, to_native
+
+
+RETURN_CODE = 0
+STDOUT = 1
+STDERR = 2
 
 # used to get <luks-name> out of lsblk output in format 'crypt <luks-name>'
 # regex takes care of any possible blank characters
@@ -511,7 +459,7 @@ LUKS2_HEADER_OFFSETS = [
 LUKS2_HEADER2 = b"SKUL\xba\xbe"
 
 
-def wipe_luks_headers(device: str) -> None:
+def wipe_luks_headers(device):
     wipe_offsets = []
     with open(device, "rb") as f:
         # f.seek(0)
@@ -531,106 +479,110 @@ def wipe_luks_headers(device: str) -> None:
                 f.write(b"\x00\x00\x00\x00\x00\x00")
 
 
-class Handler:
-    def __init__(self, module: AnsibleModule) -> None:
+class Handler(object):
+
+    def __init__(self, module):
         self._module = module
         self._lsblk_bin = self._module.get_bin_path("lsblk", True)
         self._passphrase_encoding = module.params["passphrase_encoding"]
 
-    def get_passphrase_from_module_params(self, parameter_name: str) -> bytes | None:
+    def get_passphrase_from_module_params(self, parameter_name):
         passphrase = self._module.params[parameter_name]
         if passphrase is None:
             return None
         if self._passphrase_encoding == "text":
             return to_bytes(passphrase)
         try:
-            return b64decode(to_text(passphrase))
+            return b64decode(to_native(passphrase))
         except Exception as exc:
             self._module.fail_json(
-                f"Error while base64-decoding '{parameter_name}': {exc}"
+                "Error while base64-decoding '{parameter_name}': {exc}".format(
+                    parameter_name=parameter_name, exc=exc
+                )
             )
 
-    def _run_command(
-        self, command: list[str], data: bytes | None = None
-    ) -> tuple[int, str, str]:
+    def _run_command(self, command, data=None):
         return self._module.run_command(command, data=data, binary_data=True)
 
-    def get_device_by_uuid(self, uuid: str | None) -> str | None:
+    def get_device_by_uuid(self, uuid):
         """Returns the device that holds UUID passed by user"""
-        blkid_bin = self._module.get_bin_path("blkid", True)
+        self._blkid_bin = self._module.get_bin_path("blkid", True)
+        uuid = self._module.params["uuid"]
         if uuid is None:
             return None
-        rc, stdout, dummy = self._run_command([blkid_bin, "--uuid", uuid])
-        if rc != 0:
+        result = self._run_command([self._blkid_bin, "--uuid", uuid])
+        if result[RETURN_CODE] != 0:
             return None
-        return stdout.strip()
+        return result[STDOUT].strip()
 
-    def get_device_by_label(self, label: str) -> str | None:
+    def get_device_by_label(self, label):
         """Returns the device that holds label passed by user"""
-        blkid_bin = self._module.get_bin_path("blkid", True)
-        rc, stdout, dummy = self._run_command([blkid_bin, "--label", label])
-        if rc != 0:
+        self._blkid_bin = self._module.get_bin_path("blkid", True)
+        label = self._module.params["label"]
+        if label is None:
             return None
-        return stdout.strip()
+        result = self._run_command([self._blkid_bin, "--label", label])
+        if result[RETURN_CODE] != 0:
+            return None
+        return result[STDOUT].strip()
 
-    def generate_luks_name(self, device: str) -> str:
+    def generate_luks_name(self, device):
         """Generate name for luks based on device UUID ('luks-<UUID>').
         Raises ValueError when obtaining of UUID fails.
         """
-        rc, stdout, stderr = self._run_command(
-            [self._lsblk_bin, "-n", device, "-o", "UUID"]
-        )
+        result = self._run_command([self._lsblk_bin, "-n", device, "-o", "UUID"])
 
-        if rc != 0:
-            raise ValueError(f"Error while generating LUKS name for {device}: {stderr}")
-        dev_uuid = stdout.strip()
-        return f"luks-{dev_uuid}"
+        if result[RETURN_CODE] != 0:
+            raise ValueError(
+                "Error while generating LUKS name for %s: %s" % (device, result[STDERR])
+            )
+        dev_uuid = result[STDOUT].strip()
+        return "luks-%s" % dev_uuid
 
 
 class CryptHandler(Handler):
-    def __init__(self, module: AnsibleModule) -> None:
-        super().__init__(module)
+
+    def __init__(self, module):
+        super(CryptHandler, self).__init__(module)
         self._cryptsetup_bin = self._module.get_bin_path("cryptsetup", True)
 
-    def get_container_name_by_device(self, device: str) -> str | None:
+    def get_container_name_by_device(self, device):
         """obtain LUKS container name based on the device where it is located
         return None if not found
         raise ValueError if lsblk command fails
         """
-        rc, stdout, stderr = self._run_command(
-            [self._lsblk_bin, device, "-nlo", "type,name"]
-        )
-        if rc != 0:
-            raise ValueError(f"Error while obtaining LUKS name for {device}: {stderr}")
+        result = self._run_command([self._lsblk_bin, device, "-nlo", "type,name"])
+        if result[RETURN_CODE] != 0:
+            raise ValueError(
+                "Error while obtaining LUKS name for %s: %s" % (device, result[STDERR])
+            )
 
-        for line in stdout.splitlines(False):
+        for line in result[STDOUT].splitlines(False):
             m = LUKS_NAME_REGEX.match(line)
             if m:
                 return m.group(1)
         return None
 
-    def get_container_device_by_name(self, name: str) -> str | None:
+    def get_container_device_by_name(self, name):
         """obtain device name based on the LUKS container name
         return None if not found
         raise ValueError if lsblk command fails
         """
         # apparently each device can have only one LUKS container on it
-        rc, stdout, dummy = self._run_command([self._cryptsetup_bin, "status", name])
-        if rc != 0:
+        result = self._run_command([self._cryptsetup_bin, "status", name])
+        if result[RETURN_CODE] != 0:
             return None
 
-        m = LUKS_DEVICE_REGEX.search(stdout)
-        if not m:
-            return None
+        m = LUKS_DEVICE_REGEX.search(result[STDOUT])
         device = m.group(1)
         return device
 
-    def is_luks(self, device: str) -> bool:
+    def is_luks(self, device):
         """check if the LUKS container does exist"""
-        rc, dummy, dummy2 = self._run_command([self._cryptsetup_bin, "isLuks", device])
-        return rc == 0
+        result = self._run_command([self._cryptsetup_bin, "isLuks", device])
+        return result[RETURN_CODE] == 0
 
-    def get_luks_type(self, device: str) -> t.Literal["luks1", "luks2"] | None:
+    def get_luks_type(self, device):
         """get the luks type of a device"""
         if self.is_luks(device):
             with open(device, "rb") as f:
@@ -642,18 +594,16 @@ class CryptHandler(Handler):
                 return "luks1"
         return None
 
-    def is_luks_slot_set(self, device: str, keyslot: int) -> bool:
+    def is_luks_slot_set(self, device, keyslot):
         """check if a keyslot is set"""
-        rc, stdout, dummy = self._run_command(
-            [self._cryptsetup_bin, "luksDump", device]
-        )
-        if rc != 0:
-            raise ValueError(f"Error while dumping LUKS header from {device}")
-        result_luks1 = f"Key Slot {keyslot}: ENABLED" in stdout
-        result_luks2 = f" {keyslot}: luks2" in stdout
+        result = self._run_command([self._cryptsetup_bin, "luksDump", device])
+        if result[RETURN_CODE] != 0:
+            raise ValueError("Error while dumping LUKS header from %s" % (device,))
+        result_luks1 = "Key Slot %d: ENABLED" % (keyslot) in result[STDOUT]
+        result_luks2 = " %d: luks2" % (keyslot) in result[STDOUT]
         return result_luks1 or result_luks2
 
-    def _add_pbkdf_options(self, options: list[str], pbkdf: dict[str, t.Any]) -> None:
+    def _add_pbkdf_options(self, options, pbkdf):
         if pbkdf["iteration_time"] is not None:
             options.extend(["--iter-time", str(int(pbkdf["iteration_time"] * 1000))])
         if pbkdf["iteration_count"] is not None:
@@ -667,16 +617,16 @@ class CryptHandler(Handler):
 
     def run_luks_create(
         self,
-        device: str,
-        keyfile: str | None,
-        passphrase: bytes | None,
-        keyslot: int | None,
-        keysize: int | None,
-        cipher: str | None,
-        hash_: str | None,
-        sector_size: str | None,
-        pbkdf: dict[str, t.Any] | None,
-    ) -> None:
+        device,
+        keyfile,
+        passphrase,
+        keyslot,
+        keysize,
+        cipher,
+        hash_,
+        sector_size,
+        pbkdf,
+    ):
         # create a new luks container; use batch mode to auto confirm
         luks_type = self._module.params["type"]
         label = self._module.params["label"]
@@ -708,23 +658,25 @@ class CryptHandler(Handler):
         else:
             args.append("-")
 
-        rc, dummy, stderr = self._run_command(args, data=passphrase)
-        if rc != 0:
-            raise ValueError(f"Error while creating LUKS on {device}: {stderr}")
+        result = self._run_command(args, data=passphrase)
+        if result[RETURN_CODE] != 0:
+            raise ValueError(
+                "Error while creating LUKS on %s: %s" % (device, result[STDERR])
+            )
 
     def run_luks_open(
         self,
-        device: str,
-        keyfile: str | None,
-        passphrase: bytes | None,
-        perf_same_cpu_crypt: bool,
-        perf_submit_from_crypt_cpus: bool,
-        perf_no_read_workqueue: bool,
-        perf_no_write_workqueue: bool,
-        persistent: bool,
-        allow_discards: bool,
-        name: str,
-    ) -> None:
+        device,
+        keyfile,
+        passphrase,
+        perf_same_cpu_crypt,
+        perf_submit_from_crypt_cpus,
+        perf_no_read_workqueue,
+        perf_no_write_workqueue,
+        persistent,
+        allow_discards,
+        name,
+    ):
         args = [self._cryptsetup_bin]
         if keyfile:
             args.extend(["--key-file", keyfile])
@@ -744,27 +696,29 @@ class CryptHandler(Handler):
             args.extend(["--allow-discards"])
         args.extend(["open", "--type", "luks", device, name])
 
-        rc, dummy, stderr = self._run_command(args, data=passphrase)
-        if rc != 0:
+        result = self._run_command(args, data=passphrase)
+        if result[RETURN_CODE] != 0:
             raise ValueError(
-                f"Error while opening LUKS container on {device}: {stderr}"
+                "Error while opening LUKS container on %s: %s"
+                % (device, result[STDERR])
             )
 
-    def run_luks_close(self, name: str) -> None:
-        rc, dummy, dummy2 = self._run_command([self._cryptsetup_bin, "close", name])
-        if rc != 0:
-            raise ValueError(f"Error while closing LUKS container {name}")
+    def run_luks_close(self, name):
+        result = self._run_command([self._cryptsetup_bin, "close", name])
+        if result[RETURN_CODE] != 0:
+            raise ValueError("Error while closing LUKS container %s" % (name))
 
-    def run_luks_remove(self, device: str) -> None:
+    def run_luks_remove(self, device):
         wipefs_bin = self._module.get_bin_path("wipefs", True)
 
         name = self.get_container_name_by_device(device)
         if name is not None:
             self.run_luks_close(name)
-        rc, dummy, stderr = self._run_command([wipefs_bin, "--all", device])
-        if rc != 0:
+        result = self._run_command([wipefs_bin, "--all", device])
+        if result[RETURN_CODE] != 0:
             raise ValueError(
-                f"Error while wiping LUKS container signatures for {device}: {stderr}"
+                "Error while wiping LUKS container signatures for %s: %s"
+                % (device, result[STDERR])
             )
 
         # For LUKS2, sometimes both `cryptsetup erase` and `wipefs` do **not**
@@ -774,19 +728,20 @@ class CryptHandler(Handler):
             wipe_luks_headers(device)
         except Exception as exc:
             raise ValueError(
-                f"Error while wiping LUKS container signatures for {device}: {exc}"
-            ) from exc
+                "Error while wiping LUKS container signatures for %s: %s"
+                % (device, exc)
+            )
 
     def run_luks_add_key(
         self,
-        device: str,
-        keyfile: str | None,
-        passphrase: bytes | None,
-        new_keyfile: str | None,
-        new_passphrase: bytes | None,
-        new_keyslot: int | None,
-        pbkdf: dict[str, t.Any] | None,
-    ) -> None:
+        device,
+        keyfile,
+        passphrase,
+        new_keyfile,
+        new_passphrase,
+        new_keyslot,
+        pbkdf,
+    ):
         """Add new key from a keyfile or passphrase to given 'device';
         authentication done using 'keyfile' or 'passphrase'.
         Raises ValueError when command fails.
@@ -801,47 +756,37 @@ class CryptHandler(Handler):
 
         if keyfile:
             args.extend(["--key-file", keyfile])
-        elif passphrase is not None:
+        else:
             args.extend(["--key-file", "-", "--keyfile-size", str(len(passphrase))])
             data.append(passphrase)
-        else:
-            raise ValueError("Need passphrase or keyfile")
 
         if new_keyfile:
             args.append(new_keyfile)
-        elif new_passphrase is not None:
+        else:
             args.append("-")
             data.append(new_passphrase)
-        else:
-            raise ValueError("Need new passphrase or new keyfile")
 
-        rc, dummy, stderr = self._run_command(args, data=b"".join(data) or None)
-        if rc != 0:
+        result = self._run_command(args, data=b"".join(data) or None)
+        if result[RETURN_CODE] != 0:
             raise ValueError(
-                f"Error while adding new LUKS keyslot to {device}: {stderr}"
+                "Error while adding new LUKS keyslot to %s: %s"
+                % (device, result[STDERR])
             )
 
     def run_luks_remove_key(
-        self,
-        device: str,
-        keyfile: str | None,
-        passphrase: bytes | None,
-        keyslot: int | None,
-        force_remove_last_key: bool = False,
-    ) -> None:
+        self, device, keyfile, passphrase, keyslot, force_remove_last_key=False
+    ):
         """Remove key from given device
         Raises ValueError when command fails
         """
         if not force_remove_last_key:
-            rc, stdout, dummy = self._run_command(
-                [self._cryptsetup_bin, "luksDump", device]
-            )
-            if rc != 0:
-                raise ValueError(f"Error while dumping LUKS header from {device}")
+            result = self._run_command([self._cryptsetup_bin, "luksDump", device])
+            if result[RETURN_CODE] != 0:
+                raise ValueError("Error while dumping LUKS header from %s" % (device,))
             keyslot_count = 0
             keyslot_area = False
             keyslot_re = re.compile(r"^Key Slot [0-9]+: ENABLED")
-            for line in stdout.splitlines():
+            for line in result[STDOUT].splitlines():
                 if line.startswith("Keyslots:"):
                     keyslot_area = True
                 elif line.startswith("  "):
@@ -860,7 +805,9 @@ class CryptHandler(Handler):
                     keyslot_area = False
             if keyslot_count < 2:
                 self._module.fail_json(
-                    msg=f"LUKS device {device} has less than two active keyslots. To be able to remove a key, please set `force_remove_last_key` to `true`."
+                    msg="LUKS device %s has less than two active keyslots. "
+                    "To be able to remove a key, please set "
+                    "`force_remove_last_key` to `true`." % device
                 )
 
         if keyslot is None:
@@ -873,17 +820,13 @@ class CryptHandler(Handler):
             # Since we supply -q no passphrase is needed
             args = [self._cryptsetup_bin, "luksKillSlot", device, "-q", str(keyslot)]
             passphrase = None
-        rc, dummy, stderr = self._run_command(args, data=passphrase)
-        if rc != 0:
-            raise ValueError(f"Error while removing LUKS key from {device}: {stderr}")
+        result = self._run_command(args, data=passphrase)
+        if result[RETURN_CODE] != 0:
+            raise ValueError(
+                "Error while removing LUKS key from %s: %s" % (device, result[STDERR])
+            )
 
-    def luks_test_key(
-        self,
-        device: str,
-        keyfile: str | None,
-        passphrase: bytes | None,
-        keyslot: int | None = None,
-    ) -> bool:
+    def luks_test_key(self, device, keyfile, passphrase, keyslot=None):
         """Check whether the keyfile or passphrase works.
         Raises ValueError when command fails.
         """
@@ -899,159 +842,43 @@ class CryptHandler(Handler):
         if keyslot is not None:
             args.extend(["--key-slot", str(keyslot)])
 
-        rc, stdout, stderr = self._run_command(args, data=data)
-        if rc == 0:
+        result = self._run_command(args, data=data)
+        if result[RETURN_CODE] == 0:
             return True
-        for output in (stdout, stderr):
-            if "No key available with this passphrase" in output:
+        for output in (STDOUT, STDERR):
+            if "No key available with this passphrase" in result[output]:
                 return False
-            if "No usable keyslot is available." in output:
+            if "No usable keyslot is available." in result[output]:
                 return False
 
         # This check is necessary due to cryptsetup in version 2.0.3 not printing 'No usable keyslot is available'
         # when using the --key-slot parameter in combination with --test-passphrase
-        if rc == 1 and keyslot is not None and stdout == "" and stderr == "":
+        if (
+            result[RETURN_CODE] == 1
+            and keyslot is not None
+            and result[STDOUT] == ""
+            and result[STDERR] == ""
+        ):
             return False
 
         raise ValueError(
-            f"Error while testing whether keyslot exists on {device}: {stderr}"
+            "Error while testing whether keyslot exists on %s: %s"
+            % (device, result[STDERR])
         )
-
-    def luks_dump_json_metadata(self, device: str) -> dict:
-        """Dump LUKS metadata in JSON format.
-        Raises ValueError when command fails.
-        """
-        rc, stdout, stderr = self._run_command(
-            [self._cryptsetup_bin, "luksDump", "--dump-json-metadata", device]
-        )
-        if rc != 0:
-            raise ValueError(
-                f"Error while dumping LUKS JSON metadata from {device}: {stderr}"
-            )
-
-        return json.loads(stdout)
-
-    def run_config(self, device: str, keyslot: int, keyslot_priority: str) -> None:
-        """Configure LUKS keyslot priority.
-        Raises ValueError when command fails.
-        """
-        rc, dummy, stderr = self._run_command(
-            [
-                self._cryptsetup_bin,
-                "config",
-                f"--key-slot={keyslot}",
-                f"--priority={keyslot_priority}",
-                device,
-            ]
-        )
-        if rc != 0:
-            raise ValueError(
-                f"Error while configuring LUKS keyslot {keyslot} on {device}: {stderr}"
-            )
-
-    def run_systemd_cryptsetup_attach(
-        self,
-        device: str,
-        tpm2_device: str | None,
-        perf_same_cpu_crypt: bool,
-        perf_submit_from_crypt_cpus: bool,
-        perf_no_read_workqueue: bool,
-        perf_no_write_workqueue: bool,
-        allow_discards: bool,
-        name: str,
-    ) -> None:
-        systemd_cryptsetup_bin = self._module.get_bin_path(
-            "systemd-cryptsetup", required=True
-        )
-        args = [systemd_cryptsetup_bin, name, device, "none"]
-        options = []
-
-        if tpm2_device is not None:
-            options.append(f"tpm2-device={tpm2_device}")
-
-        if perf_same_cpu_crypt:
-            options.append("same-cpu-crypt")
-
-        if perf_submit_from_crypt_cpus:
-            options.append("submit-from-crypt-cpus")
-
-        if perf_no_read_workqueue:
-            options.append("no-read-workqueue")
-
-        if perf_no_write_workqueue:
-            options.append("no-write-workqueue")
-
-        if allow_discards:
-            options.append("discard")
-
-        args.append(",".join(options))
-
-        rc, dummy, stderr = self._run_command(args)
-
-        if rc != 0:
-            raise ValueError(f"Error while opening {device}: {stderr}")
-
-    def run_systemd_cryptenroll(
-        self,
-        device: str,
-        keyfile: str | None,
-        passphrase: bytes | None,
-        tpm2_device: str | None,
-        new_tpm2: str | None,
-        new_tpm2_pcrs: str | None,
-        remove_tpm2: bool,
-    ) -> bool:
-        systemd_cryptenroll_bin = self._module.get_bin_path(
-            "systemd-cryptenroll", required=True
-        )
-        args = [systemd_cryptenroll_bin]
-
-        if keyfile is not None:
-            args.append(f"--unlock-key-file={keyfile}")
-
-        if tpm2_device:
-            args.append(f"--unlock-tpm2-device={tpm2_device}")
-
-        if new_tpm2:
-            args.extend([f"--tpm2-device={new_tpm2}", f"--tpm2-pcrs={new_tpm2_pcrs}"])
-
-        if remove_tpm2:
-            args.append("--wipe-slot=tpm2")
-
-        if passphrase:
-            # --unlock-key-file is needed both so a newline isnt required at the end of stdin
-            # and also because otherwise, systemd-cryptenroll will just hang if the passphrase is wrong,
-            # waiting for the user to input another one
-            rc, dummy, stderr = self._run_command(
-                [*args, "--unlock-key-file=/dev/stdin", device], data=passphrase
-            )
-        else:
-            rc, dummy, stderr = self._run_command([*args, device])
-
-        if rc != 0:
-            raise ValueError(
-                f"Error while adding key to {device} with {args}: {stderr}"
-            )
-
-        # systemd-cryptenroll stores a policy hash in the LUKS metadata which is used to
-        # detect if a TPM2 device and PCR set are already enrolled. Computing it
-        # is very complicated, however, so rather than duplicating all of that here,
-        # we rely on the command's output which hopefully won't change.
-        # See: https://github.com/systemd/systemd/blob/7524671f74c9b0ea858a077ae9b1af3fe574d57e/src/cryptenroll/cryptenroll-tpm2.c#L529-L541
-        return "This PCR set is already enrolled, executing no operation." not in stderr
 
 
 class ConditionsHandler(Handler):
-    def __init__(self, module: AnsibleModule, crypthandler: CryptHandler) -> None:
-        super().__init__(module)
+
+    def __init__(self, module, crypthandler):
+        super(ConditionsHandler, self).__init__(module)
         self._crypthandler = crypthandler
         self.device = self.get_device_name()
 
-    def get_device_name(self) -> str | None:
-        device: str | None = self._module.params.get("device")
-        label: str | None = self._module.params.get("label")
-        uuid: str | None = self._module.params.get("uuid")
-        name: str | None = self._module.params.get("name")
+    def get_device_name(self):
+        device = self._module.params.get("device")
+        label = self._module.params.get("label")
+        uuid = self._module.params.get("uuid")
+        name = self._module.params.get("name")
 
         if device is None and label is not None:
             device = self.get_device_by_label(label)
@@ -1062,27 +889,18 @@ class ConditionsHandler(Handler):
 
         return device
 
-    def luks_create(self) -> bool:
-        if (
+    def luks_create(self):
+        return (
             self.device is not None
+            and (
+                self._module.params["keyfile"] is not None
+                or self._module.params["passphrase"] is not None
+            )
             and self._module.params["state"] in ("present", "opened", "closed")
             and not self._crypthandler.is_luks(self.device)
-        ):
+        )
 
-            if (
-                self._module.params["keyfile"] is None
-                and self._module.params["passphrase"] is None
-            ):
-
-                self._module.fail_json(
-                    msg="Neither keyfile nor passphrase were given but the LUKS volume must be created"
-                )
-
-            return True
-
-        return False
-
-    def opened_luks_name(self, device: str) -> str | None:
+    def opened_luks_name(self):
         """If luks is already opened, return its name.
         If 'name' parameter is specified and differs
         from obtained value, fail.
@@ -1092,7 +910,7 @@ class ConditionsHandler(Handler):
             return None
 
         # try to obtain luks name - it may be already opened
-        name = self._crypthandler.get_container_name_by_device(device)
+        name = self._crypthandler.get_container_name_by_device(self.device)
 
         if name is None:
             # container is not open
@@ -1106,37 +924,37 @@ class ConditionsHandler(Handler):
             # the container is already open but with different name:
             # suspicious. back off
             self._module.fail_json(
-                msg=f"LUKS container is already opened under different name '{name}'."
+                msg="LUKS container is already opened "
+                "under different name '%s'." % name
             )
 
         # container is opened and the names match
         return name
 
-    def luks_open(self) -> bool:
-        if self.device is None or self._module.params["state"] != "opened":
+    def luks_open(self):
+        if (
+            (
+                self._module.params["keyfile"] is None
+                and self._module.params["passphrase"] is None
+            )
+            or self.device is None
+            or self._module.params["state"] != "opened"
+        ):
             # conditions for open not fulfilled
             return False
 
-        if (
-            self._module.params["keyfile"] is None
-            and self._module.params["passphrase"] is None
-            and self._module.params["tpm2_device"] is None
-        ):
-            self._module.fail_json(
-                msg="state=opened was specified but none of keyfile, passphrase, or tpm2_device were given"
-            )
+        name = self.opened_luks_name()
 
-        name = self.opened_luks_name(self.device)
+        if name is None:
+            return True
+        return False
 
-        return name is None
-
-    def luks_close(self) -> bool:
+    def luks_close(self):
         if (
             self._module.params["name"] is None and self.device is None
         ) or self._module.params["state"] != "closed":
             # conditions for close not fulfilled
             return False
-        luks_is_open = False
 
         if self.device is not None:
             name = self._crypthandler.get_container_name_by_device(self.device)
@@ -1144,17 +962,15 @@ class ConditionsHandler(Handler):
             luks_is_open = name is not None
 
         if self._module.params["name"] is not None:
-            device = self._crypthandler.get_container_device_by_name(
+            self.device = self._crypthandler.get_container_device_by_name(
                 self._module.params["name"]
             )
             # successfully getting device based on name means that luks is open
-            luks_is_open = device is not None
-            if device is not None:
-                self.device = device
+            luks_is_open = self.device is not None
 
         return luks_is_open
 
-    def luks_add_key(self) -> bool:
+    def luks_add_key(self):
         if (
             self.device is None
             or (
@@ -1171,7 +987,7 @@ class ConditionsHandler(Handler):
 
         if self._module.params["state"] == "absent":
             self._module.fail_json(
-                msg="Contradiction in setup: Asking to add a key to absent LUKS."
+                msg="Contradiction in setup: Asking to " "add a key to absent LUKS."
             )
 
         key_present = self._crypthandler.luks_test_key(
@@ -1193,7 +1009,7 @@ class ConditionsHandler(Handler):
 
         return not key_present
 
-    def luks_remove_key(self) -> bool:
+    def luks_remove_key(self):
         if self.device is None or (
             self._module.params["remove_keyfile"] is None
             and self._module.params["remove_passphrase"] is None
@@ -1204,7 +1020,8 @@ class ConditionsHandler(Handler):
 
         if self._module.params["state"] == "absent":
             self._module.fail_json(
-                msg="Contradiction in setup: Asking to remove a key from absent LUKS."
+                msg="Contradiction in setup: Asking to "
+                "remove a key from absent LUKS."
             )
 
         if self._module.params["remove_keyslot"] is not None:
@@ -1234,35 +1051,14 @@ class ConditionsHandler(Handler):
             self.get_passphrase_from_module_params("remove_passphrase"),
         )
 
-    def luks_remove(self) -> bool:
+    def luks_remove(self):
         return (
             self.device is not None
             and self._module.params["state"] == "absent"
             and self._crypthandler.is_luks(self.device)
         )
 
-    def luks_config(self) -> bool:
-        if self.device is None or self._module.params["keyslot_priority"] is None:
-            return False
-
-        if self._module.params["keyslot"] is None:
-            self._module.fail_json(
-                msg="keyslot_priority was specified but keyslot was not."
-            )
-
-        json_metadata = self._crypthandler.luks_dump_json_metadata(self.device)
-        slot_priority = (
-            json_metadata.get("keyslots", {})
-            .get(str(self._module.params["keyslot"]), {})
-            .get("priority", None)
-        )
-
-        priority_map = {"prefer": 2, "normal": None, "ignore": 0}
-        return slot_priority != priority_map[self._module.params["keyslot_priority"]]
-
-    def validate_keyslot(
-        self, param: str, luks_type: t.Literal["luks1", "luks2"] | None
-    ) -> None:
+    def validate_keyslot(self, param, luks_type):
         if self._module.params[param] is not None:
             if luks_type is None and param == "keyslot":
                 if 8 <= self._module.params[param] <= 31:
@@ -1276,154 +1072,105 @@ class ConditionsHandler(Handler):
 
             if luks_type == "luks1" and not 0 <= self._module.params[param] <= 7:
                 self._module.fail_json(
-                    msg=f"{self._module.params[param]} must be between 0 and 7 when using LUKS1."
+                    msg="%s must be between 0 and 7 when using LUKS1."
+                    % self._module.params[param]
                 )
             elif luks_type == "luks2" and not 0 <= self._module.params[param] <= 31:
                 self._module.fail_json(
-                    msg=f"{self._module.params[param]} must be between 0 and 31 when using LUKS2."
+                    msg="%s must be between 0 and 31 when using LUKS2."
+                    % self._module.params[param]
                 )
 
-    def systemd_cryptenroll(self) -> bool:
-        if self.device is None:
-            return False
 
-        if (
-            self._module.params["new_tpm2"] is not None
-            and self._module.params["new_tpm2_pcrs"] is None
-        ):
-            self._module.fail_json(msg="new_tpm2_pcrs must be specified with new_tpm2")
-
-        if self._module.params["remove_tpm2"]:
-            json_metadata = self._crypthandler.luks_dump_json_metadata(self.device)
-            tokens = json_metadata.get("tokens", {})
-            tpm2_enrolled = any(
-                token.get("type") == "systemd-tpm2" for token in tokens.values()
-            )
-            return tpm2_enrolled or self._module.params["new_tpm2"] is not None
-
-        return self._module.params["new_tpm2"] is not None
-
-
-def run_module() -> t.NoReturn:  # noqa: C901
+def run_module():
     # available arguments/parameters that a user can pass
-    module_args = {
-        "state": {
-            "type": "str",
-            "default": "present",
-            "choices": ["present", "absent", "opened", "closed"],
-        },
-        "device": {"type": "str"},
-        "name": {"type": "str"},
-        "keyfile": {"type": "path"},
-        "new_keyfile": {"type": "path"},
-        "remove_keyfile": {"type": "path"},
-        "passphrase": {"type": "str", "no_log": True},
-        "new_passphrase": {"type": "str", "no_log": True},
-        "remove_passphrase": {"type": "str", "no_log": True},
-        "tpm2_device": {"type": "str"},
-        "new_tpm2": {"type": "str"},
-        "new_tpm2_pcrs": {"type": "str"},
-        "remove_tpm2": {"type": "bool", "default": False},
-        "passphrase_encoding": {
-            "type": "str",
-            "default": "text",
-            "choices": ["text", "base64"],
-            "no_log": False,
-        },
-        "keyslot": {"type": "int", "no_log": False},
-        "keyslot_priority": {
-            "type": "str",
-            "no_log": False,
-            "choices": ["prefer", "normal", "ignore"],
-        },
-        "new_keyslot": {"type": "int", "no_log": False},
-        "remove_keyslot": {"type": "int", "no_log": False},
-        "force_remove_last_key": {"type": "bool", "default": False},
-        "keysize": {"type": "int"},
-        "label": {"type": "str"},
-        "uuid": {"type": "str"},
-        "type": {"type": "str", "choices": ["luks1", "luks2"]},
-        "cipher": {"type": "str"},
-        "hash": {"type": "str"},
-        "pbkdf": {
-            "type": "dict",
-            "options": {
-                "iteration_time": {"type": "float"},
-                "iteration_count": {"type": "int"},
-                "algorithm": {
-                    "type": "str",
-                    "choices": ["argon2i", "argon2id", "pbkdf2"],
-                },
-                "memory": {"type": "int"},
-                "parallel": {"type": "int"},
-            },
-            "mutually_exclusive": [("iteration_time", "iteration_count")],
-        },
-        "sector_size": {"type": "int"},
-        "perf_same_cpu_crypt": {"type": "bool", "default": False},
-        "perf_submit_from_crypt_cpus": {"type": "bool", "default": False},
-        "perf_no_read_workqueue": {"type": "bool", "default": False},
-        "perf_no_write_workqueue": {"type": "bool", "default": False},
-        "persistent": {"type": "bool", "default": False},
-        "allow_discards": {"type": "bool", "default": False},
-    }
+    module_args = dict(
+        state=dict(
+            type="str",
+            default="present",
+            choices=["present", "absent", "opened", "closed"],
+        ),
+        device=dict(type="str"),
+        name=dict(type="str"),
+        keyfile=dict(type="path"),
+        new_keyfile=dict(type="path"),
+        remove_keyfile=dict(type="path"),
+        passphrase=dict(type="str", no_log=True),
+        new_passphrase=dict(type="str", no_log=True),
+        remove_passphrase=dict(type="str", no_log=True),
+        passphrase_encoding=dict(
+            type="str", default="text", choices=["text", "base64"], no_log=False
+        ),
+        keyslot=dict(type="int", no_log=False),
+        new_keyslot=dict(type="int", no_log=False),
+        remove_keyslot=dict(type="int", no_log=False),
+        force_remove_last_key=dict(type="bool", default=False),
+        keysize=dict(type="int"),
+        label=dict(type="str"),
+        uuid=dict(type="str"),
+        type=dict(type="str", choices=["luks1", "luks2"]),
+        cipher=dict(type="str"),
+        hash=dict(type="str"),
+        pbkdf=dict(
+            type="dict",
+            options=dict(
+                iteration_time=dict(type="float"),
+                iteration_count=dict(type="int"),
+                algorithm=dict(type="str", choices=["argon2i", "argon2id", "pbkdf2"]),
+                memory=dict(type="int"),
+                parallel=dict(type="int"),
+            ),
+            mutually_exclusive=[("iteration_time", "iteration_count")],
+        ),
+        sector_size=dict(type="int"),
+        perf_same_cpu_crypt=dict(type="bool", default=False),
+        perf_submit_from_crypt_cpus=dict(type="bool", default=False),
+        perf_no_read_workqueue=dict(type="bool", default=False),
+        perf_no_write_workqueue=dict(type="bool", default=False),
+        persistent=dict(type="bool", default=False),
+        allow_discards=dict(type="bool", default=False),
+    )
 
     mutually_exclusive = [
-        ("keyfile", "passphrase", "tpm2_device"),
+        ("keyfile", "passphrase"),
         ("new_keyfile", "new_passphrase"),
         ("remove_keyfile", "remove_passphrase", "remove_keyslot"),
     ]
 
-    required_by = {
-        "new_tpm2": ["new_tpm2_pcrs"],
-        "keyslot_priority": ["keyslot"],
-    }
-
     # seed the result dict in the object
-    result: dict[str, t.Any] = {"changed": False, "name": None}
+    result = dict(changed=False, name=None)
 
     module = AnsibleModule(
         argument_spec=module_args,
         supports_check_mode=True,
         mutually_exclusive=mutually_exclusive,
-        required_by=required_by,
     )
-    module.run_command_environ_update = {
-        "LANG": "C",
-        "LC_ALL": "C",
-        "LC_MESSAGES": "C",
-        "LC_CTYPE": "C",
-    }
+    module.run_command_environ_update = dict(
+        LANG="C", LC_ALL="C", LC_MESSAGES="C", LC_CTYPE="C"
+    )
 
     if module.params["device"] is not None:
         try:
             statinfo = os.stat(module.params["device"])
             mode = statinfo.st_mode
             if not stat.S_ISBLK(mode) and not stat.S_ISCHR(mode):
-                raise Exception(f"{module.params['device']} is not a device")
+                raise Exception("{0} is not a device".format(module.params["device"]))
         except Exception as e:
             module.fail_json(msg=str(e))
+
+    crypt = CryptHandler(module)
+    conditions = ConditionsHandler(module, crypt)
 
     # conditions not allowed to run
     if module.params["label"] is not None and module.params["type"] == "luks1":
         module.fail_json(msg="You cannot combine type luks1 with the label option.")
-
-    crypt = CryptHandler(module)
-    try:
-        conditions = ConditionsHandler(module, crypt)
-    except ValueError as exc:
-        module.fail_json(msg=str(exc))
 
     if (
         module.params["keyslot"] is not None
         or module.params["new_keyslot"] is not None
         or module.params["remove_keyslot"] is not None
     ):
-        luks_type = (
-            crypt.get_luks_type(conditions.device)
-            if conditions.device is not None
-            else None
-        )
+        luks_type = crypt.get_luks_type(conditions.get_device_name())
         if luks_type is None and module.params["type"] is not None:
             luks_type = module.params["type"]
         for param in ["keyslot", "new_keyslot", "remove_keyslot"]:
@@ -1444,7 +1191,6 @@ def run_module() -> t.NoReturn:  # noqa: C901
 
     # luks create
     if conditions.luks_create():
-        assert conditions.device  # ensured in conditions.luks_create()
         if not module.check_mode:
             try:
                 crypt.run_luks_create(
@@ -1459,57 +1205,40 @@ def run_module() -> t.NoReturn:  # noqa: C901
                     module.params["pbkdf"],
                 )
             except ValueError as e:
-                module.fail_json(msg=f"luks_device error: {e}")
+                module.fail_json(msg="luks_device error: %s" % e)
         result["changed"] = True
         if module.check_mode:
             module.exit_json(**result)
 
     # luks open
 
-    if conditions.device is not None:
-        name = conditions.opened_luks_name(conditions.device)
-        if name is not None:
-            result["name"] = name
+    name = conditions.opened_luks_name()
+    if name is not None:
+        result["name"] = name
 
     if conditions.luks_open():
-        assert conditions.device  # ensured in conditions.luks_open()
         name = module.params["name"]
         if name is None:
             try:
                 name = crypt.generate_luks_name(conditions.device)
             except ValueError as e:
-                module.fail_json(msg=f"luks_device error: {e}")
+                module.fail_json(msg="luks_device error: %s" % e)
         if not module.check_mode:
             try:
-                if (
-                    module.params["keyfile"] is not None
-                    or module.params["passphrase"] is not None
-                ):
-                    crypt.run_luks_open(
-                        conditions.device,
-                        module.params["keyfile"],
-                        conditions.get_passphrase_from_module_params("passphrase"),
-                        module.params["perf_same_cpu_crypt"],
-                        module.params["perf_submit_from_crypt_cpus"],
-                        module.params["perf_no_read_workqueue"],
-                        module.params["perf_no_write_workqueue"],
-                        module.params["persistent"],
-                        module.params["allow_discards"],
-                        name,
-                    )
-                else:
-                    crypt.run_systemd_cryptsetup_attach(
-                        conditions.device,
-                        module.params["tpm2_device"],
-                        module.params["perf_same_cpu_crypt"],
-                        module.params["perf_submit_from_crypt_cpus"],
-                        module.params["perf_no_read_workqueue"],
-                        module.params["perf_no_write_workqueue"],
-                        module.params["allow_discards"],
-                        name,
-                    )
+                crypt.run_luks_open(
+                    conditions.device,
+                    module.params["keyfile"],
+                    conditions.get_passphrase_from_module_params("passphrase"),
+                    module.params["perf_same_cpu_crypt"],
+                    module.params["perf_submit_from_crypt_cpus"],
+                    module.params["perf_no_read_workqueue"],
+                    module.params["perf_no_write_workqueue"],
+                    module.params["persistent"],
+                    module.params["allow_discards"],
+                    name,
+                )
             except ValueError as e:
-                module.fail_json(msg=f"luks_device error: {e}")
+                module.fail_json(msg="luks_device error: %s" % e)
         result["name"] = name
         result["changed"] = True
         if module.check_mode:
@@ -1521,16 +1250,14 @@ def run_module() -> t.NoReturn:  # noqa: C901
             try:
                 name = crypt.get_container_name_by_device(conditions.device)
             except ValueError as e:
-                module.fail_json(msg=f"luks_device error: {e}")
+                module.fail_json(msg="luks_device error: %s" % e)
         else:
             name = module.params["name"]
-        if name is None:
-            module.fail_json(msg="Cannot determine name to close device")
         if not module.check_mode:
             try:
                 crypt.run_luks_close(name)
             except ValueError as e:
-                module.fail_json(msg=f"luks_device error: {e}")
+                module.fail_json(msg="luks_device error: %s" % e)
         result["name"] = name
         result["changed"] = True
         if module.check_mode:
@@ -1538,7 +1265,6 @@ def run_module() -> t.NoReturn:  # noqa: C901
 
     # luks add key
     if conditions.luks_add_key():
-        assert conditions.device  # ensured in conditions.luks_add_key()
         if not module.check_mode:
             try:
                 crypt.run_luks_add_key(
@@ -1551,14 +1277,13 @@ def run_module() -> t.NoReturn:  # noqa: C901
                     module.params["pbkdf"],
                 )
             except ValueError as e:
-                module.fail_json(msg=f"luks_device error: {e}")
+                module.fail_json(msg="luks_device error: %s" % e)
         result["changed"] = True
         if module.check_mode:
             module.exit_json(**result)
 
     # luks remove key
     if conditions.luks_remove_key():
-        assert conditions.device  # ensured in conditions.luks_remove_key()
         if not module.check_mode:
             try:
                 last_key = module.params["force_remove_last_key"]
@@ -1570,53 +1295,18 @@ def run_module() -> t.NoReturn:  # noqa: C901
                     force_remove_last_key=last_key,
                 )
             except ValueError as e:
-                module.fail_json(msg=f"luks_device error: {e}")
+                module.fail_json(msg="luks_device error: %s" % e)
         result["changed"] = True
         if module.check_mode:
             module.exit_json(**result)
 
     # luks remove
     if conditions.luks_remove():
-        assert conditions.device  # ensured in conditions.luks_remove()
         if not module.check_mode:
             try:
                 crypt.run_luks_remove(conditions.device)
             except ValueError as e:
-                module.fail_json(msg=f"luks_device error: {e}")
-        result["changed"] = True
-        if module.check_mode:
-            module.exit_json(**result)
-
-    if conditions.systemd_cryptenroll():
-        assert conditions.device is not None
-        if not module.check_mode:
-            try:
-                changed = crypt.run_systemd_cryptenroll(
-                    conditions.device,
-                    module.params["keyfile"],
-                    conditions.get_passphrase_from_module_params("passphrase"),
-                    module.params["tpm2_device"],
-                    module.params["new_tpm2"],
-                    module.params["new_tpm2_pcrs"],
-                    module.params["remove_tpm2"],
-                )
-            except ValueError as e:
-                module.fail_json(msg=f"luks_device error: {e}")
-            result["changed"] |= changed
-        if module.check_mode:
-            module.exit_json(**result)
-
-    if conditions.luks_config():
-        assert conditions.device is not None  # ensured in conditions.luks_config()
-        if not module.check_mode:
-            try:
-                crypt.run_config(
-                    conditions.device,
-                    module.params["keyslot"],
-                    module.params["keyslot_priority"],
-                )
-            except ValueError as e:
-                module.fail_json(msg=f"luks_device error: {e}")
+                module.fail_json(msg="luks_device error: %s" % e)
         result["changed"] = True
         if module.check_mode:
             module.exit_json(**result)
@@ -1625,7 +1315,7 @@ def run_module() -> t.NoReturn:  # noqa: C901
     module.exit_json(**result)
 
 
-def main() -> t.NoReturn:
+def main():
     run_module()
 
 

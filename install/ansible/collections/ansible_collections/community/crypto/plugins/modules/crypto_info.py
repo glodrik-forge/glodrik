@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2021 Felix Fontein <felix@fontein.de>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: crypto_info
@@ -15,9 +21,9 @@ description:
   - The current version retrieves information on the L(Python cryptography library, https://cryptography.io/) available to
     Ansible modules, and on the OpenSSL binary C(openssl) found in the path.
 extends_documentation_fragment:
-  - community.crypto._attributes
-  - community.crypto._attributes.info_module
-  - community.crypto._attributes.idempotent_not_modify_state
+  - community.crypto.attributes
+  - community.crypto.attributes.info_module
+  - community.crypto.attributes.idempotent_not_modify_state
 options: {}
 """
 
@@ -151,15 +157,28 @@ openssl:
 """
 
 import traceback
-import typing as t
 
 from ansible.module_utils.basic import AnsibleModule
+from ansible_collections.community.crypto.plugins.module_utils.crypto.basic import (
+    CRYPTOGRAPHY_HAS_DSA,
+    CRYPTOGRAPHY_HAS_DSA_SIGN,
+    CRYPTOGRAPHY_HAS_EC,
+    CRYPTOGRAPHY_HAS_EC_SIGN,
+    CRYPTOGRAPHY_HAS_ED448,
+    CRYPTOGRAPHY_HAS_ED448_SIGN,
+    CRYPTOGRAPHY_HAS_ED25519,
+    CRYPTOGRAPHY_HAS_ED25519_SIGN,
+    CRYPTOGRAPHY_HAS_RSA,
+    CRYPTOGRAPHY_HAS_RSA_SIGN,
+    CRYPTOGRAPHY_HAS_X448,
+    CRYPTOGRAPHY_HAS_X25519,
+    CRYPTOGRAPHY_HAS_X25519_FULL,
+    HAS_CRYPTOGRAPHY,
+)
 
-CRYPTOGRAPHY_VERSION: str | None
-CRYPTOGRAPHY_IMP_ERR: str | None
+
 try:
     import cryptography
-    import cryptography.hazmat.primitives.asymmetric
     from cryptography.exceptions import UnsupportedAlgorithm
 
     try:
@@ -167,17 +186,15 @@ try:
         # only got added in 0.2, so let's guard the import
         from cryptography.exceptions import InternalError as CryptographyInternalError
     except ImportError:
-        CryptographyInternalError = Exception  # type: ignore
+        CryptographyInternalError = Exception
 except ImportError:
-    UnsupportedAlgorithm = Exception  # type: ignore
-    CryptographyInternalError = Exception  # type: ignore
-    HAS_CRYPTOGRAPHY = False
-    CRYPTOGRAPHY_VERSION = None  # pylint: disable=invalid-name
-    CRYPTOGRAPHY_IMP_ERR = traceback.format_exc()  # pylint: disable=invalid-name
+    UnsupportedAlgorithm = Exception
+    CryptographyInternalError = Exception
+    CRYPTOGRAPHY_VERSION = None
+    CRYPTOGRAPHY_IMP_ERR = traceback.format_exc()
 else:
-    HAS_CRYPTOGRAPHY = True
-    CRYPTOGRAPHY_VERSION = cryptography.__version__  # pylint: disable=invalid-name
-    CRYPTOGRAPHY_IMP_ERR = None  # pylint: disable=invalid-name
+    CRYPTOGRAPHY_VERSION = cryptography.__version__
+    CRYPTOGRAPHY_IMP_ERR = None
 
 
 CURVES = (
@@ -203,157 +220,78 @@ CURVES = (
 )
 
 
-def add_crypto_information(module: AnsibleModule) -> dict[str, t.Any]:
-    result: dict[str, t.Any] = {}
+def add_crypto_information(module):
+    result = {}
     result["python_cryptography_installed"] = HAS_CRYPTOGRAPHY
     if not HAS_CRYPTOGRAPHY:
         result["python_cryptography_import_error"] = CRYPTOGRAPHY_IMP_ERR
         return result
 
-    # Test for DSA
-    has_dsa = False
-    has_dsa_sign = False
-    try:
-        # added in 0.5 - https://cryptography.io/en/latest/hazmat/primitives/asymmetric/dsa/
-        from cryptography.hazmat.primitives.asymmetric import dsa
-
-        has_dsa = True
+    has_ed25519 = CRYPTOGRAPHY_HAS_ED25519
+    if has_ed25519:
         try:
-            # added later in 1.5
-            dsa.DSAPrivateKey.sign  # noqa: B018 # pylint: disable=pointless-statement
-            has_dsa_sign = True
-        except AttributeError:
-            pass
-    except ImportError:
-        pass
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+                Ed25519PrivateKey,
+            )
 
-    # Test for RSA
-    has_rsa = False
-    has_rsa_sign = False
-    try:
-        # added in 0.5 - https://cryptography.io/en/latest/hazmat/primitives/asymmetric/rsa/
-        from cryptography.hazmat.primitives.asymmetric import rsa
-
-        has_rsa = True
-        try:
-            # added later in 1.4
-            rsa.RSAPrivateKey.sign  # noqa: B018 # pylint: disable=pointless-statement
-            has_rsa_sign = True
-        except AttributeError:
-            pass
-    except ImportError:
-        pass
-
-    # Test for Ed25519
-    has_ed25519 = False
-    has_ed25519_sign = False
-    try:
-        # added in 2.6 - https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/
-        from cryptography.hazmat.primitives.asymmetric import ed25519
-
-        try:
-            ed25519.Ed25519PrivateKey.from_private_bytes(b"")
+            Ed25519PrivateKey.from_private_bytes(b"")
         except ValueError:
             pass
+        except UnsupportedAlgorithm:
+            has_ed25519 = False
 
-        has_ed25519 = True
+    has_ed448 = CRYPTOGRAPHY_HAS_ED448
+    if has_ed448:
         try:
-            # added with the primitive in 2.6
-            ed25519.Ed25519PrivateKey.sign  # noqa: B018 # pylint: disable=pointless-statement
-            has_ed25519_sign = True
-        except AttributeError:
-            pass
-    except (ImportError, UnsupportedAlgorithm):
-        pass
+            from cryptography.hazmat.primitives.asymmetric.ed448 import Ed448PrivateKey
 
-    # Test for Ed448
-    has_ed448 = False
-    has_ed448_sign = False
-    try:
-        # added in 2.6 - https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed448/
-        from cryptography.hazmat.primitives.asymmetric import ed448
-
-        try:
-            ed448.Ed448PrivateKey.from_private_bytes(b"")
+            Ed448PrivateKey.from_private_bytes(b"")
         except ValueError:
             pass
+        except UnsupportedAlgorithm:
+            has_ed448 = False
 
-        has_ed448 = True
+    has_x25519 = CRYPTOGRAPHY_HAS_X25519
+    if has_x25519:
         try:
-            # added with the primitive in 2.6
-            ed448.Ed448PrivateKey.sign  # noqa: B018 # pylint: disable=pointless-statement
-            has_ed448_sign = True
-        except AttributeError:
-            pass
-    except (ImportError, UnsupportedAlgorithm):
-        pass
+            from cryptography.hazmat.primitives.asymmetric.x25519 import (
+                X25519PrivateKey,
+            )
 
-    # Test for X25519
-    has_x25519 = False
-    has_x25519_full = False
-    try:
-        # added in 2.0 - https://cryptography.io/en/latest/hazmat/primitives/asymmetric/x25519/
-        from cryptography.hazmat.primitives.asymmetric import x25519
-
-        try:
-            # added later in 2.5
-            x25519.X25519PrivateKey.private_bytes  # noqa: B018 # pylint: disable=pointless-statement
-            full = True
-        except AttributeError:
-            full = False
-
-        try:
-            if full:
-                x25519.X25519PrivateKey.from_private_bytes(b"")
+            if CRYPTOGRAPHY_HAS_X25519_FULL:
+                X25519PrivateKey.from_private_bytes(b"")
             else:
                 # Some versions do not support serialization and deserialization - use generate() instead
-                x25519.X25519PrivateKey.generate()
+                X25519PrivateKey.generate()
         except ValueError:
             pass
+        except UnsupportedAlgorithm:
+            has_x25519 = False
 
-        has_x25519 = True
-        has_x25519_full = full
-    except (ImportError, UnsupportedAlgorithm):
-        pass
-
-    # Test for X448
-    has_x448 = False
-    try:
-        # added in 2.5 - https://cryptography.io/en/latest/hazmat/primitives/asymmetric/x448/
-        from cryptography.hazmat.primitives.asymmetric import x448
-
+    has_x448 = CRYPTOGRAPHY_HAS_X448
+    if has_x448:
         try:
-            x448.X448PrivateKey.from_private_bytes(b"")
+            from cryptography.hazmat.primitives.asymmetric.x448 import X448PrivateKey
+
+            X448PrivateKey.from_private_bytes(b"")
         except ValueError:
             pass
+        except UnsupportedAlgorithm:
+            has_x448 = False
 
-        has_x448 = True
-    except (ImportError, UnsupportedAlgorithm):
-        pass
-
-    # Test for ECC
-    has_ec = False
-    has_ec_sign = False
     curves = []
-    try:
-        # added in 0.5 - https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ec/
-        from cryptography.hazmat.primitives.asymmetric import ec
+    if CRYPTOGRAPHY_HAS_EC:
+        import cryptography.hazmat.backends
+        import cryptography.hazmat.primitives.asymmetric.ec
 
-        has_ec = True
-        try:
-            # added later in 1.5
-            ec.EllipticCurvePrivateKey.sign  # noqa: B018 # pylint: disable=pointless-statement
-            has_ec_sign = True
-        except AttributeError:
-            pass
-    except ImportError:
-        pass
-    else:
+        backend = cryptography.hazmat.backends.default_backend()
         for curve_name, constructor_name in CURVES:
-            ecclass = getattr(ec, constructor_name, None)
+            ecclass = getattr(cryptography.hazmat.primitives.asymmetric.ec, constructor_name, None)
             if ecclass is not None:
                 try:
-                    ec.generate_private_key(curve=ecclass())
+                    cryptography.hazmat.primitives.asymmetric.ec.generate_private_key(
+                        curve=ecclass(), backend=backend
+                    )
                     curves.append(curve_name)
                 except UnsupportedAlgorithm:
                     pass
@@ -365,31 +303,30 @@ def add_crypto_information(module: AnsibleModule) -> dict[str, t.Any]:
                     # curves removed.
                     pass
 
-    # Compose result
     info = {
         "version": CRYPTOGRAPHY_VERSION,
         "curves": curves,
-        "has_ec": has_ec,
-        "has_ec_sign": has_ec_sign,
+        "has_ec": CRYPTOGRAPHY_HAS_EC,
+        "has_ec_sign": CRYPTOGRAPHY_HAS_EC_SIGN,
         "has_ed25519": has_ed25519,
-        "has_ed25519_sign": has_ed25519_sign,
+        "has_ed25519_sign": has_ed25519 and CRYPTOGRAPHY_HAS_ED25519_SIGN,
         "has_ed448": has_ed448,
-        "has_ed448_sign": has_ed448_sign,
-        "has_dsa": has_dsa,
-        "has_dsa_sign": has_dsa_sign,
-        "has_rsa": has_rsa,
-        "has_rsa_sign": has_rsa_sign,
+        "has_ed448_sign": has_ed448 and CRYPTOGRAPHY_HAS_ED448_SIGN,
+        "has_dsa": CRYPTOGRAPHY_HAS_DSA,
+        "has_dsa_sign": CRYPTOGRAPHY_HAS_DSA_SIGN,
+        "has_rsa": CRYPTOGRAPHY_HAS_RSA,
+        "has_rsa_sign": CRYPTOGRAPHY_HAS_RSA_SIGN,
         "has_x25519": has_x25519,
-        "has_x25519_serialization": has_x25519 and has_x25519_full,
+        "has_x25519_serialization": has_x25519 and CRYPTOGRAPHY_HAS_X25519_FULL,
         "has_x448": has_x448,
     }
     result["python_cryptography_capabilities"] = info
     return result
 
 
-def add_openssl_information(module: AnsibleModule) -> dict[str, t.Any]:
+def add_openssl_information(module):
     openssl_binary = module.get_bin_path("openssl")
-    result: dict[str, t.Any] = {
+    result = {
         "openssl_present": openssl_binary is not None,
     }
     if openssl_binary is None:
@@ -400,7 +337,7 @@ def add_openssl_information(module: AnsibleModule) -> dict[str, t.Any]:
     }
     result["openssl"] = openssl_result
 
-    rc, out, _err = module.run_command([openssl_binary, "version"])
+    rc, out, err = module.run_command([openssl_binary, "version"])
     if rc == 0:
         openssl_result["version_output"] = out
         parts = out.split(None, 2)
@@ -416,9 +353,9 @@ INFO_FUNCTIONS = (
 )
 
 
-def main() -> t.NoReturn:
+def main():
     module = AnsibleModule(argument_spec={}, supports_check_mode=True)
-    result: dict[str, t.Any] = {}
+    result = {}
     for fn in INFO_FUNCTIONS:
         result.update(fn(module))
     module.exit_json(**result)

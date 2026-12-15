@@ -4,13 +4,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 - name: Registering container name
-  ansible.builtin.set_fact:
+  set_fact:
     cname: "{{ cname_prefix ~ '-options' }}"
     cname_h1: "{{ cname_prefix ~ '-options-h1' }}"
     cname_h2: "{{ cname_prefix ~ '-options-h2' }}"
     cname_h3: "{{ cname_prefix ~ '-options-h3' }}"
 - name: Registering container name
-  ansible.builtin.set_fact:
+  set_fact:
     cnames: "{{ cnames + [cname, cname_h1, cname_h2, cname_h3] }}"
 
 ####################################################################
@@ -18,7 +18,7 @@
 ####################################################################
 
 - name: auto_remove
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "echo"'
     name: "{{ cname }}"
@@ -27,16 +27,16 @@
   register: auto_remove_1
 
 - name: Give container 1 second to be sure it terminated
-  ansible.builtin.pause:
+  pause:
     seconds: 1
 
 - name: auto_remove (verify)
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
   register: auto_remove_2
 
-- ansible.builtin.assert:
+- assert:
     that:
       - auto_remove_1 is changed
       - auto_remove_2 is not changed
@@ -46,7 +46,7 @@
 ####################################################################
 
 - name: blkio_weight
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -56,7 +56,7 @@
   ignore_errors: true
 
 - name: blkio_weight (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -66,7 +66,7 @@
   ignore_errors: true
 
 - name: blkio_weight (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -77,19 +77,19 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
 - when: blkio_weight_1 is failed
-  ansible.builtin.assert:
+  assert:
     that:
       - "'setting cgroup config for procHooks process caused: failed to write' in blkio_weight_1.msg"
 
 - when: blkio_weight_1 is not failed
-  ansible.builtin.assert:
+  assert:
     that:
       - blkio_weight_1 is changed
       - blkio_weight_2 is not failed
@@ -103,7 +103,7 @@
 ####################################################################
 
 - name: capabilities, cap_drop
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -115,7 +115,7 @@
   register: capabilities_1
 
 - name: capabilities, cap_drop (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -127,7 +127,7 @@
   register: capabilities_2
 
 - name: capabilities, cap_drop (less)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -138,7 +138,7 @@
   register: capabilities_3
 
 - name: capabilities, cap_drop (changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -151,13 +151,13 @@
   register: capabilities_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - capabilities_1 is changed
       - capabilities_2 is not changed
@@ -169,7 +169,7 @@
 ####################################################################
 
 - name: cgroupns_mode
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -179,7 +179,7 @@
   ignore_errors: true
 
 - name: cgroupns_mode (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -189,7 +189,7 @@
   ignore_errors: true
 
 - name: cgroupns_mode (changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -199,13 +199,13 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - cgroupns_mode_1 is changed
       - cgroupns_mode_2 is not changed and cgroupns_mode_2 is not failed
@@ -214,12 +214,12 @@
         ('Docker warning: Your kernel does not support cgroup namespaces.  Cgroup namespace setting discarded.' in (cgroupns_mode_3.warnings | default([]))) or
         (cgroupns_mode_3 is failed and 'error mounting "cgroup" to rootfs at "/sys/fs/cgroup"' in cgroupns_mode_3.msg)
   when: docker_api_version is version('1.41', '>=') and cgroupns_mode_1 is not failed
-- ansible.builtin.assert:
+- assert:
     that:
       - >-
         'error mounting "cgroup" to rootfs at "/sys/fs/cgroup"' in cgroupns_mode_1.msg
   when: docker_api_version is version('1.41', '>=') and cgroupns_mode_1 is failed
-- ansible.builtin.assert:
+- assert:
     that:
       - cgroupns_mode_1 is failed
       - |
@@ -231,7 +231,7 @@
 ####################################################################
 
 - name: cgroup_parent
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -240,7 +240,7 @@
   register: cgroup_parent_1
 
 - name: cgroup_parent (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -249,13 +249,13 @@
   register: cgroup_parent_2
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - cgroup_parent_1 is changed
       - cgroup_parent_2 is not changed
@@ -267,7 +267,7 @@
 # old
 
 - name: command (compatibility)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     command: '/bin/sh -v -c "sleep 10m"'
@@ -276,7 +276,7 @@
   register: command_1
 
 - name: command (compatibility, idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     command: '/bin/sh -v -c "sleep 10m"'
@@ -285,7 +285,7 @@
   register: command_2
 
 - name: command (compatibility, idempotency, list)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     command:
@@ -298,7 +298,7 @@
   register: command_3
 
 - name: command (compatibility, fewer parameters)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     command: '/bin/sh -c "sleep 10m"'
@@ -308,7 +308,7 @@
   register: command_4
 
 - name: command (compatibility, empty list)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     command: []
@@ -318,13 +318,13 @@
   register: command_5
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - command_1 is changed
       - command_2 is not changed
@@ -335,7 +335,7 @@
 # new
 
 - name: command (correct)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     command: '/bin/sh -v -c "sleep 10m"'
@@ -344,7 +344,7 @@
   register: command_1
 
 - name: command (correct, idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     command: '/bin/sh -v -c "sleep 10m"'
@@ -353,7 +353,7 @@
   register: command_2
 
 - name: command (correct, idempotency, list)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     command:
@@ -366,7 +366,7 @@
   register: command_3
 
 - name: command (correct, fewer parameters)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     command: '/bin/sh -c "sleep 10m"'
@@ -376,7 +376,7 @@
   register: command_4
 
 - name: command (correct, empty list)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     command: []
@@ -386,7 +386,7 @@
   register: command_5
 
 - name: command (correct, empty list, idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     command: []
@@ -396,13 +396,13 @@
   register: command_6
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - command_1 is changed
       - command_2 is not changed
@@ -416,7 +416,7 @@
 ####################################################################
 
 - name: cpu_period
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -425,7 +425,7 @@
   register: cpu_period_1
 
 - name: cpu_period (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -434,7 +434,7 @@
   register: cpu_period_2
 
 - name: cpu_period (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -444,13 +444,13 @@
   register: cpu_period_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - cpu_period_1 is changed
       - cpu_period_2 is not changed
@@ -461,7 +461,7 @@
 ####################################################################
 
 - name: cpu_quota
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -470,7 +470,7 @@
   register: cpu_quota_1
 
 - name: cpu_quota (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -479,7 +479,7 @@
   register: cpu_quota_2
 
 - name: cpu_quota (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -489,13 +489,13 @@
   register: cpu_quota_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - cpu_quota_1 is changed
       - cpu_quota_2 is not changed
@@ -506,7 +506,7 @@
 ####################################################################
 
 - name: cpu_shares
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -515,7 +515,7 @@
   register: cpu_shares_1
 
 - name: cpu_shares (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -524,7 +524,7 @@
   register: cpu_shares_2
 
 - name: cpu_shares (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -534,13 +534,13 @@
   register: cpu_shares_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - cpu_shares_1 is changed
       - cpu_shares_2 is not changed
@@ -551,7 +551,7 @@
 ####################################################################
 
 - name: cpuset_cpus
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -560,7 +560,7 @@
   register: cpuset_cpus_1
 
 - name: cpuset_cpus (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -569,7 +569,7 @@
   register: cpuset_cpus_2
 
 - name: cpuset_cpus (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -582,13 +582,13 @@
   register: cpuset_cpus_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - cpuset_cpus_1 is changed
       - cpuset_cpus_2 is not changed
@@ -599,7 +599,7 @@
 ####################################################################
 
 - name: cpuset_mems
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -608,7 +608,7 @@
   register: cpuset_mems_1
 
 - name: cpuset_mems (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -617,7 +617,7 @@
   register: cpuset_mems_2
 
 - name: cpuset_mems (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -630,13 +630,13 @@
   register: cpuset_mems_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - cpuset_mems_1 is changed
       - cpuset_mems_2 is not changed
@@ -647,7 +647,7 @@
 ####################################################################
 
 - name: cpus
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -656,7 +656,7 @@
   register: cpus_1
 
 - name: cpus (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -665,7 +665,7 @@
   register: cpus_2
 
 - name: cpus (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -677,13 +677,13 @@
   register: cpus_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - cpus_1 is changed
       - cpus_2 is not changed and cpus_2 is not failed
@@ -694,7 +694,7 @@
 ####################################################################
 
 - name: debug (create)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -703,14 +703,14 @@
   register: debug_1
 
 - name: debug (start)
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: started
     debug: true
   register: debug_2
 
 - name: debug (stop)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     name: "{{ cname }}"
     state: stopped
@@ -719,14 +719,14 @@
   register: debug_3
 
 - name: debug (absent)
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     debug: true
     force_kill: true
   register: debug_4
 
-- ansible.builtin.assert:
+- assert:
     that:
       - debug_1 is changed
       - debug_2 is changed
@@ -738,21 +738,21 @@
 ####################################################################
 
 - name: detach without cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     image: "{{ docker_test_image_hello_world }}"
     detach: false
   register: detach_no_cleanup
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
   register: detach_no_cleanup_cleanup
   diff: false
 
 - name: detach with cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     image: "{{ docker_test_image_hello_world }}"
     detach: false
@@ -760,14 +760,14 @@
   register: detach_cleanup
 
 - name: cleanup (unnecessary)
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
   register: detach_cleanup_cleanup
   diff: false
 
 - name: detach with auto_remove and cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     image: "{{ docker_test_image_hello_world }}"
     detach: false
@@ -777,14 +777,14 @@
   ignore_errors: true
 
 - name: cleanup (unnecessary)
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
   register: detach_auto_remove_cleanup
   diff: false
 
 - name: detach with cleanup and non-zero status
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "exit 42"'
@@ -793,7 +793,7 @@
   register: detach_cleanup_nonzero
   ignore_errors: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       # NOTE that 'Output' sometimes fails to contain the correct output
       #      of hello-world. We don't know why this happens, but it happens
@@ -819,7 +819,7 @@
 ####################################################################
 
 - name: devices
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -830,7 +830,7 @@
   register: devices_1
 
 - name: devices (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -841,7 +841,7 @@
   register: devices_2
 
 - name: devices (less)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -851,7 +851,7 @@
   register: devices_3
 
 - name: devices (changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -863,13 +863,13 @@
   register: devices_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - devices_1 is changed
       - devices_2 is not changed
@@ -881,7 +881,7 @@
 ####################################################################
 
 - name: device_read_bps
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -895,7 +895,7 @@
   ignore_errors: true
 
 - name: device_read_bps (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -909,7 +909,7 @@
   ignore_errors: true
 
 - name: device_read_bps (lesser entries)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -921,7 +921,7 @@
   ignore_errors: true
 
 - name: device_read_bps (changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -936,14 +936,14 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
 - when: device_read_bps_1 is not failed
-  ansible.builtin.assert:
+  assert:
     that:
       - device_read_bps_1 is not failed
       - device_read_bps_1 is changed
@@ -955,7 +955,7 @@
       - device_read_bps_4 is changed
 
 - when: device_read_bps_1 is failed
-  ansible.builtin.assert:
+  assert:
     that:
       - "'error setting cgroup config for procHooks process' in device_read_bps_1.msg and ': no such device' in device_read_bps_1.msg"
 
@@ -964,7 +964,7 @@
 ####################################################################
 
 - name: device_read_iops
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -978,7 +978,7 @@
   ignore_errors: true
 
 - name: device_read_iops (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -992,7 +992,7 @@
   ignore_errors: true
 
 - name: device_read_iops (less)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1004,7 +1004,7 @@
   ignore_errors: true
 
 - name: device_read_iops (changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1019,14 +1019,14 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
 - when: device_read_iops_1 is not failed
-  ansible.builtin.assert:
+  assert:
     that:
       - device_read_iops_1 is not failed
       - device_read_iops_1 is changed
@@ -1038,7 +1038,7 @@
       - device_read_iops_4 is changed
 
 - when: device_read_iops_1 is failed
-  ansible.builtin.assert:
+  assert:
     that:
       - "'error setting cgroup config for procHooks process' in device_read_iops_1.msg and ': no such device' in device_read_iops_1.msg"
 
@@ -1047,7 +1047,7 @@
 ####################################################################
 
 - name: device_write_bps and device_write_iops
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1062,7 +1062,7 @@
   ignore_errors: true
 
 - name: device_write_bps and device_write_iops (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1077,7 +1077,7 @@
   ignore_errors: true
 
 - name: device_write_bps device_write_iops (changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1093,14 +1093,14 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
 - when: device_write_limit_1 is not failed
-  ansible.builtin.assert:
+  assert:
     that:
       - device_write_limit_1 is not failed and device_write_limit_2 is not failed and device_write_limit_3 is not failed
       - device_write_limit_1 is changed
@@ -1108,7 +1108,7 @@
       - device_write_limit_3 is changed
 
 - when: device_write_limit_1 is failed
-  ansible.builtin.assert:
+  assert:
     that:
       - "'error setting cgroup config for procHooks process' in device_write_limit_1.msg and ': no such device' in device_write_limit_1.msg"
 
@@ -1117,7 +1117,7 @@
 ####################################################################
 
 - name: device_requests
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1127,7 +1127,7 @@
   ignore_errors: true
 
 - name: device_requests (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1137,18 +1137,18 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - device_requests_1 is changed
       - device_requests_2 is not changed
   when: docker_api_version is version('1.40', '>=')
-- ansible.builtin.assert:
+- assert:
     that:
       - device_requests_1 is failed
       - |
@@ -1160,7 +1160,7 @@
 ####################################################################
 
 - name: device_cgroup_rules
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1172,7 +1172,7 @@
   ignore_errors: true
 
 - name: cgroupns_mode (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1184,7 +1184,7 @@
   ignore_errors: true
 
 - name: cgroupns_mode (changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1196,19 +1196,19 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - device_cgroup_rules_1 is changed
       - device_cgroup_rules_2 is not changed
       - device_cgroup_rules_3 is changed
   when: docker_api_version is version('1.28', '>=')
-- ansible.builtin.assert:
+- assert:
     that:
       - device_cgroup_rules_1 is failed
       - |
@@ -1220,7 +1220,7 @@
 ####################################################################
 
 - name: dns_opts
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1231,7 +1231,7 @@
   register: dns_opts_1
 
 - name: dns_opts (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1242,7 +1242,7 @@
   register: dns_opts_2
 
 - name: dns_opts (less resolv.conf options)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1252,7 +1252,7 @@
   register: dns_opts_3
 
 - name: dns_opts (more resolv.conf options)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1264,13 +1264,13 @@
   register: dns_opts_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - dns_opts_1 is changed
       - dns_opts_2 is not changed
@@ -1282,7 +1282,7 @@
 ####################################################################
 
 - name: dns_search_domains
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1293,7 +1293,7 @@
   register: dns_search_domains_1
 
 - name: dns_search_domains (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1304,7 +1304,7 @@
   register: dns_search_domains_2
 
 - name: dns_search_domains (different order)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1316,7 +1316,7 @@
   register: dns_search_domains_3
 
 - name: dns_search_domains (changed elements)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1328,13 +1328,13 @@
   register: dns_search_domains_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - dns_search_domains_1 is changed
       - dns_search_domains_2 is not changed
@@ -1346,7 +1346,7 @@
 ####################################################################
 
 - name: dns_servers
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1357,7 +1357,7 @@
   register: dns_servers_1
 
 - name: dns_servers (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1368,7 +1368,7 @@
   register: dns_servers_2
 
 - name: dns_servers (changed order)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1380,7 +1380,7 @@
   register: dns_servers_3
 
 - name: dns_servers (changed elements)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1392,13 +1392,13 @@
   register: dns_servers_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - dns_servers_1 is changed
       - dns_servers_2 is not changed
@@ -1410,7 +1410,7 @@
 ####################################################################
 
 - name: domainname
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1419,7 +1419,7 @@
   register: domainname_1
 
 - name: domainname (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1428,7 +1428,7 @@
   register: domainname_2
 
 - name: domainname (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1438,13 +1438,13 @@
   register: domainname_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - domainname_1 is changed
       - domainname_2 is not changed
@@ -1457,7 +1457,7 @@
 # Old
 
 - name: entrypoint (compatibility)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     entrypoint:
@@ -1470,7 +1470,7 @@
   register: entrypoint_1
 
 - name: entrypoint (compatibility, idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     entrypoint:
@@ -1483,7 +1483,7 @@
   register: entrypoint_2
 
 - name: entrypoint (compatibility, change order, should not be idempotent)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     entrypoint:
@@ -1497,7 +1497,7 @@
   register: entrypoint_3
 
 - name: entrypoint (compatibility, fewer parameters)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     entrypoint:
@@ -1510,7 +1510,7 @@
   register: entrypoint_4
 
 - name: entrypoint (compatibility, other parameters)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     entrypoint:
@@ -1523,7 +1523,7 @@
   register: entrypoint_5
 
 - name: entrypoint (compatibility, force empty)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: compatibility
     entrypoint: []
@@ -1533,13 +1533,13 @@
   register: entrypoint_6
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - entrypoint_1 is changed
       - entrypoint_2 is not changed
@@ -1551,7 +1551,7 @@
 # New
 
 - name: entrypoint (correct)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     entrypoint:
@@ -1564,7 +1564,7 @@
   register: entrypoint_1
 
 - name: entrypoint (correct, idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     entrypoint:
@@ -1577,7 +1577,7 @@
   register: entrypoint_2
 
 - name: entrypoint (correct, change order, should not be idempotent)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     entrypoint:
@@ -1591,7 +1591,7 @@
   register: entrypoint_3
 
 - name: entrypoint (correct, fewer parameters)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     entrypoint:
@@ -1604,7 +1604,7 @@
   register: entrypoint_4
 
 - name: entrypoint (correct, other parameters)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     entrypoint:
@@ -1617,7 +1617,7 @@
   register: entrypoint_5
 
 - name: entrypoint (correct, force empty)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command_handling: correct
     entrypoint: []
@@ -1627,13 +1627,13 @@
   register: entrypoint_6
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - entrypoint_1 is changed
       - entrypoint_2 is not changed
@@ -1647,7 +1647,7 @@
 ####################################################################
 
 - name: env
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1661,7 +1661,7 @@
   register: env_1
 
 - name: env (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1675,7 +1675,7 @@
   register: env_2
 
 - name: env (less environment variables)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1685,7 +1685,7 @@
   register: env_3
 
 - name: env (more environment variables)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1697,7 +1697,7 @@
   register: env_4
 
 - name: env (fail unwrapped values)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1709,13 +1709,13 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - env_1 is changed
       - "'TEST1=val1' in env_1.container.Config.Env"
@@ -1737,12 +1737,12 @@
 ####################################################################
 
 - name: Copy env-file
-  ansible.builtin.copy:
+  copy:
     src: env-file
     dest: "{{ remote_tmp_dir }}/env-file"
 
 - name: env_file
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1751,7 +1751,7 @@
   register: env_file_1
 
 - name: env_file (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1760,7 +1760,7 @@
   register: env_file_2
 
 - name: env_file (with env, idempotent)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1771,7 +1771,7 @@
   register: env_file_3
 
 - name: env_file (with env)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1784,7 +1784,7 @@
   register: env_file_4
 
 - name: env_file (with env, idempotent)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1795,7 +1795,7 @@
   register: env_file_5
 
 - name: env_file (with env, override)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1808,13 +1808,13 @@
   register: env_file_6
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - env_file_1 is changed
       - "'TEST3=val3' in env_file_1.container.Config.Env"
@@ -1836,7 +1836,7 @@
 ####################################################################
 
 - name: etc_hosts
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1847,7 +1847,7 @@
   register: etc_hosts_1
 
 - name: etc_hosts (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1858,7 +1858,7 @@
   register: etc_hosts_2
 
 - name: etc_hosts (less hosts)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1868,7 +1868,7 @@
   register: etc_hosts_3
 
 - name: etc_hosts (more hosts)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1880,13 +1880,13 @@
   register: etc_hosts_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - etc_hosts_1 is changed
       - etc_hosts_2 is not changed
@@ -1898,7 +1898,7 @@
 ####################################################################
 
 - name: exposed_ports
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1909,7 +1909,7 @@
   register: exposed_ports_1
 
 - name: exposed_ports (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1920,7 +1920,7 @@
   register: exposed_ports_2
 
 - name: exposed_ports (less ports)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1930,7 +1930,7 @@
   register: exposed_ports_3
 
 - name: exposed_ports (more ports)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1942,13 +1942,13 @@
   register: exposed_ports_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - exposed_ports_1 is changed
       - exposed_ports_2 is not changed
@@ -1966,7 +1966,7 @@
 ####################################################################
 
 - name: groups
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1977,7 +1977,7 @@
   register: groups_1
 
 - name: groups (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1988,7 +1988,7 @@
   register: groups_2
 
 - name: groups (less groups)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -1998,7 +1998,7 @@
   register: groups_3
 
 - name: groups (more groups)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2010,13 +2010,13 @@
   register: groups_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - groups_1 is changed
       - groups_2 is not changed
@@ -2028,7 +2028,7 @@
 ####################################################################
 
 - name: healthcheck
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2045,7 +2045,7 @@
   register: healthcheck_1
 
 - name: healthcheck (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2062,7 +2062,7 @@
   register: healthcheck_2
 
 - name: healthcheck (changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2079,7 +2079,7 @@
   register: healthcheck_3
 
 - name: healthcheck (no change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2088,7 +2088,7 @@
   register: healthcheck_4
 
 - name: healthcheck (disabled)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2100,7 +2100,7 @@
   register: healthcheck_5
 
 - name: healthcheck (disabled, idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2112,7 +2112,7 @@
   register: healthcheck_6
 
 - name: healthcheck (disabled, idempotency, strict)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2126,7 +2126,7 @@
   register: healthcheck_7
 
 - name: healthcheck (string in healthcheck test, changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2137,7 +2137,7 @@
   register: healthcheck_8
 
 - name: healthcheck (string in healthcheck test, idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2148,13 +2148,13 @@
   register: healthcheck_9
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - healthcheck_1 is changed
       - healthcheck_2 is not changed
@@ -2171,7 +2171,7 @@
 ####################################################################
 
 - name: hostname
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2180,7 +2180,7 @@
   register: hostname_1
 
 - name: hostname (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2189,7 +2189,7 @@
   register: hostname_2
 
 - name: hostname (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2199,13 +2199,13 @@
   register: hostname_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - hostname_1 is changed
       - hostname_2 is not changed
@@ -2216,7 +2216,7 @@
 ####################################################################
 
 - name: init
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2225,7 +2225,7 @@
   register: init_1
 
 - name: init (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2234,7 +2234,7 @@
   register: init_2
 
 - name: init (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2244,13 +2244,13 @@
   register: init_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - init_1 is changed
       - init_2 is not changed
@@ -2261,7 +2261,7 @@
 ####################################################################
 
 - name: interactive
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2270,7 +2270,7 @@
   register: interactive_1
 
 - name: interactive (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2279,7 +2279,7 @@
   register: interactive_2
 
 - name: interactive (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2289,13 +2289,13 @@
   register: interactive_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - interactive_1 is changed
       - interactive_2 is not changed
@@ -2307,14 +2307,14 @@
 
 - name: Pull images to make sure ignore_image test succeeds
   # If the image isn't there, it will pull it and return 'changed'.
-  community.docker.docker_image_pull:
+  docker_image_pull:
     name: "{{ item }}"
   loop:
     - "{{ docker_test_image_hello_world }}"
     - "{{ docker_test_image_registry_nginx }}"
 
 - name: image
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2322,7 +2322,7 @@
   register: image_1
 
 - name: image (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2331,7 +2331,7 @@
   diff: true
 
 - name: ignore_image
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     comparisons:
       image: ignore
@@ -2341,7 +2341,7 @@
   diff: true
 
 - name: ignore_image (labels and env differ in image, image_comparison=current-image)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_registry_nginx }}"
     comparisons:
       image: ignore
@@ -2352,7 +2352,7 @@
   diff: true
 
 - name: ignore_image (labels and env differ in image, image_comparison=desired-image)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_registry_nginx }}"
     comparisons:
       image: ignore
@@ -2364,7 +2364,7 @@
   diff: true
 
 - name: image change
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     name: "{{ cname }}"
     state: started
@@ -2373,13 +2373,13 @@
   diff: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - image_1 is changed
       - image_2 is not changed
@@ -2393,18 +2393,18 @@
 ####################################################################
 
 - name: Registering image name
-  ansible.builtin.set_fact:
+  set_fact:
     iname_labels: "{{ cname_prefix ~ '-labels' }}"
 - name: Registering image name
-  ansible.builtin.set_fact:
+  set_fact:
     inames: "{{ inames + [iname_labels] }}"
 - name: build image with labels
-  ansible.builtin.command:
+  command:
     cmd: "docker build --label img_label=base --tag {{ iname_labels }} -"
     stdin: "FROM {{ docker_test_image_alpine }}"
 
 - name: image_label_mismatch
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2412,7 +2412,7 @@
   register: image_label_mismatch_1
 
 - name: image_label_mismatch (ignore,unmanaged labels)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2421,7 +2421,7 @@
   register: image_label_mismatch_2
 
 - name: image_label_mismatch (ignore,missing img label)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2431,7 +2431,7 @@
   register: image_label_mismatch_3
 
 - name: image_label_mismatch (ignore,match img label)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2442,7 +2442,7 @@
   register: image_label_mismatch_4
 
 - name: image_label_mismatch (ignore,mismatched img label)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2454,7 +2454,7 @@
   register: image_label_mismatch_5
 
 - name: image_label_mismatch (ignore,remove img label)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2465,7 +2465,7 @@
   register: image_label_mismatch_6
 
 - name: image_label_mismatch (fail,unmanaged labels)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2474,7 +2474,7 @@
   register: image_label_mismatch_7
 
 - name: image_label_mismatch (fail,non-strict,missing img label)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2484,7 +2484,7 @@
   register: image_label_mismatch_8
 
 - name: image_label_mismatch (fail,strict,missing img label)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2497,7 +2497,7 @@
   register: image_label_mismatch_9
 
 - name: image_label_mismatch (fail,match img label)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2508,7 +2508,7 @@
   register: image_label_mismatch_10
 
 - name: image_label_mismatch (fail,mismatched img label)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_labels }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2520,18 +2520,18 @@
   register: image_label_mismatch_11
 
 - name: cleanup container
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
 - name: cleanup image
-  community.docker.docker_image_remove:
+  docker_image_remove:
     name: "{{ iname_labels }}"
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - image_label_mismatch_1 is changed
       - image_label_mismatch_1.container.Config.Labels.img_label == "base"
@@ -2556,14 +2556,14 @@
 
 - name: Pull images to make sure ignore_image test succeeds
   # If the image isn't there, it will pull it and return 'changed'.
-  community.docker.docker_image_pull:
+  docker_image_pull:
     name: "{{ item }}"
   loop:
     - "{{ docker_test_image_hello_world }}"
     - "{{ docker_test_image_registry_nginx }}"
 
 - name: image
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2571,7 +2571,7 @@
   register: image_1
 
 - name: image (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2580,7 +2580,7 @@
   diff: true
 
 - name: ignore_image
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     comparisons:
       image: ignore
@@ -2590,7 +2590,7 @@
   diff: true
 
 - name: ignore_image (labels and env differ in image, image_comparison=current-image)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_registry_nginx }}"
     image_comparison: current-image
     comparisons:
@@ -2601,7 +2601,7 @@
   diff: true
 
 - name: ignore_image (labels and env differ in image, image_comparison=desired-image)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_registry_nginx }}"
     image_comparison: desired-image
     comparisons:
@@ -2613,7 +2613,7 @@
   diff: true
 
 - name: image change
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     name: "{{ cname }}"
     state: started
@@ -2622,13 +2622,13 @@
   diff: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - image_1 is changed
       - image_2 is not changed
@@ -2642,19 +2642,19 @@
 ####################################################################
 
 - name: Registering image name
-  ansible.builtin.set_fact:
+  set_fact:
     iname_name_mismatch: "{{ cname_prefix ~ '-image-name' }}"
 - name: Registering image name
-  ansible.builtin.set_fact:
+  set_fact:
     inames: "{{ inames + [iname_name_mismatch] }}"
 
 - name: Tag hello world image (pulled earlier) with new name
-  community.docker.docker_image_tag:
+  docker_image_tag:
     name: "{{ docker_test_image_registry_nginx }}"
     repository: "{{ iname_name_mismatch }}:latest"
 
 - name: image_name_mismatch
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_registry_nginx }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2662,7 +2662,7 @@
   register: image_name_mismatch_1
 
 - name: image_name_mismatch (ignore)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_name_mismatch }}:latest"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2671,7 +2671,7 @@
   register: image_name_mismatch_2
 
 - name: image_name_mismatch (recreate)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ iname_name_mismatch }}:latest"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2681,18 +2681,18 @@
   register: image_name_mismatch_3
 
 - name: Cleanup container
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
 - name: Cleanup image
-  community.docker.docker_image_remove:
+  docker_image_remove:
     name: "{{ iname_name_mismatch }}"
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - image_name_mismatch_1 is changed
       - image_name_mismatch_2 is not changed
@@ -2704,7 +2704,7 @@
 ####################################################################
 
 - name: start helpers
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ container_name }}"
@@ -2716,7 +2716,7 @@
     loop_var: container_name
 
 - name: ipc_mode
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2726,7 +2726,7 @@
   register: ipc_mode_1
 
 - name: ipc_mode (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2736,7 +2736,7 @@
   register: ipc_mode_2
 
 - name: ipc_mode (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2746,7 +2746,7 @@
   register: ipc_mode_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ container_name }}"
     state: absent
     force_kill: true
@@ -2757,7 +2757,7 @@
     loop_var: container_name
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - ipc_mode_1 is changed
       - ipc_mode_2 is not changed
@@ -2768,7 +2768,7 @@
 ####################################################################
 
 - name: kernel_memory
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2778,7 +2778,7 @@
   ignore_errors: true
 
 - name: kernel_memory (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2788,7 +2788,7 @@
   ignore_errors: true
 
 - name: kernel_memory (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2799,13 +2799,13 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - kernel_memory_1 is changed
       - kernel_memory_2 is not changed
@@ -2828,7 +2828,7 @@
 ####################################################################
 
 - name: labels
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2839,7 +2839,7 @@
   register: labels_1
 
 - name: labels (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2850,7 +2850,7 @@
   register: labels_2
 
 - name: labels (less labels)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2860,7 +2860,7 @@
   register: labels_3
 
 - name: labels (more labels)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2872,13 +2872,13 @@
   register: labels_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - labels_1 is changed
       - labels_2 is not changed
@@ -2890,7 +2890,7 @@
 ####################################################################
 
 - name: start helpers
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ container_name }}"
@@ -2903,7 +2903,7 @@
     loop_var: container_name
 
 - name: links
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2914,7 +2914,7 @@
   register: links_1
 
 - name: links (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2925,7 +2925,7 @@
   register: links_2
 
 - name: links (less links)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2935,7 +2935,7 @@
   register: links_3
 
 - name: links (more links)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2947,7 +2947,7 @@
   register: links_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ container_name }}"
     state: absent
     force_kill: true
@@ -2960,7 +2960,7 @@
     loop_var: container_name
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - links_1 is changed
       - links_2 is not changed
@@ -2972,7 +2972,7 @@
 ####################################################################
 
 - name: log_driver
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2981,7 +2981,7 @@
   register: log_driver_1
 
 - name: log_driver (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -2990,7 +2990,7 @@
   register: log_driver_2
 
 - name: log_driver (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3000,13 +3000,13 @@
   register: log_driver_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - log_driver_1 is changed
       - log_driver_2 is not changed
@@ -3017,7 +3017,7 @@
 ####################################################################
 
 - name: log_options
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3030,7 +3030,7 @@
   register: log_options_1
 
 - name: log_options (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3043,7 +3043,7 @@
   register: log_options_2
 
 - name: log_options (less log options)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3054,7 +3054,7 @@
   register: log_options_3
 
 - name: log_options (more log options)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3067,24 +3067,20 @@
   register: log_options_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - log_options_1 is changed
       - log_options_2 is not changed
-      - message in (log_options_2.warnings | default([]))
+      - "'Non-string value found for log_options option \\'max-file\\'. The value is automatically converted to \\'5\\'. If this is not correct, or you want to
+  avoid such warnings, please quote the value.' in (log_options_2.warnings | default([]))"
       - log_options_3 is not changed
       - log_options_4 is changed
-  vars:
-    message: >-
-      Non-string value found for log_options option 'max-file'. The value is automatically converted to '5'.
-      If this is not correct, or you want to avoid such warnings, please quote the value,
-      or explicitly convert the values to strings when templating them.
 
 ####################################################################
 ## mac_address #####################################################
@@ -3093,7 +3089,7 @@
 - when: docker_api_version is version('1.44', '<')
   block:
     - name: mac_address
-      community.docker.docker_container:
+      docker_container:
         image: "{{ docker_test_image_alpine }}"
         command: '/bin/sh -c "sleep 10m"'
         name: "{{ cname }}"
@@ -3102,7 +3098,7 @@
       register: mac_address_1
 
     - name: mac_address (idempotency)
-      community.docker.docker_container:
+      docker_container:
         image: "{{ docker_test_image_alpine }}"
         command: '/bin/sh -c "sleep 10m"'
         name: "{{ cname }}"
@@ -3111,7 +3107,7 @@
       register: mac_address_2
 
     - name: mac_address (change)
-      community.docker.docker_container:
+      docker_container:
         image: "{{ docker_test_image_alpine }}"
         command: '/bin/sh -c "sleep 10m"'
         name: "{{ cname }}"
@@ -3121,13 +3117,13 @@
       register: mac_address_3
 
     - name: cleanup
-      community.docker.docker_container:
+      docker_container:
         name: "{{ cname }}"
         state: absent
         force_kill: true
       diff: false
 
-    - ansible.builtin.assert:
+    - assert:
         that:
           - mac_address_1 is changed
           - mac_address_2 is not changed
@@ -3138,7 +3134,7 @@
 ####################################################################
 
 - name: memory
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3147,7 +3143,7 @@
   register: memory_1
 
 - name: memory (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3156,7 +3152,7 @@
   register: memory_2
 
 - name: memory (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3166,13 +3162,13 @@
   register: memory_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - memory_1 is changed
       - memory_2 is not changed
@@ -3183,7 +3179,7 @@
 ####################################################################
 
 - name: memory_reservation
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3192,7 +3188,7 @@
   register: memory_reservation_1
 
 - name: memory_reservation (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3201,7 +3197,7 @@
   register: memory_reservation_2
 
 - name: memory_reservation (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3211,13 +3207,13 @@
   register: memory_reservation_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - memory_reservation_1 is changed
       - memory_reservation_2 is not changed
@@ -3228,7 +3224,7 @@
 ####################################################################
 
 - name: memory_swap
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3240,7 +3236,7 @@
   register: memory_swap_1
 
 - name: memory_swap (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3252,7 +3248,7 @@
   register: memory_swap_2
 
 - name: memory_swap (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3265,7 +3261,7 @@
   register: memory_swap_3
 
 - name: memory_swap (unlimited)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3278,7 +3274,7 @@
   register: memory_swap_4
 
 - name: memory_swap (unlimited via -1)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3291,13 +3287,13 @@
   register: memory_swap_5
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - memory_swap_1 is changed
       # Sometimes (in particular during integration tests, maybe when not running
@@ -3310,11 +3306,11 @@
       # Unlimited memory_swap (using '-1') should be allowed
       - memory_swap_5 is not changed and memory_swap_5.container.HostConfig.MemorySwap == -1
 
-- ansible.builtin.debug: var=memory_swap_1
+- debug: var=memory_swap_1
   when: memory_swap_2 is changed
-- ansible.builtin.debug: var=memory_swap_2
+- debug: var=memory_swap_2
   when: memory_swap_2 is changed
-- ansible.builtin.debug: var=memory_swap_3
+- debug: var=memory_swap_3
   when: memory_swap_2 is changed
 
 ####################################################################
@@ -3322,7 +3318,7 @@
 ####################################################################
 
 - name: memory_swappiness
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3331,7 +3327,7 @@
   register: memory_swappiness_1
 
 - name: memory_swappiness (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3340,7 +3336,7 @@
   register: memory_swappiness_2
 
 - name: memory_swappiness (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3350,13 +3346,13 @@
   register: memory_swappiness_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - memory_swappiness_1 is changed
       - memory_swappiness_2 is not changed
@@ -3369,7 +3365,7 @@
 ####################################################################
 
 - name: oom_killer
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3378,7 +3374,7 @@
   register: oom_killer_1
 
 - name: oom_killer (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3387,7 +3383,7 @@
   register: oom_killer_2
 
 - name: oom_killer (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3397,13 +3393,13 @@
   register: oom_killer_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - oom_killer_1 is changed
       - oom_killer_2 is not changed
@@ -3416,7 +3412,7 @@
 ####################################################################
 
 - name: oom_score_adj
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3425,7 +3421,7 @@
   register: oom_score_adj_1
 
 - name: oom_score_adj (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3434,7 +3430,7 @@
   register: oom_score_adj_2
 
 - name: oom_score_adj (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3444,13 +3440,13 @@
   register: oom_score_adj_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - oom_score_adj_1 is changed
       - oom_score_adj_2 is not changed
@@ -3469,7 +3465,7 @@
 ####################################################################
 
 - name: paused
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: "/bin/sh -c 'sleep 10m'"
     name: "{{ cname }}"
@@ -3479,11 +3475,11 @@
   register: paused_1
 
 - name: inspect paused
-  ansible.builtin.command: "docker inspect -f {% raw %}'{{.State.Status}} {{.State.Paused}}'{% endraw %} {{ cname }}"
+  command: "docker inspect -f {% raw %}'{{.State.Status}} {{.State.Paused}}'{% endraw %} {{ cname }}"
   register: paused_2
 
 - name: paused (idempotent)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: "/bin/sh -c 'sleep 10m'"
     name: "{{ cname }}"
@@ -3493,7 +3489,7 @@
   register: paused_3
 
 - name: paused (continue)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: "/bin/sh -c 'sleep 10m'"
     name: "{{ cname }}"
@@ -3503,17 +3499,17 @@
   register: paused_4
 
 - name: inspect paused
-  ansible.builtin.command: "docker inspect -f {% raw %}'{{.State.Status}} {{.State.Paused}}'{% endraw %} {{ cname }}"
+  command: "docker inspect -f {% raw %}'{{.State.Status}} {{.State.Paused}}'{% endraw %} {{ cname }}"
   register: paused_5
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - paused_1 is changed
       - 'paused_2.stdout == "paused true"'
@@ -3526,7 +3522,7 @@
 ####################################################################
 
 - name: start helpers
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname_h1 }}"
@@ -3534,7 +3530,7 @@
   register: pid_mode_helper
 
 - name: pid_mode
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3543,7 +3539,7 @@
   register: pid_mode_1
 
 - name: pid_mode (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3552,7 +3548,7 @@
   register: pid_mode_2
 
 - name: pid_mode (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3562,7 +3558,7 @@
   register: pid_mode_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ container_name }}"
     state: absent
     force_kill: true
@@ -3573,7 +3569,7 @@
     loop_var: container_name
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - pid_mode_1 is changed
       - pid_mode_2 is not changed
@@ -3584,7 +3580,7 @@
 ####################################################################
 
 - name: pids_limit
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3593,7 +3589,7 @@
   register: pids_limit_1
 
 - name: pids_limit (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3602,7 +3598,7 @@
   register: pids_limit_2
 
 - name: pids_limit (changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3612,13 +3608,13 @@
   register: pids_limit_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - pids_limit_1 is changed
       - pids_limit_2 is not changed
@@ -3629,11 +3625,11 @@
 ####################################################################
 
 - name: Remove test image
-  community.docker.docker_image_remove:
+  docker_image_remove:
     name: "{{ docker_test_image_simple_1 }}"
 
 - name: platform
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_simple_1 }}"
     name: "{{ cname }}"
     state: present
@@ -3646,7 +3642,7 @@
 - name: platform (idempotency with full name)
   # Docker daemon only returns 'linux' as the platform for the container,
   # so this has to be handled correctly by our additional code
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_simple_1 }}"
     name: "{{ cname }}"
     state: present
@@ -3656,7 +3652,7 @@
   ignore_errors: true
 
 - name: platform (idempotency with shorter name)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_simple_1 }}"
     name: "{{ cname }}"
     state: present
@@ -3666,7 +3662,7 @@
   ignore_errors: true
 
 - name: platform (idempotency with shorter name)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_simple_1 }}"
     name: "{{ cname }}"
     state: present
@@ -3676,7 +3672,7 @@
   ignore_errors: true
 
 - name: platform (changed)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_simple_1 }}"
     name: "{{ cname }}"
     state: present
@@ -3691,13 +3687,13 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - platform_1 is changed
       - platform_2 is not changed and platform_2 is not failed
@@ -3705,7 +3701,7 @@
       - platform_4 is not changed and platform_4 is not failed
       - platform_5 is changed
   when: docker_api_version is version('1.41', '>=')
-- ansible.builtin.assert:
+- assert:
     that:
       - platform_1 is failed
       - |
@@ -3717,11 +3713,11 @@
 ####################################################################
 
 - name: Remove hello-world image
-  community.docker.docker_image_remove:
+  docker_image_remove:
     name: "{{ docker_test_image_hello_world }}"
 
 - name: pull (pull=never)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     name: "{{ cname }}"
     state: present
@@ -3731,7 +3727,7 @@
   ignore_errors: true
 
 - name: pull (pull=missing, check mode)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     name: "{{ cname }}"
     state: present
@@ -3742,7 +3738,7 @@
   ignore_errors: true
 
 - name: pull (pull=missing)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     name: "{{ cname }}"
     state: present
@@ -3752,7 +3748,7 @@
   ignore_errors: true
 
 - name: pull (pull=missing, idempotent, check mode)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     name: "{{ cname }}"
     state: present
@@ -3763,7 +3759,7 @@
   ignore_errors: true
 
 - name: pull (pull=missing, idempotent)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     name: "{{ cname }}"
     state: present
@@ -3773,7 +3769,7 @@
   ignore_errors: true
 
 - name: pull (pull=always, check mode, pull_check_mode_behavior=image_not_present)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     name: "{{ cname }}"
     state: present
@@ -3785,7 +3781,7 @@
   ignore_errors: true
 
 - name: pull (pull=always, check mode, pull_check_mode_behavior=always)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     name: "{{ cname }}"
     state: present
@@ -3797,7 +3793,7 @@
   ignore_errors: true
 
 - name: pull (pull=always)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_hello_world }}"
     name: "{{ cname }}"
     state: present
@@ -3807,13 +3803,13 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - pull_1 is failed
       - pull_1.msg == ("Cannot find image with name " ~ docker_test_image_hello_world ~ ", and pull=never")
@@ -3860,7 +3856,7 @@
 ####################################################################
 
 - name: privileged
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3869,7 +3865,7 @@
   register: privileged_1
 
 - name: privileged (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3878,7 +3874,7 @@
   register: privileged_2
 
 - name: privileged (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3888,13 +3884,13 @@
   register: privileged_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - privileged_1 is changed
       - privileged_2 is not changed
@@ -3905,7 +3901,7 @@
 ####################################################################
 
 - name: published_ports
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3916,7 +3912,7 @@
   register: published_ports_1
 
 - name: published_ports (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3927,7 +3923,7 @@
   register: published_ports_2
 
 - name: published_ports (less published_ports)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3937,7 +3933,7 @@
   register: published_ports_3
 
 - name: published_ports (more published_ports)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3949,7 +3945,7 @@
   register: published_ports_4
 
 - name: published_ports (ports with IP addresses)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3963,7 +3959,7 @@
   when: docker_host_info.host_info.ServerVersion is version('27.0.0', '<')
 
 - name: published_ports (ports with IP addresses, idempotent)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3976,7 +3972,7 @@
   when: docker_host_info.host_info.ServerVersion is version('27.0.0', '<')
 
 - name: published_ports (no published ports)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -3988,7 +3984,7 @@
   register: published_ports_7
 
 - name: published_ports (default_host_ip not set)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4000,7 +3996,7 @@
   register: published_ports_8
 
 - name: published_ports (default_host_ip set to empty string)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4013,7 +4009,7 @@
   register: published_ports_9
 
 - name: published_ports (default_host_ip set to empty string, idempotent)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4025,7 +4021,7 @@
   register: published_ports_10
 
 - name: published_ports (default_host_ip unset)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4037,13 +4033,13 @@
   register: published_ports_11
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - published_ports_1 is changed
       - published_ports_2 is not changed
@@ -4068,7 +4064,7 @@
 ####################################################################
 
 - name: read_only
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4077,7 +4073,7 @@
   register: read_only_1
 
 - name: read_only (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4086,7 +4082,7 @@
   register: read_only_2
 
 - name: read_only (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4096,13 +4092,13 @@
   register: read_only_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - read_only_1 is changed
       - read_only_2 is not changed
@@ -4113,7 +4109,7 @@
 ####################################################################
 
 - name: restart_policy
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4122,7 +4118,7 @@
   register: restart_policy_1
 
 - name: restart_policy (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4131,7 +4127,7 @@
   register: restart_policy_2
 
 - name: restart_policy (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4141,13 +4137,13 @@
   register: restart_policy_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - restart_policy_1 is changed
       - restart_policy_2 is not changed
@@ -4158,7 +4154,7 @@
 ####################################################################
 
 - name: restart_retries
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4168,7 +4164,7 @@
   register: restart_retries_1
 
 - name: restart_retries (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4178,7 +4174,7 @@
   register: restart_retries_2
 
 - name: restart_retries (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4189,13 +4185,13 @@
   register: restart_retries_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - restart_retries_1 is changed
       - restart_retries_2 is not changed
@@ -4206,7 +4202,7 @@
 ####################################################################
 
 - name: runtime
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4215,7 +4211,7 @@
   register: runtime_1
 
 - name: runtime (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4224,13 +4220,13 @@
   register: runtime_2
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - runtime_1 is changed
       - runtime_2 is not changed
@@ -4256,7 +4252,7 @@
 #   apparmor=docker-default
 
 - name: security_opts
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4267,7 +4263,7 @@
   register: security_opts_1
 
 - name: security_opts (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4278,7 +4274,7 @@
   register: security_opts_2
 
 - name: security_opts (less security options)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4288,7 +4284,7 @@
   register: security_opts_3
 
 - name: security_opts (more security options)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4300,13 +4296,13 @@
   register: security_opts_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - security_opts_1 is changed
       - security_opts_2 is not changed
@@ -4318,7 +4314,7 @@
 ####################################################################
 
 - name: shm_size
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4327,7 +4323,7 @@
   register: shm_size_1
 
 - name: shm_size (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4336,7 +4332,7 @@
   register: shm_size_2
 
 - name: shm_size (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4346,13 +4342,13 @@
   register: shm_size_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - shm_size_1 is changed
       - shm_size_2 is not changed
@@ -4363,7 +4359,7 @@
 ####################################################################
 
 - name: stop_signal
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4372,7 +4368,7 @@
   register: stop_signal_1
 
 - name: stop_signal (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4381,7 +4377,7 @@
   register: stop_signal_2
 
 - name: stop_signal (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4391,13 +4387,13 @@
   register: stop_signal_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - stop_signal_1 is changed
       - stop_signal_2 is not changed
@@ -4408,7 +4404,7 @@
 ####################################################################
 
 - name: stop_timeout
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4417,7 +4413,7 @@
   register: stop_timeout_1
 
 - name: stop_timeout (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4427,7 +4423,7 @@
 
 - name: stop_timeout (no change)
   # stop_timeout changes are ignored by default
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4436,13 +4432,13 @@
   register: stop_timeout_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - stop_timeout_1 is changed
       - stop_timeout_2 is not changed
@@ -4453,7 +4449,7 @@
 ####################################################################
 
 - name: storage_opts
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4464,7 +4460,7 @@
   ignore_errors: true
 
 - name: storage_opts (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4475,7 +4471,7 @@
   ignore_errors: true
 
 - name: storage_opts (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4487,20 +4483,20 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - storage_opts_1 is changed
       - storage_opts_2 is not failed and storage_opts_2 is not changed
       - storage_opts_3 is not failed and storage_opts_3 is changed
   when: storage_opts_1 is not failed
 
-- ansible.builtin.assert:
+- assert:
     that:
       - "'is supported only for' in storage_opts_1.msg"
       - storage_opts_2 is failed
@@ -4522,7 +4518,7 @@
 #   net.ipv4.conf.all.send_redirects: 0
 
 - name: sysctls
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4533,7 +4529,7 @@
   register: sysctls_1
 
 - name: sysctls (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4544,7 +4540,7 @@
   register: sysctls_2
 
 - name: sysctls (less sysctls)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4554,7 +4550,7 @@
   register: sysctls_3
 
 - name: sysctls (more sysctls)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4566,13 +4562,13 @@
   register: sysctls_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - sysctls_1 is changed
       - sysctls_2 is not changed
@@ -4584,7 +4580,7 @@
 ####################################################################
 
 - name: tmpfs
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4595,7 +4591,7 @@
   register: tmpfs_1
 
 - name: tmpfs (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4606,7 +4602,7 @@
   register: tmpfs_2
 
 - name: tmpfs (less tmpfs)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4616,7 +4612,7 @@
   register: tmpfs_3
 
 - name: tmpfs (more tmpfs)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4628,13 +4624,13 @@
   register: tmpfs_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - tmpfs_1 is changed
       - tmpfs_2 is not changed
@@ -4646,7 +4642,7 @@
 ####################################################################
 
 - name: tty
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4656,7 +4652,7 @@
   ignore_errors: true
 
 - name: tty (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4666,7 +4662,7 @@
   ignore_errors: true
 
 - name: tty (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4677,20 +4673,20 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - tty_1 is changed
       - tty_2 is not changed and tty_2 is not failed
       - tty_3 is changed
   when: tty_1 is not failed
 
-- ansible.builtin.assert:
+- assert:
     that:
       - "'error during container init: open /dev/pts/' in tty_1.msg"
       - "': operation not permitted: ' in tty_1.msg"
@@ -4701,7 +4697,7 @@
 ####################################################################
 
 - name: ulimits
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4712,7 +4708,7 @@
   register: ulimits_1
 
 - name: ulimits (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4723,7 +4719,7 @@
   register: ulimits_2
 
 - name: ulimits (less ulimits)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4733,7 +4729,7 @@
   register: ulimits_3
 
 - name: ulimits (more ulimits)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4745,13 +4741,13 @@
   register: ulimits_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - ulimits_1 is changed
       - ulimits_2 is not changed
@@ -4763,7 +4759,7 @@
 ####################################################################
 
 - name: user
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4772,7 +4768,7 @@
   register: user_1
 
 - name: user (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4781,7 +4777,7 @@
   register: user_2
 
 - name: user (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4791,13 +4787,13 @@
   register: user_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - user_1 is changed
       - user_2 is not changed
@@ -4808,7 +4804,7 @@
 ####################################################################
 
 - name: userns_mode
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4817,7 +4813,7 @@
   register: userns_mode_1
 
 - name: userns_mode (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4826,7 +4822,7 @@
   register: userns_mode_2
 
 - name: userns_mode (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4836,13 +4832,13 @@
   register: userns_mode_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - userns_mode_1 is changed
       - userns_mode_2 is not changed
@@ -4853,7 +4849,7 @@
 ####################################################################
 
 - name: uts
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4862,7 +4858,7 @@
   register: uts_1
 
 - name: uts (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4871,7 +4867,7 @@
   register: uts_2
 
 - name: uts (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4881,13 +4877,13 @@
   register: uts_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - uts_1 is changed
       - uts_2 is not changed
@@ -4898,7 +4894,7 @@
 ####################################################################
 
 - name: working_dir
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4907,7 +4903,7 @@
   register: working_dir_1
 
 - name: working_dir (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4916,7 +4912,7 @@
   register: working_dir_2
 
 - name: working_dir (change)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -4926,13 +4922,13 @@
   register: working_dir_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - working_dir_1 is changed
       - working_dir_2 is not changed

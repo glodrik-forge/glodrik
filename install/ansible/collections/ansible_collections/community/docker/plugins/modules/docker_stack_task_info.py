@@ -1,10 +1,13 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
 
 # Copyright (c) 2020 Jose Angel Munoz (@imjoseangel)
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import (absolute_import, division, print_function)
+
+__metaclass__ = type
 
 DOCUMENTATION = r"""
 module: docker_stack_task_info
@@ -13,11 +16,11 @@ short_description: Return information of the tasks on a docker stack
 description:
   - Retrieve information on docker stacks tasks using the C(docker stack) command on the target node (see examples).
 extends_documentation_fragment:
-  - community.docker._docker.cli_documentation
-  - community.docker._attributes
-  - community.docker._attributes.actiongroup_docker
-  - community.docker._attributes.info_module
-  - community.docker._attributes.idempotent_not_modify_state
+  - community.docker.docker.cli_documentation
+  - community.docker.attributes
+  - community.docker.attributes.actiongroup_docker
+  - community.docker.attributes.info_module
+  - community.docker.attributes.idempotent_not_modify_state
 attributes:
   action_group:
     version_added: 3.6.0
@@ -84,37 +87,42 @@ EXAMPLES = r"""
 import json
 import traceback
 
-from ansible.module_utils.common.text.converters import to_text
+from ansible.module_utils.common.text.converters import to_native
 
-from ansible_collections.community.docker.plugins.module_utils._common_cli import (
+from ansible_collections.community.docker.plugins.module_utils.common_cli import (
     AnsibleModuleDockerClient,
     DockerException,
 )
 
 
-def main() -> None:
+def docker_stack_task(module, stack_name):
+    docker_bin = module.get_bin_path('docker', required=True)
+    rc, out, err = module.run_command(
+        [docker_bin, "stack", "ps", stack_name, "--format={{json .}}"])
+
+    return rc, out.strip(), err.strip()
+
+
+def main():
     client = AnsibleModuleDockerClient(
-        argument_spec={"name": {"type": "str", "required": True}},
+        argument_spec={
+            'name': dict(type='str', required=True)
+        },
         supports_check_mode=True,
     )
 
     try:
-        name = client.module.params["name"]
-        rc, ret, stderr = client.call_cli_json_stream(
-            "stack", "ps", name, "--format={{json .}}", check_rc=True
-        )
+        name = client.module.params['name']
+        rc, ret, stderr = client.call_cli_json_stream('stack', 'ps', name, '--format={{json .}}', check_rc=True)
         client.module.exit_json(
             changed=False,
             rc=rc,
-            stdout="\n".join([json.dumps(entry) for entry in ret]),
-            stderr=to_text(stderr).strip(),
+            stdout='\n'.join([json.dumps(entry) for entry in ret]),
+            stderr=to_native(stderr).strip(),
             results=ret,
         )
     except DockerException as e:
-        client.fail(
-            f"An unexpected Docker error occurred: {e}",
-            exception=traceback.format_exc(),
-        )
+        client.fail('An unexpected Docker error occurred: {0}'.format(to_native(e)), exception=traceback.format_exc())
 
 
 if __name__ == "__main__":

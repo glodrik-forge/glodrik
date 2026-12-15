@@ -168,8 +168,8 @@
     curve: "{{ item.curve }}"
     select_crypto_backend: '{{ select_crypto_backend }}'
   when: |
-    cryptography_version is version(item.min_cryptography_version, '>=') and
-    cryptography_version is version(item.max_cryptography_version | default('999.9.9'), '<=') and
+    cryptography_version.stdout is version(item.min_cryptography_version, '>=') and
+    cryptography_version.stdout is version(item.max_cryptography_version | default('999.9.9'), '<=') and
     item.openssl_name in openssl_ecc_list
   loop: "{{ ecc_types }}"
   loop_control:
@@ -183,8 +183,8 @@
     curve: "{{ item.curve }}"
     select_crypto_backend: '{{ select_crypto_backend }}'
   when: |
-    cryptography_version is version(item.min_cryptography_version, '>=') and
-    cryptography_version is version(item.max_cryptography_version | default('999.9.9'), '<=') and
+    cryptography_version.stdout is version(item.min_cryptography_version, '>=') and
+    cryptography_version.stdout is version(item.max_cryptography_version | default('999.9.9'), '<=') and
     item.openssl_name in openssl_ecc_list
   loop: "{{ ecc_types }}"
   loop_control:
@@ -197,7 +197,7 @@
         path: '{{ remote_tmp_dir }}/privatekey-{{ item.type }}.pem'
         type: "{{ item.type }}"
         select_crypto_backend: '{{ select_crypto_backend }}'
-      when: cryptography_version is version(item.min_version, '>=')
+      when: cryptography_version.stdout is version(item.min_version, '>=')
       loop: "{{ types }}"
       loop_control:
         label: "{{ item.type }}"
@@ -209,7 +209,7 @@
         path: '{{ remote_tmp_dir }}/privatekey-{{ item.type }}.pem'
         type: "{{ item.type }}"
         select_crypto_backend: '{{ select_crypto_backend }}'
-      when: cryptography_version is version(item.min_version, '>=')
+      when: cryptography_version.stdout is version(item.min_version, '>=')
       loop: "{{ types }}"
       loop_control:
         label: "{{ item.type }}"
@@ -227,12 +227,6 @@
         min_version: '2.6'
       - type: X448
         min_version: '2.6'
-      - type: ML-DSA-44
-        min_version: '47.0.0'
-      - type: ML-DSA-65
-        min_version: '47.0.0'
-      - type: ML-DSA-87
-        min_version: '47.0.0'
 
 - name: "({{ select_crypto_backend }}) Generate privatekey with passphrase"
   community.crypto.openssl_privatekey:
@@ -552,7 +546,7 @@
           - privatekey_fmt_2_step_6.privatekey == (slurp.content | b64decode)
       when: privatekey_fmt_2_step_1 is not failed
 
-  when: select_crypto_backend == "cryptography"
+  when: 'select_crypto_backend == "cryptography" and cryptography_version.stdout is version("2.6", ">=")'
 
 
 # Test regenerate option
@@ -889,4 +883,4 @@
           - result.results[0].fingerprint == result.results[2].fingerprint
           - result.results[0].fingerprint == result.results[3].fingerprint
           - result.results[0].fingerprint != result.results[4].fingerprint
-  when: select_crypto_backend == "cryptography"
+  when: 'select_crypto_backend == "cryptography" and cryptography_version.stdout is version("2.6", ">=")'

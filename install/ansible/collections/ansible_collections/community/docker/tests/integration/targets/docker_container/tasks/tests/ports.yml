@@ -4,11 +4,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 - name: Registering container name
-  ansible.builtin.set_fact:
+  set_fact:
     cname: "{{ cname_prefix ~ '-options' }}"
     cname2: "{{ cname_prefix ~ '-options-h1' }}"
 - name: Registering container name
-  ansible.builtin.set_fact:
+  set_fact:
     cnames: "{{ cnames + [cname, cname2] }}"
 
 ####################################################################
@@ -16,7 +16,7 @@
 ####################################################################
 
 - name: published_ports -- non-closing square bracket
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -27,7 +27,7 @@
   ignore_errors: true
 
 - name: published_ports -- forgot square brackets for IPv6
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -38,7 +38,7 @@
   ignore_errors: true
 
 - name: published_ports -- disallow hostnames
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -48,7 +48,7 @@
   register: published_ports_3
   ignore_errors: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       - published_ports_1 is failed
       - published_ports_1.msg == 'Cannot find closing "]" in input "[::1:2000:3000" for opening "[" at index 1!'
@@ -62,7 +62,7 @@
 ####################################################################
 
 - name: published_ports -- port range
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -77,7 +77,7 @@
   register: published_ports_1
 
 - name: published_ports -- port range (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -92,7 +92,7 @@
   register: published_ports_2
 
 - name: published_ports -- port range (different range)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -202,13 +202,13 @@
   register: published_ports_4
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ cname }}"
     state: absent
     force_kill: true
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - published_ports_1 is changed
       - published_ports_2 is not changed
@@ -220,7 +220,7 @@
 ####################################################################
 
 - name: published_ports -- one-element container port range
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ item }}"
@@ -234,7 +234,7 @@
   register: published_ports_1
 
 - name: published_ports -- one-element container port range (idempotency)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ item }}"
@@ -248,7 +248,7 @@
   register: published_ports_2
 
 - name: published_ports -- one-element container port range (different range)
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ item }}"
@@ -262,7 +262,7 @@
   register: published_ports_3
 
 - name: cleanup
-  community.docker.docker_container:
+  docker_container:
     name: "{{ item }}"
     state: absent
     force_kill: true
@@ -271,7 +271,7 @@
     - '{{ cname2 }}'
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - published_ports_1 is changed
       - published_ports_2 is not changed
@@ -336,7 +336,7 @@
 - when: docker_host_info.host_info.ServerVersion is version('27.0.0', '<')
   block:
     - name: published_ports -- IPv6
-      community.docker.docker_container:
+      docker_container:
         image: "{{ docker_test_image_alpine }}"
         command: '/bin/sh -c "sleep 10m"'
         name: "{{ cname }}"
@@ -347,7 +347,7 @@
       register: published_ports_1
 
     - name: published_ports -- IPv6 (idempotency)
-      community.docker.docker_container:
+      docker_container:
         image: "{{ docker_test_image_alpine }}"
         command: '/bin/sh -c "sleep 10m"'
         name: "{{ cname }}"
@@ -358,7 +358,7 @@
       register: published_ports_2
 
     - name: published_ports -- IPv6 (different IP)
-      community.docker.docker_container:
+      docker_container:
         image: "{{ docker_test_image_alpine }}"
         command: '/bin/sh -c "sleep 10m"'
         name: "{{ cname }}"
@@ -369,7 +369,7 @@
       register: published_ports_3
 
     - name: published_ports -- IPv6 (hostname)
-      community.docker.docker_container:
+      docker_container:
         image: "{{ docker_test_image_alpine }}"
         command: '/bin/sh -c "sleep 10m"'
         name: "{{ cname }}"
@@ -381,13 +381,13 @@
       ignore_errors: true
 
     - name: cleanup
-      community.docker.docker_container:
+      docker_container:
         name: "{{ cname }}"
         state: absent
         force_kill: true
       diff: false
 
-    - ansible.builtin.assert:
+    - assert:
         that:
           - published_ports_1 is changed
           - published_ports_2 is not changed
@@ -398,7 +398,7 @@
 ## publish_all_ports ###############################################
 ####################################################################
 
-- ansible.builtin.set_fact:
+- set_fact:
     publish_all_ports_test_cases:
       - test_name: no_options
         changed: true
@@ -454,7 +454,7 @@
         changed: false
 
 - name: publish_all_ports ({{ test_case.test_name }})
-  community.docker.docker_container:
+  docker_container:
     image: "{{ docker_test_image_alpine }}"
     command: '/bin/sh -c "sleep 10m"'
     name: "{{ cname }}"
@@ -467,7 +467,7 @@
     loop_var: test_case
   loop: "{{ publish_all_ports_test_cases }}"
 
-- ansible.builtin.assert:
+- assert:
     that:
       - publish_all_ports.results[index].changed == test_case.changed
   loop: "{{ publish_all_ports_test_cases }}"

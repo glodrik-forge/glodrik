@@ -10,6 +10,7 @@ import sys
 
 import nox
 
+
 try:
     import antsibull_nox
     from antsibull_nox.cli import run as run_antsibull_nox

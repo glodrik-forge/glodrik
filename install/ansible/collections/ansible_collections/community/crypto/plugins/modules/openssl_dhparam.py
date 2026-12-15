@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2017, Thom Wiggers  <ansible@thomwiggers.nl>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: openssl_dhparam
@@ -16,14 +22,14 @@ description:
   - The module can use the cryptography Python library, or the C(openssl) executable. By default, it tries to detect which
     one is available. This can be overridden with the O(select_crypto_backend) option.
 requirements:
-  - Either cryptography >= 3.3
+  - Either cryptography >= 2.0
   - Or OpenSSL binary C(openssl)
 author:
   - Thom Wiggers (@thomwiggers)
 extends_documentation_fragment:
   - ansible.builtin.files
-  - community.crypto._attributes
-  - community.crypto._attributes.files
+  - community.crypto.attributes
+  - community.crypto.attributes.files
 attributes:
   check_mode:
     support: full
@@ -69,8 +75,6 @@ options:
       - The default choice is V(auto), which tries to use C(cryptography) if available, and falls back to C(openssl).
       - If set to V(openssl), will try to use the OpenSSL C(openssl) executable.
       - If set to V(cryptography), will try to use the L(cryptography,https://cryptography.io/) library.
-        Note that cryptography deprecated the required functionality in L(cryptography 50.0.0,
-        https://cryptography.io/en/latest/changelog/#v50-0-0) and will eventually remove it.
     type: str
     default: auto
     choices: [auto, cryptography, openssl]
@@ -133,28 +137,25 @@ import abc
 import os
 import re
 import tempfile
-import typing as t
+import traceback
 
-from ansible.module_utils.basic import AnsibleModule
-from ansible.module_utils.common.text.converters import to_text
-
-from ansible_collections.community.crypto.plugins.module_utils._crypto.math import (
+from ansible.module_utils.basic import AnsibleModule, missing_required_lib
+from ansible.module_utils.common.text.converters import to_native
+from ansible_collections.community.crypto.plugins.module_utils.crypto.math import (
     count_bits,
 )
-from ansible_collections.community.crypto.plugins.module_utils._cryptography_dep import (
-    COLLECTION_MINIMUM_CRYPTOGRAPHY_VERSION,
-    assert_required_cryptography_version,
-)
-from ansible_collections.community.crypto.plugins.module_utils._io import (
+from ansible_collections.community.crypto.plugins.module_utils.io import (
     load_file_if_exists,
     write_file,
 )
-from ansible_collections.community.crypto.plugins.module_utils._version import (
+from ansible_collections.community.crypto.plugins.module_utils.version import (
     LooseVersion,
 )
 
-MINIMAL_CRYPTOGRAPHY_VERSION = COLLECTION_MINIMUM_CRYPTOGRAPHY_VERSION
 
+MINIMAL_CRYPTOGRAPHY_VERSION = "2.0"
+
+CRYPTOGRAPHY_IMP_ERR = None
 try:
     import cryptography
     import cryptography.exceptions
@@ -164,6 +165,7 @@ try:
 
     CRYPTOGRAPHY_VERSION = LooseVersion(cryptography.__version__)
 except ImportError:
+    CRYPTOGRAPHY_IMP_ERR = traceback.format_exc()
     CRYPTOGRAPHY_FOUND = False
 else:
     CRYPTOGRAPHY_FOUND = True
@@ -173,23 +175,25 @@ class DHParameterError(Exception):
     pass
 
 
-class DHParameterBase:
-    def __init__(self, module: AnsibleModule) -> None:
-        self.state: t.Literal["absent", "present"] = module.params["state"]
-        self.path: str = module.params["path"]
-        self.size: int = module.params["size"]
-        self.force: bool = module.params["force"]
-        self.changed = False
-        self.return_content: bool = module.params["return_content"]
+class DHParameterBase(object):
 
-        self.backup: bool = module.params["backup"]
-        self.backup_file: str | None = None
+    def __init__(self, module):
+        self.state = module.params["state"]
+        self.path = module.params["path"]
+        self.size = module.params["size"]
+        self.force = module.params["force"]
+        self.changed = False
+        self.return_content = module.params["return_content"]
+
+        self.backup = module.params["backup"]
+        self.backup_file = None
 
     @abc.abstractmethod
-    def _do_generate(self, module: AnsibleModule) -> None:
+    def _do_generate(self, module):
         """Actually generate the DH params."""
+        pass
 
-    def generate(self, module: AnsibleModule) -> None:
+    def generate(self, module):
         """Generate DH params."""
         changed = False
 
@@ -206,36 +210,37 @@ class DHParameterBase:
 
         self.changed = changed
 
-    def remove(self, module: AnsibleModule) -> None:
+    def remove(self, module):
         if self.backup:
             self.backup_file = module.backup_local(self.path)
         try:
             os.remove(self.path)
             self.changed = True
         except OSError as exc:
-            module.fail_json(msg=str(exc))
+            module.fail_json(msg=to_native(exc))
 
-    def check(self, module: AnsibleModule) -> bool:
+    def check(self, module):
         """Ensure the resource is in its desired state."""
         if self.force:
             return False
         return self._check_params_valid(module) and self._check_fs_attributes(module)
 
     @abc.abstractmethod
-    def _check_params_valid(self, module: AnsibleModule) -> bool:
+    def _check_params_valid(self, module):
         """Check if the params are in the correct state"""
+        pass
 
-    def _check_fs_attributes(self, module: AnsibleModule) -> bool:
+    def _check_fs_attributes(self, module):
         """Checks (and changes if not in check mode!) fs attributes"""
         file_args = module.load_file_common_arguments(module.params)
         if module.check_file_absent_if_check_mode(file_args["path"]):
             return False
         return not module.set_fs_attributes_if_different(file_args, False)
 
-    def dump(self) -> dict[str, t.Any]:
+    def dump(self):
         """Serialize the object into a dictionary."""
 
-        result: dict[str, t.Any] = {
+        result = {
             "size": self.size,
             "filename": self.path,
             "changed": self.changed,
@@ -243,30 +248,33 @@ class DHParameterBase:
         if self.backup_file:
             result["backup_file"] = self.backup_file
         if self.return_content:
-            content = load_file_if_exists(path=self.path, ignore_errors=True)
+            content = load_file_if_exists(self.path, ignore_errors=True)
             result["dhparams"] = content.decode("utf-8") if content else None
 
         return result
 
 
 class DHParameterAbsent(DHParameterBase):
-    def __init__(self, module: AnsibleModule) -> None:
-        super().__init__(module)
 
-    def _do_generate(self, module: AnsibleModule) -> None:
+    def __init__(self, module):
+        super(DHParameterAbsent, self).__init__(module)
+
+    def _do_generate(self, module):
         """Actually generate the DH params."""
+        pass
 
-    def _check_params_valid(self, module: AnsibleModule) -> bool:
+    def _check_params_valid(self, module):
         """Check if the params are in the correct state"""
-        return False
+        pass
 
 
 class DHParameterOpenSSL(DHParameterBase):
-    def __init__(self, module: AnsibleModule) -> None:
-        super().__init__(module)
+
+    def __init__(self, module):
+        super(DHParameterOpenSSL, self).__init__(module)
         self.openssl_bin = module.get_bin_path("openssl", True)
 
-    def _do_generate(self, module: AnsibleModule) -> None:
+    def _do_generate(self, module):
         """Actually generate the DH params."""
         # create a tempfile
         fd, tmpsrc = tempfile.mkstemp()
@@ -276,15 +284,15 @@ class DHParameterOpenSSL(DHParameterBase):
         command = [self.openssl_bin, "dhparam", "-out", tmpsrc, str(self.size)]
         rc, dummy, err = module.run_command(command, check_rc=False)
         if rc != 0:
-            raise DHParameterError(str(err))
+            raise DHParameterError(to_native(err))
         if self.backup:
             self.backup_file = module.backup_local(self.path)
         try:
             module.atomic_move(os.path.abspath(tmpsrc), os.path.abspath(self.path))
         except Exception as e:
-            module.fail_json(msg=f"Failed to write to file {self.path}: {str(e)}")
+            module.fail_json(msg="Failed to write to file %s: %s" % (self.path, str(e)))
 
-    def _check_params_valid(self, module: AnsibleModule) -> bool:
+    def _check_params_valid(self, module):
         """Check if the params are in the correct state"""
         command = [
             self.openssl_bin,
@@ -296,7 +304,7 @@ class DHParameterOpenSSL(DHParameterBase):
             self.path,
         ]
         rc, out, err = module.run_command(command, check_rc=False)
-        result = to_text(out)
+        result = to_native(out)
         if rc != 0:
             # If the call failed the file probably does not exist or is
             # unreadable
@@ -309,22 +317,25 @@ class DHParameterOpenSSL(DHParameterBase):
         bits = int(match.group(1))
 
         # if output contains "WARNING" we've got a problem
-        if "WARNING" in result or "WARNING" in to_text(err):
+        if "WARNING" in result or "WARNING" in to_native(err):
             return False
 
         return bits == self.size
 
 
 class DHParameterCryptography(DHParameterBase):
-    def __init__(self, module: AnsibleModule) -> None:
-        super().__init__(module)
 
-    def _do_generate(self, module: AnsibleModule) -> None:
+    def __init__(self, module):
+        super(DHParameterCryptography, self).__init__(module)
+        self.crypto_backend = cryptography.hazmat.backends.default_backend()
+
+    def _do_generate(self, module):
         """Actually generate the DH params."""
         # Generate parameters
         params = cryptography.hazmat.primitives.asymmetric.dh.generate_parameters(
             generator=2,
             key_size=self.size,
+            backend=self.crypto_backend,
         )
         # Serialize parameters
         result = params.parameter_bytes(
@@ -334,16 +345,16 @@ class DHParameterCryptography(DHParameterBase):
         # Write result
         if self.backup:
             self.backup_file = module.backup_local(self.path)
-        write_file(module=module, content=result)
+        write_file(module, result)
 
-    def _check_params_valid(self, module: AnsibleModule) -> bool:
+    def _check_params_valid(self, module):
         """Check if the params are in the correct state"""
         # Load parameters
         try:
             with open(self.path, "rb") as f:
                 data = f.read()
             params = cryptography.hazmat.primitives.serialization.load_pem_parameters(
-                data
+                data, backend=self.crypto_backend
             )
         except Exception:
             return False
@@ -352,27 +363,21 @@ class DHParameterCryptography(DHParameterBase):
         return bits == self.size
 
 
-def main() -> t.NoReturn:
+def main():
     """Main function"""
 
     module = AnsibleModule(
-        argument_spec={
-            "state": {
-                "type": "str",
-                "default": "present",
-                "choices": ["absent", "present"],
-            },
-            "size": {"type": "int", "default": 4096},
-            "force": {"type": "bool", "default": False},
-            "path": {"type": "path", "required": True},
-            "backup": {"type": "bool", "default": False},
-            "select_crypto_backend": {
-                "type": "str",
-                "default": "auto",
-                "choices": ["auto", "cryptography", "openssl"],
-            },
-            "return_content": {"type": "bool", "default": False},
-        },
+        argument_spec=dict(
+            state=dict(type="str", default="present", choices=["absent", "present"]),
+            size=dict(type="int", default=4096),
+            force=dict(type="bool", default=False),
+            path=dict(type="path", required=True),
+            backup=dict(type="bool", default=False),
+            select_crypto_backend=dict(
+                type="str", default="auto", choices=["auto", "cryptography", "openssl"]
+            ),
+            return_content=dict(type="bool", default=False),
+        ),
         supports_check_mode=True,
         add_file_common_args=True,
     )
@@ -381,17 +386,17 @@ def main() -> t.NoReturn:
     if not os.path.isdir(base_dir):
         module.fail_json(
             name=base_dir,
-            msg=f"The directory '{base_dir}' does not exist or the file is not a directory",
+            msg="The directory '%s' does not exist or the file is not a directory"
+            % base_dir,
         )
 
-    dhparam: DHParameterOpenSSL | DHParameterCryptography | DHParameterAbsent
     if module.params["state"] == "present":
         backend = module.params["select_crypto_backend"]
         if backend == "auto":
             # Detection what is possible
             can_use_cryptography = (
                 CRYPTOGRAPHY_FOUND
-                and LooseVersion(MINIMAL_CRYPTOGRAPHY_VERSION) <= CRYPTOGRAPHY_VERSION
+                and CRYPTOGRAPHY_VERSION >= LooseVersion(MINIMAL_CRYPTOGRAPHY_VERSION)
             )
             can_use_openssl = module.get_bin_path("openssl", False) is not None
 
@@ -405,20 +410,24 @@ def main() -> t.NoReturn:
             if backend == "auto":
                 module.fail_json(
                     msg=(
-                        f"Cannot detect either the required Python library cryptography (>= {MINIMAL_CRYPTOGRAPHY_VERSION},"
-                        " where the functionality has not yet been removed) or the OpenSSL binary openssl"
-                    )
+                        "Cannot detect either the required Python library cryptography (>= {0}) "
+                        "or the OpenSSL binary openssl"
+                    ).format(MINIMAL_CRYPTOGRAPHY_VERSION)
                 )
 
         if backend == "openssl":
             dhparam = DHParameterOpenSSL(module)
         elif backend == "cryptography":
-            assert_required_cryptography_version(
-                module, minimum_cryptography_version=MINIMAL_CRYPTOGRAPHY_VERSION
-            )
+            if not CRYPTOGRAPHY_FOUND:
+                module.fail_json(
+                    msg=missing_required_lib(
+                        "cryptography >= {0}".format(MINIMAL_CRYPTOGRAPHY_VERSION)
+                    ),
+                    exception=CRYPTOGRAPHY_IMP_ERR,
+                )
             dhparam = DHParameterCryptography(module)
         else:
-            raise AssertionError("Internal error: unknown backend")  # pragma: no cover
+            raise AssertionError("Internal error: unknown backend")
 
         if module.check_mode:
             result = dhparam.dump()
@@ -428,7 +437,7 @@ def main() -> t.NoReturn:
         try:
             dhparam.generate(module)
         except DHParameterError as exc:
-            module.fail_json(msg=str(exc))
+            module.fail_json(msg=to_native(exc))
     else:
         dhparam = DHParameterAbsent(module)
 
@@ -441,7 +450,7 @@ def main() -> t.NoReturn:
             try:
                 dhparam.remove(module)
             except Exception as exc:
-                module.fail_json(msg=str(exc))
+                module.fail_json(msg=to_native(exc))
 
     result = dhparam.dump()
 

@@ -2,7 +2,7 @@
  "collection_info": {
   "namespace": "community",
   "name": "crypto",
-  "version": "3.6.0",
+  "version": "2.26.9",
   "authors": [
    "Ansible (github.com/ansible)"
   ],
@@ -41,7 +41,7 @@
   "name": "FILES.json",
   "ftype": "file",
   "chksum_type": "sha256",
-  "chksum_sha256": "a09d3eb432a8bdb13d7aad0d3cb68f99a7dc81ea0006bb2f87db7b6d080c22e7",
+  "chksum_sha256": "f8c2289aefda071d0a20382855ee705c45cd2e13b9c5011e6975dc0968ba88a5",
   "format": 1
  },
  "format": 1

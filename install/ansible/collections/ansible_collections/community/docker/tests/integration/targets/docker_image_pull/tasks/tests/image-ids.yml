@@ -6,32 +6,32 @@
 - name: Image ID  pull tests
   block:
     - name: Make sure images are not there
-      community.docker.docker_image_remove:
+      docker_image_remove:
         name: "sha256:{{ item }}"
         force: true
       loop: "{{ docker_test_image_digest_v1_image_ids + docker_test_image_digest_v2_image_ids }}"
 
     - name: Pull image 1
-      community.docker.docker_image_pull:
+      docker_image_pull:
         name: "{{ docker_test_image_digest_base }}@sha256:{{ docker_test_image_digest_v1 }}"
       register: present_1
       diff: true
 
     - name: Pull image 1 (idempotent, do pull)
-      community.docker.docker_image_pull:
+      docker_image_pull:
         name: "{{ docker_test_image_digest_base }}@sha256:{{ docker_test_image_digest_v1 }}"
         pull: always
       register: present_2
       diff: true
 
     - name: Pull image 1 (idempotent, do not pull)
-      community.docker.docker_image_pull:
+      docker_image_pull:
         name: "{{ docker_test_image_digest_base }}@sha256:{{ docker_test_image_digest_v1 }}"
         pull: not_present
       register: present_3
       diff: true
 
-    - ansible.builtin.assert:
+    - assert:
         that:
           - present_1 is changed
           - present_1.actions | length == 1
@@ -49,7 +49,7 @@
           - present_3.diff.after.id == present_1.diff.after.id
 
     - name: Pull image 2 (check mode)
-      community.docker.docker_image_pull:
+      docker_image_pull:
         name: "{{ docker_test_image_digest_base }}@sha256:{{ docker_test_image_digest_v2 }}"
         pull: always
       register: present_4
@@ -57,13 +57,13 @@
       check_mode: true
 
     - name: Pull image 2
-      community.docker.docker_image_pull:
+      docker_image_pull:
         name: "{{ docker_test_image_digest_base }}@sha256:{{ docker_test_image_digest_v2 }}"
         pull: always
       register: present_5
       diff: true
 
-    - ansible.builtin.assert:
+    - assert:
         that:
           - present_4 is changed
           - present_4.actions | length == 1
@@ -79,7 +79,7 @@
 
   always:
     - name: cleanup
-      community.docker.docker_image_remove:
+      docker_image_remove:
         name: "sha256:{{ item }}"
         force: true
       loop: "{{ docker_test_image_digest_v1_image_ids + docker_test_image_digest_v2_image_ids }}"

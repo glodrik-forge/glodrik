@@ -1,30 +1,42 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2016-2017, Yanis Guenane <yanis+ansible@guenane.org>
 # Copyright (c) 2017, Markus Teufelberger <mteufelberger+ansible@mgit.at>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: x509_certificate
 short_description: Generate and/or check OpenSSL certificates
 description:
-  - It implements a notion of provider (one of V(selfsigned), V(ownca), and V(acme)) for your certificate.
+  - It implements a notion of provider (one of V(selfsigned), V(ownca), V(acme), and V(entrust)) for your certificate.
   - Please note that the module regenerates existing certificate if it does not match the module's options, or if it seems
     to be corrupt. If you are concerned that this could overwrite your existing certificate, consider using the O(backup)
     option.
+  - Note that this module was called C(openssl_certificate) when included directly in Ansible up to version 2.9. When moved
+    to the collection C(community.crypto), it was renamed to M(community.crypto.x509_certificate). From Ansible 2.10 on, it
+    can still be used by the old short name (or by C(ansible.builtin.openssl_certificate)), which redirects to M(community.crypto.x509_certificate).
+    When using FQCNs or when using the L(collections,https://docs.ansible.com/ansible/latest/user_guide/collections_using.html#using-collections-in-a-playbook)
+    keyword, the new name M(community.crypto.x509_certificate) should be used to avoid a deprecation warning.
 author:
   - Yanis Guenane (@Spredzy)
   - Markus Teufelberger (@MarkusTeufelberger)
 extends_documentation_fragment:
   - ansible.builtin.files
-  - community.crypto._attributes
-  - community.crypto._attributes.files
-  - community.crypto._module_certificate
-  - community.crypto._module_certificate.backend_acme_documentation
-  - community.crypto._module_certificate.backend_ownca_documentation
-  - community.crypto._module_certificate.backend_selfsigned_documentation
+  - community.crypto.attributes
+  - community.crypto.attributes.files
+  - community.crypto.module_certificate
+  - community.crypto.module_certificate.backend_acme_documentation
+  - community.crypto.module_certificate.backend_entrust_documentation
+  - community.crypto.module_certificate.backend_ownca_documentation
+  - community.crypto.module_certificate.backend_selfsigned_documentation
 attributes:
   check_mode:
     support: full
@@ -49,10 +61,11 @@ options:
       - Name of the provider to use to generate/retrieve the OpenSSL certificate. Please see the examples on how to emulate
         it with M(community.crypto.x509_certificate_info), M(community.crypto.openssl_csr_info), M(community.crypto.openssl_privatekey_info)
         and M(ansible.builtin.assert).
+      - The V(entrust) provider was added for Ansible 2.9 and requires credentials for the
+        L(Entrust Certificate Services,https://www.entrustdatacard.com/products/categories/ssl-certificates) (ECS) API.
       - Required if O(state) is V(present).
-      - The V(entrust) provider has been removed from community.crypto 3.0.0 due to sunsetting of the ECS API.
     type: str
-    choices: [acme, ownca, selfsigned]
+    choices: [acme, entrust, ownca, selfsigned]
 
   return_content:
     description:
@@ -116,6 +129,21 @@ EXAMPLES = r"""
     acme_accountkey_path: /etc/ssl/private/ansible.com.pem
     acme_challenge_path: /etc/ssl/challenges/ansible.com/
     force: true
+
+- name: Generate an Entrust certificate via the Entrust Certificate Services (ECS) API
+  community.crypto.x509_certificate:
+    path: /etc/ssl/crt/ansible.com.crt
+    csr_path: /etc/ssl/csr/ansible.com.csr
+    provider: entrust
+    entrust_requester_name: Jo Doe
+    entrust_requester_email: jdoe@ansible.com
+    entrust_requester_phone: 555-555-5555
+    entrust_cert_type: STANDARD_SSL
+    entrust_api_user: apiusername
+    entrust_api_key: a^lv*32!cd9LnT
+    entrust_api_client_cert_path: /etc/ssl/entrust/ecs-client.crt
+    entrust_api_client_cert_key_path: /etc/ssl/entrust/ecs-key.crt
+    entrust_api_specification_path: /etc/ssl/entrust/api-docs/cms-api-2.1.0.yaml
 
 # The following example shows how to emulate the behavior of the removed
 # "assertonly" provider with the x509_certificate_info, openssl_csr_info,
@@ -201,65 +229,62 @@ certificate:
 
 
 import os
-import typing as t
 
-from ansible_collections.community.crypto.plugins.module_utils._crypto.basic import (
+from ansible.module_utils.common.text.converters import to_native
+from ansible_collections.community.crypto.plugins.module_utils.crypto.basic import (
     OpenSSLObjectError,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.module_backends.certificate import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.module_backends.certificate import (
     get_certificate_argument_spec,
     select_backend,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.module_backends.certificate_acme import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.module_backends.certificate_acme import (
     AcmeCertificateProvider,
     add_acme_provider_to_argument_spec,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.module_backends.certificate_ownca import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.module_backends.certificate_entrust import (
+    EntrustCertificateProvider,
+    add_entrust_provider_to_argument_spec,
+)
+from ansible_collections.community.crypto.plugins.module_utils.crypto.module_backends.certificate_ownca import (
     OwnCACertificateProvider,
     add_ownca_provider_to_argument_spec,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.module_backends.certificate_selfsigned import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.module_backends.certificate_selfsigned import (
     SelfSignedCertificateProvider,
     add_selfsigned_provider_to_argument_spec,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.support import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.support import (
     OpenSSLObject,
 )
-from ansible_collections.community.crypto.plugins.module_utils._io import (
+from ansible_collections.community.crypto.plugins.module_utils.io import (
     load_file_if_exists,
     write_file,
 )
 
-if t.TYPE_CHECKING:  # pragma: no cover
-    from ansible.module_utils.basic import AnsibleModule
-
-    from ansible_collections.community.crypto.plugins.module_utils._crypto.module_backends.certificate import (
-        CertificateBackend,
-    )
-
 
 class CertificateAbsent(OpenSSLObject):
-    def __init__(self, module: AnsibleModule) -> None:
-        super().__init__(
-            path=module.params["path"],
-            state=module.params["state"],
-            force=module.params["force"],
-            check_mode=module.check_mode,
+    def __init__(self, module):
+        super(CertificateAbsent, self).__init__(
+            module.params["path"],
+            module.params["state"],
+            module.params["force"],
+            module.check_mode,
         )
         self.module = module
-        self.return_content: bool = module.params["return_content"]
-        self.backup: bool = module.params["backup"]
-        self.backup_file: str | None = None
+        self.return_content = module.params["return_content"]
+        self.backup = module.params["backup"]
+        self.backup_file = None
 
-    def generate(self, module: AnsibleModule) -> None:
+    def generate(self, module):
         pass
 
-    def remove(self, module: AnsibleModule) -> None:
+    def remove(self, module):
         if self.backup:
             self.backup_file = module.backup_local(self.path)
-        super().remove(module)
+        super(CertificateAbsent, self).remove(module)
 
-    def dump(self, check_mode: bool = False) -> dict[str, t.Any]:
+    def dump(self, check_mode=False):
         result = {
             "changed": self.changed,
             "filename": self.path,
@@ -277,31 +302,29 @@ class CertificateAbsent(OpenSSLObject):
 class GenericCertificate(OpenSSLObject):
     """Retrieve a certificate using the given module backend."""
 
-    def __init__(self, module: AnsibleModule, module_backend: CertificateBackend):
-        super().__init__(
-            path=module.params["path"],
-            state=module.params["state"],
-            force=module.params["force"],
-            check_mode=module.check_mode,
+    def __init__(self, module, module_backend):
+        super(GenericCertificate, self).__init__(
+            module.params["path"],
+            module.params["state"],
+            module.params["force"],
+            module.check_mode,
         )
         self.module = module
         self.return_content = module.params["return_content"]
         self.backup = module.params["backup"]
-        self.backup_file: str | None = None
+        self.backup_file = None
 
         self.module_backend = module_backend
-        self.module_backend.set_existing(
-            certificate_bytes=load_file_if_exists(path=self.path, module=module)
-        )
+        self.module_backend.set_existing(load_file_if_exists(self.path, module))
 
-    def generate(self, module: AnsibleModule) -> None:
+    def generate(self, module):
         if self.module_backend.needs_regeneration():
             if not self.check_mode:
                 self.module_backend.generate_certificate()
                 result = self.module_backend.get_certificate_data()
                 if self.backup:
                     self.backup_file = module.backup_local(self.path)
-                write_file(module=module, content=result)
+                write_file(module, result)
             self.changed = True
 
         file_args = module.load_file_common_arguments(module.params)
@@ -312,14 +335,14 @@ class GenericCertificate(OpenSSLObject):
                 file_args, self.changed
             )
 
-    def check(self, module: AnsibleModule, *, perms_required: bool = True) -> bool:
+    def check(self, module, perms_required=True):
         """Ensure the resource is in its desired state."""
         return (
-            super().check(module=module, perms_required=perms_required)
+            super(GenericCertificate, self).check(module, perms_required)
             and not self.module_backend.needs_regeneration()
         )
 
-    def dump(self, check_mode: bool = False) -> dict[str, t.Any]:
+    def dump(self, check_mode=False):
         result = self.module_backend.dump(include_certificate=self.return_content)
         result.update(
             {
@@ -332,31 +355,27 @@ class GenericCertificate(OpenSSLObject):
         return result
 
 
-def main() -> t.NoReturn:
+def main():
     argument_spec = get_certificate_argument_spec()
     add_acme_provider_to_argument_spec(argument_spec)
+    add_entrust_provider_to_argument_spec(argument_spec)
     add_ownca_provider_to_argument_spec(argument_spec)
     add_selfsigned_provider_to_argument_spec(argument_spec)
     argument_spec.argument_spec.update(
-        {
-            "state": {
-                "type": "str",
-                "default": "present",
-                "choices": ["present", "absent"],
-            },
-            "path": {"type": "path", "required": True},
-            "backup": {"type": "bool", "default": False},
-            "return_content": {"type": "bool", "default": False},
-        }
+        dict(
+            state=dict(type="str", default="present", choices=["present", "absent"]),
+            path=dict(type="path", required=True),
+            backup=dict(type="bool", default=False),
+            return_content=dict(type="bool", default=False),
+        )
     )
-    argument_spec.required_if.append(("state", "present", ["provider"]))
+    argument_spec.required_if.append(["state", "present", ["provider"]])
     module = argument_spec.create_ansible_module(
         add_file_common_args=True,
         supports_check_mode=True,
     )
 
     try:
-        certificate: GenericCertificate | CertificateAbsent
         if module.params["state"] == "absent":
             certificate = CertificateAbsent(module)
 
@@ -372,31 +391,27 @@ def main() -> t.NoReturn:
             if not os.path.isdir(base_dir):
                 module.fail_json(
                     name=base_dir,
-                    msg=f"The directory {base_dir} does not exist or the file is not a directory",
+                    msg="The directory %s does not exist or the file is not a directory"
+                    % base_dir,
                 )
 
             provider = module.params["provider"]
-            provider_map: dict[
-                str,
-                type[AcmeCertificateProvider]
-                | type[OwnCACertificateProvider]
-                | type[SelfSignedCertificateProvider],
-            ] = {
+            provider_map = {
                 "acme": AcmeCertificateProvider,
+                "entrust": EntrustCertificateProvider,
                 "ownca": OwnCACertificateProvider,
                 "selfsigned": SelfSignedCertificateProvider,
             }
 
-            module_backend = select_backend(
-                module=module, provider=provider_map[provider]()
-            )
+            backend = module.params["select_crypto_backend"]
+            module_backend = select_backend(module, backend, provider_map[provider]())
             certificate = GenericCertificate(module, module_backend)
             certificate.generate(module)
 
         result = certificate.dump()
         module.exit_json(**result)
     except OpenSSLObjectError as exc:
-        module.fail_json(msg=str(exc))
+        module.fail_json(msg=to_native(exc))
 
 
 if __name__ == "__main__":

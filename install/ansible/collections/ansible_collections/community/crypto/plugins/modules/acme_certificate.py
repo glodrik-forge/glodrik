@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2016 Michael Gruener <michael.gruener@chaosmoon.net>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: acme_certificate
@@ -12,31 +18,23 @@ short_description: Create SSL/TLS certificates with the ACME protocol
 description:
   - Create and renew SSL/TLS certificates with a CA supporting the L(ACME protocol,https://tools.ietf.org/html/rfc8555), such
     as L(Let's Encrypt,https://letsencrypt.org/).
-    The current implementation supports the V(http-01), V(dns-01), V(dns-account-01), V(dns-persist-01), and V(tls-alpn-01) challenges.
+    The current implementation supports the V(http-01), V(dns-01) and V(tls-alpn-01) challenges.
   - To use this module, it has to be executed twice. Either as two different tasks in the same run or during two runs. Note
     that the output of the first run needs to be recorded and passed to the second run as the module argument O(data).
-  - Between these two tasks you have to fulfill the required steps for the chosen challenge by whatever means necessary.
-    For V(http-01) that means creating the necessary challenge file on the destination webserver.
-    For V(dns-01), V(dns-account-01), and V(dns-persist-01) the necessary DNS records have to be created.
-    For V(tls-alpn-01) the necessary certificate has to be created and served.
-    It is I(not) the responsibility of this module to perform these steps.
+  - Between these two tasks you have to fulfill the required steps for the chosen challenge by whatever means necessary. For
+    V(http-01) that means creating the necessary challenge file on the destination webserver. For V(dns-01) the necessary
+    DNS record has to be created. For V(tls-alpn-01) the necessary certificate has to be created and served. It is I(not)
+    the responsibility of this module to perform these steps.
   - For details on how to fulfill these challenges, you might have to read through L(the main ACME specification,https://tools.ietf.org/html/rfc8555#section-8)
     and the L(TLS-ALPN-01 specification,https://www.rfc-editor.org/rfc/rfc8737.html#section-3). Also, consider the examples
     provided for this module.
-  - The module support for IP identifiers according to L(RFC 8738,https://www.rfc-editor.org/rfc/rfc8738.html).
-  - The module B(experimentally) supports the V(dns-account-01) challenge type according to
-    L(acme-dns-account-label draft 02, https://datatracker.ietf.org/doc/html/draft-ietf-acme-dns-account-label-02).
-    Note that the supported draft version can change at any time,
-    and changes will only be considered breaking once the draft reached RFC status.
-  - The module B(experimentally) supports the V(dns-persist-01) challenge type according to
-    L(acme-dns-persist draft 01, https://www.ietf.org/archive/id/draft-ietf-acme-dns-persist-01.html).
-    Note that the supported draft version can change at any time,
-    and changes will only be considered breaking once the draft reached RFC status.
+  - The module includes experimental support for IP identifiers according to the L(RFC 8738,https://www.rfc-editor.org/rfc/rfc8738.html).
 notes:
   - At least one of O(dest) and O(fullchain_dest) must be specified.
   - This module includes basic account management functionality. If you want to have more control over your ACME account,
     use the M(community.crypto.acme_account) module and disable account management for this module using the O(modify_account)
     option.
+  - This module was called C(letsencrypt) before Ansible 2.6. The usage did not change.
 seealso:
   - name: The Let's Encrypt documentation
     description: Documentation for the Let's Encrypt Certification Authority. Provides useful information for example on rate
@@ -69,12 +67,12 @@ seealso:
   - module: community.crypto.acme_certificate_deactivate_authz
     description: Allows to deactivate (invalidate) ACME v2 orders.
 extends_documentation_fragment:
-  - community.crypto._acme.basic
-  - community.crypto._acme.account
-  - community.crypto._acme.certificate
-  - community.crypto._attributes
-  - community.crypto._attributes.files
-  - community.crypto._attributes.actiongroup_acme
+  - community.crypto.acme.basic
+  - community.crypto.acme.account
+  - community.crypto.acme.certificate
+  - community.crypto.attributes
+  - community.crypto.attributes.files
+  - community.crypto.attributes.actiongroup_acme
 attributes:
   check_mode:
     support: full
@@ -101,12 +99,13 @@ options:
     description:
       - URI to a terms of service document you agree to when using the ACME v1 service at O(acme_directory).
       - Default is latest gathered from O(acme_directory) URL.
-      - This option has no longer any effect. It is deprecated and will be removed from community.crypto 4.0.0.
+      - This option will only be used when O(acme_version) is 1.
     type: str
   terms_agreed:
     description:
       - Boolean indicating whether you agree to the terms of service document.
       - ACME servers can require this to be true.
+      - This option will only be used when O(acme_version) is not 1.
     type: bool
     default: false
   modify_account:
@@ -115,24 +114,21 @@ options:
       - Set to V(false) if you want to use the M(community.crypto.acme_account) module to manage your account instead, and
         to avoid accidental creation of a new account using an old key if you changed the account key with M(community.crypto.acme_account).
       - If set to V(false), O(terms_agreed) and O(account_email) are ignored.
-      - The current default V(true) is B(deprecated) and will change to V(false) in community.crypto 4.0.0.
     type: bool
+    default: true
   challenge:
     description:
       - The challenge to be performed.
       - If set to V(no challenge), no challenge will be used. This is necessary for some private CAs which use External Account
         Binding and other means of validating certificate assurance. For example, an account could be allowed to issue certificates
         for C(foo.example.com) without any further validation for a certain period of time.
-      - Support for V(dns-account-01) and V(dns-persist-01) has been added in community.crypto 3.2.0.
     type: str
-    default: http-01
+    default: 'http-01'
     choices:
-      - http-01
-      - dns-01
-      - dns-account-01
-      - dns-persist-01
-      - tls-alpn-01
-      - no challenge
+      - 'http-01'
+      - 'dns-01'
+      - 'tls-alpn-01'
+      - 'no challenge'
   csr:
     aliases: ['src']
   csr_content:
@@ -143,6 +139,9 @@ options:
       - The value that must be used here will be provided by a previous use of this module. See the examples for more details.
       - Note that for ACME v2, only the C(order_uri) entry of O(data) will be used. For ACME v1, O(data) must be non-empty
         to indicate the second stage is active; all needed data will be taken from the CSR.
+      - 'I(Note): the O(data) option was marked as C(no_log) up to Ansible 2.5. From Ansible 2.6 on, it is no longer marked
+        this way as it causes error messages to be come unusable, and O(data) does not contain any information which can be
+        used without having access to the account key or which are not public anyway.'
     type: dict
   dest:
     description:
@@ -269,7 +268,7 @@ options:
     description:
       - Chose a specific profile for certificate selection. The available profiles depend on the CA.
       - See L(a blog post by Let's Encrypt, https://letsencrypt.org/2025/01/09/acme-profiles/) and
-        L(draft-aaron-acme-profiles-01, https://datatracker.ietf.org/doc/draft-aaron-acme-profiles/)
+        L(draft-aaron-acme-profiles-00, https://datatracker.ietf.org/doc/draft-aaron-acme-profiles/)
         for more information.
     type: str
     version_added: 2.24.0
@@ -310,7 +309,6 @@ EXAMPLES = r"""
     account_key_content: "{{ account_private_key }}"
     csr: /etc/pki/cert/csr/sample.com.csr
     dest: /etc/httpd/ssl/sample.com.crt
-    modify_account: false
   register: sample_com_challenge
 
 # Alternative first step:
@@ -320,7 +318,6 @@ EXAMPLES = r"""
       {{ lookup('community.hashi_vault.hashi_vault', 'secret=secret/account_private_key:value') }}
     csr: /etc/pki/cert/csr/sample.com.csr
     fullchain_dest: /etc/httpd/ssl/sample.com-fullchain.crt
-    modify_account: false
   register: sample_com_challenge
 
 # Alternative first step:
@@ -330,7 +327,6 @@ EXAMPLES = r"""
     csr_content: "{{ lookup('file', '/etc/pki/cert/csr/sample.com.csr') }}"
     dest: /etc/httpd/ssl/sample.com.crt
     fullchain_dest: /etc/httpd/ssl/sample.com-fullchain.crt
-    modify_account: false
   register: sample_com_challenge
 
 # perform the necessary steps to fulfill the challenge
@@ -359,7 +355,6 @@ EXAMPLES = r"""
     fullchain_dest: /etc/httpd/ssl/sample.com-fullchain.crt
     chain_dest: /etc/httpd/ssl/sample.com-intermediate.crt
     data: "{{ sample_com_challenge }}"
-    modify_account: false
 
 ---
 ### Example with DNS challenge against production ACME server ###
@@ -374,7 +369,6 @@ EXAMPLES = r"""
     acme_directory: https://acme-v01.api.letsencrypt.org/directory
     # Renew if the certificate is at least 30 days old
     remaining_days: 60
-    modify_account: false
   register: sample_com_challenge
 
 # perform the necessary steps to fulfill the challenge
@@ -420,7 +414,6 @@ EXAMPLES = r"""
     acme_directory: https://acme-v01.api.letsencrypt.org/directory
     remaining_days: 60
     data: "{{ sample_com_challenge }}"
-    modify_account: false
   when: sample_com_challenge is changed
 
 # Alternative second step:
@@ -437,6 +430,7 @@ EXAMPLES = r"""
     data: "{{ sample_com_challenge }}"
     # We use Let's Encrypt's ACME v2 endpoint
     acme_directory: https://acme-v02.api.letsencrypt.org/directory
+    acme_version: 2
     # The following makes sure that if a chain with /CN=DST Root CA X3 in its issuer is provided
     # as an alternative, it will be selected. These are the roots cross-signed by IdenTrust.
     # As long as Let's Encrypt provides alternate chains with the cross-signed root(s) when
@@ -447,7 +441,6 @@ EXAMPLES = r"""
         issuer:
           CN: DST Root CA X3
           O: Digital Signature Trust Co.
-    modify_account: false
   when: sample_com_challenge is changed
 """
 
@@ -459,7 +452,7 @@ cert_days:
 challenge_data:
   description:
     - Per identifier / challenge type challenge data.
-    - Only challenges which are not yet valid are returned.
+    - Since Ansible 2.8.5, only challenges which are not yet valid are returned.
   returned: changed
   type: dict
   contains:
@@ -475,17 +468,14 @@ challenge_data:
           description:
             - Data for every challenge type.
             - The keys in this dictionary are the challenge types. C(challenge-type) is a placeholder used in the documentation.
-              Possible keys are V(http-01), V(dns-01), V(dns-account-01), V(dns-persist-01), and V(tls-alpn-01).
+              Possible keys are V(http-01), V(dns-01), and V(tls-alpn-01).
             - Note that the keys are not valid Jinja2 identifiers.
-            - B(Note) that this return value for V(dns-account-01) and V(dns-persist-01) challenges is B(experimental)
-              and can change in a breaking way also in minor releases, until the acme-dns-account-label respectively
-              the acme-dns-persist draft is in a more stable state.
           returned: changed
           type: dict
           contains:
             resource:
               description: The challenge resource that must be created for validation.
-              returned: changed and challenge is not V(dns-persist-01)
+              returned: changed
               type: str
               sample: .well-known/acme-challenge/evaGxfADs6pSRb2LAv9IZf17Dt3juxGJ-PCt92wr-oA
             resource_original:
@@ -497,40 +487,23 @@ challenge_data:
             resource_value:
               description:
                 - The value the resource has to produce for the validation.
-                - For V(http-01), V(dns-01), and V(dns-account-01) challenges, the value can be used as-is.
+                - For V(http-01) and V(dns-01) challenges, the value can be used as-is.
                 - For V(tls-alpn-01) challenges, note that this return value contains a Base64 encoded version of the correct
                   binary blob which has to be put into the acmeValidation x509 extension; see U(https://www.rfc-editor.org/rfc/rfc8737.html#section-3)
                   for details. To do this, you might need the P(ansible.builtin.b64decode#filter) Jinja filter to extract
                   the binary blob from this return value.
-              returned: changed and challenge is not V(dns-persist-01)
+              returned: changed
               type: str
               sample: IlirfxKKXA...17Dt3juxGJ-PCt92wr-oA
             record:
               description: The full DNS record's name for the challenge.
-              returned: changed and challenge is V(dns-01) or V(dns-account-01)
+              returned: changed and challenge is V(dns-01)
               type: str
               sample: _acme-challenge.example.com
-            account_uri:
-              description:
-                - The account URI that must be mentioned in the DNS TXT record.
-                - B(Note) that the type of this return value might change in a breaking way also in minor releases,
-                  until the acme-dns-persist draft is in a more stable state.
-                  This challenge field is currently under discussion in the ACME WG.
-              returned: changed and challenge is V(dns-persist-01)
-              type: str
-              sample: https://ca.example/acct/123
-            issuer_domain_names:
-              description:
-                - One of the issuer domain names must be mentioned in the DNS TXT record.
-              returned: changed and challenge is V(dns-persist-01)
-              type: list
-              elements: str
-              sample:
-                - letsencrypt.org
 challenge_data_dns:
   description:
-    - List of TXT values per DNS record, in case challenge is V(dns-01) or V(dns-account-01).
-    - Only challenges which are not yet valid are returned.
+    - List of TXT values per DNS record, in case challenge is V(dns-01).
+    - Since Ansible 2.8.5, only challenges which are not yet valid are returned.
   returned: changed
   type: dict
 authorizations:
@@ -592,60 +565,49 @@ all_chains:
 """
 
 import os
-import typing as t
 
-from ansible_collections.community.crypto.plugins.module_utils._acme.account import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.account import (
     ACMEAccount,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.acme import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.acme import (
     ACMEClient,
     create_backend,
     create_default_argspec,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.certificates import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.certificates import (
     CertificateChain,
     Criterium,
+    retrieve_acme_v1_certificate,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.challenges import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.challenges import (
+    Authorization,
     combine_identifier,
     normalize_combined_identifier,
+    split_identifier,
     wait_for_validation,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.errors import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.errors import (
     ModuleFailException,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.io import (
-    write_file,
-)
-from ansible_collections.community.crypto.plugins.module_utils._acme.orders import Order
-from ansible_collections.community.crypto.plugins.module_utils._acme.utils import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.io import write_file
+from ansible_collections.community.crypto.plugins.module_utils.acme.orders import Order
+from ansible_collections.community.crypto.plugins.module_utils.acme.utils import (
     compute_cert_id,
     pem_to_der,
 )
-
-if t.TYPE_CHECKING:  # pragma: no cover
-    from ansible.module_utils.basic import AnsibleModule
-
-    from ansible_collections.community.crypto.plugins.module_utils._acme.backends import (
-        CertificateInformation,
-        CryptoBackend,
-    )
-    from ansible_collections.community.crypto.plugins.module_utils._acme.challenges import (
-        Authorization,
-    )
 
 
 NO_CHALLENGE = "no challenge"
 
 
-class ACMECertificateClient:
+class ACMECertificateClient(object):
     """
     ACME client class. Uses an ACME account object and a CSR to
     start and validate ACME challenges and download the respective
     certificates.
     """
 
-    def __init__(self, module: AnsibleModule, backend: CryptoBackend):
+    def __init__(self, module, backend):
         self.module = module
         self.version = module.params["acme_version"]
         self.challenge = module.params["challenge"]
@@ -657,15 +619,15 @@ class ACMECertificateClient:
         self.dest = module.params.get("dest")
         self.fullchain_dest = module.params.get("fullchain_dest")
         self.chain_dest = module.params.get("chain_dest")
-        self.client = ACMEClient(module=module, backend=backend)
-        self.account = ACMEAccount(client=self.client)
+        self.client = ACMEClient(module, backend)
+        self.account = ACMEAccount(self.client)
         self.directory = self.client.directory
         self.data = module.params["data"]
-        self.authorizations: dict[str, Authorization] | None = None
+        self.authorizations = None
         self.cert_days = -1
-        self.order: Order | None = None
+        self.order = None
         self.order_uri = self.data.get("order_uri") if self.data else None
-        self.all_chains: list[dict[str, t.Any]] | None = None
+        self.all_chains = None
         self.select_chain_matcher = []
         self.include_renewal_cert_id = module.params["include_renewal_cert_id"]
         self.profile = module.params["profile"]
@@ -681,14 +643,14 @@ class ACMECertificateClient:
                 try:
                     self.select_chain_matcher.append(
                         self.client.backend.create_chain_matcher(
-                            criterium=Criterium(
-                                criterium=criterium, index=criterium_idx
-                            )
+                            Criterium(criterium, index=criterium_idx)
                         )
                     )
                 except ValueError as exc:
                     self.module.warn(
-                        f"Error while parsing criterium: {exc}. Ignoring criterium."
+                        "Error while parsing criterium: {error}. Ignoring criterium.".format(
+                            error=exc
+                        )
                     )
 
         if self.profile is not None:
@@ -697,60 +659,65 @@ class ACMECertificateClient:
                 raise ModuleFailException(msg="The ACME CA does not support profiles.")
             if self.profile not in meta_profiles:
                 raise ModuleFailException(
-                    msg=f"The ACME CA does not support selected profile {self.profile!r}."
+                    msg="The ACME CA does not support selected profile {0!r}.".format(
+                        self.profile
+                    )
                 )
 
         # Make sure account exists
         modify_account = module.params["modify_account"]
-        if modify_account is None:
-            module.deprecate(
-                "The default 'true' for modify_account has been deprecated."
-                " The default will change to 'false' in community.crypto 4.0.0."
-                " We suggest to explicitly set this option to a value to avoid"
-                " this warning. We also recommend to not set it to 'true',"
-                " but to use the community.crypto.acme_account module instead.",
-                version="4.0.0",
-                collection_name="community.crypto",
+        if modify_account or self.version > 1:
+            contact = []
+            if module.params["account_email"]:
+                contact.append("mailto:" + module.params["account_email"])
+            created, account_data = self.account.setup_account(
+                contact,
+                agreement=module.params.get("agreement"),
+                terms_agreed=module.params.get("terms_agreed"),
+                allow_creation=modify_account,
             )
-
-            modify_account = True
-        contact = []
-        if module.params["account_email"]:
-            contact.append("mailto:" + module.params["account_email"])
-        created, account_data = self.account.setup_account(
-            contact=contact,
-            terms_agreed=module.params.get("terms_agreed"),
-            allow_creation=modify_account,
-        )
-        if account_data is None:
-            raise ModuleFailException(msg="Account does not exist or is deactivated.")
-        updated = False
-        if not created and account_data and modify_account:
-            updated, account_data = self.account.update_account(
-                account_data=account_data, contact=contact
-            )
-        self.changed = created or updated
+            if account_data is None:
+                raise ModuleFailException(
+                    msg="Account does not exist or is deactivated."
+                )
+            updated = False
+            if not created and account_data and modify_account:
+                updated, account_data = self.account.update_account(
+                    account_data, contact
+                )
+            self.changed = created or updated
+        else:
+            # This happens if modify_account is False and the ACME v1
+            # protocol is used. In this case, we do not call setup_account()
+            # to avoid accidental creation of an account. This is OK
+            # since for ACME v1, the account URI is not needed to send a
+            # signed ACME request.
+            pass
 
         if self.csr is not None and not os.path.exists(self.csr):
-            raise ModuleFailException(f"CSR {self.csr} not found")
+            raise ModuleFailException("CSR %s not found" % (self.csr))
 
         # Extract list of identifiers from CSR
         self.identifiers = self.client.backend.get_ordered_csr_identifiers(
             csr_filename=self.csr, csr_content=self.csr_content
         )
 
-    def is_first_step(self) -> bool:
+    def is_first_step(self):
         """
         Return True if this is the first execution of this module, i.e. if a
         sufficient data object from a first run has not been provided.
         """
         if self.data is None:
             return True
-        # We are in the second stage if data.order_uri is given (which has been
-        # stored in self.order_uri by the constructor).
-        return self.order_uri is None
+        if self.version == 1:
+            # As soon as self.data is a non-empty object, we are in the second stage.
+            return not self.data
+        else:
+            # We are in the second stage if data.order_uri is given (which has been
+            # stored in self.order_uri by the constructor).
+            return self.order_uri is None
 
-    def _get_cert_info_or_none(self) -> CertificateInformation | None:
+    def _get_cert_info_or_none(self):
         if self.module.params.get("dest"):
             filename = self.module.params["dest"]
         else:
@@ -759,296 +726,289 @@ class ACMECertificateClient:
             return None
         return self.client.backend.get_cert_information(cert_filename=filename)
 
-    def start_challenges(self) -> None:
+    def start_challenges(self):
         """
         Create new authorizations for all identifiers of the CSR,
         respectively start a new order for ACME v2.
         """
         self.authorizations = {}
-        replaces_cert_id = None
-        if self.include_renewal_cert_id == "always" or (
-            self.include_renewal_cert_id == "when_ari_supported"
-            and self.client.directory.has_renewal_info_endpoint()
-        ):
-            cert_info = self._get_cert_info_or_none()
-            if cert_info is not None:
-                replaces_cert_id = compute_cert_id(
-                    backend=self.client.backend,
-                    cert_info=cert_info,
-                    none_if_required_information_is_missing=True,
-                )
-        self.order = Order.create_with_error_handling(
-            client=self.client,
-            identifiers=self.identifiers,
-            error_strategy=self.order_creation_error_strategy,
-            error_max_retries=self.order_creation_max_retries,
-            replaces_cert_id=replaces_cert_id,
-            profile=self.profile,
-            message_callback=self.module.warn,
-        )
-        self.order_uri = self.order.url
-        self.order.load_authorizations(client=self.client)
-        self.authorizations.update(self.order.authorizations)
+        if self.version == 1:
+            for identifier_type, identifier in self.identifiers:
+                if identifier_type != "dns":
+                    raise ModuleFailException("ACME v1 only supports DNS identifiers!")
+            for identifier_type, identifier in self.identifiers:
+                authz = Authorization.create(self.client, identifier_type, identifier)
+                self.authorizations[
+                    normalize_combined_identifier(authz.combined_identifier)
+                ] = authz
+        else:
+            replaces_cert_id = None
+            if self.include_renewal_cert_id == "always" or (
+                self.include_renewal_cert_id == "when_ari_supported"
+                and self.client.directory.has_renewal_info_endpoint()
+            ):
+                cert_info = self._get_cert_info_or_none()
+                if cert_info is not None:
+                    replaces_cert_id = compute_cert_id(
+                        self.client.backend,
+                        cert_info=cert_info,
+                        none_if_required_information_is_missing=True,
+                    )
+            self.order = Order.create_with_error_handling(
+                self.client,
+                self.identifiers,
+                error_strategy=self.order_creation_error_strategy,
+                error_max_retries=self.order_creation_max_retries,
+                replaces_cert_id=replaces_cert_id,
+                profile=self.profile,
+                message_callback=self.module.warn,
+            )
+            self.order_uri = self.order.url
+            self.order.load_authorizations(self.client)
+            self.authorizations.update(self.order.authorizations)
         self.changed = True
 
-    def get_challenges_data(
-        self, first_step: bool
-    ) -> tuple[dict[str, t.Any], dict[str, list[str]]]:
+    def get_challenges_data(self, first_step):
         """
         Get challenge details for the chosen challenge type.
         Return a tuple of generic challenge details, and specialized DNS challenge details.
         """
-        assert self.authorizations is not None
-        data: dict[str, t.Any] = {}
-        data_dns: dict[str, list[str]] = {}
+        # Get general challenge data
+        data = {}
         for type_identifier, authz in self.authorizations.items():
+            identifier_type, identifier = split_identifier(type_identifier)
             # Skip valid authentications: their challenges are already valid
             # and do not need to be returned
             if authz.status == "valid":
                 continue
             # We drop the type from the key to preserve backwards compatibility
-            challenges = authz.get_challenge_data(client=self.client)
-            assert authz.identifier is not None
-            data[authz.identifier] = challenges
+            data[authz.identifier] = authz.get_challenge_data(self.client)
             if (
                 first_step
                 and self.challenge is not None
                 and self.challenge not in data[authz.identifier]
             ):
                 raise ModuleFailException(
-                    f"Found no challenge of type '{self.challenge}' for identifier {type_identifier}!"
+                    "Found no challenge of type '{0}' for identifier {1}!".format(
+                        self.challenge, type_identifier
+                    )
                 )
-            if (
-                self.challenge in ("dns-01", "dns-account-01")
-                and self.challenge in challenges
-            ):
-                values = data_dns.get(challenges[self.challenge]["record"])
-                if values is None:
-                    values = []
-                    data_dns[challenges[self.challenge]["record"]] = values
-                values.append(challenges[self.challenge]["resource_value"])
+        # Get DNS challenge data
+        data_dns = {}
+        if self.challenge == "dns-01":
+            for identifier, challenges in data.items():
+                if self.challenge in challenges:
+                    values = data_dns.get(challenges[self.challenge]["record"])
+                    if values is None:
+                        values = []
+                        data_dns[challenges[self.challenge]["record"]] = values
+                    values.append(challenges[self.challenge]["resource_value"])
         return data, data_dns
 
-    def finish_challenges(self) -> None:
+    def finish_challenges(self):
         """
         Verify challenges for all identifiers of the CSR.
         """
         self.authorizations = {}
 
         # Step 1: obtain challenge information
-        # For ACME v2, we obtain the order object by fetching the
-        # order URI, and extract the information from there.
-        assert self.order_uri is not None
-        self.order = Order.from_url(client=self.client, url=self.order_uri)
-        self.order.load_authorizations(client=self.client)
-        self.authorizations.update(self.order.authorizations)
+        if self.version == 1:
+            # For ACME v1, we attempt to create new authzs. Existing ones
+            # will be returned instead.
+            for identifier_type, identifier in self.identifiers:
+                authz = Authorization.create(self.client, identifier_type, identifier)
+                self.authorizations[combine_identifier(identifier_type, identifier)] = (
+                    authz
+                )
+        else:
+            # For ACME v2, we obtain the order object by fetching the
+            # order URI, and extract the information from there.
+            self.order = Order.from_url(self.client, self.order_uri)
+            self.order.load_authorizations(self.client)
+            self.authorizations.update(self.order.authorizations)
 
         # Step 2: validate pending challenges
         authzs_to_wait_for = []
-        for authz in self.authorizations.values():
+        for type_identifier, authz in self.authorizations.items():
             if authz.status == "pending":
                 if self.challenge is not None:
-                    authz.call_validate(
-                        client=self.client, challenge_type=self.challenge, wait=False
-                    )
+                    authz.call_validate(self.client, self.challenge, wait=False)
                     authzs_to_wait_for.append(authz)
                 # If there is no challenge, we must check whether the authz is valid
                 elif authz.status != "valid":
                     authz.raise_error(
-                        error_msg='Status is not "valid", even though no challenge should be necessary',
+                        'Status is not "valid", even though no challenge should be necessary',
                         module=self.client.module,
                     )
                 self.changed = True
 
         # Step 3: wait for authzs to validate
-        wait_for_validation(authzs=authzs_to_wait_for, client=self.client)
+        wait_for_validation(authzs_to_wait_for, self.client)
 
-    def download_alternate_chains(
-        self, cert: CertificateChain
-    ) -> list[CertificateChain]:
+    def download_alternate_chains(self, cert):
         alternate_chains = []
         for alternate in cert.alternates:
             try:
-                alt_cert = CertificateChain.download(client=self.client, url=alternate)
+                alt_cert = CertificateChain.download(self.client, alternate)
             except ModuleFailException as e:
                 self.module.warn(
-                    f"Error while downloading alternative certificate {alternate}: {e}"
+                    "Error while downloading alternative certificate {0}: {1}".format(
+                        alternate, e
+                    )
                 )
                 continue
             alternate_chains.append(alt_cert)
         return alternate_chains
 
-    def find_matching_chain(
-        self, chains: t.Iterable[CertificateChain]
-    ) -> CertificateChain | None:
+    def find_matching_chain(self, chains):
         for criterium_idx, matcher in enumerate(self.select_chain_matcher):
             for chain in chains:
-                if matcher.match(certificate=chain):
+                if matcher.match(chain):
                     self.module.debug(
-                        f"Found matching chain for criterium {criterium_idx}"
+                        "Found matching chain for criterium {0}".format(criterium_idx)
                     )
                     return chain
         return None
 
-    def get_certificate(self) -> None:
+    def get_certificate(self):
         """
         Request a new certificate and write it to the destination file.
         First verifies whether all authorizations are valid; if not, aborts
         with an error.
         """
-        assert self.authorizations is not None
         for identifier_type, identifier in self.identifiers:
             authz = self.authorizations.get(
                 normalize_combined_identifier(
-                    combine_identifier(
-                        identifier_type=identifier_type, identifier=identifier
-                    )
+                    combine_identifier(identifier_type, identifier)
                 )
             )
             if authz is None:
                 raise ModuleFailException(
-                    f'Found no authorization information for "{combine_identifier(identifier_type=identifier_type, identifier=identifier)}"!'
+                    'Found no authorization information for "{identifier}"!'.format(
+                        identifier=combine_identifier(identifier_type, identifier)
+                    )
                 )
             if authz.status != "valid":
                 authz.raise_error(
-                    error_msg=f'Status is "{authz.status}" and not "valid"',
+                    'Status is "{status}" and not "valid"'.format(status=authz.status),
                     module=self.module,
                 )
 
-        assert self.order is not None
-        self.order.finalize(
-            client=self.client,
-            csr_der=pem_to_der(pem_filename=self.csr, pem_content=self.csr_content),
-        )
-        assert self.order.certificate_uri is not None
-        cert = CertificateChain.download(
-            client=self.client, url=self.order.certificate_uri
-        )
-        if self.module.params["retrieve_all_alternates"] or self.select_chain_matcher:
-            # Retrieve alternate chains
-            alternate_chains = self.download_alternate_chains(cert)
+        if self.version == 1:
+            cert = retrieve_acme_v1_certificate(
+                self.client, pem_to_der(self.csr, self.csr_content)
+            )
+        else:
+            self.order.finalize(self.client, pem_to_der(self.csr, self.csr_content))
+            cert = CertificateChain.download(self.client, self.order.certificate_uri)
+            if (
+                self.module.params["retrieve_all_alternates"]
+                or self.select_chain_matcher
+            ):
+                # Retrieve alternate chains
+                alternate_chains = self.download_alternate_chains(cert)
 
-            # Prepare return value for all alternate chains
-            if self.module.params["retrieve_all_alternates"]:
-                self.all_chains = [cert.to_json()]
-                for alt_chain in alternate_chains:
-                    self.all_chains.append(alt_chain.to_json())
+                # Prepare return value for all alternate chains
+                if self.module.params["retrieve_all_alternates"]:
+                    self.all_chains = [cert.to_json()]
+                    for alt_chain in alternate_chains:
+                        self.all_chains.append(alt_chain.to_json())
 
-            # Try to select alternate chain depending on criteria
-            if self.select_chain_matcher:
-                matching_chain = self.find_matching_chain([cert] + alternate_chains)
-                if matching_chain:
-                    cert = matching_chain
-                else:
-                    self.module.debug("Found no matching alternative chain")
+                # Try to select alternate chain depending on criteria
+                if self.select_chain_matcher:
+                    matching_chain = self.find_matching_chain([cert] + alternate_chains)
+                    if matching_chain:
+                        cert = matching_chain
+                    else:
+                        self.module.debug("Found no matching alternative chain")
 
         if cert.cert is not None:
             pem_cert = cert.cert
             chain = cert.chain
 
             if self.dest and write_file(
-                module=self.module, dest=self.dest, content=pem_cert.encode("utf8")
+                self.module, self.dest, pem_cert.encode("utf8")
             ):
-                self.cert_days = self.client.backend.get_cert_days(
-                    cert_filename=self.dest
-                )
+                self.cert_days = self.client.backend.get_cert_days(self.dest)
                 self.changed = True
 
             if self.fullchain_dest and write_file(
-                module=self.module,
-                dest=self.fullchain_dest,
-                content=(pem_cert + "\n".join(chain)).encode("utf8"),
+                self.module,
+                self.fullchain_dest,
+                (pem_cert + "\n".join(chain)).encode("utf8"),
             ):
-                self.cert_days = self.client.backend.get_cert_days(
-                    cert_filename=self.fullchain_dest
-                )
+                self.cert_days = self.client.backend.get_cert_days(self.fullchain_dest)
                 self.changed = True
 
             if self.chain_dest and write_file(
-                module=self.module,
-                dest=self.chain_dest,
-                content=("\n".join(chain)).encode("utf8"),
+                self.module, self.chain_dest, ("\n".join(chain)).encode("utf8")
             ):
                 self.changed = True
 
-    def deactivate_authzs(self) -> None:
+    def deactivate_authzs(self):
         """
         Deactivates all valid authz's. Does not raise exceptions.
         https://community.letsencrypt.org/t/authorization-deactivation/19860/2
         https://tools.ietf.org/html/rfc8555#section-7.5.2
         """
-        assert self.authorizations is not None
         for authz in self.authorizations.values():
             try:
-                authz.deactivate(client=self.client)
+                authz.deactivate(self.client)
             except Exception:
                 # ignore errors
                 pass
-            if not authz.is_in_final_state(allow_valid=False):
+            if authz.status != "deactivated":
                 self.module.warn(
-                    warning=f"Could not deactivate authz object {authz.url}."
+                    warning="Could not deactivate authz object {0}.".format(authz.url)
                 )
 
 
-def main() -> t.NoReturn:
+def main():
     argument_spec = create_default_argspec(with_certificate=True)
     argument_spec.argument_spec["csr"]["aliases"] = ["src"]
     argument_spec.update_argspec(
-        modify_account={"type": "bool"},
-        account_email={"type": "str"},
-        agreement={
-            "type": "str",
-            "removed_in_version": "4.0.0",
-            "removed_from_collection": "community.crypto",
-        },
-        terms_agreed={"type": "bool", "default": False},
-        challenge={
-            "type": "str",
-            "default": "http-01",
-            "choices": [
-                "http-01",
-                "dns-01",
-                "dns-account-01",
-                "dns-persist-01",
-                "tls-alpn-01",
-                NO_CHALLENGE,
-            ],
-        },
-        data={"type": "dict"},
-        dest={"type": "path", "aliases": ["cert"]},
-        fullchain_dest={"type": "path", "aliases": ["fullchain"]},
-        chain_dest={"type": "path", "aliases": ["chain"]},
-        remaining_days={"type": "int", "default": 10},
-        deactivate_authzs={"type": "bool", "default": False},
-        force={"type": "bool", "default": False},
-        retrieve_all_alternates={"type": "bool", "default": False},
-        select_chain={
-            "type": "list",
-            "elements": "dict",
-            "options": {
-                "test_certificates": {
-                    "type": "str",
-                    "default": "all",
-                    "choices": ["first", "last", "all"],
-                },
-                "issuer": {"type": "dict"},
-                "subject": {"type": "dict"},
-                "subject_key_identifier": {"type": "str"},
-                "authority_key_identifier": {"type": "str"},
-            },
-        },
-        include_renewal_cert_id={
-            "type": "str",
-            "choices": ["never", "when_ari_supported", "always"],
-            "default": "never",
-        },
-        profile={"type": "str"},
-        order_creation_error_strategy={
-            "type": "str",
-            "default": "auto",
-            "choices": ["auto", "always", "fail", "retry_without_replaces_cert_id"],
-        },
-        order_creation_max_retries={"type": "int", "default": 3},
+        modify_account=dict(type="bool", default=True),
+        account_email=dict(type="str"),
+        agreement=dict(type="str"),
+        terms_agreed=dict(type="bool", default=False),
+        challenge=dict(
+            type="str",
+            default="http-01",
+            choices=["http-01", "dns-01", "tls-alpn-01", NO_CHALLENGE],
+        ),
+        data=dict(type="dict"),
+        dest=dict(type="path", aliases=["cert"]),
+        fullchain_dest=dict(type="path", aliases=["fullchain"]),
+        chain_dest=dict(type="path", aliases=["chain"]),
+        remaining_days=dict(type="int", default=10),
+        deactivate_authzs=dict(type="bool", default=False),
+        force=dict(type="bool", default=False),
+        retrieve_all_alternates=dict(type="bool", default=False),
+        select_chain=dict(
+            type="list",
+            elements="dict",
+            options=dict(
+                test_certificates=dict(
+                    type="str", default="all", choices=["first", "last", "all"]
+                ),
+                issuer=dict(type="dict"),
+                subject=dict(type="dict"),
+                subject_key_identifier=dict(type="str"),
+                authority_key_identifier=dict(type="str"),
+            ),
+        ),
+        include_renewal_cert_id=dict(
+            type="str",
+            choices=["never", "when_ari_supported", "always"],
+            default="never",
+        ),
+        profile=dict(type="str"),
+        order_creation_error_strategy=dict(
+            type="str",
+            default="auto",
+            choices=["auto", "always", "fail", "retry_without_replaces_cert_id"],
+        ),
+        order_creation_max_retries=dict(type="int", default=3),
     )
     argument_spec.update(
         required_one_of=[
@@ -1056,15 +1016,13 @@ def main() -> t.NoReturn:
         ],
     )
     module = argument_spec.create_ansible_module(supports_check_mode=True)
-    backend = create_backend(module, needs_acme_v2=False)
+    backend = create_backend(module, False)
 
     try:
         if module.params.get("dest"):
-            cert_days = backend.get_cert_days(cert_filename=module.params["dest"])
+            cert_days = backend.get_cert_days(module.params["dest"])
         else:
-            cert_days = backend.get_cert_days(
-                cert_filename=module.params["fullchain_dest"]
-            )
+            cert_days = backend.get_cert_days(module.params["fullchain_dest"])
 
         if module.params["force"] or cert_days < module.params["remaining_days"]:
             # If checkmode is active, base the changed state solely on the status
@@ -1079,9 +1037,9 @@ def main() -> t.NoReturn:
                     cert_days=cert_days,
                 )
             else:
-                client = ACMECertificateClient(module=module, backend=backend)
+                client = ACMECertificateClient(module, backend)
                 client.cert_days = cert_days
-                other: dict[str, t.Any] = {}
+                other = dict()
                 is_first_step = client.is_first_step()
                 if is_first_step:
                     # First run: start challenges / start new order
@@ -1097,9 +1055,8 @@ def main() -> t.NoReturn:
                         if module.params["deactivate_authzs"]:
                             client.deactivate_authzs()
                 data, data_dns = client.get_challenges_data(first_step=is_first_step)
-                auths = {}
-                assert client.authorizations is not None
-                for v in client.authorizations.values():
+                auths = dict()
+                for k, v in client.authorizations.items():
                     # Remove "type:" from key
                     auths[v.identifier] = v.to_json()
                 module.exit_json(
@@ -1111,12 +1068,12 @@ def main() -> t.NoReturn:
                     challenge_data=data,
                     challenge_data_dns=data_dns,
                     cert_days=client.cert_days,
-                    **other,
+                    **other
                 )
         else:
             module.exit_json(changed=False, cert_days=cert_days)
     except ModuleFailException as e:
-        e.do_fail(module=module)
+        e.do_fail(module)
 
 
 if __name__ == "__main__":

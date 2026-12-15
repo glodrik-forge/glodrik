@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2018 Felix Fontein <felix@fontein.de>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: acme_certificate_renewal_info
@@ -15,11 +21,11 @@ description:
   - If available, the ARI extension (ACME Renewal Information, L(RFC 9773, https://www.rfc-editor.org/rfc/rfc9773.html)) is
     used.
 extends_documentation_fragment:
-  - community.crypto._acme.basic
-  - community.crypto._acme.no_account
-  - community.crypto._attributes
-  - community.crypto._attributes.info_module
-  - community.crypto._attributes.idempotent_not_modify_state
+  - community.crypto.acme.basic
+  - community.crypto.acme.no_account
+  - community.crypto.attributes
+  - community.crypto.attributes.info_module
+  - community.crypto.attributes.idempotent_not_modify_state
 attributes:
   idempotent:
     support: partial
@@ -47,7 +53,7 @@ options:
   ari_algorithm:
     description:
       - If ARI information is used, selects which algorithm is used to determine whether to renew now.
-      - V(standard) selects the L(algorithm provided in the ARI specification,
+      - V(standard) selects the L(algorithm provided in the the ARI specification,
         https://www.rfc-editor.org/rfc/rfc9773.html#section-4.2).
       - V(start) returns RV(should_renew=true) once the start of the renewal interval has been reached.
     type: str
@@ -159,53 +165,50 @@ cert_id:
 
 import os
 import random
-import typing as t
 
-from ansible_collections.community.crypto.plugins.module_utils._acme.acme import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.acme import (
     ACMEClient,
     create_backend,
     create_default_argspec,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.errors import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.errors import (
     ModuleFailException,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.io import read_file
-from ansible_collections.community.crypto.plugins.module_utils._acme.utils import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.io import read_file
+from ansible_collections.community.crypto.plugins.module_utils.acme.utils import (
     compute_cert_id,
 )
 
 
-def main() -> t.NoReturn:
+def main():
     argument_spec = create_default_argspec(with_account=False)
     argument_spec.update_argspec(
-        certificate_path={"type": "path"},
-        certificate_content={"type": "str"},
-        use_ari={"type": "bool", "default": True},
-        ari_algorithm={
-            "type": "str",
-            "choices": ["standard", "start"],
-            "default": "standard",
-        },
-        remaining_days={"type": "int"},
-        remaining_percentage={"type": "float"},
-        now={"type": "str"},
-        treat_parsing_error_as_non_existing={"type": "bool", "default": False},
+        certificate_path=dict(type="path"),
+        certificate_content=dict(type="str"),
+        use_ari=dict(type="bool", default=True),
+        ari_algorithm=dict(
+            type="str", choices=["standard", "start"], default="standard"
+        ),
+        remaining_days=dict(type="int"),
+        remaining_percentage=dict(type="float"),
+        now=dict(type="str"),
+        treat_parsing_error_as_non_existing=dict(type="bool", default=False),
     )
     argument_spec.update(
-        mutually_exclusive=[("certificate_path", "certificate_content")],
+        mutually_exclusive=(["certificate_path", "certificate_content"],),
     )
     module = argument_spec.create_ansible_module(supports_check_mode=True)
-    backend = create_backend(module, needs_acme_v2=True)
+    backend = create_backend(module, True)
 
-    result = {
-        "changed": False,
-        "msg": "The certificate is still valid and no condition was reached",
-        "exists": False,
-        "parsable": False,
-        "supports_ari": False,
-    }
+    result = dict(
+        changed=False,
+        msg="The certificate is still valid and no condition was reached",
+        exists=False,
+        parsable=False,
+        supports_ari=False,
+    )
 
-    def complete(should_renew: bool, **kwargs: t.Any) -> t.NoReturn:
+    def complete(should_renew, **kwargs):
         result["should_renew"] = should_renew
         result.update(kwargs)
         module.exit_json(**result)
@@ -223,7 +226,7 @@ def main() -> t.NoReturn:
             try:
                 read_file(module.params["certificate_path"])
             except ModuleFailException as e:
-                e.do_fail(module=module)
+                e.do_fail(module)
 
     result["exists"] = True
     try:
@@ -233,28 +236,26 @@ def main() -> t.NoReturn:
         )
     except ModuleFailException as e:
         if module.params["treat_parsing_error_as_non_existing"]:
-            complete(True, msg=f"Certificate cannot be parsed: {e.msg}")
-        e.do_fail(module=module)
+            complete(True, msg="Certificate cannot be parsed: {0}".format(e.msg))
+        e.do_fail(module)
 
     result["parsable"] = True
     try:
         cert_id = compute_cert_id(
-            backend=backend,
-            cert_info=cert_info,
-            none_if_required_information_is_missing=True,
+            backend, cert_info=cert_info, none_if_required_information_is_missing=True
         )
         if cert_id is not None:
             result["cert_id"] = cert_id
 
         if module.params["now"]:
-            now = backend.parse_module_parameter(value=module.params["now"], name="now")
+            now = backend.parse_module_parameter(module.params["now"], "now")
         else:
             now = backend.get_now()
 
         if now >= cert_info.not_valid_after:
             complete(True, msg="The certificate has already expired")
 
-        client = ACMEClient(module=module, backend=backend)
+        client = ACMEClient(module, backend)
         if (
             cert_id is not None
             and module.params["use_ari"]
@@ -269,27 +270,36 @@ def main() -> t.NoReturn:
             )
             msg_append = ""
             if "explanationURL" in renewal_info:
-                msg_append = f". Information on renewal interval: {renewal_info['explanationURL']}"
+                msg_append = ". Information on renewal interval: {0}".format(
+                    renewal_info["explanationURL"]
+                )
             result["supports_ari"] = True
             if now > window_end:
                 complete(
                     True,
-                    msg=f"The suggested renewal interval provided by ARI is in the past{msg_append}",
+                    msg="The suggested renewal interval provided by ARI is in the past{0}".format(
+                        msg_append
+                    ),
                 )
             if module.params["ari_algorithm"] == "start":
                 if now > window_start:
                     complete(
                         True,
-                        msg=f"The suggested renewal interval provided by ARI has begun{msg_append}",
+                        msg="The suggested renewal interval provided by ARI has begun{0}".format(
+                            msg_append
+                        ),
                     )
             else:
                 random_time = backend.interpolate_timestamp(
-                    window_start, window_end, percentage=random.random()
+                    window_start, window_end, random.random()
                 )
                 if now > random_time:
                     complete(
                         True,
-                        msg=f"The picked random renewal time {random_time} in suggested renewal interval provided by ARI is in the past{msg_append}",
+                        msg="The picked random renewal time {0} in sugested renewal internal provided by ARI is in the past{1}".format(
+                            random_time,
+                            msg_append,
+                        ),
                     )
 
         if module.params["remaining_days"] is not None:
@@ -297,24 +307,27 @@ def main() -> t.NoReturn:
             if remaining_days < module.params["remaining_days"]:
                 complete(
                     True,
-                    msg=f"The certificate expires in {remaining_days} days",
+                    msg="The certificate expires in {0} days".format(remaining_days),
                 )
 
         if module.params["remaining_percentage"] is not None:
             timestamp = backend.interpolate_timestamp(
                 cert_info.not_valid_before,
                 cert_info.not_valid_after,
-                percentage=1 - module.params["remaining_percentage"],
+                1 - module.params["remaining_percentage"],
             )
             if timestamp < now:
                 complete(
                     True,
-                    msg=f"The remaining percentage {module.params['remaining_percentage'] * 100}% of the certificate's lifespan was reached on {timestamp}",
+                    msg="The remaining percentage {0}% of the certificate's lifespan was reached on {1}".format(
+                        module.params["remaining_percentage"] * 100,
+                        timestamp,
+                    ),
                 )
 
         complete(False)
     except ModuleFailException as e:
-        e.do_fail(module=module)
+        e.do_fail(module)
 
 
 if __name__ == "__main__":
