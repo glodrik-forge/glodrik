@@ -14,7 +14,7 @@ adds the rules of that part; read it before changing something there.
 | `management-ee/` | The worker's own execution environment | [`management-ee/AGENTS.md`](management-ee/AGENTS.md) |
 | `debug/` | The troubleshooting image of `glodrikctl debug` | [`debug/AGENTS.md`](debug/AGENTS.md) |
 | `install/` | Installing with podman or Docker | [`install/AGENTS.md`](install/AGENTS.md) |
-| `tests/` | System and UI tests of everything together | [`tests/AGENTS.md`](tests/AGENTS.md) |
+| `tests/` | System and UI tests of everything together, and the upgrade test | [`tests/AGENTS.md`](tests/AGENTS.md) |
 | `dev/` | `dev.py`: the local development services and app | this file |
 | `changelogs/` | Release note fragments | this file |
 

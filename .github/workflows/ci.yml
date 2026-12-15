@@ -52,6 +52,7 @@ jobs:
       workflows: ${{ steps.changes.outputs.workflows }}
       containerfiles: ${{ steps.changes.outputs.containerfiles }}
       system: ${{ steps.changes.outputs.system }}
+      upgrade: ${{ steps.changes.outputs.upgrade }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -457,6 +458,16 @@ jobs:
     with:
       cache: true
 
+  upgrade:
+    name: Upgrade test
+    needs: changes
+    if: needs.changes.outputs.upgrade == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/upgrade.yml  # zizmor: ignore[self-repository]
+    with:
+      cache: true
+
   ci-ok:
     name: ci-ok
     needs:
@@ -473,6 +484,7 @@ jobs:
       - gateway
       - debug
       - system
+      - upgrade
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 5

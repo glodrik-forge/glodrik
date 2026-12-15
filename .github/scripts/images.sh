@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# The images the system tests run, all at once: each one the cache restored (DIR/NAME.tar.zst) is loaded, each
+# The images the system and upgrade tests run, all at once: each one the cache restored (DIR/NAME.tar.zst) is loaded, each
 # other one built and saved there for the cache to keep.
 #
-#   images.sh DIR NAME...    NAME: management-ee, broker, api, worker or frontend
+#   images.sh DIR NAME...    NAME: management-ee, broker, api, worker, frontend or debug
 set -euo pipefail
 
 dir=$1
@@ -18,6 +18,7 @@ tag() {
     broker) echo localhost/glodrik-broker:latest ;;
     api | worker) echo "localhost/glodrik-$1:test" ;;
     frontend) echo localhost/glodrik-frontend:latest ;;
+    debug) echo localhost/glodrik-debug:test ;;
     *) echo "images.sh: unknown image $1" >&2 && exit 2 ;;
   esac
 }
