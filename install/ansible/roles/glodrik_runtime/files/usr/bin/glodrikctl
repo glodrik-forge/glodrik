@@ -305,8 +305,8 @@ def main() -> int:
     flag = Path(os.environ["XDG_RUNTIME_DIR"], MAINTENANCE)
 
     def show_status() -> int:
-        page = [("page", "maintenance", "shown" if flag.exists() else "off")] if config.get("proxy") else []
-        return stack.status(page)
+        mode = [("", "maintenance-mode", "on" if flag.exists() else "off")] if config.get("proxy") else []
+        return stack.status(mode)
 
     if command == "status":
         return show_status()
