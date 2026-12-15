@@ -73,4 +73,8 @@
       become_user: "{{ glodrik_user }}"
       environment: "{{ glodrik_environment }}"
 
+- name: Show where Glodrik runs
+  ansible.builtin.debug:
+    msg: Glodrik {{ glodrik_version }} runs at {{ glodrik_url }}
+
 ...

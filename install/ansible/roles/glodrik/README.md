@@ -1792,6 +1792,7 @@ Description of all tasks and used modules.
 | Set up configuration and certificates | ansible.builtin.include_tasks | False |
 | Set up installation secrets | ansible.builtin.include_tasks | False |
 | Configure and start Glodrik services | ansible.builtin.include_tasks | False |
+| Show where Glodrik runs | ansible.builtin.debug | False |
 
 #### File: tasks/maintenance.yml
 
