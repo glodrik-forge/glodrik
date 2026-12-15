@@ -222,11 +222,11 @@ sudo glodrikctl restart
 sudo glodrikctl stop --all
 ```
 
-`status` shows one line per container, network, volume and socket, and whether the maintenance page is shown. Its exit
-status is 3 if one of them isn't running or is missing, or while the maintenance page is shown. Stopping lets a
-running job finish, for at most 5 minutes. `stop` leaves the proxy running: it shows a maintenance page in browsers
-(and answers 503 to the API's clients) until `start`. `stop --all` stops the proxy too. A stopped Glodrik starts
-again when the machine boots. On a gateway's machine, `glodrikctl` does the same for the gateway.
+`status` shows one line per container, network, volume and socket, and `maintenance-mode`, which is `on` while the proxy
+shows the maintenance page. Its exit status is 3 if one of them isn't running or is missing, or while `maintenance-mode`
+is `on`. Stopping lets a running job finish, for at most 5 minutes. `stop` leaves the proxy running: it shows a
+maintenance page in browsers (and answers 503 to the API's clients) until `start`. `stop --all` stops the proxy too. A
+stopped Glodrik starts again when the machine boots. On a gateway's machine, `glodrikctl` does the same for the gateway.
 
 Glodrik's images have no shell or tools. To look into a running container, start a
 [troubleshooting container](../../debug/README.md) beside it, with `ps`, `ss`, `curl`, `psql`, `strace`, `tcpdump` and
