@@ -1,0 +1,49 @@
+{
+  "400": {
+    "title": "Bad request",
+    "text": "The request couldn't be read. Reload the page and try again."
+  },
+  "401": { "title": "Sign in again", "text": "Your session has ended. Sign in to go on." },
+  "403": {
+    "title": "No access",
+    "text": "You don't have permission for this. An administrator of its team or organization can grant it."
+  },
+  "404": {
+    "title": "Page not found",
+    "text": "This page doesn't exist, or what it showed was removed."
+  },
+  "405": { "title": "Not possible here", "text": "This action isn't possible at this address." },
+  "408": {
+    "title": "Request timed out",
+    "text": "The request took too long to arrive. Try again."
+  },
+  "413": { "title": "Too large", "text": "What you sent is larger than Glodrik accepts here." },
+  "429": {
+    "title": "Too many requests",
+    "text": "Glodrik got too many requests at once. Wait a moment and try again."
+  },
+  "500": {
+    "title": "Something went wrong",
+    "text": "Glodrik ran into an error. Try again; if it keeps happening, the API's log has the details."
+  },
+  "502": {
+    "title": "Glodrik can't be reached",
+    "text": "A service of Glodrik doesn't answer. If it's starting, this page reloads when it's back.",
+    "reload": true
+  },
+  "503": {
+    "title": "Not available",
+    "text": "Glodrik can't take requests right now. This page reloads when it's back.",
+    "reload": true
+  },
+  "504": {
+    "title": "No answer in time",
+    "text": "A service of Glodrik took too long to answer. Try again.",
+    "reload": true
+  },
+  "maintenance": {
+    "title": "Under maintenance",
+    "text": "Glodrik is being updated or restarted. This page reloads when it's back.",
+    "reload": true
+  }
+}

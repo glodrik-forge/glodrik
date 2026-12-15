@@ -17,6 +17,8 @@ import { parseVars, plainVars, VarsField, varsText } from "../components/VarsFie
 import { choosableGateways, gatewayOption, validPort } from "../gateways";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 export function HostFormPage() {
   const { inv = "", id } = useParams();
@@ -26,6 +28,8 @@ export function HostFormPage() {
     (s) => (id ? api.get<Host>(`/inventories/${inv}/hosts/${id}`, s) : Promise.resolve(undefined)),
     [inv, id],
   );
+  const failed = failedLoad(inventory, host);
+  if (failed) return <ErrorPage {...failed} />;
   if (!inventory.data || (id && !host.data)) {
     const error = inventory.error ?? host.error;
     return (

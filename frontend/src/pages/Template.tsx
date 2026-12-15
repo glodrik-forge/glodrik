@@ -61,7 +61,9 @@ import { SurveyOverview } from "./SurveyOverview";
 import { TemplateVariables } from "./TemplateVariables";
 import "./project-detail.css";
 import { useBreadcrumb } from "../breadcrumb";
+import { ErrorPage } from "../components/ErrorPage";
 import { KindTitle } from "../components/KindTitle";
+import { failedLoad } from "../errorPages";
 
 const TABS = [
   "details",
@@ -312,6 +314,8 @@ export function TemplatePage() {
     }
   };
 
+  const failed = failedLoad(template);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

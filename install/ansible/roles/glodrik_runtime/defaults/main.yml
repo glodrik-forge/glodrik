@@ -50,6 +50,11 @@ glodrik_runtime_images: []
 # description: One of glodrik_runtime_images.
 glodrik_runtime_debug_image: ""
 
+# title: Container that glodrikctl stop leaves running, to show the maintenance page
+# required: false
+# description: With its socket. Empty stops all.
+glodrik_runtime_proxy: ""
+
 # title: Download container images (false uses images already on the host)
 # required: false
 glodrik_runtime_pull: true

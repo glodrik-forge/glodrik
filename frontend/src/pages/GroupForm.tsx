@@ -16,6 +16,8 @@ import { parseVars, plainVars, VarsField, varsText } from "../components/VarsFie
 import { type Owners, useOwners } from "../owners";
 import { ConnectionFields, SourcedNote, useConnectionChoices } from "./HostForm";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 export function GroupFormPage() {
   const { inv = "", id } = useParams();
@@ -23,6 +25,12 @@ export function GroupFormPage() {
   const inventory = useLoad((s) => api.get<Inventory>(`/inventories/${inv}`, s), [inv]);
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
   const group = groups.data?.find((g) => g.id === id);
+  const failed = failedLoad(inventory, groups, {
+    status: id && groups.data && !group ? 404 : null,
+    error: null,
+    reload: groups.reload,
+  });
+  if (failed) return <ErrorPage {...failed} />;
   if (!inventory.data || !groups.data || (id && !group)) {
     const error =
       inventory.error ?? groups.error ?? (id && groups.data && !group ? "group not found" : null);

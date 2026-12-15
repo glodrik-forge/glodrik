@@ -58,6 +58,8 @@ import { GATEWAY_ADDRESS, validPort } from "../gateways";
 import { credentialIcon } from "../kindIcons";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 const ENTRA_AUTHORITY = "https://login.microsoftonline.com/";
 /** A vault ID, as Ansible's --vault-id label (empty: the default ID). */
@@ -87,6 +89,8 @@ export function CredentialFormPage() {
     (s) => (id ? api.get<Credential>(`/credentials/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(credential);
+  if (failed) return <ErrorPage {...failed} />;
   if (id && !credential.data) {
     return (
       <PageSection>

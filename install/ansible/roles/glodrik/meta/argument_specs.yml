@@ -89,10 +89,6 @@ argument_specs:
         type: "str"
         required: false
         description: "Valkey job queue image"
-      glodrik_image_nginx:
-        type: "str"
-        required: false
-        description: "nginx HTTPS proxy image"
       glodrik_image_debug:
         type: "str"
         required: false
@@ -138,6 +134,10 @@ argument_specs:
         type: "list"
         required: false
         description: "Glodrik service shutdown order"
+      glodrik_maintenance_flag:
+        type: "str"
+        required: false
+        description: "File that makes the proxy show the maintenance page"
       glodrik_url_host:
         type: "str"
         required: false

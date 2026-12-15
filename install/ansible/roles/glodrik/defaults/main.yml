@@ -96,10 +96,6 @@ glodrik_image_postgresql: "{{ glodrik_image_hummingbird_registry }}/postgresql:1
 # required: false
 glodrik_image_valkey: "{{ glodrik_image_hummingbird_registry }}/valkey:9"
 
-# title: nginx HTTPS proxy image
-# required: false
-glodrik_image_nginx: "{{ glodrik_image_hummingbird_registry }}/nginx:1"
-
 # title: Troubleshooting image for glodrikctl debug
 # required: false
 glodrik_image_debug: "{{ glodrik_image_ghcr_registry }}/glodrik-debug:{{ glodrik_version }}"
@@ -112,7 +108,6 @@ glodrik_images:
   - "{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}"
   - "{{ glodrik_image_postgresql }}"
   - "{{ glodrik_image_valkey }}"
-  - "{{ glodrik_image_nginx }}"
   - "{{ glodrik_image_debug }}"
 
 # title: SSH connection broker image for jobs
@@ -246,7 +241,10 @@ glodrik_containers:
       Requires: glodrik-proxy.socket
       After: glodrik-frontend.service glodrik-proxy.socket
     container:
-      Image: "{{ glodrik_image_nginx }}"
+      # The frontend's image, for its error pages, with nginx only.
+      Image: "{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}"
+      Entrypoint: /usr/sbin/nginx
+      Exec: -e /dev/stderr
       Network: glodrik-web.network
       # The ports from glodrik-proxy.socket: nginx takes them over instead of opening its own.
       Environment:
@@ -255,6 +253,10 @@ glodrik_containers:
         - "%h/.config/glodrik/nginx.conf:/etc/nginx/nginx.conf:ro,Z"
         - "%h/.config/glodrik/resolver-glodrik-web.conf:/etc/nginx/glodrik/resolver.conf:ro,z"
         - "%h/.config/glodrik/tls:/etc/nginx/tls:ro,Z"
+        # The maintenance flag of glodrikctl stop and the installer's updates, cleared at boot.
+        - "%t/glodrik:/run/glodrik:ro,z"
+    service:
+      ExecStartPre: /usr/bin/mkdir -p %t/glodrik
 
   - name: glodrik-worker
     description: Glodrik's worker
@@ -353,7 +355,8 @@ glodrik_compose:
     proxy:
       container_name: glodrik-proxy
       hostname: glodrik-proxy
-      image: "{{ glodrik_image_nginx }}"
+      image: "{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}"
+      entrypoint: [/usr/sbin/nginx, -e, /dev/stderr]
       restart: always
       ports: ["{{ glodrik_port }}:{{ glodrik_port }}"]
       # Docker publishes no ports on internal networks, hence ingress.
@@ -362,6 +365,7 @@ glodrik_compose:
         - ./nginx.conf:/etc/nginx/nginx.conf:ro
         - ./resolver-docker.conf:/etc/nginx/glodrik/resolver.conf:ro
         - ./tls:/etc/nginx/tls:ro
+        - /run/user/{{ glodrik_uid }}/glodrik:/run/glodrik:ro
 
     worker:
       container_name: glodrik-worker

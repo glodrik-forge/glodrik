@@ -45,6 +45,7 @@
     glodrik_runtime_uid: "{{ glodrik_uid }}"
     glodrik_runtime_images: "{{ glodrik_images }}"
     glodrik_runtime_debug_image: "{{ glodrik_image_debug }}"
+    glodrik_runtime_proxy: glodrik-proxy
     glodrik_runtime_pull: "{{ glodrik_pull }}"
     glodrik_runtime_image_auth_file: "{{ glodrik_image_auth_file }}"
 

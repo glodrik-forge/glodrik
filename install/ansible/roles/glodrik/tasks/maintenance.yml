@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Create the directory of the maintenance flag
+  ansible.builtin.file:
+    path: "{{ glodrik_maintenance_flag | dirname }}"
+    state: directory
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0755"
+
+- name: Show the maintenance page
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ glodrik_maintenance_flag }}"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+
+...

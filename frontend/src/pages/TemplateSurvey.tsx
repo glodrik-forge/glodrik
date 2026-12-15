@@ -16,12 +16,14 @@ import { useNavigate, useOutletContext, useParams } from "react-router";
 import { stringify } from "yaml";
 import { api, can, type Template } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
+import { ErrorPage } from "../components/ErrorPage";
 import { Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { SurveyEditorVisual } from "../components/SurveyEditorVisual";
 import { EXAMPLE, SurveyFeedback, SurveyField, useSurveyCheck } from "../components/SurveyField";
 import { SurveyWizard } from "../components/SurveyWizard";
 import { useLoad } from "../components/useLoad";
+import { failedLoad } from "../errorPages";
 import type { Survey } from "../survey";
 
 export type SurveyDraft = {
@@ -64,6 +66,8 @@ export function TemplateSurveyEditPage() {
   const current = template.data?.id === id?.toLowerCase() ? template.data : undefined;
   const back = `/templates/${id}?tab=survey`;
   useBreadcrumb([{ label: current?.name ?? "…", to: back }, { label: "Edit survey" }]);
+  const failed = failedLoad(template);
+  if (failed) return <ErrorPage {...failed} />;
   if (!current) {
     return (
       <PageSection>
@@ -71,13 +75,7 @@ export function TemplateSurveyEditPage() {
       </PageSection>
     );
   }
-  if (!can(current, "edit")) {
-    return (
-      <PageSection>
-        <Alert variant="danger" isInline title="You don’t have permission to edit this survey." />
-      </PageSection>
-    );
-  }
+  if (!can(current, "edit")) return <ErrorPage code="403" />;
   return (
     <SurveyEditor
       key={current.id}

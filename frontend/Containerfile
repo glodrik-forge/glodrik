@@ -26,7 +26,7 @@ RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 
 FROM scratch
 COPY --from=rootfs /rootfs /
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
-COPY nginx/api-upstream.conf /etc/nginx/glodrik/api-upstream.conf
+COPY nginx/api-upstream.conf nginx/errors-http.conf nginx/errors-server.conf /etc/nginx/glodrik/
 COPY reporter/glodrik_frontend_reporter.py /opt/glodrik-frontend/
 COPY --from=build /app/version /opt/glodrik-frontend/version
 COPY --from=build /app/dist /usr/share/nginx/html

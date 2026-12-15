@@ -22,6 +22,8 @@ import { useLoad } from "../components/useLoad";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 export function InventoryFormPage() {
   const { id } = useParams();
@@ -30,6 +32,8 @@ export function InventoryFormPage() {
     (s) => (id ? api.get<Inventory>(`/inventories/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(inventory);
+  if (failed) return <ErrorPage {...failed} />;
   if (id && !inventory.data) {
     return (
       <PageSection>

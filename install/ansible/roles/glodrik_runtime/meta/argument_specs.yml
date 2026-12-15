@@ -49,6 +49,10 @@ argument_specs:
         type: "str"
         required: false
         description: "Troubleshooting image for glodrikctl debug"
+      glodrik_runtime_proxy:
+        type: "str"
+        required: false
+        description: "Container that glodrikctl stop leaves running, to show the maintenance page"
       glodrik_runtime_pull:
         type: "bool"
         required: false

@@ -3,6 +3,21 @@
 
 ---
 
+- name: Show the maintenance page during the update
+  ansible.builtin.include_tasks:
+    file: maintenance.yml
+  when: _glodrik_update | bool
+
+- name: Restart the proxy with its new settings for the maintenance page
+  community.docker.docker_compose_v2:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    services:
+      - proxy
+    recreate: always
+    dependencies: false
+    state: present
+  when: _glodrik_update | bool
+
 - name: Stop Glodrik services before applying the changes
   community.docker.docker_compose_v2:
     project_src: "{{ glodrik_home }}/.config/glodrik"
@@ -33,6 +48,11 @@
 - name: Note whether the database needs an update
   ansible.builtin.set_fact:
     _glodrik_schema_outdated: "{{ _glodrik_schema is not skipped and '(head)' not in _glodrik_schema['stdout'] }}"
+
+- name: Show the maintenance page during the database update
+  ansible.builtin.include_tasks:
+    file: maintenance.yml
+  when: _glodrik_schema_outdated | bool
 
 - name: Stop Glodrik services before updating the database
   community.docker.docker_compose_v2:

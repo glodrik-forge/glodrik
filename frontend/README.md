@@ -45,5 +45,12 @@ nginx serves the UI on port 8080 and forwards `/api/` to `glodrik-api:8000`. Mou
 `/etc/nginx/glodrik/api-upstream.conf` to use a different upstream. The
 [Podman installation guide](../install/ansible/README.md) sets up the HTTPS reverse proxy.
 
+nginx's own errors (an unknown asset, a request that's too large, the API not answering) keep their status and get a
+page with an image for browsers and `{"detail": "..."}` for `/api/`; the API's own errors pass through. The build
+writes the pages from `src/errors.json` and the images in `public/errors/`
+([`scripts/error-pages.mjs`](scripts/error-pages.mjs)), and the UI shows the same ones when a page's object can't be
+loaded. The installer's HTTPS proxy runs from this image with `nginx` as its entrypoint and includes
+`/etc/nginx/glodrik/errors-http.conf` and `errors-server.conf` too, so it has the pages while the frontend is down.
+
 The container's [reporter](reporter/glodrik_frontend_reporter.py) sends nginx and container metrics to the API
 for the topology page. Run its tests with `python3 -m pytest reporter`.

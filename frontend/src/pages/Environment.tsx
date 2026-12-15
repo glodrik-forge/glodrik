@@ -55,7 +55,9 @@ import { useOwners } from "../owners";
 import { DeleteEnvironmentModal } from "./Environments";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import "./project-detail.css";
+import { ErrorPage } from "../components/ErrorPage";
 import { useSort } from "../components/useSort";
+import { failedLoad } from "../errorPages";
 
 const TABS = ["details", "jobs", "permissions"] as const;
 type TabKey = (typeof TABS)[number];
@@ -120,6 +122,8 @@ export function EnvironmentPage() {
   const ins = e?.inspection;
   const edit = e && can(e, "edit") ? () => navigate(`/environments/${e.id}/edit`) : undefined;
 
+  const failed = failedLoad(env);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

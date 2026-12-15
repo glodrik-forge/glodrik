@@ -322,12 +322,15 @@
   --pf-t--global--font--size--3xl: var(--pf-t--global--font--size--md);
   --pf-t--global--font--size--4xl: var(--pf-t--global--font--size--md);
 }
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section h1.pf-v6-c-title {
+/* The error page also before the shell (App). */
+:is(.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section, .glodrik-error-page) h1.pf-v6-c-title {
   font-size: 2.25rem;
   font-weight: 650;
   letter-spacing: -0.025em;
 }
-.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section h1.pf-v6-c-title + p {
+:is(.pf-v6-c-page.glodrik-page .pf-v6-c-page__main-section, .glodrik-error-page)
+  h1.pf-v6-c-title
+  + p {
   margin-block-start: 0.25rem;
   font-size: var(--pf-t--global--font--size--body--lg);
 }
@@ -1469,4 +1472,23 @@ pre.glodrik-mail-preview {
 /* A MenuSelect in a toolbar: a steady width, whatever is chosen (its menu grows to the longest option). */
 .pf-v6-c-toolbar__item.glodrik-toolbar-select {
   min-width: 16rem;
+}
+
+/* A page that can't be shown (ErrorPage): nginx's error page in the app. */
+.pf-v6-c-page__main-section.glodrik-error-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--md);
+  padding-block: var(--pf-t--global--spacer--3xl);
+  text-align: center;
+}
+
+.pf-v6-c-page__main-section.glodrik-error-page img {
+  width: min(320px, 70vw);
+  height: auto;
+}
+
+.glodrik-error-text {
+  max-width: 32rem;
 }

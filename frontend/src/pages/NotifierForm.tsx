@@ -35,6 +35,8 @@ import {
 } from "../notifications";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 export function NotifierFormPage() {
   const { id } = useParams();
@@ -43,6 +45,8 @@ export function NotifierFormPage() {
     (s) => (id ? api.get<Notifier>(`/notifiers/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(notifier);
+  if (failed) return <ErrorPage {...failed} />;
   if (id && !notifier.data) {
     return (
       <PageSection>

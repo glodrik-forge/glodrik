@@ -58,6 +58,8 @@ import {
 import { MembershipOrigin } from "./HostTabs";
 import { LastResultBadge, Origin } from "./InventoryTabs";
 import "./project-detail.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 const TABS = ["details", "hosts", "groups", "variables", "jobs", "stats"] as const; // the inventory's order, then the template's
 type TabKey = (typeof TABS)[number];
@@ -138,6 +140,12 @@ export function InventoryGroupPage() {
     hosts.reload();
   };
   const direct = members.filter((m) => !m.via).length;
+  const failed = failedLoad(inventory, groups, {
+    status: all && !g ? 404 : null,
+    error: null,
+    reload: groups.reload,
+  });
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

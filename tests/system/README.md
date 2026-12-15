@@ -47,6 +47,6 @@ Each UI test file signs in once at its start: a selection with `-k` must include
 | `test_library.py` | The Library with the real ansible-galaxy: publishing, the import job, installing collections and roles (with a role's dependency, through the v1 API and signed downloads), a tampered tarball |
 | `test_telemetry.py` | OpenTelemetry export and the metrics store |
 | `test_ui.py` | The UI in Chromium through the frontend's nginx, first half: signing in, folders, templates, launching and live output, jobs, projects, the Library, inventories, users and access |
-| `test_ui_admin.py` | The UI's second half: organizations and teams, surveys, schedules, notifications, tokens, credentials, Galaxy servers, topology, execution environments, search, the overview, signing out, single sign-on, and what nginx forwards |
+| `test_ui_admin.py` | The UI's second half: organizations and teams, surveys, schedules, notifications, tokens, credentials, Galaxy servers, topology, execution environments, search, the overview, signing out, single sign-on, what nginx forwards, and the error pages |
 
 Tests that need real hosts behind a gateway (lab VMs) aren't part of this repository.

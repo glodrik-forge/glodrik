@@ -77,11 +77,13 @@ import { ProjectContentCard, TILE_ICONS, useProjectContent } from "./ProjectCont
 import { StatsTab } from "./ProjectStats";
 import { useSync } from "./Projects";
 import "./project-detail.css";
+import { ErrorPage } from "../components/ErrorPage";
 import { FilterSelect } from "../components/FilterSelect";
 import { KindTitle } from "../components/KindTitle";
 import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useSort } from "../components/useSort";
+import { failedLoad } from "../errorPages";
 
 type TabKey =
   | "details"
@@ -941,6 +943,8 @@ export function ProjectPage() {
   const edit = p && can(p, "edit") ? () => navigate(`/projects/${p.id}/edit`) : undefined;
   const auditLink = useAuditLink(p);
 
+  const failed = failedLoad(project);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

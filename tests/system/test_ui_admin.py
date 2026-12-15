@@ -7,6 +7,7 @@ test_ui.py has the first half; this file signs in on a page of its own.
 
 from __future__ import annotations
 
+import json
 import re
 import urllib.error
 import urllib.request
@@ -1126,24 +1127,48 @@ def test_galaxy_servers(page, ui, api, resources):
 
 def test_the_frontend_forwards(ui, api):
     """nginx forwards /api to the backend, except the workers' endpoints; a test run's copy larger than the other
-    calls' 1 MB gets through (the backend answers, not nginx)."""
+    calls' 1 MB gets through (the backend answers, not nginx). nginx's own errors are JSON for /api and a page with
+    its image for browsers, with the status kept."""
+    texts = json.loads((HERE.parents[1] / "frontend/src/errors.json").read_text())
 
-    def status(url: str, method: str = "GET", data: bytes | None = None) -> int:
+    def fetch(url: str, method: str = "GET", data: bytes | None = None) -> tuple[int, str, bytes]:
         req = urllib.request.Request(url, method=method, data=data, headers={"Authorization": f"Bearer {api.token}"})
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
-                return r.status
+                return r.status, r.headers.get_content_type(), r.read()
         except urllib.error.HTTPError as e:
-            return e.code
+            return e.code, e.headers.get_content_type(), e.read()
+
+    def status(url: str, method: str = "GET", data: bytes | None = None) -> int:
+        return fetch(url, method, data)[0]
 
     job = f"/api/internal/jobs/{uuid.uuid4()}/spec"
     assert status(f"{api.url}{job}") in (401, 403)  # the backend itself: a worker token is needed
     for path in (job, "/api/internal/workers/heartbeat", "/api//internal/jobs/x/spec", "/api/%69nternal/jobs/x/spec"):
         assert status(f"{ui}{path}") == 404, path
+    code, kind, body = fetch(f"{ui}{job}")
+    assert (kind, json.loads(body)) == ("application/json", {"detail": texts["404"]["text"]})
     assert status(f"{ui}/api/health") == 200
     big = b"x" * (3 * 1024 * 1024)
     assert status(f"{ui}/api/test-runs/{uuid.uuid4()}/upload", "PUT", big) == 404  # no such run: the backend's answer
-    assert status(f"{ui}/api/folders", "POST", big) == 413  # nginx: other calls stay at 1 MB
+    code, kind, body = fetch(f"{ui}/api/folders", "POST", big)  # nginx: other calls stay at 1 MB
+    assert (code, kind, json.loads(body)) == (413, "application/json", {"detail": texts["413"]["text"]})
+    code, kind, body = fetch(f"{ui}/assets/no-such-file.js")
+    assert (code, kind) == (404, "text/html")
+    assert b'src="/errors/404.webp"' in body and texts["404"]["title"].encode() in body
+    assert fetch(f"{ui}/errors/404.webp")[:2] == (200, "image/webp")
+
+
+def test_error_pages(page, ui, api):
+    """An unknown address and an object that doesn't exist (or no longer) show the 404 page in the app."""
+    page.goto(f"{ui}/no/such/page")
+    expect(page.get_by_role("heading", name="404 · Page not found")).to_be_visible()
+    page.goto(f"{ui}/templates/{uuid.uuid4()}")
+    expect(page.get_by_role("heading", name="404 · Page not found")).to_be_visible()
+    page.goto(f"{ui}/inventories/{uuid.uuid4()}/edit")
+    expect(page.get_by_role("heading", name="404 · Page not found")).to_be_visible()
+    page.get_by_role("link", name="Go to the overview").click()
+    expect(page).to_have_url(f"{ui}/overview")
 
 
 def test_topology(page, ui, ui_name, api, resources):
