@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Installer: a missing or too short password for the initial admin account stops the playbook at its start, before
+     it changes anything on the host."
+
+...

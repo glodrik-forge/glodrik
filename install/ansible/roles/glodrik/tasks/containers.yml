@@ -21,18 +21,6 @@
   ansible.builtin.include_tasks:
     file: "{{ glodrik_container_engine }}_database.yml"
 
-- name: Check whether the initial admin account was already set up
-  ansible.builtin.stat:
-    path: "{{ glodrik_home }}/.config/glodrik/admin-created"
-  register: _glodrik_admin
-
-- name: Validate the password for the initial admin account
-  ansible.builtin.assert:
-    that: glodrik_admin_password | length >= 12
-    fail_msg: Set glodrik_admin_password (or GLODRIK_ADMIN_PASSWORD), at least 12 characters, for the first admin.
-    quiet: true
-  when: not _glodrik_admin['stat']['exists']
-
 - name: Create the initial admin account
   ansible.builtin.include_tasks:
     file: "{{ glodrik_container_engine }}_admin.yml"
