@@ -649,6 +649,8 @@ Description of all tasks and used modules.
 | Name | Module | Has Conditions |
 | ---- | ------ | --------- |
 | Configure Podman for interactive sign-ins | ansible.builtin.template | False |
+| Reach the network-online target at boot, which rootless Quadlet services wait for | ansible.builtin.file | False |
+| Reach the network-online target now | ansible.builtin.systemd_service | False |
 | Read the Podman version | ansible.builtin.command | False |
 | Skip the disk sync of each copied file on a container's first start | ansible.builtin.copy | False |
 
