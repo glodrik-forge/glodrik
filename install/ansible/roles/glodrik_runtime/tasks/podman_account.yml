@@ -11,4 +11,14 @@
     group: root
     mode: "0644"
 
+- name: Skip the disk sync of each copied file on a container's first start
+  ansible.builtin.copy:
+    src: config/containers/storage.conf.d/50-glodrik.conf
+    dest: "{{ glodrik_runtime_home }}/.config/containers/storage.conf.d/50-glodrik.conf"
+    owner: "{{ glodrik_runtime_user }}"
+    group: "{{ glodrik_runtime_user }}"
+    mode: "0644"
+  become: true
+  become_user: "{{ glodrik_runtime_user }}"
+
 ...

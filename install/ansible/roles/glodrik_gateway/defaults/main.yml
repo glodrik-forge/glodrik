@@ -86,7 +86,10 @@ glodrik_gateway_containers:
       UserNS: keep-id:uid=65532,gid=65532
       Volume: "%h/.config/glodrik-gateway:/etc/glodrik-gateway:Z"
     service:
-      # The first start with a new image can take minutes: podman copies it for the user mapping.
+      # The first start with a new image has podman copy it for the user mapping, without syncing each file
+      # (glodrik_runtime's storage.conf.d): this syncs them once.
+      ExecStartPost: "-/usr/bin/sync --file-system %h/.local/share/containers/storage"
+      # Where podman doesn't read that drop-in, the copy takes minutes.
       TimeoutStartSec: 900
 
 # title: Compose project of the gateway (Docker only)
