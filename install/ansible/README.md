@@ -215,11 +215,11 @@ Then it registers the gateway in Glodrik, owned by the organization `Default`, s
 user `glodrik`:
 
 ```sh
-sudo glodrikctl status
-sudo glodrikctl stop
-sudo glodrikctl start
-sudo glodrikctl restart
-sudo glodrikctl stop --all
+glodrikctl status
+glodrikctl stop
+glodrikctl start
+glodrikctl restart
+glodrikctl stop --all
 ```
 
 `status` shows one line per container, network, volume and socket, and `maintenance-mode`, which is `on` while the proxy
@@ -233,8 +233,8 @@ Glodrik's images have no shell or tools. To look into a running container, start
 more. The shell starts in the container's files (`/proc/1/root`); `exit` removes it again:
 
 ```sh
-sudo glodrikctl debug glodrik-api
-sudo glodrikctl debug glodrik-worker ps -ef
+glodrikctl debug glodrik-api
+glodrikctl debug glodrik-worker ps -ef
 ```
 
 The logs, as `glodrik`, after `sudo -iu glodrik` and `export XDG_RUNTIME_DIR=/run/user/$(id -u)`:

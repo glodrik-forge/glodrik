@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+release_summary:
+  "Glodrik 0.2.1 installs on Debian and Ubuntu, runs with Docker as well as Podman, and brings ``glodrikctl`` to
+   check, start, stop and troubleshoot an installation. Updating from 0.2.0 is a run of the new installer.
+   Documentation: https://docs.glodrik.com/\n\
+   \n\
+   **More platforms**\n\
+   \n\
+   - The installer supports Debian 13 and Ubuntu 26.04 LTS besides Red Hat Enterprise Linux 10 and AlmaLinux 10, with
+   Podman and with Docker.\n\
+   - Glodrik and its gateways run with rootless Docker too. Set ``glodrik_container_engine: docker`` or
+   ``glodrik_gateway_container_engine: docker``.\n\
+   - The installer runs with ``ansible-core`` 2.16, the version Red Hat Enterprise Linux 10 ships.\n\
+   - The API and the worker read their secrets from files too, such as those a container platform mounts, and the
+   images run under OpenShift's random user IDs.\n\
+   \n\
+   **Operating Glodrik**\n\
+   \n\
+   - ``glodrikctl status``, ``start``, ``stop`` and ``restart`` show, start and stop all of Glodrik's or a gateway's
+   containers, as root or as the ``glodrik`` user.\n\
+   - While Glodrik is stopped or updated, browsers get a maintenance page and API clients status 503.
+   ``glodrikctl status`` shows it as ``maintenance-mode on``.\n\
+   - ``glodrikctl debug`` opens a shell beside one of the containers, with tools such as ``ps``, ``ss``, ``curl``,
+   ``psql``, ``strace`` and ``tcpdump``.\n\
+   - Error pages instead of bare errors, in nginx and in the web UI.\n\
+   \n\
+   **Installer and jobs**\n\
+   \n\
+   - The playbook checks the admin password before it changes anything, and ends with Glodrik's version and
+   address.\n\
+   - With Podman, the API and the gateway start in seconds after an update, and on Debian the installation and every
+   boot no longer wait 90 seconds per network, volume and container.\n\
+   - The first job with a new execution environment no longer times out while the image is prepared, and a job's
+   output shows what happens before it starts."
+...
