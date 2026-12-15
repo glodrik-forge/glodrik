@@ -554,6 +554,8 @@ Description of all tasks and used modules.
 | Create the service account {{ glodrik_runtime_user }} | ansible.builtin.user | False |
 | Keep the services running after sign-out | ansible.builtin.command | False |
 | Create the directories for settings and container definitions | ansible.builtin.file | False |
+| Install glodrikctl, which shows, starts and stops the containers | ansible.builtin.copy | False |
+| Tell glodrikctl the component and the container engine | ansible.builtin.template | False |
 | Set up the container engine for the service account | ansible.builtin.include_tasks | False |
 
 #### File: tasks/networks.yml

@@ -34,6 +34,11 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md
   from a checkout (`dev/images.sh`, the lab) installs `latest`. The roles take their image tags from it
   (`glodrik_version`, `glodrik_gateway_version`), and `glodrik` records the installed version in
   `~/.config/glodrik/version` to stop an older installer.
+- `glodrik_runtime` installs `/usr/bin/glodrikctl` (`files/usr/bin/glodrikctl`, Python's standard library only, 3.10
+  and later) and `~/.config/glodrikctl.conf` (component and engine) in the service account's home, owned by it: the
+  team running Glodrik needs no root. Started as root, it finds the account by that file and runs itself again as
+  that account, which reads it. It finds the component's Quadlets and sockets by their `X-Glodrik-Component` line and
+  its Compose project in `~/.config/<component>`, so a new container, network, volume or socket needs no change there.
 - The roles are idempotent: a second run changes nothing. They restart Glodrik only when an image, a setting or the
   database's version calls for it, because a stop lets the running job finish first.
 - The guide is for people installing Glodrik: steps they run, in order, with what each one needs. Keep it in step

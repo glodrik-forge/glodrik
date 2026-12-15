@@ -4,11 +4,13 @@ line-length = 120
 target-version = "py315"
 src = ["api/src", "api/tests", "worker/src", "broker/src", "cli/src", "tests/system"]
 extend-exclude = ["deploy", "install/ansible/collections"]
+extend-include = ["install/ansible/roles/glodrik_runtime/files/usr/bin/glodrikctl"]
 
 # What runs outside Glodrik's own images, on whatever Python is there.
 [per-file-target-version]
 "cli/**" = "py312"
 "worker/src/glodrik_worker/scripts/**" = "py310"
+"install/ansible/roles/glodrik_runtime/files/**" = "py310"
 
 [lint]
 select = ["E", "F", "I", "B", "S"]
