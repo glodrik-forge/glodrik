@@ -136,6 +136,18 @@ jobs:
         with:
           path: ~/images/debug.tar.zst
           key: ${{ steps.debug.outputs.cache-primary-key }}
+      - name: TEMPORARY sudo environment of a service account
+        run: |
+          cat /etc/environment
+          sudo --version | head -1
+          sudo sh -c 'cat /etc/sudoers /etc/sudoers.d/*' | grep -v -e '^#' -e '^$' || true
+          env | grep -E '^(HOME|XDG|CONTAINERS)' || true
+          sudo useradd -m upgdiag
+          as='sudo -H -S -n -u upgdiag /bin/sh -c'
+          $as 'id; pwd; env | grep -E "^(HOME|XDG|CONTAINERS|PWD)"' < /dev/null || true
+          cd /
+          $as 'podman info --log-level=debug 2>&1 | grep -iE "config|storage|error" | head -20' < /dev/null || true
+          sudo userdel -r upgdiag
       - name: Install the last release
         env:
           GITHUB_TOKEN: ${{ github.token }}
