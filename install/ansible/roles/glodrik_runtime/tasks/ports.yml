@@ -9,6 +9,12 @@
   changed_when: false
   failed_when: false
 
+- name: Check whether ufw is active
+  ansible.builtin.command: ufw status
+  register: _glodrik_runtime_ufw
+  changed_when: false
+  failed_when: false
+
 - name: "Allow unprivileged services to listen on port {{ glodrik_runtime_lowest_port }}"
   ansible.posix.sysctl:
     name: net.ipv4.ip_unprivileged_port_start
@@ -39,5 +45,21 @@
   loop_control:
     label: "{{ item[1] }} to port {{ item[0]['port'] }}"
   when: _glodrik_runtime_firewalld['rc'] == 0
+
+- name: Allow connections from everywhere through ufw
+  ansible.builtin.command: "ufw allow {{ item }}/tcp"
+  register: _glodrik_runtime_ufw_rule
+  changed_when: "'Skipping' not in _glodrik_runtime_ufw_rule['stdout']"
+  loop: "{{ glodrik_runtime_public_ports }}"
+  when: "'Status: active' in _glodrik_runtime_ufw['stdout']"
+
+- name: Allow connections from the listed addresses through ufw
+  ansible.builtin.command: "ufw allow proto tcp from {{ item[1] }} to any port {{ item[0]['port'] }}"
+  register: _glodrik_runtime_ufw_rule
+  changed_when: "'Skipping' not in _glodrik_runtime_ufw_rule['stdout']"
+  loop: "{{ glodrik_runtime_port_sources }}"
+  loop_control:
+    label: "{{ item[1] }} to port {{ item[0]['port'] }}"
+  when: "'Status: active' in _glodrik_runtime_ufw['stdout']"
 
 ...

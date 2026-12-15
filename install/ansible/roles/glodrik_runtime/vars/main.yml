@@ -33,6 +33,7 @@ glodrik_runtime_directories:
   docker:
     - "{{ glodrik_runtime_config_dir }}"
     - "{{ glodrik_runtime_home }}/.config/docker"
+    - "{{ glodrik_runtime_home }}/.config/systemd/user"
 
 # title: Files that show an installation with the other container engine
 # required: false
@@ -43,6 +44,26 @@ glodrik_runtime_other_engine_files:
   docker:
     path: "{{ glodrik_runtime_quadlet_dir }}"
     pattern: glodrik-*.container
+
+# title: Docker packages from the distribution's repositories, by distribution
+# required: false
+# description: Elsewhere, Docker must be installed already.
+glodrik_runtime_docker_packages:
+  Debian:
+    - docker.io
+    - docker-cli
+    - docker-compose
+    - rootlesskit
+  Ubuntu:
+    - docker.io
+    - docker-compose-v2
+    - rootlesskit
+
+# title: Directory of dockerd-rootless.sh, which starts the rootless Docker daemon
+# required: false
+glodrik_runtime_docker_rootless_dir: >-
+  {{ '/usr/share/docker.io/contrib' if ansible_facts['distribution'] in glodrik_runtime_docker_packages
+  else '/usr/bin' }}
 
 # title: Kernel modules that rootless Docker needs
 # required: false

@@ -20,11 +20,18 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md
   `community.library_inventory_filtering_v1`, `containers.podman`), which are in git so `ansible-core` is
   enough to run them. `collections/requirements.yml` pins their versions; an update is
   `ansible-galaxy collection install -r collections/requirements.yml -p collections --force`, without `__pycache__`.
-- The playbook never installs Docker, it only checks for it: companies mirror its repository under their own names.
-  Each service account has its own rootless daemon with `userland-proxy: false`, which keeps the users' addresses, and
-  needs `br_netfilter` for it. Compose can't store secrets in rootless Docker, so they are files owned by the user ID
-  that the container's user has on the host (`/etc/subuid`). `files/config/glodrik/seccomp.json` is podman's own
-  profile from containers/common: Docker's doesn't let the worker's podman start containers.
+- The playbook installs Docker only from Debian's and Ubuntu's own repositories (`glodrik_runtime_docker_packages`);
+  elsewhere it only checks for it: companies mirror Docker's repository under their own names. The rootless daemon's
+  unit comes from a template, not `dockerd-rootless-setuptool.sh`, which expects its scripts and `docker` in one
+  directory. Each service account has its own rootless daemon with `userland-proxy: false`, which keeps the users'
+  addresses, and needs `br_netfilter` for it; before Docker 29 the playbook keeps the userland proxy, without which
+  rootless Docker publishes no ports. Compose can't store secrets in rootless Docker, so they are files owned by the
+  user ID that the container's user has on the host (`/etc/subuid`). `files/config/glodrik/seccomp.json` is podman's
+  own profile from containers/common: Docker's doesn't let the worker's podman start containers.
+- Podman before 6 (Debian 13, Ubuntu 26.04) reads no drop-ins in the account's `~/.config/containers/storage.conf.d`,
+  so the role writes `~/.config/containers/storage.conf` there instead, by the version `podman --version` reports.
+- Ports open through firewalld or ufw, whichever is active. ufw through its command: `community.general.ufw` would
+  need a newer `ansible-core` than the installer supports.
 - With Podman, `glodrik-proxy.socket` opens `glodrik_port` on the host and hands it to nginx, which binds nothing itself: a
   port published by rootless podman would hide the users' addresses, which the audit log needs. nginx only takes over a
   socket that one of its `listen` lines matches, so `nginx.conf` listens on `glodrik_port` too.
