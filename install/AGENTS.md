@@ -30,6 +30,9 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md
   rootless Docker publishes no ports. Compose can't store secrets in rootless Docker, so they are files owned by the
   user ID that the container's user has on the host (`/etc/subuid`). `files/config/glodrik/seccomp.json` is podman's
   own profile from containers/common: Docker's doesn't let the worker's podman start containers.
+- Rootless Quadlet units wait for the system's `network-online.target` (`podman-user-wait-network-online.service`,
+  90 seconds, again for each unit). Nothing pulls it in on Debian with ifupdown, so the role adds it to
+  `multi-user.target` as `systemctl add-wants` would, and starts it.
 - Podman before 6 (Debian 13, Ubuntu 26.04) reads no drop-ins in the account's `~/.config/containers/storage.conf.d`,
   so the role writes `~/.config/containers/storage.conf` there instead, by the version `podman --version` reports.
 - Ports open through firewalld or ufw, whichever is active. ufw through its command: `community.general.ufw` would

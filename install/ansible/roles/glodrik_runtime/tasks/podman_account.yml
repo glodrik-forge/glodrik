@@ -11,6 +11,19 @@
     group: root
     mode: "0644"
 
+- name: Reach the network-online target at boot, which rootless Quadlet services wait for
+  ansible.builtin.file:
+    src: /usr/lib/systemd/system/network-online.target
+    dest: /etc/systemd/system/multi-user.target.wants/network-online.target
+    state: link
+  register: _glodrik_runtime_network_online
+
+- name: Reach the network-online target now
+  ansible.builtin.systemd_service:
+    name: network-online.target
+    state: started
+    daemon_reload: "{{ _glodrik_runtime_network_online is changed }}"
+
 - name: Read the Podman version
   ansible.builtin.command: podman --version
   register: _glodrik_runtime_podman_version
