@@ -5,12 +5,12 @@
 
 # Set up first nginx frontend for registry
 - name: Start nginx frontend for registry
-  community.docker.docker_volume:
+  docker_volume:
     name: '{{ docker_registry_container_name_frontend }}'
     state: present
 
 - name: Create container for nginx frontend for registry
-  community.docker.docker_container:
+  docker_container:
     state: stopped
     name: '{{ docker_registry_container_name_frontend }}'
     image: "{{ docker_test_image_registry_nginx }}"
@@ -30,7 +30,7 @@
   register: nginx_container
 
 - name: Copy config files
-  ansible.builtin.copy:
+  copy:
     src: "{{ item }}"
     dest: "{{ remote_tmp_dir }}/{{ item }}"
     mode: "0644"
@@ -39,7 +39,7 @@
     - nginx.htpasswd
 
 - name: Copy static files into volume
-  community.docker.docker_container_copy_into:
+  docker_container_copy_into:
     container: '{{ docker_registry_container_name_frontend }}'
     path: '{{ remote_tmp_dir }}/{{ item }}'
     container_path: '/etc/nginx/{{ item }}'
@@ -76,7 +76,7 @@
         provider: selfsigned
 
     - name: Copy dynamic files into volume
-      community.docker.docker_container_copy_into:
+      docker_container_copy_into:
         container: '{{ docker_registry_container_name_frontend }}'
         path: '{{ remote_tmp_dir }}/{{ item }}'
         container_path: '/etc/nginx/{{ item }}'
@@ -87,17 +87,17 @@
         - cert.key
 
     - name: Start nginx frontend for registry
-      community.docker.docker_container:
+      docker_container:
         name: '{{ docker_registry_container_name_frontend }}'
         state: started
       register: nginx_container
 
     - name: Output nginx container network settings
-      ansible.builtin.debug:
+      debug:
         var: nginx_container.container.NetworkSettings
 
     - name: Get registry URL
-      ansible.builtin.set_fact:
+      set_fact:
         # Note that this host/port combination is used by the Docker daemon, that's why `localhost` is appropriate!
         # This host/port combination cannot be used if the tests are running inside a docker container.
         docker_registry_frontend_address: localhost:{{ nginx_container.container.NetworkSettings.Ports['5000/tcp'].0.HostPort }}
@@ -115,7 +115,7 @@
         # Use the bridge network's IP address instead...
 
     - name: Wait for registry frontend
-      ansible.builtin.uri:
+      uri:
         url: https://{{ docker_registry_frontend_address_internal }}/v2/
         url_username: testuser
         url_password: hunter2
@@ -125,6 +125,6 @@
       retries: 5
       delay: 1
 
-- ansible.builtin.set_fact:
+- set_fact:
     docker_registry_frontend_address: 'n/a'
   when: can_copy_files is failed

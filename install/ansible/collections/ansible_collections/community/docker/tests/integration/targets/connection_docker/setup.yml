@@ -11,4 +11,4 @@
   tasks:
     - name: Setup docker
       import_role:
-        name: setup_docker  # noqa: syntax-check[specific]
+        name: setup_docker

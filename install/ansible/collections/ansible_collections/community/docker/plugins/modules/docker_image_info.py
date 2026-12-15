@@ -4,7 +4,9 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: docker_image_info
@@ -21,11 +23,11 @@ description:
 notes:
   - This module was called C(docker_image_facts) before Ansible 2.8. The usage did not change.
 extends_documentation_fragment:
-  - community.docker._docker.api_documentation
-  - community.docker._attributes
-  - community.docker._attributes.actiongroup_docker
-  - community.docker._attributes.info_module
-  - community.docker._attributes.idempotent_not_modify_state
+  - community.docker.docker.api_documentation
+  - community.docker.attributes
+  - community.docker.attributes.actiongroup_docker
+  - community.docker.attributes.info_module
+  - community.docker.attributes.idempotent_not_modify_state
 
 options:
   name:
@@ -135,48 +137,46 @@ images:
 """
 
 import traceback
-import typing as t
 
-from ansible_collections.community.docker.plugins.module_utils._api.errors import (
-    DockerException,
-    NotFound,
-)
-from ansible_collections.community.docker.plugins.module_utils._api.utils.utils import (
-    parse_repository_tag,
-)
-from ansible_collections.community.docker.plugins.module_utils._common_api import (
+from ansible.module_utils.common.text.converters import to_native
+
+from ansible_collections.community.docker.plugins.module_utils.common_api import (
     AnsibleDockerClient,
     RequestException,
 )
-from ansible_collections.community.docker.plugins.module_utils._util import (
+from ansible_collections.community.docker.plugins.module_utils.util import (
     DockerBaseClass,
     is_image_name_id,
 )
+from ansible_collections.community.docker.plugins.module_utils._api.errors import DockerException, NotFound
+from ansible_collections.community.docker.plugins.module_utils._api.utils.utils import parse_repository_tag
 
 
 class ImageManager(DockerBaseClass):
-    def __init__(self, client: AnsibleDockerClient, results: dict[str, t.Any]) -> None:
-        super().__init__()
+
+    def __init__(self, client, results):
+
+        super(ImageManager, self).__init__()
 
         self.client = client
         self.results = results
-        self.name = self.client.module.params.get("name")
-        self.log(f"Gathering facts for images: {self.name}")
+        self.name = self.client.module.params.get('name')
+        self.log("Gathering facts for images: %s" % (str(self.name)))
 
         if self.name:
-            self.results["images"] = self.get_facts()
+            self.results['images'] = self.get_facts()
         else:
-            self.results["images"] = self.get_all_images()
+            self.results['images'] = self.get_all_images()
 
-    def fail(self, msg: str) -> t.NoReturn:
+    def fail(self, msg):
         self.client.fail(msg)
 
-    def get_facts(self) -> list[dict[str, t.Any]]:
-        """
+    def get_facts(self):
+        '''
         Lookup and inspect each image name found in the names parameter.
 
         :returns array of image dictionaries
-        """
+        '''
 
         results = []
 
@@ -186,40 +186,40 @@ class ImageManager(DockerBaseClass):
 
         for name in names:
             if is_image_name_id(name):
-                self.log(f"Fetching image {name} (ID)")
+                self.log('Fetching image %s (ID)' % (name))
                 image = self.client.find_image_by_id(name, accept_missing_image=True)
             else:
                 repository, tag = parse_repository_tag(name)
                 if not tag:
-                    tag = "latest"
-                self.log(f"Fetching image {repository}:{tag}")
+                    tag = 'latest'
+                self.log('Fetching image %s:%s' % (repository, tag))
                 image = self.client.find_image(name=repository, tag=tag)
             if image:
                 results.append(image)
         return results
 
-    def get_all_images(self) -> list[dict[str, t.Any]]:
+    def get_all_images(self):
         results = []
         params = {
-            "only_ids": 0,
-            "all": 0,
+            'only_ids': 0,
+            'all': 0,
         }
         images = self.client.get_json("/images/json", params=params)
         for image in images:
             try:
-                inspection = self.client.get_json("/images/{0}/json", image["Id"])
+                inspection = self.client.get_json('/images/{0}/json', image['Id'])
             except NotFound:
                 inspection = None
-            except Exception as exc:  # pylint: disable=broad-exception-caught
-                self.fail(f"Error inspecting image {image['Id']} - {exc}")
+            except Exception as exc:
+                self.fail("Error inspecting image %s - %s" % (image['Id'], to_native(exc)))
             results.append(inspection)
         return results
 
 
-def main() -> None:
-    argument_spec = {
-        "name": {"type": "list", "elements": "str"},
-    }
+def main():
+    argument_spec = dict(
+        name=dict(type='list', elements='str'),
+    )
 
     client = AnsibleDockerClient(
         argument_spec=argument_spec,
@@ -227,21 +227,20 @@ def main() -> None:
     )
 
     try:
-        results = {"changed": False, "images": []}
+        results = dict(
+            changed=False,
+            images=[]
+        )
 
         ImageManager(client, results)
         client.module.exit_json(**results)
     except DockerException as e:
-        client.fail(
-            f"An unexpected Docker error occurred: {e}",
-            exception=traceback.format_exc(),
-        )
+        client.fail('An unexpected Docker error occurred: {0}'.format(to_native(e)), exception=traceback.format_exc())
     except RequestException as e:
         client.fail(
-            f"An unexpected requests error occurred when trying to talk to the Docker daemon: {e}",
-            exception=traceback.format_exc(),
-        )
+            'An unexpected requests error occurred when trying to talk to the Docker daemon: {0}'.format(to_native(e)),
+            exception=traceback.format_exc())
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

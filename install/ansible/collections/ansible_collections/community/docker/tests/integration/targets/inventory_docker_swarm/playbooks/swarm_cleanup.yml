@@ -8,6 +8,6 @@
   gather_facts: true
   tasks:
     - name: Make sure swarm is removed
-      community.docker.docker_swarm:
+      docker_swarm:
         state: absent
         force: true

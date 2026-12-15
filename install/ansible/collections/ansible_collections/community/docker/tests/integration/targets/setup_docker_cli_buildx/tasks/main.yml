@@ -11,8 +11,8 @@
 - name: Setup Docker
   when: ansible_facts.distribution ~ ansible_facts.distribution_major_version not in  ['CentOS6', 'RedHat6']
   block:
-    - name: Print information
-      ansible.builtin.debug:
+    - name:
+      debug:
         msg: |-
           OS family: {{ ansible_facts.os_family }}
           Distribution: {{ ansible_facts.distribution }}
@@ -20,11 +20,11 @@
           Distribution full version: {{ ansible_facts.distribution_version }}
 
     - name: Set facts for Docker features to defaults
-      ansible.builtin.set_fact:
+      set_fact:
         docker_has_buildx: true
 
     - name: Include distribution specific variables
-      ansible.builtin.include_vars: "{{ lookup('first_found', params) }}"
+      include_vars: "{{ lookup('first_found', params) }}"
       vars:
         params:
           files:
@@ -37,7 +37,7 @@
             - "{{ role_path }}/vars"
 
     - name: Include distribution specific tasks
-      ansible.builtin.include_tasks: "{{ lookup('first_found', params) }}"
+      include_tasks: "{{ lookup('first_found', params) }}"
       vars:
         params:
           files:

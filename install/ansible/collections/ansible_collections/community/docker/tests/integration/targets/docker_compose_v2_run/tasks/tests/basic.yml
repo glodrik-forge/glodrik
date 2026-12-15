@@ -16,28 +16,28 @@
 
   block:
     - name: Registering container name
-      ansible.builtin.set_fact:
+      set_fact:
         cnames: "{{ cnames + [pname ~ '-' ~ cname ~ '-1'] }}"
         dnetworks: "{{ dnetworks + [pname ~ '_default'] }}"
 
     - name: Create project directory
-      ansible.builtin.file:
+      file:
         path: '{{ project_src }}'
         state: directory
 
     - name: Template default project file
-      ansible.builtin.copy:
+      copy:
         dest: '{{ project_src }}/docker-compose.yml'
         content: '{{ test_service }}'
 
     - block:
         - name: Start services
-          community.docker.docker_compose_v2:
+          docker_compose_v2:
             project_src: '{{ project_src }}'
             state: present
 
         - name: Run command with command
-          community.docker.docker_compose_v2_run:
+          docker_compose_v2_run:
             project_src: '{{ project_src }}'
             service: '{{ cname }}'
             command: /bin/sh -c "ls /"
@@ -45,7 +45,7 @@
           register: result_1
 
         - name: Run command with argv
-          community.docker.docker_compose_v2_run:
+          docker_compose_v2_run:
             project_src: '{{ project_src }}'
             service: '{{ cname }}'
             argv:
@@ -58,7 +58,7 @@
           failed_when: result_2.rc != 1
 
         - name: Run detached command
-          community.docker.docker_compose_v2_run:
+          docker_compose_v2_run:
             project_src: '{{ project_src }}'
             service: '{{ cname }}'
             command: /bin/sh -c "sleep 1"
@@ -67,7 +67,7 @@
           register: result_3
 
         - name: Run command with input
-          community.docker.docker_compose_v2_run:
+          docker_compose_v2_run:
             project_src: '{{ project_src }}'
             service: '{{ cname }}'
             command: /bin/sh -c "cat"
@@ -75,14 +75,14 @@
           register: result_4
 
         - name: Run command with interactive=false
-          community.docker.docker_compose_v2_run:
+          docker_compose_v2_run:
             project_src: '{{ project_src }}'
             service: '{{ cname }}'
             command: /bin/sh -c "cat"
             interactive: false
           register: result_5
 
-        - ansible.builtin.assert:
+        - assert:
             that:
               - result_1.rc == 0
               # Since Compose 5, unrelated output shows up in stderr...
@@ -112,6 +112,6 @@
 
       always:
         - name: Cleanup
-          community.docker.docker_compose_v2:
+          docker_compose_v2:
             project_src: '{{ project_src }}'
             state: absent

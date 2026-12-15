@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2024 Felix Fontein <felix@fontein.de>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = """
 module: acme_certificate_order_validate
@@ -43,11 +49,11 @@ seealso:
   - module: community.crypto.acme_certificate_deactivate_authz
     description: Allows to deactivate (invalidate) ACME v2 orders.
 extends_documentation_fragment:
-  - community.crypto._acme.basic
-  - community.crypto._acme.account
-  - community.crypto._attributes
-  - community.crypto._attributes.actiongroup_acme
-  - community.crypto._attributes.files
+  - community.crypto.acme.basic
+  - community.crypto.acme.account
+  - community.crypto.attributes
+  - community.crypto.attributes.actiongroup_acme
+  - community.crypto.attributes.files
 attributes:
   check_mode:
     support: none
@@ -65,14 +71,11 @@ options:
       - In case of authorization reuse, or in case of CAs which use External Account Binding
         and other means of validating certificate assurance, it might not be necessary
         to provide this option.
-      - Support for V(dns-account-01) and V(dns-persist-01) has been added in community.crypto 3.2.0.
     type: str
     choices:
-      - http-01
-      - dns-01
-      - dns-account-01
-      - dns-persist-01
-      - tls-alpn-01
+      - 'http-01'
+      - 'dns-01'
+      - 'tls-alpn-01'
   order_uri:
     description:
       - The order URI provided by RV(community.crypto.acme_certificate_order_create#module:order_uri).
@@ -144,6 +147,7 @@ EXAMPLES = r"""
 - name: Create a challenge for sample.com using a account key file.
   community.crypto.acme_certificate_order_create:
     acme_directory: https://acme-v01.api.letsencrypt.org/directory
+    acme_version: 2
     account_key_src: /etc/pki/cert/private/account.key
     csr: /etc/pki/cert/csr/sample.com.csr
   register: sample_com_challenge
@@ -166,6 +170,7 @@ EXAMPLES = r"""
 - name: Let the challenge be validated
   community.crypto.acme_certificate_order_validate:
     acme_directory: https://acme-v01.api.letsencrypt.org/directory
+    acme_version: 2
     account_key_src: /etc/pki/cert/private/account.key
     order_uri: "{{ sample_com_challenge.order_uri }}"
     challenge: dns-01
@@ -173,6 +178,7 @@ EXAMPLES = r"""
 - name: Retrieve the cert and intermediate certificate
   community.crypto.acme_certificate_order_finalize:
     acme_directory: https://acme-v01.api.letsencrypt.org/directory
+    acme_version: 2
     account_key_src: /etc/pki/cert/private/account.key
     csr: /etc/pki/cert/csr/sample.com.csr
     order_uri: "{{ sample_com_challenge.order_uri }}"
@@ -226,47 +232,33 @@ validating_challenges:
       returned: always
 """
 
-import typing as t
-
-from ansible_collections.community.crypto.plugins.module_utils._acme.acme import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.acme import (
     create_backend,
     create_default_argspec,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.certificate import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.certificate import (
     ACMECertificateClient,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.errors import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.errors import (
     ModuleFailException,
 )
 
-if t.TYPE_CHECKING:  # pragma: no cover
-    from ansible_collections.community.crypto.plugins.module_utils._acme.challenges import (
-        Authorization,
-    )
 
-
-def main() -> t.NoReturn:
+def main():
     argument_spec = create_default_argspec(with_certificate=False)
     argument_spec.update_argspec(
-        order_uri={"type": "str", "required": True},
-        challenge={
-            "type": "str",
-            "choices": [
-                "http-01",
-                "dns-01",
-                "dns-account-01",
-                "dns-persist-01",
-                "tls-alpn-01",
-            ],
-        },
-        deactivate_authzs={"type": "bool", "default": True},
+        order_uri=dict(type="str", required=True),
+        challenge=dict(type="str", choices=["http-01", "dns-01", "tls-alpn-01"]),
+        deactivate_authzs=dict(type="bool", default=True),
     )
     module = argument_spec.create_ansible_module()
+    if module.params["acme_version"] == 1:
+        module.fail_json("The module does not support acme_version=1")
 
-    backend = create_backend(module, needs_acme_v2=False)
+    backend = create_backend(module, False)
 
     try:
-        client = ACMECertificateClient(module=module, backend=backend)
+        client = ACMECertificateClient(module, backend)
         done = False
         order = None
         try:
@@ -284,40 +276,39 @@ def main() -> t.NoReturn:
 
             missing_challenge_authzs = [k for k, v in challenges.items() if v is None]
             if missing_challenge_authzs:
-                missing_challenge_authzs_str = ", ".join(
-                    sorted(missing_challenge_authzs)
-                )
                 raise ModuleFailException(
                     "The challenge parameter must be supplied if there are pending authorizations."
-                    f" The following authorizations are pending: {missing_challenge_authzs_str}"
+                    " The following authorizations are pending: {missing_challenge_authzs}".format(
+                        missing_challenge_authzs=", ".join(
+                            sorted(missing_challenge_authzs)
+                        ),
+                    )
                 )
 
             bad_challenge_authzs = [
                 authz.combined_identifier
                 for authz in pending_authzs
-                if authz.find_challenge(
-                    challenge_type=challenges[authz.combined_identifier]
-                )
-                is None
+                if authz.find_challenge(challenges[authz.combined_identifier]) is None
             ]
             if bad_challenge_authzs:
-                authz_challenges_pairs = ", ".join(
-                    sorted(
-                        f"{authz} with {challenges[authz]}"
-                        for authz in bad_challenge_authzs
+                raise ModuleFailException(
+                    "The following authorizations do not support the selected challenges: {authz_challenges_pairs}".format(
+                        authz_challenges_pairs=", ".join(
+                            sorted(
+                                "{authz} with {challenge}".format(
+                                    authz=authz, challenge=challenges[authz]
+                                )
+                                for authz in bad_challenge_authzs
+                            )
+                        ),
                     )
                 )
-                raise ModuleFailException(
-                    f"The following authorizations do not support the selected challenges: {authz_challenges_pairs}"
-                )
-
-            def is_pending(authz: Authorization) -> bool:
-                challenge_name = challenges[authz.combined_identifier]
-                challenge_obj = authz.find_challenge(challenge_type=challenge_name)
-                return challenge_obj is not None and challenge_obj.status == "pending"
 
             really_pending_authzs = [
-                authz for authz in pending_authzs if is_pending(authz)
+                authz
+                for authz in pending_authzs
+                if authz.find_challenge(challenges[authz.combined_identifier]).status
+                == "pending"
             ]
 
             # Step 4: validate pending authorizations
@@ -335,18 +326,18 @@ def main() -> t.NoReturn:
             changed=len(authzs_with_challenges_to_wait_for) > 0,
             account_uri=client.client.account_uri,
             validating_challenges=[
-                {
-                    "identifier": authz.identifier,
-                    "identifier_type": authz.identifier_type,
-                    "authz_url": authz.url,
-                    "challenge_type": challenge_type,
-                    "challenge_url": challenge.url if challenge else None,
-                }
+                dict(
+                    identifier=authz.identifier,
+                    identifier_type=authz.identifier_type,
+                    authz_url=authz.url,
+                    challenge_type=challenge_type,
+                    challenge_url=challenge.url,
+                )
                 for authz, challenge_type, challenge in authzs_with_challenges_to_wait_for
             ],
         )
     except ModuleFailException as e:
-        e.do_fail(module=module)
+        e.do_fail(module)
 
 
 if __name__ == "__main__":

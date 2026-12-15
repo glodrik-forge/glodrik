@@ -5,38 +5,38 @@
 
 - block:
     - name: Make sure we're not already using Docker swarm
-      community.docker.docker_swarm:
+      docker_swarm:
         state: absent
         force: true
 
     - name: Get docker_stack_info when docker is not running in swarm mode
-      community.docker.docker_stack_info:
+      docker_stack_info:
       ignore_errors: true
       register: output
 
     - name: Assert failure when called when swarm is not running
-      ansible.builtin.assert:
+      assert:
         that:
           - 'output is failed'
           - '"Error response from daemon: This node is not a swarm manager" in output.msg'
 
     - name: Create a swarm cluster
-      community.docker.docker_swarm:
+      docker_swarm:
         state: present
-        advertise_addr: "{{ ansible_facts.default_ipv4.address | default('127.0.0.1') }}"
+        advertise_addr: "{{ ansible_default_ipv4.address | default('127.0.0.1') }}"
 
     - name: Get docker_stack_info when docker is running and not stack available
-      community.docker.docker_stack_info:
+      docker_stack_info:
       register: output
 
     - name: Assert stack facts
-      ansible.builtin.assert:
+      assert:
         that:
           - 'output.results | type_debug == "list"'
           - 'output.results | length == 0'
 
     - name: Template compose files
-      ansible.builtin.template:
+      template:
         src: "{{ item }}"
         dest: "{{ remote_tmp_dir }}/"
       with_items:
@@ -44,37 +44,37 @@
         - stack_compose_overrides.yml
 
     - name: Install docker_stack python requirements
-      ansible.builtin.pip:
+      pip:
         name: jsondiff,pyyaml
 
     - name: Create stack with compose file
       register: output
-      community.docker.docker_stack:
+      docker_stack:
         state: present
         name: test_stack
         compose:
           - "{{ remote_tmp_dir }}/stack_compose_base.yml"
 
     - name: Assert test_stack changed on stack creation with compose file
-      ansible.builtin.assert:
+      assert:
         that:
           - output is changed
 
     - name: Wait a bit to make sure stack is running
-      ansible.builtin.pause:
+      pause:
         seconds: 5
 
     - name: Get docker_stack_info when docker is running
-      community.docker.docker_stack_info:
+      docker_stack_info:
       register: output
 
     - name: Get docker_stack_task_info first element
-      community.docker.docker_stack_task_info:
+      docker_stack_task_info:
         name: "{{ output.results[0].Name }}"
       register: output
 
     - name: assert stack facts
-      ansible.builtin.assert:
+      assert:
         that:
           - 'output.results | type_debug == "list"'
           - 'output.results[0].DesiredState == "Running"'
@@ -83,6 +83,6 @@
 
   always:
     - name: Cleanup
-      community.docker.docker_swarm:
+      docker_swarm:
         state: absent
         force: true

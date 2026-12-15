@@ -12,7 +12,7 @@ The services run as rootless containers, and systemd starts them at boot.
 - Podman, which the playbook installs, or [Docker](#docker), which the playbook installs on Debian and Ubuntu and which
   has to be installed already elsewhere.
 - At least 3 GB of memory and 20 GB of free disk space, plus room for the Library's collections (volume `glodrik-library`).
-- A machine to run the installer from, which can be the same one, with `ansible-core` 2.17 or newer. It signs in to the
+- A machine to run the installer from, which can be the same one, with `ansible-core` 2.16 or newer. It signs in to the
   Glodrik machine over SSH as a user who can use `sudo`, or as root.
 
 ## :wrench: Install

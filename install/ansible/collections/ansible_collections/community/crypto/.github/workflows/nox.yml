@@ -15,17 +15,20 @@ name: nox
     - cron: '0 9 * * *'
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 concurrency:
   # Make sure there is at most one active run per PR, but do not cancel any non-PR runs
   group: ${{ github.workflow }}-${{ (github.head_ref && github.event.number) || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  nox:
+    uses: ansible-community/antsibull-nox/.github/workflows/reusable-nox-run.yml@main
+    with:
+      session-name: Run extra sanity tests
+      change-detection-in-prs: true
+
   ansible-test:
-    uses: ansible-community/antsibull-nox/.github/workflows/reusable-nox-matrix.yml@8ca8e4310567395c15923105dd6924af1900876a # main
+    uses: ansible-community/antsibull-nox/.github/workflows/reusable-nox-matrix.yml@main
     with:
       change-detection-in-prs: true
       upload-codecov: true
@@ -33,6 +36,6 @@ jobs:
       upload-codecov-push: false
       upload-codecov-schedule: true
       allow-coverage-cd-override: true
-      max-ansible-core: "2.19"
+      max-ansible-core: "2.18"
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

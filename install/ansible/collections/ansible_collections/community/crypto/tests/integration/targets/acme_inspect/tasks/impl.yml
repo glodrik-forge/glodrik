@@ -26,7 +26,7 @@
   community.crypto.acme_inspect:
     acme_directory: "{{ acme_directory_url }}"
     acme_version: 2
-    validate_certs: "{{ ansible_version.full is version('2.23', '>=') }}"
+    validate_certs: false
     method: directory-only
     select_crypto_backend: "{{ select_crypto_backend }}"
   register: directory
@@ -36,7 +36,7 @@
   community.crypto.acme_inspect:
     acme_directory: "{{ acme_directory_url }}"
     acme_version: 2
-    validate_certs: "{{ ansible_version.full is version('2.23', '>=') }}"
+    validate_certs: false
     account_key_src: "{{ remote_tmp_dir }}/accountkey.pem"
     url: "{{ directory.directory.newAccount }}"
     method: post
@@ -51,7 +51,7 @@
   community.crypto.acme_inspect:
     acme_directory: "{{ acme_directory_url }}"
     acme_version: 2
-    validate_certs: "{{ ansible_version.full is version('2.23', '>=') }}"
+    validate_certs: false
     account_key_src: "{{ remote_tmp_dir }}/accountkey.pem"
     account_uri: "{{ account_creation.headers.location }}"
     url: "{{ account_creation.headers.location }}"
@@ -64,7 +64,7 @@
   community.crypto.acme_inspect:
     acme_directory: "{{ acme_directory_url }}"
     acme_version: 2
-    validate_certs: "{{ ansible_version.full is version('2.23', '>=') }}"
+    validate_certs: false
     account_key_src: "{{ remote_tmp_dir }}/accountkey.pem"
     account_uri: "{{ account_creation.headers.location }}"
     url: "{{ account_creation.headers.location }}"
@@ -84,7 +84,7 @@
   community.crypto.acme_inspect:
     acme_directory: "{{ acme_directory_url }}"
     acme_version: 2
-    validate_certs: "{{ ansible_version.full is version('2.23', '>=') }}"
+    validate_certs: false
     account_key_src: "{{ remote_tmp_dir }}/accountkey.pem"
     account_uri: "{{ account_creation.headers.location }}"
     url: "{{ directory.directory.newOrder }}"
@@ -108,7 +108,7 @@
   community.crypto.acme_inspect:
     acme_directory: "{{ acme_directory_url }}"
     acme_version: 2
-    validate_certs: "{{ ansible_version.full is version('2.23', '>=') }}"
+    validate_certs: false
     account_key_src: "{{ remote_tmp_dir }}/accountkey.pem"
     account_uri: "{{ account_creation.headers.location }}"
     url: "{{ new_order.headers.location }}"
@@ -121,7 +121,7 @@
   community.crypto.acme_inspect:
     acme_directory: "{{ acme_directory_url }}"
     acme_version: 2
-    validate_certs: "{{ ansible_version.full is version('2.23', '>=') }}"
+    validate_certs: false
     account_key_src: "{{ remote_tmp_dir }}/accountkey.pem"
     account_uri: "{{ account_creation.headers.location }}"
     url: "{{ item }}"
@@ -131,70 +131,47 @@
   register: authz
 - ansible.builtin.debug: var=authz
 
-- name: Get HTTP-01 challenge URLs
-  ansible.builtin.set_fact:
-    http01challenge_urls: >-
-      {{
-        authz.results
-        | map(attribute='output_json')
-        | map(attribute='challenges')
-        | map('selectattr', 'type', 'equalto', 'http-01')
-        | map('first')
-        | map(attribute='url')
-        | list
-      }}
-
 - name: Get HTTP-01 challenge for authz
   community.crypto.acme_inspect:
     acme_directory: "{{ acme_directory_url }}"
     acme_version: 2
-    validate_certs: "{{ ansible_version.full is version('2.23', '>=') }}"
+    validate_certs: false
     account_key_src: "{{ remote_tmp_dir }}/accountkey.pem"
     account_uri: "{{ account_creation.headers.location }}"
-    url: "{{ item }}"
+    url: "{{ (item.challenges | selectattr('type', 'equalto', 'http-01') | list)[0].url }}"
     method: get
     select_crypto_backend: "{{ select_crypto_backend }}"
   register: http01challenge
-  loop: "{{ http01challenge_urls }}"
+  loop: "{{ authz.results | map(attribute='output_json') | list }}"
 - ansible.builtin.debug: var=http01challenge
-
-- name: Get HTTP-01 activation URLs
-  ansible.builtin.set_fact:
-    activation_urls: >-
-      {{
-        http01challenge.results
-        | map(attribute='output_json')
-        | map(attribute='url')
-        | list
-      }}
 
 - name: Activate HTTP-01 challenge manually
   community.crypto.acme_inspect:
     acme_directory: "{{ acme_directory_url }}"
     acme_version: 2
-    validate_certs: "{{ ansible_version.full is version('2.23', '>=') }}"
+    validate_certs: false
     account_key_src: "{{ remote_tmp_dir }}/accountkey.pem"
     account_uri: "{{ account_creation.headers.location }}"
-    url: "{{ item }}"
+    url: "{{ item.url }}"
     method: post
     content: '{}'
     select_crypto_backend: "{{ select_crypto_backend }}"
   register: activation
-  loop: "{{ activation_urls }}"
+  loop: "{{ http01challenge.results | map(attribute='output_json') | list }}"
 - ansible.builtin.debug: var=activation
 
 - name: Get HTTP-01 challenge results
   community.crypto.acme_inspect:
     acme_directory: "{{ acme_directory_url }}"
     acme_version: 2
-    validate_certs: "{{ ansible_version.full is version('2.23', '>=') }}"
+    validate_certs: false
     account_key_src: "{{ remote_tmp_dir }}/accountkey.pem"
     account_uri: "{{ account_creation.headers.location }}"
-    url: "{{ item }}"
+    url: "{{ item.url }}"
     method: get
     select_crypto_backend: "{{ select_crypto_backend }}"
   register: validation_result
-  loop: "{{ http01challenge_urls }}"
+  loop: "{{ http01challenge.results | map(attribute='output_json') | list }}"
   until: "validation_result.output_json.status not in ['pending', 'processing']"
   retries: 20
   delay: 1

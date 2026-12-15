@@ -4,4 +4,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 - name: Remove test registry
-  ansible.builtin.include_tasks: ../handlers/cleanup.yml
+  include_tasks: ../handlers/cleanup.yml

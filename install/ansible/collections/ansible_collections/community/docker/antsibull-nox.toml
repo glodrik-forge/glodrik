@@ -2,8 +2,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2025 Felix Fontein <felix@fontein.de>
 
-version = 1
-
 [collection_sources]
 "ansible.posix" = "git+https://github.com/ansible-collections/ansible.posix.git,main"
 "community.crypto" = "git+https://github.com/ansible-collections/community.crypto.git,main"
@@ -11,13 +9,17 @@ version = 1
 "community.internal_test_tools" = "git+https://github.com/ansible-collections/community.internal_test_tools.git,main"
 "community.library_inventory_filtering_v1" = "git+https://github.com/ansible-collections/community.library_inventory_filtering.git,stable-1"
 
-[collection_sources_per_ansible.'2.17']
-# community.general's main branch needs ansible-core >= 2.18
-"community.general" = "git+https://github.com/ansible-collections/community.general.git,stable-12"
+[collection_sources_per_ansible.'2.15']
+# community.crypto's main branch needs ansible-core >= 2.17
+"community.crypto" = "git+https://github.com/ansible-collections/community.crypto.git,stable-2"
+# community.general's main branch needs ansible-core >= 2.16
+"community.general" = "git+https://github.com/ansible-collections/community.general.git,stable-10"
 
-[collection_sources_per_ansible.'2.18']
-# community.general's main branch needs ansible-core >= 2.19
-"community.general" = "git+https://github.com/ansible-collections/community.general.git,stable-13"
+[collection_sources_per_ansible.'2.16']
+# community.crypto's main branch needs ansible-core >= 2.17
+"community.crypto" = "git+https://github.com/ansible-collections/community.crypto.git,stable-2"
+# community.general's main branch needs ansible-core >= 2.17
+"community.general" = "git+https://github.com/ansible-collections/community.general.git,stable-11"
 
 [vcs]
 vcs = "git"
@@ -33,7 +35,7 @@ github_org = "ansible-collections"
 github_repo = "community.docker"
 github_release_title = "{version}"
 github_release_body = "See {repository_url}/blob/{branch}/CHANGELOG.md for all changes."
-git_release_branch = "main"
+git_release_branch = "stable-4"
 git_tag_format = "{version}"
 git_sign_commits = true
 git_sign_tags = true
@@ -41,44 +43,21 @@ git_release_commit_message = "Release {version}."
 git_release_tag_message = "{version}"
 git_prepare_commit_message = "Prepare {version}."
 git_sign_other_commits = false
-git_post_release_bump = "next-minor"
-git_post_release_commit_message = "The next expected release will be {new-version}."
+git_post_release_bump = "next-bugfix"
+git_post_release_commit_message = "The next release will be {new-version}."
 
 [sessions]
 
 [sessions.lint]
 run_isort = false
-run_black = true
-run_ruff_autofix = true
-ruff_autofix_config = "ruff.toml"
-ruff_autofix_select = [
-    "I",
-    "RUF022",
-]
-run_ruff_check = true
-ruff_check_config = "ruff.toml"
-run_flake8 = true
-flake8_config = ".flake8"
-run_pylint = true
-pylint_rcfile = ".pylintrc"
+run_black = false
+run_flake8 = false
+run_pylint = false
 run_yamllint = true
 yamllint_config = ".yamllint"
 yamllint_config_plugins = ".yamllint-docs"
 yamllint_config_plugins_examples = ".yamllint-examples"
-run_mypy = true
-mypy_ansible_core_package = "ansible-core>=2.19.0"
-mypy_config = ".mypy.ini"
-mypy_extra_deps = [
-    "docker",
-    "paramiko",
-    "urllib3",
-    "requests",
-    "types-mock",
-    "types-paramiko",
-    "types-pywin32",
-    "types-PyYAML",
-    "types-requests",
-]
+run_mypy = false
 
 [sessions.docs_check]
 validate_collection_refs="all"
@@ -109,7 +88,7 @@ exclusions = [
     "current_container_facts",
     "docker_context_info",
 ]
-doc_fragment = "community.docker._attributes.actiongroup_docker"
+doc_fragment = "community.docker.attributes.actiongroup_docker"
 
 [[sessions.extra_checks.avoid_character_group]]
 name = "tab"
@@ -122,10 +101,12 @@ skip_directories = [
 run_galaxy_importer = true
 
 [sessions.ansible_test_sanity]
-include_devel = true
+include_devel = false
+max_version = "2.20"
 
 [sessions.ansible_test_units]
-include_devel = true
+include_devel = false
+max_version = "2.20"
 
 [sessions.ansible_test_integration]
 session_name_template = "ansible-test-integration-{ansible_core}{dash_docker_short}{dash_remote}{dash_python_version}{dash_target_dashized}"
@@ -148,9 +129,47 @@ force_docker_sdk_for_python_pypi = { type = "value", value = false, template_val
 "quay.io/ansible-community/test-image:debian-bookworm" = "Debian 12"
 "quay.io/ansible-community/test-image:debian-13-trixie" = "Debian 13"
 "quay.io/ansible-community/test-image:archlinux" = "Arch Linux"
-"quay.io/ansible-community/test-image:opensuse-tumbleweed" = "OpenSuSE Tumbleweed"
 
 ##################################################################################################
+
+# Ansible-core 2.15:
+
+[[sessions.ansible_test_integration.groups]]
+session_name = "ansible-test-integration-2.15"
+description = "Meta session for running all ansible-test-integration-2.15-* sessions."
+
+[[sessions.ansible_test_integration.groups.sessions]]
+ansible_core = "2.15"
+target = [ "azp/4/", "azp/5/" ]
+docker = [ "fedora37" ]
+
+[[sessions.ansible_test_integration.groups.sessions]]
+ansible_core = "2.15"
+target = [ "azp/1/", "azp/2/", "azp/3/", "azp/4/", "azp/5/" ]
+remote = [ "rhel/9.1", "rhel/8.7", "rhel/7.9" ]
+
+# Ansible-core 2.16:
+
+[[sessions.ansible_test_integration.groups]]
+session_name = "ansible-test-integration-2.16"
+description = "Meta session for running all ansible-test-integration-2.16-* sessions."
+
+[[sessions.ansible_test_integration.groups.sessions]]
+ansible_core = "2.16"
+target = [ "azp/4/", "azp/5/" ]
+docker = [ "fedora38", "opensuse15", "alpine3" ]
+
+[[sessions.ansible_test_integration.groups.sessions]]
+ansible_core = "2.16"
+target = [ "azp/4/", "azp/5/" ]
+docker = [ "centos7" ]
+# "centos7" does not work in GHA:
+tags = [ "no-gha" ]
+
+[[sessions.ansible_test_integration.groups.sessions]]
+ansible_core = "2.16"
+target = [ "azp/1/", "azp/2/", "azp/3/", "azp/4/", "azp/5/" ]
+remote = [ "rhel/8.8", "rhel/7.9" ]
 
 # Ansible-core 2.17:
 
@@ -209,98 +228,34 @@ description = "Meta session for running all ansible-test-integration-2.20-* sess
 [[sessions.ansible_test_integration.groups.sessions]]
 ansible_core = "2.20"
 target = [ "azp/4/", "azp/5/" ]
-docker = [ "fedora42", "alpine322" ]
+docker = [ "fedora42", "ubuntu2204", "ubuntu2404", "alpine322" ]
 
 [[sessions.ansible_test_integration.groups.sessions]]
 ansible_core = "2.20"
-target = [ "azp/1/", "azp/2/", "azp/3/", "azp/4/", "azp/5/" ]
-remote = [ "rhel/9.8" ]
-
-# Ansible-core 2.21:
-
-[[sessions.ansible_test_integration.groups]]
-session_name = "ansible-test-integration-2.21"
-description = "Meta session for running all ansible-test-integration-2.21-* sessions."
-
-[[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "2.21"
-target = [ "azp/4/", "azp/5/" ]
-docker = [ "fedora43", "ubuntu2204", "ubuntu2404", "alpine323" ]
-
-[[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "2.21"
-target = [ "azp/1/", "azp/2/", "azp/3/", "azp/4/", "azp/5/" ]
-remote = [ "rhel/10.2" ]
-
-# Ansible-core 2.22:
-
-[[sessions.ansible_test_integration.groups]]
-session_name = "ansible-test-integration-2.22"
-description = "Meta session for running all ansible-test-integration-2.22-* sessions."
-
-[[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "2.22"
-target = [ "azp/4/", "azp/5/" ]
-docker = [
-    "fedora44",
-    # "ubuntu2404",
-    "ubuntu2604",
-    # "alpine324",
-]
-
-[[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "2.22"
-target = [ "azp/1/", "azp/2/", "azp/3/", "azp/4/", "azp/5/" ]
-remote = [
-    # "rhel/9.8",
-    "rhel/10.2",
-    # For some reason, Ubuntu 24.04 is *extremely* slower than RHEL 9.8
-    # "ubuntu/24.04",
-]
-
-# Ansible-core devel:
-
-[[sessions.ansible_test_integration.groups]]
-session_name = "ansible-test-integration-devel"
-description = "Meta session for running all ansible-test-integration-devel-* sessions."
-
-[[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "devel"
-target = [ "azp/4/", "azp/5/" ]
-docker = [ "fedora45", "ubuntu2404", "ubuntu2604", "alpine324" ]
-
-[[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "devel"
 target = [ "azp/4/", "azp/5/" ]
 python_version = "3.11"
 docker = "quay.io/ansible-community/test-image:debian-bookworm"
 
 [[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "devel"
+ansible_core = "2.20"
 target = [ "azp/4/", "azp/5/" ]
 python_version = "3.13"
 docker = "quay.io/ansible-community/test-image:debian-13-trixie"
 
 [[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "devel"
-target = [ "azp/4/", "azp/5/" ]
-python_version = "3.13"
-docker = "quay.io/ansible-community/test-image:opensuse-tumbleweed"
-
-[[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "devel"
+ansible_core = "2.20"
 target = [ "azp/4/", "azp/5/" ]
 python_version = "3.14"
 docker = "quay.io/ansible-community/test-image:archlinux"
 
 [[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "devel"
+ansible_core = "2.20"
 target = [ "azp/1/", "azp/2/", "azp/3/", "azp/4/", "azp/5/" ]
 remote = [ "rhel/10.2" ]
 ansible_vars = { force_docker_sdk_for_python_dev = { type = "value", value = true, template_value = "sdk-dev-latest" } }
 
 [[sessions.ansible_test_integration.groups.sessions]]
-ansible_core = "devel"
+ansible_core = "2.20"
 target = [ "azp/1/", "azp/2/", "azp/3/", "azp/4/", "azp/5/" ]
 remote = [
     "rhel/9.8",
@@ -309,8 +264,6 @@ remote = [
 ]
 
 ##################################################################################################
-
-[sessions.ansible_lint]
 
 [[sessions.ee_check.execution_environments]]
 name = "devel-ubi-10"
@@ -333,14 +286,12 @@ runtime_container_options = [
 ]
 
 [[sessions.ee_check.execution_environments]]
-name = "2.17-rocky-9"
-description = "ansible-core 2.17 @ Rocky Linux 9"
+name = "2.15-rocky-9"
+description = "ansible-core 2.15 @ Rocky Linux 9"
 test_playbooks = ["tests/ee/all.yml"]
 config.images.base_image.name = "quay.io/rockylinux/rockylinux:9"
-config.dependencies.ansible_core.package_pip = "https://github.com/ansible/ansible/archive/stable-2.17.tar.gz"
+config.dependencies.ansible_core.package_pip = "https://github.com/ansible/ansible/archive/stable-2.15.tar.gz"
 config.dependencies.ansible_runner.package_pip = "ansible-runner"
-config.dependencies.python_interpreter.package_system = "python3.11 python3.11-pip python3.11-wheel python3.11-cryptography"
-config.dependencies.python_interpreter.python_path = "/usr/bin/python3.11"
 runtime_environment = {"ANSIBLE_PRIVATE_ROLE_VARS" = "true"}
 runtime_container_options = [
     # Mount Docker socket into the container so we can talk to Docker outside the container

@@ -4,8 +4,8 @@ Docker Community Collection Release Notes
 
 .. contents:: Topics
 
-v5.4.2
-======
+v4.8.11
+=======
 
 Release Summary
 ---------------
@@ -16,10 +16,9 @@ Bugfixes
 --------
 
 - docker_image_build - fix handling of ``secrets[].env`` (https://github.com/ansible-collections/community.docker/issues/1340, https://github.com/ansible-collections/community.docker/pull/1341).
-- docker_swarm - avoid registering the keys of the ``JoinTokens`` return value dictionary as secrets (https://github.com/ansible-collections/community.docker/issues/1346, https://github.com/ansible-collections/community.docker/pull/1348).
 
-v5.4.1
-======
+v4.8.10
+=======
 
 Release Summary
 ---------------
@@ -32,38 +31,20 @@ Bugfixes
 - docker_compose_v2_pull - handle more old-style status messages (https://github.com/ansible-collections/community.docker/pull/1337).
 - docker_compose_v2_run - make ``interactive=false`` work (https://github.com/ansible-collections/community.docker/issues/1324, https://github.com/ansible-collections/community.docker/pull/1333).
 
-v5.4.0
+v4.8.9
 ======
 
 Release Summary
 ---------------
 
-Bugfix and feature release.
-
-Minor Changes
--------------
-
-- docker_swarm - on ansible-core 2.22+, the ``Manager`` and ``Worker`` join tokens and ``UnlockKey`` are marked as secrets (https://github.com/ansible-collections/community.docker/pull/1312).
+Bugfix release.
 
 Bugfixes
 --------
 
 - all modules using the vendored Docker SDK for Python - update list of reasons for not found images (https://github.com/ansible-collections/community.docker/pull/1315).
 
-v5.3.0
-======
-
-Release Summary
----------------
-
-Feature release.
-
-Minor Changes
--------------
-
-- docker_swarm_service - add ``command_as_args`` option. When set to ``true``, ``command`` and ``args`` are concatenated and mapped to ``ContainerSpec.Args`` (matching ``docker service create IMAGE [COMMAND] [ARG...]``), preserving the image ``ENTRYPOINT``. The default remains ``false`` (historical mapping of ``command`` to ``ContainerSpec.Command`` and ``args`` to ``ContainerSpec.Args``) for backward compatibility (https://github.com/ansible-collections/community.docker/issues/1044, https://github.com/ansible-collections/community.docker/issues/212, https://github.com/ansible-collections/community.docker/pull/1307).
-
-v5.2.2
+v4.8.8
 ======
 
 Release Summary
@@ -79,46 +60,7 @@ Bugfixes
 - docker_containers inventory plugin - the environment fallbacks for ``docker_host``, ``tls_hostname``, ``api_version``, ``timeout``, ``tls``, and ``validate_certs`` now finally work (https://github.com/ansible-collections/community.docker/issues/1298, https://github.com/ansible-collections/community.docker/pull/1299).
 - docker_image, docker_image_pull, docker_container - also handle errors if only ``errorDetail`` is set, but not ``error``. The ``error`` field has been `deprecated in Moby apparently a very long time ago <https://github.com/moby/moby/commit/3043c2641990d94298c6377b7ef14709263a4709>`__ (https://github.com/ansible-collections/community.docker/pull/1302).
 
-v5.2.1
-======
-
-Release Summary
----------------
-
-Bugfix release.
-
-Bugfixes
---------
-
-- docker_container_exec module, docker_api connection plugin - ensure that when a command is run in a container with stdin provided, that the actual response is closed and not a socket derived from it. The old behavior causes warnings to be shown on Python 3.13+ under certain conditions (https://github.com/ansible-collections/community.docker/issues/1247, https://github.com/ansible-collections/community.docker/pull/1260).
-
-v5.2.0
-======
-
-Release Summary
----------------
-
-Feature release.
-
-Minor Changes
--------------
-
-- docker_image_export - adds ``platform`` parameter to allow exporting a specific platform variant from a multi-arch image (https://github.com/ansible-collections/community.docker/issues/1064, https://github.com/ansible-collections/community.docker/pull/1251).
-
-v5.1.0
-======
-
-Release Summary
----------------
-
-Feature release.
-
-Minor Changes
--------------
-
-- docker_compose_v2_pull - adds ``ignore_pull_failures`` parameter that passes ``--ignore-pull-failures`` to the ``docker compose pull`` call when set to ``true`` (https://github.com/ansible-collections/community.docker/pull/1248).
-
-v5.0.6
+v4.8.7
 ======
 
 Release Summary
@@ -131,7 +73,7 @@ Bugfixes
 
 - docker_image_pull, docker_container - fix pulled image change detection for Docker 29.2+ (https://github.com/ansible-collections/community.docker/pull/1242).
 
-v5.0.5
+v4.8.6
 ======
 
 Release Summary
@@ -144,7 +86,7 @@ Bugfixes
 
 - modules and plugins using the Docker SDK for Python - do not automatically set ``tls_hostname`` when ``validate_certs=true`` for Docker SDK for Python 7.0.0+ (https://github.com/ansible-collections/community.docker/issues/1225, https://github.com/ansible-collections/community.docker/pull/1226).
 
-v5.0.4
+v4.8.5
 ======
 
 Release Summary
@@ -156,9 +98,10 @@ Bugfixes
 --------
 
 - CLI-based modules - when parsing JSON output fails, also provide standard error output. Also provide information on the command and its result in machine-readable way (https://github.com/ansible-collections/community.docker/issues/1216, https://github.com/ansible-collections/community.docker/pull/1221).
+- docker_compose_v2* modules - fix Python 2 compatibility when parsing JSON events (https://github.com/ansible-collections/community.docker/pull/1220).
 - docker_compose_v2, docker_compose_v2_pull - adjust parsing from image pull events to changes in Docker Compose 5.0.0 (https://github.com/ansible-collections/community.docker/pull/1219).
 
-v5.0.3
+v4.8.4
 ======
 
 Release Summary
@@ -171,7 +114,7 @@ Bugfixes
 
 - docker_container - when the same port is mapped more than once for the same protocol without specifying an interface, a bug caused an invalid value to be passed for the interface (https://github.com/ansible-collections/community.docker/issues/1213, https://github.com/ansible-collections/community.docker/pull/1214).
 
-v5.0.2
+v4.8.3
 ======
 
 Release Summary
@@ -194,54 +137,17 @@ Bugfixes
 Known Issues
 ------------
 
+- docker_container - when specifying IPv6 addresses for networks, Docker since version 29 no longer returns the orignal address used when adding a container to a network, but normalizes them. The module will try to normalize IP addresses for comparison, but it uses the ``ipaddress`` module from the Python 3 standard library for that. When using the module with Python 2, please install the `ipaddress backport for Python 2.x <https://pypi.org/project/ipaddress/>`__ (https://github.com/ansible-collections/community.docker/pull/1198).
 - docker_image, docker_image_export - idempotency for archiving images depends on whether the image IDs used by the image storage backend correspond to the IDs used in the tarball's ``manifest.json`` files. The new default backend in Docker 29 apparently uses image IDs that no longer correspond, whence idempotency no longer works (https://github.com/ansible-collections/community.docker/pull/1199).
+- docker_network - when specifying IPv6 addresses or networks, Docker since version 29 no longer returns the orignal address/network used when creating a network, but normalizes them. The module will try to normalize IP addresses for comparison, but it uses the ``ipaddress`` module from the Python 3 standard library for that. When using the module with Python 2, please install the `ipaddress backport for Python 2.x <https://pypi.org/project/ipaddress/>`__ (https://github.com/ansible-collections/community.docker/pull/1203).
 
-v5.0.1
+v4.8.2
 ======
 
 Release Summary
 ---------------
 
 Bugfix release.
-
-Bugfixes
---------
-
-- docker_compose_v2_run - when ``detach=true``, ensure that the returned container ID is not a bytes string (https://github.com/ansible-collections/community.docker/pull/1183).
-- docker_image - fix 'Cannot locate specified Dockerfile' error (https://github.com/ansible-collections/community.docker/pull/1184).
-
-v5.0.0
-======
-
-Release Summary
----------------
-
-New major release.
-
-The main changes are that the collection dropped support for some ansible-core
-versions that are End of Life, and thus dropped support for Python 2.7.
-This allowed to modernize the Python code, in particular with type hints.
-Also all module and plugin utils are now private to the collection, which
-makes it easier to refactor code. All these changes should have no effect on
-end-users.
-
-Minor Changes
--------------
-
-- docker_container - add ``driver_opts`` option in ``networks`` (https://github.com/ansible-collections/community.docker/issues/1142, https://github.com/ansible-collections/community.docker/pull/1143).
-- docker_container - add ``gw_priority`` option in ``networks`` (https://github.com/ansible-collections/community.docker/issues/1142, https://github.com/ansible-collections/community.docker/pull/1143).
-
-Breaking Changes / Porting Guide
---------------------------------
-
-- All doc fragments, module utils, and plugin utils are from now on private. They can change at any time, and have breaking changes even in bugfix releases (https://github.com/ansible-collections/community.docker/pull/1144).
-
-Removed Features (previously deprecated)
-----------------------------------------
-
-- Remove support for Docker SDK for Python version 1.x.y, also known as ``docker-py``. Modules and plugins that use Docker SDK for Python require version 2.0.0+ (https://github.com/ansible-collections/community.docker/pull/1171).
-- The collection no longer supports Python 3.6 and before. Note that this coincides with the Python requirements of ansible-core 2.17+ (https://github.com/ansible-collections/community.docker/pull/1123).
-- The collection no longer supports ansible-core 2.15 and 2.16. You need ansible-core 2.17.0 or newer to use community.docker 5.x.y (https://github.com/ansible-collections/community.docker/pull/1123).
 
 Bugfixes
 --------

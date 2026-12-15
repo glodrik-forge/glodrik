@@ -14,6 +14,26 @@
         "*"
       ],
       "groupName": "dependencies"
+    },
+    {
+      "description": "The installer supports ansible-core 2.16 (RHEL 10): community.crypto 3 and community.docker 5 need 2.17",
+      "matchManagers": [
+        "ansible-galaxy"
+      ],
+      "matchPackageNames": [
+        "community.crypto"
+      ],
+      "allowedVersions": "<3.0.0"
+    },
+    {
+      "description": "The installer supports ansible-core 2.16 (RHEL 10): community.crypto 3 and community.docker 5 need 2.17",
+      "matchManagers": [
+        "ansible-galaxy"
+      ],
+      "matchPackageNames": [
+        "community.docker"
+      ],
+      "allowedVersions": "<5.0.0"
     }
   ],
   "constraints": {

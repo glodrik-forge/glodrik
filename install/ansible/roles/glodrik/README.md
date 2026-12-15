@@ -1889,7 +1889,7 @@ AGPL-3.0-or-later
 
 #### Minimum Ansible Version
 
-2.17
+2.16
 
 #### Platforms
 

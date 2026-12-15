@@ -4,13 +4,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 - name: Registering image name
-  ansible.builtin.set_fact:
+  set_fact:
     iname: "{{ name_prefix ~ '-options' }}"
     iname_1: "{{ name_prefix ~ '-options-1' }}"
     hello_world_alt: "{{ name_prefix }}-hello-world-alt:v1.2.3-foo"
 
 - name: Registering image name
-  ansible.builtin.set_fact:
+  set_fact:
     inames: "{{ inames + [iname, iname_1, hello_world_alt] }}"
 
 ####################################################################
@@ -18,13 +18,13 @@
 ####################################################################
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
 - name: buildargs
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -40,7 +40,7 @@
   ignore_errors: true
 
 - name: buildargs (idempotency)
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -56,12 +56,12 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       - buildargs_1 is changed
       - buildargs_2 is not failed and buildargs_2 is not changed
@@ -71,7 +71,7 @@
 ####################################################################
 
 - name: container_limits (Failed due to min memory limit)
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -83,7 +83,7 @@
   register: container_limits_1
 
 - name: container_limits
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -95,12 +95,12 @@
   register: container_limits_2
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       # It *sometimes* happens that the first task does not fail.
       # For now, we work around this by
@@ -116,7 +116,7 @@
 ####################################################################
 
 - name: dockerfile
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -126,12 +126,12 @@
   register: dockerfile_1
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       - dockerfile_1 is changed
       - "('FROM ' ~ docker_test_image_alpine) in dockerfile_1.stdout"
@@ -142,13 +142,13 @@
 ####################################################################
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
 - name: build.platform
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -159,7 +159,7 @@
   ignore_errors: true
 
 - name: build.platform (idempotency)
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -170,12 +170,12 @@
   ignore_errors: true
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       - platform_1 is changed
       - platform_2 is not failed and platform_2 is not changed
@@ -185,7 +185,7 @@
 ####################################################################
 
 - name: Build an image
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -193,7 +193,7 @@
     source: build
 
 - name: force (changed)
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -204,7 +204,7 @@
   register: force_1
 
 - name: force (unchanged)
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -215,12 +215,12 @@
   register: force_2
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       - force_1 is changed
       - force_2 is not changed
@@ -230,30 +230,30 @@
 ####################################################################
 
 - name: Archive image
-  community.docker.docker_image:
+  docker_image:
     name: "{{ docker_test_image_hello_world }}"
     archive_path: "{{ remote_tmp_dir }}/image.tar"
     source: pull
   register: archive_image
 
-- ansible.builtin.assert:
+- assert:
     that:
       - archive_image is changed
 
 - name: Copy archive because we will mutate it but other tests need the original
-  ansible.builtin.copy:
+  copy:
     remote_src: true
     src: "{{ remote_tmp_dir }}/image.tar"
     dest: "{{ remote_tmp_dir }}/image_mutated.tar"
 
 - name: Archive image again (idempotent)
-  community.docker.docker_image:
+  docker_image:
     name: "{{ docker_test_image_hello_world }}"
     archive_path: "{{ remote_tmp_dir }}/image_mutated.tar"
     source: local
   register: archive_image_2
 
-- ansible.builtin.assert:
+- assert:
     that:
       - archive_image_2 is not changed
   when: docker_cli_version is version("29.0.0", "<") and not ansible_module_running_in_container
@@ -264,75 +264,75 @@
   # we run in a container.
 
 - name: Archive image 3rd time, should overwrite due to different id
-  community.docker.docker_image:
+  docker_image:
     name: "{{ docker_test_image_alpine_different }}"
     archive_path: "{{ remote_tmp_dir }}/image_mutated.tar"
     source: pull
   register: archive_image_3
 
-- ansible.builtin.assert:
+- assert:
     that:
       - archive_image_3 is changed
 
 - name: Reset archive
-  ansible.builtin.copy:
+  copy:
     remote_src: true
     src: "{{ remote_tmp_dir }}/image.tar"
     dest: "{{ remote_tmp_dir }}/image_mutated.tar"
 
 - name: Tag image with different name
-  community.docker.docker_image:
+  docker_image:
     name: "{{ docker_test_image_hello_world }}"
     repository: "{{ hello_world_alt }}"
     source: local
 
 - name: Archive image 4th time, should overwrite due to different name even when ID is same
-  community.docker.docker_image:
+  docker_image:
     name: "{{ hello_world_alt }}"
     # Tagged as docker_test_image_hello_world but has same hash/id (before this task overwrites it)
     archive_path: "{{ remote_tmp_dir }}/image_mutated.tar"
     source: local
   register: archive_image_4
 
-- ansible.builtin.assert:
+- assert:
     that:
       - archive_image_4 is changed
 
 # This is the test that needs the original, non-mutated archive
 - name: Archive image by ID
-  community.docker.docker_image:
+  docker_image:
     name: "{{ archive_image.image.Id }}"
     archive_path: "{{ remote_tmp_dir }}/image_id.tar"
     source: local
   register: archive_image_id
 
 - name: Create invalid archive
-  ansible.builtin.copy:
+  copy:
     dest: "{{ remote_tmp_dir }}/image-invalid.tar"
     content: "this is not a valid image"
 
 - name: remove image
-  community.docker.docker_image:
+  docker_image:
     name: "{{ docker_test_image_hello_world }}"
     state: absent
     force_absent: true
 
 - name: load image (changed)
-  community.docker.docker_image:
+  docker_image:
     name: "{{ docker_test_image_hello_world }}"
     load_path: "{{ remote_tmp_dir }}/image.tar"
     source: load
   register: load_image
 
 - name: load image (idempotency)
-  community.docker.docker_image:
+  docker_image:
     name: "{{ docker_test_image_hello_world }}"
     load_path: "{{ remote_tmp_dir }}/image.tar"
     source: load
   register: load_image_1
 
 - name: load image (wrong name)
-  community.docker.docker_image:
+  docker_image:
     name: foo:bar
     load_path: "{{ remote_tmp_dir }}/image.tar"
     source: load
@@ -340,7 +340,7 @@
   ignore_errors: true
 
 - name: load image (invalid image)
-  community.docker.docker_image:
+  docker_image:
     name: foo:bar
     load_path: "{{ remote_tmp_dir }}/image-invalid.tar"
     source: load
@@ -348,13 +348,13 @@
   ignore_errors: true
 
 - name: load image (ID, idempotency)
-  community.docker.docker_image:
+  docker_image:
     name: "{{ archive_image.image.Id }}"
     load_path: "{{ remote_tmp_dir }}/image_id.tar"
     source: load
   register: load_image_4
 
-- ansible.builtin.assert:
+- assert:
     that:
       - load_image is changed
       - archive_image['image']['Id'] == load_image['image']['Id']
@@ -371,7 +371,7 @@
 ####################################################################
 
 - name: Build image
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -380,7 +380,7 @@
   register: path_1
 
 - name: Build image (idempotency)
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -389,12 +389,12 @@
   register: path_2
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       - path_1 is changed
       - path_2 is not changed
@@ -404,7 +404,7 @@
 ####################################################################
 
 - name: Build multi-stage image
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -415,12 +415,12 @@
   register: dockerfile_2
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       - dockerfile_2 is changed
       - dockerfile_2.image.Config.WorkingDir == '/first'
@@ -430,7 +430,7 @@
 ####################################################################
 
 - name: Build image with custom etc_hosts
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -442,12 +442,12 @@
   register: path_1
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       - path_1 is changed
 
@@ -456,7 +456,7 @@
 ####################################################################
 
 - name: Build image with custom shm_size
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -467,12 +467,12 @@
   register: path_1
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
-- ansible.builtin.assert:
+- assert:
     that:
       - path_1 is changed
 
@@ -481,7 +481,7 @@
 ####################################################################
 
 - name: Build image with labels
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     build:
       path: "{{ remote_tmp_dir }}/files"
@@ -494,16 +494,16 @@
   register: labels_1
 
 - name: cleanup
-  community.docker.docker_image:
+  docker_image:
     name: "{{ iname }}"
     state: absent
     force_absent: true
 
 - name: Show image information
-  ansible.builtin.debug:
+  debug:
     var: labels_1.image
 
-- ansible.builtin.assert:
+- assert:
     that:
       - labels_1 is changed
       - labels_1.image.Config.Labels.FOO == 'BAR'

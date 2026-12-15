@@ -4,11 +4,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 - name: Registering service name
-  ansible.builtin.set_fact:
+  set_fact:
     service_name: "{{ name_prefix ~ '-logging' }}"
 
 - name: Registering service name
-  ansible.builtin.set_fact:
+  set_fact:
     service_names: "{{ service_names + [service_name] }}"
 
 ####################################################################
@@ -16,7 +16,7 @@
 ####################################################################
 
 - name: logging.driver
-  community.docker.docker_swarm_service:
+  docker_swarm_service:
     name: "{{ service_name }}"
     image: "{{ docker_test_image_alpine }}"
     resolve_image: false
@@ -26,7 +26,7 @@
   register: logging_driver_1
 
 - name: logging.driver (idempotency)
-  community.docker.docker_swarm_service:
+  docker_swarm_service:
     name: "{{ service_name }}"
     image: "{{ docker_test_image_alpine }}"
     resolve_image: false
@@ -36,7 +36,7 @@
   register: logging_driver_2
 
 - name: logging.driver (change)
-  community.docker.docker_swarm_service:
+  docker_swarm_service:
     name: "{{ service_name }}"
     image: "{{ docker_test_image_alpine }}"
     resolve_image: false
@@ -46,12 +46,12 @@
   register: logging_driver_3
 
 - name: cleanup
-  community.docker.docker_swarm_service:
+  docker_swarm_service:
     name: "{{ service_name }}"
     state: absent
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - logging_driver_1 is changed
       - logging_driver_2 is not changed
@@ -62,7 +62,7 @@
 ####################################################################
 
 - name: logging_options
-  community.docker.docker_swarm_service:
+  docker_swarm_service:
     name: "{{ service_name }}"
     image: "{{ docker_test_image_alpine }}"
     resolve_image: false
@@ -75,7 +75,7 @@
   register: logging_options_1
 
 - name: logging_options (idempotency)
-  community.docker.docker_swarm_service:
+  docker_swarm_service:
     name: "{{ service_name }}"
     image: "{{ docker_test_image_alpine }}"
     resolve_image: false
@@ -88,7 +88,7 @@
   register: logging_options_2
 
 - name: logging_options (change)
-  community.docker.docker_swarm_service:
+  docker_swarm_service:
     name: "{{ service_name }}"
     image: "{{ docker_test_image_alpine }}"
     resolve_image: false
@@ -102,7 +102,7 @@
   register: logging_options_3
 
 - name: logging_options (empty)
-  community.docker.docker_swarm_service:
+  docker_swarm_service:
     name: "{{ service_name }}"
     image: "{{ docker_test_image_alpine }}"
     resolve_image: false
@@ -113,7 +113,7 @@
   register: logging_options_4
 
 - name: logging_options (empty idempotency)
-  community.docker.docker_swarm_service:
+  docker_swarm_service:
     name: "{{ service_name }}"
     image: "{{ docker_test_image_alpine }}"
     resolve_image: false
@@ -124,12 +124,12 @@
   register: logging_options_5
 
 - name: cleanup
-  community.docker.docker_swarm_service:
+  docker_swarm_service:
     name: "{{ service_name }}"
     state: absent
   diff: false
 
-- ansible.builtin.assert:
+- assert:
     that:
       - logging_options_1 is changed
       - logging_options_2 is not changed

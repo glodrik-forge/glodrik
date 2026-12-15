@@ -2,7 +2,7 @@
  "collection_info": {
   "namespace": "community",
   "name": "docker",
-  "version": "5.4.2",
+  "version": "4.8.11",
   "authors": [
    "Ansible Docker Working Group"
   ],
@@ -13,7 +13,8 @@
   "description": "Modules and plugins for working with Docker",
   "license": [
    "GPL-3.0-or-later",
-   "Apache-2.0"
+   "Apache-2.0",
+   "MIT"
   ],
   "license_file": null,
   "dependencies": {
@@ -28,7 +29,7 @@
   "name": "FILES.json",
   "ftype": "file",
   "chksum_type": "sha256",
-  "chksum_sha256": "acabee575e1f33c02ea20bd0573d62b4d67ae3d420c1969096443b8a48c763cb",
+  "chksum_sha256": "6bf88b0de5bf84a7af15523d71d7d24a8c5086a71502e830b362801efec9aaed",
   "format": 1
  },
  "format": 1

@@ -1,8 +1,13 @@
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2022, Felix Fontein <felix@fontein.de>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
 
 DOCUMENTATION = r"""
 name: openssl_csr_info
@@ -20,7 +25,7 @@ options:
     type: string
     required: true
 extends_documentation_fragment:
-  - community.crypto._name_encoding
+  - community.crypto.name_encoding
 seealso:
   - module: community.crypto.openssl_csr_info
   - plugin: community.crypto.to_serial
@@ -273,56 +278,52 @@ _value:
       sample: 12345
 """
 
-import typing as t
-from collections.abc import Callable
-
 from ansible.errors import AnsibleFilterError
-from ansible.module_utils.common.text.converters import to_bytes, to_text
-
-from ansible_collections.community.crypto.plugins.module_utils._crypto.basic import (
+from ansible.module_utils.common.text.converters import to_bytes, to_native
+from ansible.module_utils.six import string_types
+from ansible_collections.community.crypto.plugins.module_utils.crypto.basic import (
     OpenSSLObjectError,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.module_backends.csr_info import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.module_backends.csr_info import (
     get_csr_info,
 )
-from ansible_collections.community.crypto.plugins.plugin_utils._filter_module import (
+from ansible_collections.community.crypto.plugins.plugin_utils.filter_module import (
     FilterModuleMock,
 )
 
 
-def openssl_csr_info_filter(
-    data: str | bytes, name_encoding: t.Literal["ignore", "idna", "unicode"] = "ignore"
-) -> dict[str, t.Any]:
+def openssl_csr_info_filter(data, name_encoding="ignore"):
     """Extract information from X.509 PEM certificate."""
-    if not isinstance(data, (str, bytes)):
+    if not isinstance(data, string_types):
         raise AnsibleFilterError(
-            f"The community.crypto.openssl_csr_info input must be a text type, not {type(data)}"
+            "The community.crypto.openssl_csr_info input must be a text type, not %s"
+            % type(data)
         )
-    if not isinstance(name_encoding, (str, bytes)):
+    if not isinstance(name_encoding, string_types):
         raise AnsibleFilterError(
-            f"The name_encoding option must be of a text type, not {type(name_encoding)}"
+            "The name_encoding option must be of a text type, not %s"
+            % type(name_encoding)
         )
-    name_encoding = t.cast(
-        t.Literal["ignore", "idna", "unicode"], to_text(name_encoding)
-    )
+    name_encoding = to_native(name_encoding)
     if name_encoding not in ("ignore", "idna", "unicode"):
         raise AnsibleFilterError(
-            f'The name_encoding option must be one of the values "ignore", "idna", or "unicode", not "{name_encoding}"'
+            'The name_encoding option must be one of the values "ignore", "idna", or "unicode", not "%s"'
+            % name_encoding
         )
 
     module = FilterModuleMock({"name_encoding": name_encoding})
     try:
         return get_csr_info(
-            module=module, content=to_bytes(data), validate_signature=True
+            module, "cryptography", content=to_bytes(data), validate_signature=True
         )
     except OpenSSLObjectError as exc:
-        raise AnsibleFilterError(str(exc)) from exc
+        raise AnsibleFilterError(to_native(exc))
 
 
-class FilterModule:
+class FilterModule(object):
     """Ansible jinja2 filters"""
 
-    def filters(self) -> dict[str, Callable]:
+    def filters(self):
         return {
             "openssl_csr_info": openssl_csr_info_filter,
         }
