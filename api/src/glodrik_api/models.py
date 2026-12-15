@@ -1121,6 +1121,9 @@ class Job(Base):
     scope: Mapped[list] = mapped_column(Json, default=list)
     error: Mapped[str | None] = mapped_column(Text)  # why the job couldn't run, if it couldn't
     event_count: Mapped[int | None] = mapped_column(Integer)  # events the worker sent, set at finish
+    # What its worker does before the job's output starts (pulling the image, reading the project), and since when.
+    step: Mapped[str | None] = mapped_column(String(500))
+    step_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     certificate_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # once per job
     # Certificates for hosts added at run time behind a gateway, one destination each (capped per job).
     runtime_certificates: Mapped[int] = mapped_column(default=0, server_default="0")

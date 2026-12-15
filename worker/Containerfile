@@ -26,7 +26,8 @@ RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 
  && mkdir -p /rootfs/var/lib/glodrik /rootfs/run/user/65532 \
  && chown 65532:65532 /rootfs/var/lib/glodrik /rootfs/run/user/65532 \
  && chmod 700 /rootfs/var/lib/glodrik /rootfs/run/user/65532
-COPY worker/containers.conf worker/storage.conf /rootfs/etc/containers/
+COPY worker/containers.conf /rootfs/etc/containers/
+COPY worker/storage.conf /rootfs/etc/containers/storage.conf.d/50-glodrik.conf
 COPY worker/requirements.txt /tmp/requirements.txt
 RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
       --require-hashes -r /tmp/requirements.txt

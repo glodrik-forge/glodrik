@@ -30,6 +30,7 @@ import { LogViewer } from "@patternfly/react-log-viewer";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import {
   lazy,
+  type ReactNode,
   Suspense,
   useCallback,
   useContext,
@@ -62,6 +63,7 @@ import { CancelJobsModal } from "../components/CancelJobsModal";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { MenuSelect } from "../components/FormCard";
 import { formatBytes, formatDuration, formatSeconds, formatTime } from "../components/format";
+import { JobProgress } from "../components/JobProgress";
 import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { RESULT_LOOK, ResultLabels, split, sum } from "../components/Results";
@@ -234,6 +236,7 @@ export function Output({
   deleted,
   live = true,
   follow,
+  progress,
   onEnd,
 }: {
   jobId: string;
@@ -242,6 +245,8 @@ export function Output({
   deleted: boolean;
   live?: boolean;
   follow: boolean;
+  /** Shown until the output starts. */
+  progress?: ReactNode;
   onEnd: () => void;
 }) {
   const [events, setEvents] = useState<JobEvent[]>([]);
@@ -292,6 +297,7 @@ export function Output({
   return (
     <>
       {error && <Alert variant="warning" isInline title={`Live output stopped: ${error}`} />}
+      {!finished && !query && events.length === 0 && progress}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the text stays readable either way */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above */}
       <div
@@ -1251,6 +1257,7 @@ export function JobPage() {
                 deleted={Boolean(j.output_deleted_at)}
                 live={live || !updating}
                 follow={follow}
+                progress={<JobProgress job={j} live={live} now={now} />}
                 onEnd={() => {
                   if (live) refresh();
                 }}

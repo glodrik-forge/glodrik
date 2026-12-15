@@ -28,6 +28,7 @@ case "$1 $2" in
     [ -e "$STATE/pull-fails" ] && { echo "Error: unauthorized: access denied" >&2; exit 125; }
     touch "$STATE/present" ;;
   "images --format") cat "$STATE/images.json" ;;
+  "create --pull=never") echo c0ffee ;;
   "run --rm") cat "$STATE/inspect.out" ;;
 esac
 """
@@ -45,6 +46,7 @@ def podman(tmp_path, monkeypatch):
     monkeypatch.setenv("GLODRIK_PODMAN", str(fake))
     monkeypatch.setenv("LOG", str(log))
     monkeypatch.setenv("STATE", str(state))
+    monkeypatch.setattr(images, "_prepared", set())
 
     class P:
         def calls(self):
@@ -60,6 +62,7 @@ def podman(tmp_path, monkeypatch):
 
 
 REG = images.Registry("quay.io", "robot", "s3cret-token")
+USERNS = "keep-id:uid=1000,gid=1000"
 
 
 def test_pull_policies(podman, tmp_path):
@@ -85,6 +88,20 @@ def test_a_pull_that_fails(podman, tmp_path):
     with pytest.raises(images.PullError, match="pulling quay.io/x/ee:1 failed: Error: unauthorized"):
         images.ensure("quay.io/x/ee:1", "always", REG, tmp_path)
     assert not (tmp_path / "registry-auth.json").exists()
+
+
+def test_an_image_is_prepared_once(podman, tmp_path):
+    """podman copies the image's files for the job's user mapping before the job's own containers start."""
+    steps: list[str] = []
+    images.own("quay.io/x/broker:1", USERNS, tmp_path, steps.append)
+    assert steps == ["Pulling the image quay.io/x/broker:1", "Preparing the image quay.io/x/broker:1"]
+    calls = podman.calls()
+    assert f"create --pull=never --network none --userns {USERNS} quay.io/x/broker:1 true" in calls
+    assert "rm c0ffee" in calls
+    images.own("quay.io/x/broker:1", USERNS, tmp_path, steps.append)  # there and prepared: nothing to wait for
+    assert len(steps) == 2 and podman.calls().count("create ") == 1
+    images.prepare("quay.io/x/broker:1", "keep-id:uid=65532,gid=65532")  # another mapping is another copy
+    assert podman.calls().count("create ") == 2
 
 
 def test_local_images(podman):
@@ -124,17 +141,17 @@ def test_inspection(podman, tmp_path):
         + "\n",
     )
     found = images.inspect(
-        "quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm", "--network", "none"]
+        "quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm", "--network", "none"], USERNS
     )
     assert found["ansible_core"] == "2.16.14" and found["digest"] == "sha256:abc"
     assert found["collections"] == [{"name": "community.general", "version": "9.0.0"}]
     assert "run --rm --network none quay.io/x/ee:1 sh -c" in podman.calls()
     podman.put("inspect.out", '{"error": "ansible-playbook is not in the image"}\n')
     with pytest.raises(images.InspectError, match="ansible-playbook is not in the image"):
-        images.inspect("quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm"])
+        images.inspect("quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm"], USERNS)
     podman.put("inspect.out", "")
     with pytest.raises(images.InspectError, match="no result"):
-        images.inspect("quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm"])
+        images.inspect("quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm"], USERNS)
 
 
 def test_inspection_script_is_shell():

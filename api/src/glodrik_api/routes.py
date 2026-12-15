@@ -6253,6 +6253,18 @@ def job_certificate(id: uuid.UUID, body: s.CertificateIn, session: SessionDep, r
     )
 
 
+@internal.put("/jobs/{id}/step", status_code=204)
+def job_step(id: uuid.UUID, body: s.StepIn, session: SessionDep):
+    """What a running job's worker does before the job's output starts, for its page."""
+    job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).first()
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "job not found")
+    if job.status != "running":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"job is {job.status}")
+    job.step, job.step_started_at = body.step, datetime.now(UTC)
+    commit(session)
+
+
 @internal.put("/jobs/{id}/scope", status_code=204)
 def job_scope(id: uuid.UUID, body: s.ScopeIn, session: SessionDep):
     """The hosts in a running job's scope, known before its playbook starts: the job list shows how many

@@ -147,7 +147,7 @@ def test_job_runs_export(api, git, client, admin):
     assert rows[0]["trigger"] == "webhook" and rows[0]["hosts"] == ""
 
 
-def test_running_job_reports_its_scope(api, git, client, worker):
+def test_running_job_reports_its_scope_and_step(api, git, client, worker):
     p, t = git["project"], git["template"]
     with client.app.state.sessions() as session:
         j = m.Job(
@@ -169,6 +169,15 @@ def test_running_job_reports_its_scope(api, git, client, worker):
     assert item["hosts"] == {"total": 3, "processed": 0, "ok": 0, "changed": 0, "failed": 0, "unreachable": 0}
     r = client.put(f"/api/internal/jobs/{uuid.uuid4()}/scope", json={"hosts": []}, headers=worker)
     assert r.status_code == 404
+
+    step = {"step": "Pulling the image registry.example.com/ee:1"}
+    assert client.put(f"/api/internal/jobs/{job_id}/step", json=step, headers=worker).status_code == 204
+    job = api.get(f"/jobs/{job_id}")
+    assert job["step"] == step["step"] and job["step_started_at"]
+    r = client.post(f"/api/internal/jobs/{job_id}/finish", json={"status": "successful", "rc": 0}, headers=worker)
+    assert r.status_code == 200, r.text
+    assert (r.json()["step"], r.json()["step_started_at"]) == (None, None)
+    assert client.put(f"/api/internal/jobs/{job_id}/step", json=step, headers=worker).status_code == 409
 
 
 def test_job_runs_by_place(api, git, client):

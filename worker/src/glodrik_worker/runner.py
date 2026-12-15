@@ -305,7 +305,11 @@ def wait_for_broker(broker: str, shared: Path) -> dict:
 
 
 def fetch_commit(
-    spec: JobSpec | InventorySyncSpec, dest: Path, on_copy: Callable[..., None] | None, warnings: list[str]
+    spec: JobSpec | InventorySyncSpec,
+    dest: Path,
+    on_copy: Callable[..., None] | None,
+    warnings: list[str],
+    on_step: images_mod.OnStep | None = None,
 ) -> None:
     """Extracts the job's commit into dest (the content commit if there is one: the synced commit plus
     installed collections and roles). If this worker lacks it, it copies the clone from the sync's worker
@@ -330,6 +334,8 @@ def fetch_commit(
         if not spec.project_source or spec.project_source == projects.own_source():
             raise
         log.info("job %s: copying project %s from %s", spec.job_id, spec.project_id, spec.project_source)
+        if on_step:
+            on_step("Copying the project from the worker that synced it")
         started_copy = datetime.now(UTC)
         try:
             projects.pull(project_id, spec.project_source)
@@ -352,6 +358,7 @@ def run_sync(
     stream=None,
     on_event: Callable[[dict], None] | None = None,
     canceled: Callable[[], bool] | None = None,
+    on_step: images_mod.OnStep | None = None,
 ) -> projects.SyncResult:
     """A project sync: no broker, the management EE with network and the project's clone."""
     root = job_root()
@@ -359,6 +366,7 @@ def run_sync(
     jobdir = root / spec.job_id
     jobdir.mkdir(mode=0o700)
     try:
+        images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
         return projects.run_sync(spec, jobdir, EE_UID, stream=stream, on_event=on_event, canceled=canceled)
     finally:
         subprocess.run([podman(), "rm", "-f", "-t", "5", f"glodrik-job-{spec.job_id}-sync"], capture_output=True)
@@ -374,6 +382,7 @@ def run_library(
     on_event: Callable[[dict], None] | None = None,
     canceled: Callable[[], bool] | None = None,
     threads: int = 1,
+    on_step: images_mod.OnStep | None = None,
 ):
     """The Library's import or sync (library.py): no broker, the management EE; threads versions at once."""
     from . import library
@@ -383,6 +392,7 @@ def run_library(
     jobdir = root / spec.job_id
     jobdir.mkdir(mode=0o700)
     try:
+        images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
         return library.run(
             spec, jobdir, EE_UID, api, stream=stream, on_event=on_event, canceled=canceled, threads=threads
         )
@@ -398,6 +408,7 @@ def run_inventory_sync(
     on_event: Callable[[dict], None] | None = None,
     on_copy: Callable[..., None] | None = None,
     canceled: Callable[[], bool] | None = None,
+    on_step: images_mod.OnStep | None = None,
 ):
     """An inventory source's sync (inventory.py): no broker, the source's EE with network and the
     project's commit. Returns an inventory.InventorySyncResult, with LFS warnings of the extraction."""
@@ -409,13 +420,16 @@ def run_inventory_sync(
     jobdir.mkdir(mode=0o700)
     warnings: list[str] = []
     try:
-        if spec.ee_image:  # Glodrik's management EE is the worker's own, never pulled
-            images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir)
+        if spec.project_id is not None or not spec.ee_image:  # the management EE reads the project's commit too
+            images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
+        if spec.ee_image:
+            images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir, on_step)
+            images_mod.prepare(spec.ee_image, EE_USERNS, on_step)
         result = inventory.run(
             spec,
             jobdir,
             EE_UID,
-            lambda dest: fetch_commit(spec, dest, on_copy, warnings),
+            lambda dest: fetch_commit(spec, dest, on_copy, warnings, on_step),
             stream=stream,
             on_event=on_event,
             canceled=canceled,
@@ -438,10 +452,12 @@ def run(
     canceled: Callable[[], bool] | None = None,
     on_scope: Callable[[list[str]], None] | None = None,
     fetch_upload: Callable[[], bytes] | None = None,
+    on_step: images_mod.OnStep | None = None,
 ) -> JobResult:
     """Run the job. on_event gets each ansible-runner event while the job runs; on_copy(project_id, source,
     status, started, error) hears about a copy of the project made because the commit was missing;
-    on_scope gets the hosts in scope once they're known, before the playbook starts;
+    on_scope gets the hosts in scope once they're known, before the playbook starts; on_step hears what the job
+    does until then (pulling the image, reading the project);
     canceled() says whether the job was canceled meanwhile (the EE is stopped then, status "canceled").
 
     Events, stream output and error messages are masked (mask.py)."""
@@ -456,8 +472,14 @@ def run(
     label = _label()
     warnings: list[str] = []
     try:
-        # 0. The image, as its execution environment's pull policy says (images.py).
-        images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir)
+        # 0. The images: the execution environment's as its pull policy says, and Glodrik's own (images.py).
+        images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir, on_step)
+        images_mod.prepare(spec.ee_image, EE_USERNS, on_step)
+        images_mod.own(broker_image(), BROKER_USERNS, jobdir, on_step)
+        if spec.project_id is not None:
+            images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
+        if on_step:
+            on_step("Reading the project and the inventory")
         # 1. EE directory without credentials (secret survey answers are variables, masked in the output), then the
         # scope from the EE itself.
         fill = None
@@ -467,11 +489,13 @@ def run(
                 if fetch_upload is None:
                     raise upload_mod.UploadError("no way to fetch the working copy")
                 upload_mod.extract(fetch_upload(), dest, sha256)
+                if on_step and requirements_mod.find(dest):
+                    on_step("Installing the collections and roles in the requirements files")
                 requirements_mod.install(spec, dest, canceled, started)
         elif spec.project_dir is None:
 
             def fill(dest: Path) -> None:
-                fetch_commit(spec, dest, on_copy, warnings)
+                fetch_commit(spec, dest, on_copy, warnings, on_step)
 
         render_ee(spec, eedir, fill)
         # What the project's vaulted content decrypts to, masked like the credentials' secrets (vault.py).
@@ -488,6 +512,8 @@ def run(
         if why := gatecheck.down([g for g in gateways_in_use(spec, in_scope) if g.gateway is None]):
             raise GatewayDown(why)
 
+        if on_step:
+            on_step("Starting the playbook")
         # 2. Broker directory with the credentials of hosts in scope, and the
         #    gateway certificate allowing exactly their addresses.
         gw_pub = render_broker(spec, brokerdir, in_scope, prewarm=planned, warnings=warnings)

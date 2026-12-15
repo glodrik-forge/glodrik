@@ -7,6 +7,13 @@
 .glodrik-output-task {
   width: 13rem;
 }
+/* What happens before the output starts (JobProgress.tsx), above it. */
+.glodrik-job-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--sm);
+  padding-block: var(--pf-t--global--spacer--sm);
+}
 /* The output's colours (outputLines.ts paints the lines in ANSI colours; the log viewer makes them classes). */
 .glodrik-output .ansi-green-fg {
   color: var(--glodrik-output-ok);

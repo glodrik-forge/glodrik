@@ -1729,6 +1729,8 @@ class JobOut(Out):
     assigned_worker: str | None
     pending_reason: str | None
     no_worker_since: datetime | None = None  # while no worker can take it; it ends after the dispatcher's limit
+    step: str | None = None  # a running job's, before its output starts: what its worker does
+    step_started_at: datetime | None = None
     cancel_requested_at: datetime | None
     canceled_by: str | None
     warnings: list[str]
@@ -2281,6 +2283,10 @@ class CertificateOut(BaseModel):
 
 class StartIn(In):
     worker: str = Field(min_length=1, max_length=127)
+
+
+class StepIn(In):
+    step: Annotated[str, Field(min_length=1, max_length=500)]
 
 
 class ScopeIn(In):
