@@ -46,6 +46,24 @@
   become: true
   become_user: "{{ glodrik_runtime_user }}"
 
+- name: Install glodrikctl, which shows, starts and stops the containers
+  ansible.builtin.copy:
+    src: usr/bin/glodrikctl
+    dest: /usr/bin/glodrikctl
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Tell glodrikctl the component and the container engine
+  ansible.builtin.template:
+    src: config/glodrikctl.conf.j2
+    dest: "{{ glodrik_runtime_home }}/.config/glodrikctl.conf"
+    owner: "{{ glodrik_runtime_user }}"
+    group: "{{ glodrik_runtime_user }}"
+    mode: "0644"
+  become: true
+  become_user: "{{ glodrik_runtime_user }}"
+
 - name: Set up the container engine for the service account
   ansible.builtin.include_tasks:
     file: "{{ glodrik_runtime_engine }}_account.yml"

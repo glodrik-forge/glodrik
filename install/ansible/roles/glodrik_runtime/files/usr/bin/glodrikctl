@@ -1,0 +1,263 @@
+#!/usr/bin/python3
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Shows, starts and stops the containers the installer set up on this machine (Glodrik or a gateway), with rootless
+Podman (Quadlets) or rootless Docker (Compose), as their service account.
+
+    glodrikctl status    one line per container, network, volume and socket; exit status 3 if one isn't up
+    glodrikctl start
+    glodrikctl stop      Glodrik's worker lets a running job finish, for at most 5 minutes
+    glodrikctl restart
+
+Run it as the service account or as root. The installer writes ~/.config/glodrikctl.conf into the service account's
+home, owned by it: the component and the container engine. Root runs this command again as the account that has it.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pwd
+import subprocess
+import sys
+from pathlib import Path
+from typing import NoReturn
+
+CONFIG = ".config/glodrikctl.conf"
+COMMANDS = ("status", "start", "stop", "restart")
+NOT_UP = 3
+
+
+def fail(message: str) -> NoReturn:
+    print(f"glodrikctl: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def service_account() -> pwd.struct_passwd:
+    """The account this runs as; as root, the one account with a glodrikctl.conf, whose file root doesn't read."""
+    if os.getuid() != 0:
+        return pwd.getpwuid(os.getuid())
+    accounts = [a for a in pwd.getpwall() if a.pw_uid != 0 and Path(a.pw_dir, CONFIG).is_file()]
+    if not accounts:
+        fail(f"no account has ~/{CONFIG}. The installer writes it.")
+    if len(accounts) > 1:
+        names = ", ".join(a.pw_name for a in accounts)
+        fail(f"several accounts have ~/{CONFIG} ({names}): run it as one of them, as in 'sudo -iu NAME glodrikctl'.")
+    return accounts[0]
+
+
+def as_account(account: pwd.struct_passwd) -> None:
+    """Runs this command again as the service account if root started it, and sets what its rootless containers
+    need: the runtime directory, systemd's user bus and Docker's socket."""
+    if os.getuid() == 0:
+        # The account's own PATH and no shell: runuser starts this script's Python with the same arguments.
+        os.execvp(  # noqa: S606
+            "runuser", ["runuser", "-u", account.pw_name, "--", sys.executable, *sys.argv]
+        )
+    runtime = f"/run/user/{account.pw_uid}"
+    if not os.path.isdir(runtime):
+        fail(f"{runtime} doesn't exist: run 'loginctl enable-linger {account.pw_name}' as root.")
+    os.environ.update(
+        HOME=account.pw_dir,
+        XDG_RUNTIME_DIR=runtime,
+        DBUS_SESSION_BUS_ADDRESS=f"unix:path={runtime}/bus",
+        DOCKER_HOST=f"unix://{runtime}/docker.sock",
+    )
+    os.chdir(account.pw_dir)
+
+
+def read_config(home: str) -> dict[str, str]:
+    path = Path(home, CONFIG)
+    try:
+        lines = path.read_text().splitlines()
+    except OSError as e:
+        fail(f"can't read {path}: {e.strerror}. The installer writes it into the service account's home.")
+    config = {}
+    for line in lines:
+        key, sep, value = line.partition("=")
+        if sep and not key.strip().startswith("#"):
+            config[key.strip()] = value.strip()
+    for key in ("component", "engine"):
+        if not config.get(key):
+            fail(f"{path} has no {key}.")
+    return config
+
+
+def run(*argv: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(argv, capture_output=True, text=True)
+
+
+def show(rows: list[tuple[str, str, str]]) -> int:
+    """Prints the rows aligned and returns the exit status: NOT_UP if a container or socket isn't running or a network
+    or volume is missing."""
+    width = max(len(name) for _, name, _ in rows)
+    for kind, name, state in rows:
+        print(f"{kind:<10} {name:<{width}}  {state}")
+    good = ("running", "listening", "present")
+    return 0 if all(state.startswith(good) for _, _, state in rows) else NOT_UP
+
+
+class Podman:
+    """The component's Quadlets and sockets, found by their X-Glodrik-Component line."""
+
+    def __init__(self, home: str, component: str) -> None:
+        marker = f"X-Glodrik-Component={component}"
+        units = sorted(Path(home, ".config/containers/systemd").glob("*.*"))
+        units += sorted(Path(home, ".config/systemd/user").glob("*.socket"))
+        self.containers: list[str] = []
+        self.networks: list[str] = []
+        self.volumes: list[str] = []
+        self.sockets: list[str] = []
+        for path in units:
+            try:
+                text = path.read_text()
+            except OSError:
+                continue
+            if marker not in text.splitlines():
+                continue
+            {
+                ".container": self.containers,
+                ".network": self.networks,
+                ".volume": self.volumes,
+                ".socket": self.sockets,
+            }.get(path.suffix, []).append(path.stem)
+        if not self.containers:
+            fail(f"no containers of {component} in {home}/.config/containers/systemd.")
+
+    def services(self) -> list[str]:
+        return [f"{name}.socket" for name in self.sockets] + [f"{name}.service" for name in self.containers]
+
+    def status(self) -> int:
+        states = {}
+        r = run("systemctl", "--user", "show", "--property=Id,LoadState,ActiveState", *self.services())
+        for block in r.stdout.strip().split("\n\n"):
+            fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+            states[fields.get("Id", "")] = fields
+        health = {}
+        r = run("podman", "ps", "--all", "--format", "json")
+        for container in json.loads(r.stdout or "[]") if r.returncode == 0 else []:
+            for name in container.get("Names", []):
+                status = container.get("Status", "")
+                health[name] = next((h for h in ("unhealthy", "healthy", "starting") if f"({h})" in status), "")
+        networks = set(run("podman", "network", "ls", "--format", "{{.Name}}").stdout.split())
+        volumes = set(run("podman", "volume", "ls", "--format", "{{.Name}}").stdout.split())
+        rows = []
+        for name in self.containers:
+            state = unit_state(states.get(f"{name}.service", {}), "running")
+            if state == "running" and health.get(name):
+                state += f" ({health[name]})"
+            rows.append(("container", name, state))
+        for name in self.sockets:
+            rows.append(("socket", name, unit_state(states.get(f"{name}.socket", {}), "listening")))
+        rows += [("network", n, "present" if n in networks else "missing") for n in self.networks]
+        rows += [("volume", n, "present" if n in volumes else "missing") for n in self.volumes]
+        return show(rows)
+
+    def start(self) -> int:
+        return subprocess.run(["systemctl", "--user", "start", *self.services()]).returncode
+
+    def stop(self) -> int:
+        # One transaction: systemd stops them in the reverse order of their After= lines.
+        return subprocess.run(["systemctl", "--user", "stop", *self.services()]).returncode
+
+
+def unit_state(fields: dict[str, str], active: str) -> str:
+    state = fields.get("ActiveState", "")
+    if state == "active":
+        return active
+    if fields.get("LoadState") == "not-found" or not state:
+        return "missing"
+    return {"inactive": "stopped", "activating": "starting", "deactivating": "stopping"}.get(state, state)
+
+
+class Docker:
+    """The component's Compose project in ~/.config/<component>, with the account's rootless Docker daemon."""
+
+    def __init__(self, home: str, component: str) -> None:
+        self.project = Path(home, ".config", component, "compose.yml")
+        if not self.project.is_file():
+            fail(f"{self.project} doesn't exist.")
+
+    def compose(self, *argv: str, check: bool = False) -> subprocess.CompletedProcess[str]:
+        command = ["docker", "compose", "--progress", "quiet", "--file", str(self.project), *argv]
+        if not check:
+            return run(*command)
+        return subprocess.CompletedProcess(command, subprocess.run(command).returncode, "", "")
+
+    def daemon_running(self) -> bool:
+        return run("systemctl", "--user", "is-active", "--quiet", "docker.service").returncode == 0
+
+    def status(self) -> int:
+        rows = [("engine", "docker", "running" if self.daemon_running() else "stopped")]
+        if rows[0][2] != "running":
+            return show(rows)
+        r = self.compose("config", "--format", "json")
+        if r.returncode != 0:
+            fail(r.stderr.strip() or "docker compose config failed.")
+        config = json.loads(r.stdout)
+        ps = self.compose("ps", "--all", "--format", "json").stdout.strip()
+        # Compose prints a JSON array or, since 2.21, one object per line.
+        found = json.loads(ps) if ps.startswith("[") else [json.loads(line) for line in ps.splitlines() if line]
+        containers = {c.get("Service"): c for c in found}
+        networks = set(run("docker", "network", "ls", "--format", "{{.Name}}").stdout.split())
+        volumes = set(run("docker", "volume", "ls", "--format", "{{.Name}}").stdout.split())
+        for service, settings in config.get("services", {}).items():
+            name = settings.get("container_name", service)
+            c = containers.get(service)
+            if c is None:
+                state = "missing"
+            else:
+                state = {"exited": "stopped", "created": "stopped"}.get(c.get("State", ""), c.get("State", ""))
+                if state == "running" and c.get("Health"):
+                    state += f" ({c['Health']})"
+            rows.append(("container", name, state))
+        for kind, existing in (("network", networks), ("volume", volumes)):
+            for key, settings in config.get(f"{kind}s", {}).items():
+                name = (settings or {}).get("name", key)
+                rows.append((kind, name, "present" if name in existing else "missing"))
+        return show(rows)
+
+    def start(self) -> int:
+        if not self.daemon_running():
+            r = subprocess.run(["systemctl", "--user", "start", "docker.service"])
+            if r.returncode != 0:
+                return r.returncode
+        return self.compose("up", "--detach", "--no-recreate", check=True).returncode
+
+    def stop(self) -> int:
+        if not self.daemon_running():
+            return 0
+        return self.compose("stop", check=True).returncode
+
+
+def main() -> int:
+    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    account = service_account()
+    as_account(account)
+    config = read_config(account.pw_dir)
+    stack: Podman | Docker
+    if config["engine"] == "podman":
+        stack = Podman(account.pw_dir, config["component"])
+    elif config["engine"] == "docker":
+        stack = Docker(account.pw_dir, config["component"])
+    else:
+        fail(f"~/{CONFIG}: unknown engine {config['engine']}.")
+    command = sys.argv[1]
+    if command == "status":
+        return stack.status()
+    if command in ("stop", "restart"):
+        print("Stopping…", flush=True)
+        if config["component"] == "glodrik":
+            print("The worker lets a running job finish, for at most 5 minutes.", flush=True)
+        status = stack.stop()
+        if status != 0 or command == "stop":
+            return status
+    print("Starting…", flush=True)
+    status = stack.start()
+    return status if status != 0 else stack.status()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -205,23 +205,26 @@ registers the gateway in Glodrik, owned by the organization `Default`, so the in
 
 ## :gear: Manage the services
 
-All commands run as the user `glodrik`. After `sudo -iu glodrik`, first run `export XDG_RUNTIME_DIR=/run/user/$(id -u)`.
+`glodrikctl` shows, starts and stops all of Glodrik's containers, with Podman or Docker. Run it as root or as the
+user `glodrik`:
 
-| What | Command with Podman |
+```sh
+sudo glodrikctl status
+sudo glodrikctl stop
+sudo glodrikctl start
+sudo glodrikctl restart
+```
+
+`status` shows one line per container, network, volume and socket. Its exit status is 3 if one of them isn't running
+or is missing. Stopping lets a running job finish, for at most 5 minutes. A stopped Glodrik starts again when the
+machine boots. On a gateway's machine, `glodrikctl` does the same for the gateway.
+
+The logs, as `glodrik`, after `sudo -iu glodrik` and `export XDG_RUNTIME_DIR=/run/user/$(id -u)`:
+
+| Engine | Command |
 |---|---|
-| State | `systemctl --user status 'glodrik-*'` |
-| Logs | `podman logs glodrik-api` (or `-worker`, `-frontend`, `-proxy`, `-postgres`, `-valkey`) |
-| Stop | `systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api glodrik-postgres glodrik-valkey` |
-| Start | `systemctl --user start glodrik-worker glodrik-proxy` |
-
-| What | Command with Docker, in `~/.config/glodrik` |
-|---|---|
-| State | `docker compose ps` |
-| Logs | `docker compose logs api` (or `worker`, `frontend`, `proxy`, `postgres`, `valkey`) |
-| Stop | `docker compose stop` |
-| Start | `docker compose start` |
-
-Stopping the worker lets a running job finish, for at most 5 minutes.
+| Podman | `podman logs glodrik-api` (or `-worker`, `-frontend`, `-proxy`, `-postgres`, `-valkey`) |
+| Docker | `docker logs glodrik-api` (or `-worker`, `-frontend`, `-proxy`, `-postgres`, `-valkey`) |
 
 Settings are on Glodrik's settings page. The playbook writes the files in `~/.config/glodrik` again each time, except
 `ca` and `tls`, so changes to the others are lost.
@@ -354,14 +357,14 @@ To restore on a new machine, with either engine:
 **This deletes all of Glodrik's data.**
 
 ```sh
-systemctl --user stop glodrik-worker glodrik-proxy.socket glodrik-proxy glodrik-frontend glodrik-api glodrik-postgres glodrik-valkey
+glodrikctl stop
 systemctl --user disable glodrik-proxy.socket
 rm ~/.config/containers/systemd/glodrik* ~/.config/systemd/user/glodrik-proxy.socket
 systemctl --user daemon-reload
 podman volume rm glodrik-postgres glodrik-valkey glodrik-library glodrik-worker
 podman network rm glodrik-web glodrik-api glodrik-db glodrik-valkey glodrik-egress
 podman secret rm $(podman secret ls -q --filter name=glodrik-)
-rm -rf ~/.config/glodrik ~/.local/share/glodrik
+rm -rf ~/.config/glodrik ~/.local/share/glodrik ~/.config/glodrikctl.conf
 ```
 
 With Docker:
@@ -369,4 +372,7 @@ With Docker:
 ```sh
 docker compose -f ~/.config/glodrik/compose.yml down -v
 rootlesskit rm -rf ~/.config/glodrik
+rm ~/.config/glodrikctl.conf
 ```
+
+Then, as root: `rm /usr/bin/glodrikctl`.
