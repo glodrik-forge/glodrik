@@ -13,9 +13,9 @@ Installs or updates Glodrik on one machine with rootless Podman or Docker
 | Role information                | Value           |
 |--------------------- |-----------------|
 | Last dev update      | 2026-12-15 |
-| Last release         | 2026-12-14 |
+| Last release         | 2026-12-15 |
 | README update        | 2026-12-15 |
-| Version              | 0.2.0 |
+| Version              | 0.2.1rc1 |
 | Category             | Ansible |
 | Sub category         | Installation |
 | Git Repository       | https://github.com/glodrik-forge/glodrik |

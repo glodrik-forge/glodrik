@@ -520,3 +520,57 @@ releases:
     release_date: '2026-12-13'
   0.2.0rc2:
     release_date: '2026-12-13'
+  0.2.1rc1:
+    changes:
+      bugfixes:
+      - 'Installer: with Podman, the API and the gateway start in seconds after an
+        installation or an update with new images, instead of up to a minute or more.'
+      - 'The first job or sync with a new execution environment image no longer takes
+        minutes to start and times out: the worker prepares the image in seconds.'
+      major_changes:
+      - 'Glodrik and its gateways also run with rootless Docker. Install Docker first,
+        then set ``glodrik_container_engine: docker`` or ``glodrik_gateway_container_engine:
+        docker``.'
+      - 'Installer: Debian 13 and Ubuntu 26.04 LTS are supported, with Podman and
+        with Docker. On both, the playbook installs Docker from their own repositories.'
+      minor_changes:
+      - 'A job''s output shows what happens before it starts: the sync it waits for,
+        with a link to its job, or what the worker does, such as pulling the image.'
+      - 'Installer: ``glodrikctl debug CONTAINER`` opens a shell in a troubleshooting
+        container beside one of Glodrik''s or a gateway''s containers, with its processes,
+        network and files, and tools such as ``ps``, ``ss``, ``curl``, ``psql``, ``strace``
+        and ``tcpdump``. Its image ``glodrik-debug`` is mirrored like the others.'
+      - 'Installer: ``glodrikctl status``, ``start``, ``stop`` and ``restart`` show,
+        start and stop all of Glodrik''s or a gateway''s containers, with Podman or
+        Docker, as root or as the service account.'
+      - 'Installer: ``glodrikctl stop`` and updates keep the HTTPS proxy running,
+        which shows a maintenance page until Glodrik is started again; ``glodrikctl
+        stop --all`` stops the proxy too.'
+      - 'Installer: it runs with ``ansible-core`` 2.16, the version Red Hat Enterprise
+        Linux 10 ships. The bundled collections ``community.crypto`` and ``community.docker``
+        are 2.26 and 4.8 for this.'
+      - 'Installer: nginx''s own errors are pages with an image in browsers and JSON
+        for the API''s clients, also while the frontend is down. The HTTPS proxy runs
+        from the frontend''s image: the ``quay.io/hummingbird/nginx`` image isn''t
+        needed any more.'
+      - 'Installer: the playbook opens Glodrik''s and the gateways'' ports through
+        ufw too, when it is active.'
+      - 'Installer: the rootless Docker daemon''s systemd unit comes from the playbook
+        instead of ``dockerd-rootless-setuptool.sh``.'
+      - The API and the worker can read their secrets from files, such as those a
+        container platform mounts. Add ``_FILE`` to the variable's name, as in ``GLODRIK_DATABASE_URL_FILE``.
+      - 'UI: an unknown address, and an object that doesn''t exist or can''t be loaded
+        (no access, Glodrik not answering), show an error page instead of the overview
+        or a short message; pages for a service that isn''t answering try again every
+        30 seconds.'
+    fragments:
+    - ansible-core-216.yml
+    - debian-ubuntu.yml
+    - debug.yml
+    - docker.yml
+    - error-pages.yml
+    - first-sync.yml
+    - glodrikctl.yml
+    - installer-first-start.yml
+    - secrets-from-files.yml
+    release_date: '2026-12-15'

@@ -1,9 +1,0 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-
-minor_changes:
-  - "Installer: it runs with ``ansible-core`` 2.16, the version Red Hat Enterprise Linux 10 ships. The bundled
-     collections ``community.crypto`` and ``community.docker`` are 2.26 and 4.8 for this."
-
-...

@@ -2,18 +2,51 @@
 
 **Topics**
 
-- <a href="#v0-2-0">v0\.2\.0</a>
-    - <a href="#release-summary">Release Summary</a>
+- <a href="#v0-2-1rc1">v0\.2\.1rc1</a>
     - <a href="#major-changes">Major Changes</a>
     - <a href="#minor-changes">Minor Changes</a>
+    - <a href="#bugfixes">Bugfixes</a>
+- <a href="#v0-2-0">v0\.2\.0</a>
+    - <a href="#release-summary">Release Summary</a>
+    - <a href="#major-changes-1">Major Changes</a>
+    - <a href="#minor-changes-1">Minor Changes</a>
     - <a href="#breaking-changes--porting-guide">Breaking Changes / Porting Guide</a>
     - <a href="#security-fixes">Security Fixes</a>
-    - <a href="#bugfixes">Bugfixes</a>
+    - <a href="#bugfixes-1">Bugfixes</a>
 - <a href="#v0-1-0">v0\.1\.0</a>
     - <a href="#release-summary-1">Release Summary</a>
-    - <a href="#minor-changes-1">Minor Changes</a>
+    - <a href="#minor-changes-2">Minor Changes</a>
     - <a href="#security-fixes-1">Security Fixes</a>
-    - <a href="#bugfixes-1">Bugfixes</a>
+    - <a href="#bugfixes-2">Bugfixes</a>
+
+<a id="v0-2-1rc1"></a>
+## v0\.2\.1rc1
+
+<a id="major-changes"></a>
+### Major Changes
+
+* Glodrik and its gateways also run with rootless Docker\. Install Docker first\, then set <code>glodrik\_container\_engine\: docker</code> or <code>glodrik\_gateway\_container\_engine\: docker</code>\.
+* Installer\: Debian 13 and Ubuntu 26\.04 LTS are supported\, with Podman and with Docker\. On both\, the playbook installs Docker from their own repositories\.
+
+<a id="minor-changes"></a>
+### Minor Changes
+
+* A job\'s output shows what happens before it starts\: the sync it waits for\, with a link to its job\, or what the worker does\, such as pulling the image\.
+* Installer\: <code>glodrikctl debug CONTAINER</code> opens a shell in a troubleshooting container beside one of Glodrik\'s or a gateway\'s containers\, with its processes\, network and files\, and tools such as <code>ps</code>\, <code>ss</code>\, <code>curl</code>\, <code>psql</code>\, <code>strace</code> and <code>tcpdump</code>\. Its image <code>glodrik\-debug</code> is mirrored like the others\.
+* Installer\: <code>glodrikctl status</code>\, <code>start</code>\, <code>stop</code> and <code>restart</code> show\, start and stop all of Glodrik\'s or a gateway\'s containers\, with Podman or Docker\, as root or as the service account\.
+* Installer\: <code>glodrikctl stop</code> and updates keep the HTTPS proxy running\, which shows a maintenance page until Glodrik is started again\; <code>glodrikctl stop \-\-all</code> stops the proxy too\.
+* Installer\: it runs with <code>ansible\-core</code> 2\.16\, the version Red Hat Enterprise Linux 10 ships\. The bundled collections <code>community\.crypto</code> and <code>community\.docker</code> are 2\.26 and 4\.8 for this\.
+* Installer\: nginx\'s own errors are pages with an image in browsers and JSON for the API\'s clients\, also while the frontend is down\. The HTTPS proxy runs from the frontend\'s image\: the <code>quay\.io/hummingbird/nginx</code> image isn\'t needed any more\.
+* Installer\: the playbook opens Glodrik\'s and the gateways\' ports through ufw too\, when it is active\.
+* Installer\: the rootless Docker daemon\'s systemd unit comes from the playbook instead of <code>dockerd\-rootless\-setuptool\.sh</code>\.
+* The API and the worker can read their secrets from files\, such as those a container platform mounts\. Add <code>\_FILE</code> to the variable\'s name\, as in <code>GLODRIK\_DATABASE\_URL\_FILE</code>\.
+* UI\: an unknown address\, and an object that doesn\'t exist or can\'t be loaded \(no access\, Glodrik not answering\)\, show an error page instead of the overview or a short message\; pages for a service that isn\'t answering try again every 30 seconds\.
+
+<a id="bugfixes"></a>
+### Bugfixes
+
+* Installer\: with Podman\, the API and the gateway start in seconds after an installation or an update with new images\, instead of up to a minute or more\.
+* The first job or sync with a new execution environment image no longer takes minutes to start and times out\: the worker prepares the image in seconds\.
 
 <a id="v0-2-0"></a>
 ## v0\.2\.0
@@ -54,7 +87,7 @@ Glodrik 0\.2\.0 brings the Library\, a Galaxy server of your own\, automates Win
 - A launch can change only what its template prompts for\, including the limit and extra variables\. Check the templates that you launch through the API or with a limit or extra variables of your own\. Templates whose schedules set them get these prompts automatically\.
 - A template\'s limit is required\. Templates without one get <code>all</code>\, so they run on the same hosts as before\.
 
-<a id="major-changes"></a>
+<a id="major-changes-1"></a>
 ### Major Changes
 
 * Glodrik automates Windows hosts\, over WinRM \(Ansible\'s <code>psrp</code> and <code>winrm</code> connections\) or SSH\, also behind gateways\. Logins can use Negotiate\, Kerberos\, NTLM\, CredSSP\, Basic or a client certificate over WinRM\, and a key or a password over SSH\. As with SSH\, the execution environment never gets the login\.
@@ -64,7 +97,7 @@ Glodrik 0\.2\.0 brings the Library\, a Galaxy server of your own\, automates Win
 * Standalone roles in the Library\, installed with <code>ansible\-galaxy role install</code> with the roles they depend on\. Editors upload a role\'s tarball with its name and version\, remote sources copy roles from galaxy\.ansible\.com or another Glodrik\; roles have their own list and pages with the README\, argument specs\, dependencies and versions\. The list of roles also shows the roles in collections\, each opening in its collection\'s contents\.
 * The Library\, each organization\'s own Galaxy server for collections\. Namespaces belong to a team or the organization\; editors publish with <code>ansible\-galaxy collection publish</code> or upload in the UI\, and an import job checks each version in the management EE without network and reads its README\, contents and documentation\. <code>ansible\-galaxy</code> installs with a personal API token\; collection pages show the README\, contents with their documentation\, dependencies\, versions\, the import log and the projects that installed them\.
 
-<a id="minor-changes"></a>
+<a id="minor-changes-1"></a>
 ### Minor Changes
 
 * A collection\'s or role\'s page in the Library refreshes itself on all tabs that show its versions\, and shows \"Live updates\" there\.
@@ -116,7 +149,7 @@ Glodrik 0\.2\.0 brings the Library\, a Galaxy server of your own\, automates Win
 * A Galaxy remote source with a credential syncs from the credential\'s server and has no URL of its own\. Before\, it used its own URL\, so whoever could use a Galaxy credential could send its token to another server\. Existing sources with a credential now sync from the credential\'s server\.
 * The worker no longer uses the host\'s podman socket\. It starts the jobs\' containers with its own rootless podman\, inside its container\, so whoever takes over the worker can no longer control the other services\' containers or read the secret key\.
 
-<a id="bugfixes"></a>
+<a id="bugfixes-1"></a>
 ### Bugfixes
 
 * The demo templates failed with \"needs ssh\_private\_key or password\"\, as the demo credential had neither\. It gets a random password now\; run <code>python \-m glodrik\_api demo\-data</code> again to repair demo data loaded before\.
@@ -180,7 +213,7 @@ Glodrik is a self\-hosted automation platform for Ansible\. It syncs your playbo
 
 The installer runs Glodrik with rootless Podman on one Linux host\: web UI\, API\, worker\, PostgreSQL\, Valkey and an HTTPS proxy\, as systemd user services\. Images are on ghcr\.io/glodrik\-forge and are rebuilt every week with the base images\' security updates\. Before upgrading\, back up the database together with the configuration directory\: it holds the key to the stored credentials\. Going back to an older version means restoring that backup\.
 
-<a id="minor-changes-1"></a>
+<a id="minor-changes-2"></a>
 ### Minor Changes
 
 * A job doesn\'t start when a gateway its hosts use can\'t be reached from its worker\; it ends with an error naming the gateway\. Jobs prefer workers that reach their inventory\'s gateways\.
@@ -203,7 +236,7 @@ The installer runs Glodrik with rootless Podman on one Linux host\: web UI\, API
 
 * An inline vaulted value \(<code>\!vault</code>\) directly followed by a key that starts with the letters a to f\, such as <code>db\_user\:</code>\, wasn\'t decrypted for masking\, so a playbook could print it unmasked\; such values also counted as values that don\'t open with the vault credentials\.
 
-<a id="bugfixes-1"></a>
+<a id="bugfixes-2"></a>
 ### Bugfixes
 
 * Jobs whose hosts come from an inventory source and connect through a gateway no longer fail with \"destinations not in the job\'s inventory\" when the certificate is requested\.
