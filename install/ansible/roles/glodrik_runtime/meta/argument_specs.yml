@@ -45,6 +45,10 @@ argument_specs:
         type: "list"
         required: false
         description: "Container images to download"
+      glodrik_runtime_debug_image:
+        type: "str"
+        required: false
+        description: "Troubleshooting image for glodrikctl debug"
       glodrik_runtime_pull:
         type: "bool"
         required: false

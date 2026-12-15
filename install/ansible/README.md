@@ -126,6 +126,7 @@ Mirror these repositories with these tags. `<version>` is Glodrik's version:
 | `ghcr.io/glodrik-forge/glodrik-broker` | `<version>` | Glodrik's worker |
 | `ghcr.io/glodrik-forge/glodrik-management-ee` | `<version>` | Glodrik's worker |
 | `ghcr.io/glodrik-forge/glodrik-gateway` | `<version>` | Gateways |
+| `ghcr.io/glodrik-forge/glodrik-debug` | `<version>` | `glodrikctl debug`, on Glodrik's and the gateways' machines |
 | `quay.io/hummingbird/postgresql` | `19` | Glodrik |
 | `quay.io/hummingbird/valkey` | `9` | Glodrik |
 | `quay.io/hummingbird/nginx` | `1` | Glodrik |
@@ -218,6 +219,15 @@ sudo glodrikctl restart
 `status` shows one line per container, network, volume and socket. Its exit status is 3 if one of them isn't running
 or is missing. Stopping lets a running job finish, for at most 5 minutes. A stopped Glodrik starts again when the
 machine boots. On a gateway's machine, `glodrikctl` does the same for the gateway.
+
+Glodrik's images have no shell or tools. To look into a running container, start a
+[troubleshooting container](../../debug/README.md) beside it, with `ps`, `ss`, `curl`, `psql`, `strace`, `tcpdump` and
+more. The shell starts in the container's files (`/proc/1/root`); `exit` removes it again:
+
+```sh
+sudo glodrikctl debug glodrik-api
+sudo glodrikctl debug glodrik-worker ps -ef
+```
 
 The logs, as `glodrik`, after `sudo -iu glodrik` and `export XDG_RUNTIME_DIR=/run/user/$(id -u)`:
 

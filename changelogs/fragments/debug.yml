@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Installer: ``glodrikctl debug CONTAINER`` opens a shell in a troubleshooting container beside one of Glodrik's or
+     a gateway's containers, with its processes, network and files, and tools such as ``ps``, ``ss``, ``curl``,
+     ``psql``, ``strace`` and ``tcpdump``. Its image ``glodrik-debug`` is mirrored like the others."
+
+...

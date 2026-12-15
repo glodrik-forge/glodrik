@@ -1,0 +1,15 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Opens a shell in the files of the container whose process namespace this one shares (PID 1 is its first process),
+# or runs the given command there.
+target=${GLODRIK_DEBUG_TARGET:-the container}
+if ! cd /proc/1/root 2>/dev/null; then
+  echo "glodrik-debug: can't open the files of $target (/proc/1/root)" >&2
+fi
+if [ $# -gt 0 ]; then
+  exec "$@"
+fi
+echo "Debugging $target: its processes (ps), network (ss, ip) and files (here, /proc/1/root). exit leaves."
+export PS1="[debug $target \W]# "
+exec bash --norc -i

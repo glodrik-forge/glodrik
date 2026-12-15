@@ -109,6 +109,15 @@ Prepares a host for Glodrik's containers and runs them with rootless Podman or D
   
   
 
+  - **glodrik_runtime_debug_image**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: Troubleshooting image for glodrikctl debug
+  
+  
+  
+
   - **glodrik_runtime_pull**
     - **Required**: False
     - **Type**: bool
@@ -315,13 +324,14 @@ Available variables are listed below, along with default values.
 | [glodrik_runtime_compose](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L34)   |  false  | dict   | `{}`  | `None`  |  Compose project (Docker only) |
 | [glodrik_runtime_ports](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L42)   |  false  | list   | `[]`  | `None`  |  TCP ports to open in firewalld |
 | [glodrik_runtime_images](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L46)   |  false  | list   | `[]`  | `None`  |  Container images to download |
-| [glodrik_runtime_pull](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L50)   |  false  | bool   | `True`  | `None`  |  Download container images (false uses images already on the host) |
-| [glodrik_runtime_image_auth_file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L55)   |  false  | str   | ``  | `None`  |  Registry credentials file for image downloads |
-| [glodrik_runtime_networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L60)   |  false  | list   | `[]`  | `None`  |  Container networks (Podman only) |
-| [glodrik_runtime_volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L65)   |  false  | list   | `[]`  | `None`  |  Persistent storage volumes (Podman only) |
-| [glodrik_runtime_volumes_recreate](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L69)   |  false  | bool   | `False`  | `None`  |  Remove changed or unlisted storage volumes (deletes their data) |
-| [glodrik_runtime_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L77)   |  false  | list   | `[]`  | `None`  |  Containers (Podman only) |
-| [glodrik_runtime_units_changed](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L81)   |  false  | bool   | `False`  | `None`  |  Other user units of the component changed and need loading too |
+| [glodrik_runtime_debug_image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L51)   |  false  | str   | ``  | `None`  |  Troubleshooting image for glodrikctl debug |
+| [glodrik_runtime_pull](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L55)   |  false  | bool   | `True`  | `None`  |  Download container images (false uses images already on the host) |
+| [glodrik_runtime_image_auth_file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L60)   |  false  | str   | ``  | `None`  |  Registry credentials file for image downloads |
+| [glodrik_runtime_networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L65)   |  false  | list   | `[]`  | `None`  |  Container networks (Podman only) |
+| [glodrik_runtime_volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L70)   |  false  | list   | `[]`  | `None`  |  Persistent storage volumes (Podman only) |
+| [glodrik_runtime_volumes_recreate](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L74)   |  false  | bool   | `False`  | `None`  |  Remove changed or unlisted storage volumes (deletes their data) |
+| [glodrik_runtime_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L82)   |  false  | list   | `[]`  | `None`  |  Containers (Podman only) |
+| [glodrik_runtime_units_changed](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L86)   |  false  | bool   | `False`  | `None`  |  Other user units of the component changed and need loading too |
 <details>
 <summary><b>🖇️ Full descriptions for vars in defaults/main.yml</b></summary>
 <br>
@@ -343,6 +353,8 @@ Available variables are listed below, along with default values.
 connect; without, everyone may.<br>
 <br>
 <b>glodrik_runtime_images:</b> None
+<br>
+<b>glodrik_runtime_debug_image:</b> One of glodrik_runtime_images.
 <br>
 <b>glodrik_runtime_pull:</b> None
 <br>
@@ -529,6 +541,7 @@ Description of all tasks and used modules.
 | ---- | ------ | --------- |
 | Download the container images | ansible.builtin.include_tasks | False |
 | Compare the container images with those of the last run | ansible.builtin.include_tasks | False |
+| Tell glodrikctl the component, the container engine and the troubleshooting image | ansible.builtin.template | False |
 
 #### File: tasks/images_compare.yml
 
@@ -555,7 +568,6 @@ Description of all tasks and used modules.
 | Keep the services running after sign-out | ansible.builtin.command | False |
 | Create the directories for settings and container definitions | ansible.builtin.file | False |
 | Install glodrikctl, which shows, starts and stops the containers | ansible.builtin.copy | False |
-| Tell glodrikctl the component and the container engine | ansible.builtin.template | False |
 | Set up the container engine for the service account | ansible.builtin.include_tasks | False |
 
 #### File: tasks/networks.yml
