@@ -214,7 +214,10 @@ glodrik_containers:
         - "%h/.config/glodrik/ca:/etc/glodrik/ca:ro,Z"
         - glodrik-library.volume:/var/lib/glodrik/library:U
     service:
-      # The first start with a new image can take minutes: podman copies it for the user mapping.
+      # The first start with a new image has podman copy it for the user mapping, without syncing each file
+      # (glodrik_runtime's storage.conf.d): this syncs them once.
+      ExecStartPost: "-/usr/bin/sync --file-system %h/.local/share/containers/storage"
+      # Where podman doesn't read that drop-in, the copy takes minutes.
       TimeoutStartSec: 900
 
   - name: glodrik-frontend

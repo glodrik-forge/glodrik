@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+bugfixes:
+  - "Installer: with Podman, the API and the gateway start in seconds after an installation or an update with new
+     images, instead of up to a minute or more."
+
+...

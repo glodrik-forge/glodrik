@@ -29,6 +29,7 @@ glodrik_runtime_directories:
   podman:
     - "{{ glodrik_runtime_config_dir }}"
     - "{{ glodrik_runtime_quadlet_dir }}"
+    - "{{ glodrik_runtime_home }}/.config/containers/storage.conf.d"
   docker:
     - "{{ glodrik_runtime_config_dir }}"
     - "{{ glodrik_runtime_home }}/.config/docker"
