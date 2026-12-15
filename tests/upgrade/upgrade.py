@@ -374,6 +374,9 @@ def main() -> None:
     steps = {"install-old": install_old, "prepare": prepare, "install-new": install_new, "check": check, "logs": logs}
     if len(sys.argv) != 3 or sys.argv[1] not in steps:
         raise SystemExit(__doc__)
+    # GitHub's runners set XDG_CONFIG_HOME to the runner's home; sudo passes it on and
+    # the service account's podman fails on files it may not read.
+    os.environ.pop("XDG_CONFIG_HOME", None)
     work = Path(sys.argv[2]).resolve()
     work.mkdir(parents=True, exist_ok=True)
     steps[sys.argv[1]](work)
