@@ -150,7 +150,7 @@ jobs:
         run: PATH=$PWD/tests/.venv/bin:$PATH tests/.venv/bin/python tests/upgrade/upgrade.py install-new ~/upgrade
       - name: Check the data, a sync and a job
         run: tests/.venv/bin/python tests/upgrade/upgrade.py check ~/upgrade
-      - name: The containers' logs and the journal
+      - name: The containers' logs
         if: failure()
         run: tests/.venv/bin/python tests/upgrade/upgrade.py logs ~/upgrade
 

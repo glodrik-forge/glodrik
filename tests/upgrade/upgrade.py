@@ -366,12 +366,6 @@ def logs(work: Path) -> None:
         print(f"::group::{name}", flush=True)
         as_account(["podman", "logs", "--tail", "300", name], check=False)
         print("::endgroup::", flush=True)
-    # Services that died leave no container behind (--rm): the account's journal says why.
-    print("::group::systemd units and journal of the account", flush=True)
-    as_account(["systemctl", "--user", "list-units", "--all", "--no-pager", "glodrik*"], check=False)
-    uid = str(pwd.getpwnam(ACCOUNT).pw_uid)
-    run(["sudo", "journalctl", f"_UID={uid}", "--no-pager", "--lines", "400"], check=False)
-    print("::endgroup::", flush=True)
     shown = {k: v for k, v in state(work).items() if not k.endswith("password")}
     print(f"::group::state.json\n{json.dumps(shown, indent=2)}\n::endgroup::", flush=True)
 

@@ -10,7 +10,7 @@ changes to the components, the installer and this test.
 | `prepare` | Starts the system tests' git server (`../system/gitserver`) and makes a user, a team, a git credential, an application credential, a project, an inventory with a host and a group, and a template; syncs the project and runs a job |
 | `install-new` | Loads the images `.github/scripts/images.sh` built into the service account's podman and runs `install/ansible` with `glodrik_pull=false`, with the same inventory; then loads the broker and the management EE into the worker |
 | `check` | Signs in as the admin and the user, finds every object and the jobs from before with all their output, then syncs the project and runs the job again |
-| `logs` | Shows the containers and their logs, the account's systemd units and journal, after a failure |
+| `logs` | Shows the containers and their logs, after a failure |
 
 The sync and the job only succeed if the credentials' secrets still decrypt, the job only if the inventory's
 variables and the application credential's value are the ones from before.
