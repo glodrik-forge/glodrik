@@ -72,6 +72,7 @@ def finish(
     if status == "canceled":
         job.cancel_requested_at = job.cancel_requested_at or datetime.now(UTC)
     job.scope, job.event_count = scope or [], event_count
+    job.step = job.step_started_at = None
     # A Library sync's versions came while it ran (library_jobs.file_synced), with their warnings: those stay.
     if job.kind == "library_sync":
         job.warnings = list(dict.fromkeys([*(job.warnings or []), *(warnings or [])]))[:50]

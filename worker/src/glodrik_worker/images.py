@@ -4,6 +4,9 @@
 pull policy says, with the registry login of their registry credential, listing those it has (for the
 heartbeat), and inspecting one (scripts/ee_inspect.sh: versions, collections, tools).
 
+A job's container maps its user to the worker's, and podman copies an image's files for such a mapping the first
+time. prepare() has it do that before the job's own containers start.
+
 The registry login reaches podman only, as an auth file in the job's (or inspection's) own directory, mode 0600,
 removed after the pull: never the EE, never the worker's own podman configuration.
 """
@@ -14,6 +17,7 @@ import base64
 import json
 import os
 import subprocess
+from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
 
@@ -38,6 +42,10 @@ class InspectError(Exception):
     pass
 
 
+# Told what a job does before its output starts, for its page.
+OnStep = Callable[[str], None]
+
+
 def present(image: str) -> bool:
     return subprocess.run([podman(), "image", "exists", image], capture_output=True).returncode == 0
 
@@ -56,7 +64,7 @@ def _authfile(registry: Registry, workdir: Path) -> Path:
     return path
 
 
-def ensure(image: str, pull: str, registry: Registry | None, workdir: Path) -> bool:
+def ensure(image: str, pull: str, registry: Registry | None, workdir: Path, on_step: OnStep | None = None) -> bool:
     """The image on this worker as its pull policy says; True if it was pulled. PullError says why not."""
     if pull not in PULL_POLICIES:
         raise PullError(f"unknown pull policy {pull!r}")
@@ -69,6 +77,8 @@ def ensure(image: str, pull: str, registry: Registry | None, workdir: Path) -> b
         return False
     if pull == "missing" and present(image):
         return False
+    if on_step:
+        on_step(f"Pulling the image {image}")
     auth = _authfile(registry, workdir) if registry is not None else None
     try:
         r = subprocess.run(
@@ -89,6 +99,46 @@ def ensure(image: str, pull: str, registry: Registry | None, workdir: Path) -> b
         raise PullError(f"pulling {image} failed: {why}")
     telemetry.IMAGE_PULLS.add(1, {"result": "pulled"})
     return True
+
+
+# The images (by ID) podman has a copy of for a user mapping, as far as this process knows.
+_prepared: set[tuple[str, str]] = set()
+
+
+def prepare(image: str, userns: str, on_step: OnStep | None = None) -> None:
+    """Has podman copy the image's files for the user mapping (podman run's --userns), if it hasn't yet, and syncs
+    them to the disk: the copy itself doesn't (storage.conf), and a power cut would leave an image with empty
+    files. A failure is left to the container that needs the image, which says why."""
+    r = subprocess.run([podman(), "image", "inspect", "--format", "{{.Id}}", image], capture_output=True, text=True)
+    key = (r.stdout.strip(), userns)
+    if r.returncode != 0 or key in _prepared:
+        return
+    if on_step:
+        on_step(f"Preparing the image {image}")
+    try:
+        r = subprocess.run(
+            [podman(), "create", "--pull=never", "--network", "none", "--userns", userns, image, "true"],
+            capture_output=True,
+            text=True,
+            timeout=pull_timeout(),
+        )
+        if r.returncode != 0:
+            return
+        subprocess.run([podman(), "rm", r.stdout.strip()], capture_output=True)
+        store = subprocess.run(
+            [podman(), "info", "--format", "{{.Store.GraphRoot}}"], capture_output=True, text=True
+        ).stdout.strip()
+        if store:
+            subprocess.run(["sync", "--file-system", store], capture_output=True)
+    except OSError, subprocess.SubprocessError:
+        return
+    _prepared.add(key)
+
+
+def own(image: str, userns: str, workdir: Path, on_step: OnStep | None = None) -> None:
+    """One of Glodrik's own images (containers.OWN_IMAGE_PULL), pulled if it's missing, and prepared."""
+    ensure(image, "missing", None, workdir, on_step)
+    prepare(image, userns, on_step)
 
 
 def local_images(limit: int = 1000) -> list[dict]:
@@ -125,10 +175,11 @@ def parse_inspection(stdout: str) -> dict:
     return found
 
 
-def inspect(image: str, pull: str, registry: Registry | None, workdir: Path, run: list[str]) -> dict:
-    """Pulls the image as for a job, then runs the inspection in it. run: podman run's options (user namespace,
-    no network) before the image."""
+def inspect(image: str, pull: str, registry: Registry | None, workdir: Path, run: list[str], userns: str) -> dict:
+    """Pulls the image as for a job, then runs the inspection in it. run: podman run's options (user namespace
+    userns, no network) before the image."""
     ensure(image, pull, registry, workdir)
+    prepare(image, userns)
     try:
         r = subprocess.run(
             [*run, image, "sh", "-c", INSPECT.read_text()], capture_output=True, text=True, timeout=INSPECT_TIMEOUT

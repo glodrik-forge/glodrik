@@ -744,6 +744,9 @@ export interface Job {
   pending_reason: string | null;
   /** Since when no worker could take it; it ends with an error after the dispatcher's limit (an hour by default). */
   no_worker_since?: string | null;
+  /** What a running job's worker does before the job's output starts, and since when. */
+  step?: string | null;
+  step_started_at?: string | null;
   /** A running job's cancel was requested; its worker stops it. */
   cancel_requested_at: string | null;
   /** Who canceled the job (also before it ran). */

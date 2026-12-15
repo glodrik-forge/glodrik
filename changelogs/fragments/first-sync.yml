@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "A job's output shows what happens before it starts: the sync it waits for, with a link to its job, or what the
+     worker does, such as pulling the image."
+
+bugfixes:
+  - "The first job or sync with a new execution environment image no longer takes minutes to start and times out: the
+     worker prepares the image in seconds."
+
+...

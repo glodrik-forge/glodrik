@@ -171,6 +171,9 @@ class Api:
         # An inventory sync's result may be large, and the API applies it before answering.
         self._call("POST", f"/jobs/{job_id}/finish", fields, timeout=300)
 
+    def step(self, job_id: str, step: str) -> None:
+        self._call("PUT", f"/jobs/{job_id}/step", {"step": step[:500]})
+
     def scope(self, job_id: str, hosts: list[str]) -> None:
         self._call("PUT", f"/jobs/{job_id}/scope", {"hosts": hosts})
 
@@ -496,6 +499,12 @@ class Worker:
             self.v.xadd(self.events, {"job_id": job_id, "event": json.dumps(ev)}, maxlen=1_000_000, approximate=True)
             sent += 1
 
+        def on_step(step: str) -> None:  # what the job does before its output starts
+            try:
+                self.api.step(job_id, masker.text(step))
+            except (ApiError, OSError) as e:
+                log.warning("job %s: couldn't report its step: %s", job_id, e)
+
         cancel_key = f"{self.prefix}:cancel:{job_id}"
 
         def canceled() -> bool:  # set by the API (queue.request_cancel)
@@ -517,7 +526,12 @@ class Worker:
             )
             if isinstance(spec, LibraryImportSpec | LibrarySyncSpec):
                 done = runner.run_library(
-                    spec, self.api, on_event=on_event, canceled=canceled, threads=self.library.threads
+                    spec,
+                    self.api,
+                    on_event=on_event,
+                    canceled=canceled,
+                    threads=self.library.threads,
+                    on_step=on_step,
                 )
                 status = outcome["status"] = STATUS.get(done.status, "error")
                 self.api.finish(
@@ -536,7 +550,7 @@ class Worker:
                     log.info("job %s: %s %s", job_id, outcome["kind"], status)
                 return
             if isinstance(spec, SyncSpec):
-                synced = runner.run_sync(spec, on_event=on_event, canceled=canceled)
+                synced = runner.run_sync(spec, on_event=on_event, canceled=canceled, on_step=on_step)
                 status = outcome["status"] = STATUS.get(synced.status, "error")
                 self.api.finish(
                     job_id,
@@ -556,7 +570,9 @@ class Worker:
                 log.info("job %s: sync %s (%s, %d playbooks)", job_id, status, synced.revision, len(synced.playbooks))
                 return
             if isinstance(spec, InventorySyncSpec):
-                synced = runner.run_inventory_sync(spec, on_event=on_event, on_copy=self.report_copy, canceled=canceled)
+                synced = runner.run_inventory_sync(
+                    spec, on_event=on_event, on_copy=self.report_copy, canceled=canceled, on_step=on_step
+                )
                 status = outcome["status"] = STATUS.get(synced.status, "error")
                 self.api.finish(
                     job_id,
@@ -586,6 +602,7 @@ class Worker:
                 canceled=canceled,
                 on_scope=on_scope,
                 fetch_upload=lambda: self.api.upload(job_id),
+                on_step=on_step,
             )
             status = outcome["status"] = STATUS.get(result.status, "error")
             self.api.finish(
@@ -794,6 +811,7 @@ class Inspector(threading.Thread):
                     "--security-opt",
                     runner._label(),
                 ],
+                runner.EE_USERNS,
             )
             api.inspection(ee_id, "ok", inspection=found)
             log.info(
