@@ -41,6 +41,8 @@ import { gitRoleWhere, gitVersionsText, remoteSourceState, syncResultText } from
 import { useOwners } from "../owners";
 import { DeleteRemoteSourceModal, RemoteSyncTime, syncing, syncNow } from "./RemoteSources";
 import "./project-detail.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 const none = (text = "–") => <span className="glodrik-muted">{text}</span>;
 
@@ -117,6 +119,8 @@ export function RemoteSourcePage() {
       ].filter(Boolean)
     : [];
 
+  const failed = failedLoad(loaded);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

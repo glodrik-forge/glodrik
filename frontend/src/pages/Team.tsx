@@ -44,6 +44,8 @@ import { useOrg } from "../org";
 import { countTiles, roleOf } from "../organization";
 import { DeleteTeamModal } from "./Organization";
 import "./project-detail.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 const TABS = ["details", "notifications", "permissions"] as const;
 type TabKey = (typeof TABS)[number];
@@ -91,6 +93,8 @@ export function TeamPage() {
         }
       : undefined;
 
+  const failed = failedLoad(team);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

@@ -52,6 +52,8 @@ import { environmentLabel } from "../environments";
 import { KIND_ICONS } from "../kindIcons";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 /** What the plugin options are and the ones used most. */
 const OPTIONS_HELP: Partial<Record<SourceKind, string>> = {
@@ -75,6 +77,8 @@ export function SourceFormPage() {
         : Promise.resolve(undefined),
     [inv, id],
   );
+  const failed = failedLoad(inventory, source);
+  if (failed) return <ErrorPage {...failed} />;
   if (!inventory.data || (id && !source.data)) {
     const error = inventory.error ?? source.error;
     return (

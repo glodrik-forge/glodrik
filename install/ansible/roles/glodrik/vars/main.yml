@@ -5,12 +5,16 @@
 
 # title: Glodrik service shutdown order
 # required: false
+# description: Without the proxy, which shows the maintenance page meanwhile.
 glodrik_app_services:
   - glodrik-worker
-  - glodrik-proxy.socket
-  - glodrik-proxy
   - glodrik-frontend
   - glodrik-api
+
+# title: File that makes the proxy show the maintenance page
+# required: false
+# description: Also glodrikctl's, in the runtime directory, which is cleared at boot.
+glodrik_maintenance_flag: /run/user/{{ glodrik_uid }}/glodrik/maintenance
 
 # title: Host name of glodrik_url
 # required: false
@@ -67,7 +71,6 @@ glodrik_docker_secret_users:
 # required: false
 glodrik_compose_app_services:
   - worker
-  - proxy
   - frontend
   - api
 

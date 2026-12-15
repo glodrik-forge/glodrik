@@ -56,6 +56,8 @@ import { useOrg } from "../org";
 import { SECRET } from "../survey";
 import "./project-form.css";
 import { useBreadcrumb } from "../breadcrumb";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 const FREQUENCIES: { value: Frequency; label: string; unit?: [string, string] }[] = [
   { value: "once", label: "Once" },
@@ -135,6 +137,8 @@ export function ScheduleFormPage() {
     (s) => (id ? api.get<Schedule>(`/schedules/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(schedule);
+  if (failed) return <ErrorPage {...failed} />;
   if (id && !schedule.data) {
     return (
       <PageSection>

@@ -18,7 +18,7 @@
       become: true
       become_user: "{{ glodrik_runtime_user }}"
 
-- name: Tell glodrikctl the component, the container engine and the troubleshooting image
+- name: Tell glodrikctl the component, the container engine, the troubleshooting image and the proxy
   ansible.builtin.template:
     src: config/glodrikctl.conf.j2
     dest: "{{ glodrik_runtime_home }}/.config/glodrikctl.conf"

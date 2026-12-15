@@ -50,6 +50,11 @@
   ansible.builtin.include_tasks:
     file: "{{ glodrik_container_engine }}_start.yml"
 
+- name: End the maintenance page
+  ansible.builtin.file:
+    path: "{{ glodrik_maintenance_flag }}"
+    state: absent
+
 - name: Wait for Glodrik to respond over HTTPS
   ansible.builtin.uri:
     url: https://127.0.0.1:{{ glodrik_port }}/api/health

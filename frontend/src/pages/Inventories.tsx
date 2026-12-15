@@ -37,10 +37,12 @@ import { DeleteInventoryModal } from "./InventoryList";
 import { SourcesTab } from "./InventorySources";
 import { GroupsTab, HostsTab, VariablesTab } from "./InventoryTabs";
 import "./project-detail.css";
+import { ErrorPage } from "../components/ErrorPage";
 import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { SyncStatus } from "../components/ProjectStatus";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
+import { failedLoad } from "../errorPages";
 import { INVENTORY_STATE_LABELS, inventorySyncState } from "../sources";
 import { DetailsActivity } from "./DetailsActivity";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
@@ -104,6 +106,8 @@ export function InventoryPage() {
   useBreadcrumb([{ label: inv?.name ?? "…" }]);
   const auditLink = useAuditLink(inv);
   const error = inventory.error ?? hosts.error ?? groups.error;
+  const failed = failedLoad(inventory);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

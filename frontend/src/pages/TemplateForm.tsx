@@ -68,6 +68,8 @@ import { placeUrl } from "./Template";
 import { type DraftEditorContext, type SurveyDraft, templateSurveySource } from "./TemplateSurvey";
 import "./project-form.css";
 import { useBreadcrumb } from "../breadcrumb";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 /** A job may run a week at most (the API's limit). */
 const MAX_TIMEOUT = 604800;
@@ -96,6 +98,8 @@ export function TemplateFormPage() {
         : Promise.resolve([]),
     [organizationId],
   );
+  const failed = failedLoad(template);
+  if (failed) return <ErrorPage {...failed} />;
   // The teams first: they name the organization whose folders, projects and inventories the form offers.
   if ((id && !template.data) || !folders.data || (!owners.teams.length && !owners.error)) {
     const error = template.error ?? folders.error ?? owners.error;

@@ -33,6 +33,8 @@ import { useLoad } from "../components/useLoad";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 import { useBreadcrumb } from "../breadcrumb";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 /** Create a git project or edit one: a page of its own (/projects/new, /projects/:id/edit). */
 export function ProjectFormPage() {
@@ -42,6 +44,8 @@ export function ProjectFormPage() {
     (s) => (id ? api.get<Project>(`/projects/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(project);
+  if (failed) return <ErrorPage {...failed} />;
   if (id && !project.data) {
     return (
       <PageSection>

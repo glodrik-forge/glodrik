@@ -82,7 +82,9 @@ import { SECRET } from "../survey";
 import { pathLabel } from "../tree";
 import "./project-detail.css";
 import "./job.css";
+import { ErrorPage } from "../components/ErrorPage";
 import { useSort } from "../components/useSort";
+import { failedLoad } from "../errorPages";
 
 // The chart library is large; only this page needs it, so it loads separately.
 const ResultsChart = lazy(() => import("../components/ResultsChart"));
@@ -899,6 +901,8 @@ export function JobPage() {
     </Row>
   );
 
+  const failed = failedLoad(job);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

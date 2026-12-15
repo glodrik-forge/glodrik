@@ -90,6 +90,8 @@ import { FilledBy } from "./Namespaces";
 import { TILE_ICONS } from "./ProjectContentCard";
 import "./project-detail.css";
 import "./library.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 const TABS = [
   "details",
@@ -186,6 +188,8 @@ export function CollectionPage() {
     }
   }
 
+  const failed = failedLoad(loaded);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

@@ -39,6 +39,8 @@ import { useOwners } from "../owners";
 import { CollectionsTable } from "./Collections";
 import { DeleteNamespaceModal, FilledBy } from "./Namespaces";
 import "./project-detail.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 const TABS = ["collections", "roles", "permissions", "notifications"] as const;
 type TabKey = (typeof TABS)[number];
@@ -83,6 +85,8 @@ export function NamespacePage() {
     ns && can(ns, "edit") ? () => navigate(`/library/namespaces/${ns.id}/edit`) : undefined;
   const count = (collections.data?.length ?? 0) + (roles.data?.length ?? 0);
 
+  const failed = failedLoad(loaded);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

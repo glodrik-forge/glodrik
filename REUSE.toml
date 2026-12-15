@@ -16,6 +16,7 @@ path = [
   "api/migrations/script.py.mako",
   "api/tests/survey_cases.json",
   "frontend/biome.jsonc",
+  "frontend/src/errors.json",
   "frontend/index.html",
   "frontend/package.json",
   "frontend/package-lock.json",

@@ -6,15 +6,18 @@ Podman (Quadlets) or rootless Docker (Compose), as their service account.
 
     glodrikctl status    one line per container, network, volume and socket; exit status 3 if one isn't up
     glodrikctl start
-    glodrikctl stop      Glodrik's worker lets a running job finish, for at most 5 minutes
+    glodrikctl stop      Glodrik's worker lets a running job finish, for at most 5 minutes; Glodrik's proxy stays
+                         up and shows the maintenance page until the next start
+    glodrikctl stop --all
+                         the proxy too
     glodrikctl restart
     glodrikctl debug CONTAINER [COMMAND...]
                          a shell (or the command) in a troubleshooting container beside CONTAINER: its processes,
                          network and files (/proc/1/root, where the shell starts)
 
 Run it as the service account or as root. The installer writes ~/.config/glodrikctl.conf into the service account's
-home, owned by it: the component, the container engine and the troubleshooting image. Root runs this command again as
-the account that has it.
+home, owned by it: the component, the container engine, the troubleshooting image and the proxy that shows the
+maintenance page. Root runs this command again as the account that has it.
 """
 
 from __future__ import annotations
@@ -30,6 +33,8 @@ from typing import NoReturn
 CONFIG = ".config/glodrikctl.conf"
 COMMANDS = ("status", "start", "stop", "restart", "debug")
 NOT_UP = 3
+# The proxy shows the maintenance page while this file exists (a mount of the runtime directory, cleared at boot).
+MAINTENANCE = "glodrik/maintenance"
 
 
 def fail(message: str) -> NoReturn:
@@ -97,7 +102,7 @@ def show(rows: list[tuple[str, str, str]]) -> int:
     width = max(len(name) for _, name, _ in rows)
     for kind, name, state in rows:
         print(f"{kind:<10} {name:<{width}}  {state}")
-    good = ("running", "listening", "present")
+    good = ("running", "listening", "present", "off")
     return 0 if all(state.startswith(good) for _, _, state in rows) else NOT_UP
 
 
@@ -133,10 +138,12 @@ class Podman:
     def names(self) -> list[str]:
         return self.containers
 
-    def services(self) -> list[str]:
-        return [f"{name}.socket" for name in self.sockets] + [f"{name}.service" for name in self.containers]
+    def services(self, keep: str = "") -> list[str]:
+        """The units, without those of keep (a container and its socket)."""
+        sockets = [f"{name}.socket" for name in self.sockets if name != keep]
+        return sockets + [f"{name}.service" for name in self.containers if name != keep]
 
-    def status(self) -> int:
+    def status(self, extra: list[tuple[str, str, str]]) -> int:
         states = {}
         r = run("systemctl", "--user", "show", "--property=Id,LoadState,ActiveState", *self.services())
         for block in r.stdout.strip().split("\n\n"):
@@ -160,14 +167,14 @@ class Podman:
             rows.append(("socket", name, unit_state(states.get(f"{name}.socket", {}), "listening")))
         rows += [("network", n, "present" if n in networks else "missing") for n in self.networks]
         rows += [("volume", n, "present" if n in volumes else "missing") for n in self.volumes]
-        return show(rows)
+        return show(rows + extra)
 
     def start(self) -> int:
         return subprocess.run(["systemctl", "--user", "start", *self.services()]).returncode
 
-    def stop(self) -> int:
+    def stop(self, keep: str = "") -> int:
         # One transaction: systemd stops them in the reverse order of their After= lines.
-        return subprocess.run(["systemctl", "--user", "stop", *self.services()]).returncode
+        return subprocess.run(["systemctl", "--user", "stop", *self.services(keep)]).returncode
 
 
 def unit_state(fields: dict[str, str], active: str) -> str:
@@ -195,20 +202,24 @@ class Docker:
 
     engine = "docker"
 
-    def names(self) -> list[str]:
+    def services(self) -> dict[str, str]:
+        """The container's name of each service."""
         r = self.compose("config", "--format", "json")
         if r.returncode != 0:
             fail(r.stderr.strip() or "docker compose config failed.")
         services = json.loads(r.stdout).get("services", {})
-        return [settings.get("container_name", name) for name, settings in services.items()]
+        return {name: settings.get("container_name", name) for name, settings in services.items()}
+
+    def names(self) -> list[str]:
+        return list(self.services().values())
 
     def daemon_running(self) -> bool:
         return run("systemctl", "--user", "is-active", "--quiet", "docker.service").returncode == 0
 
-    def status(self) -> int:
+    def status(self, extra: list[tuple[str, str, str]]) -> int:
         rows = [("engine", "docker", "running" if self.daemon_running() else "stopped")]
         if rows[0][2] != "running":
-            return show(rows)
+            return show(rows + extra)
         r = self.compose("config", "--format", "json")
         if r.returncode != 0:
             fail(r.stderr.strip() or "docker compose config failed.")
@@ -233,7 +244,7 @@ class Docker:
             for key, settings in config.get(f"{kind}s", {}).items():
                 name = (settings or {}).get("name", key)
                 rows.append((kind, name, "present" if name in existing else "missing"))
-        return show(rows)
+        return show(rows + extra)
 
     def start(self) -> int:
         if not self.daemon_running():
@@ -242,10 +253,11 @@ class Docker:
                 return r.returncode
         return self.compose("up", "--detach", "--no-recreate", check=True).returncode
 
-    def stop(self) -> int:
+    def stop(self, keep: str = "") -> int:
         if not self.daemon_running():
             return 0
-        return self.compose("stop", check=True).returncode
+        services = [] if not keep else [s for s, name in self.services().items() if name != keep]
+        return self.compose("stop", *services, check=True).returncode
 
 
 def debug(stack: Podman | Docker, image: str, name: str, command: list[str]) -> int:
@@ -270,7 +282,8 @@ def debug(stack: Podman | Docker, image: str, name: str, command: list[str]) -> 
 
 def main() -> int:
     debugging = len(sys.argv) >= 3 and sys.argv[1] == "debug"
-    if not debugging and (len(sys.argv) != 2 or sys.argv[1] not in COMMANDS[:-1]):
+    everything = sys.argv[1:] == ["stop", "--all"]
+    if not debugging and not everything and (len(sys.argv) != 2 or sys.argv[1] not in COMMANDS[:-1]):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     account = service_account()
@@ -288,18 +301,33 @@ def main() -> int:
         if not config.get("debug_image"):
             fail(f"~/{CONFIG} has no debug_image: run the installer again.")
         return debug(stack, config["debug_image"], sys.argv[2], sys.argv[3:])
+    proxy = "" if everything else config.get("proxy", "")
+    flag = Path(os.environ["XDG_RUNTIME_DIR"], MAINTENANCE)
+
+    def show_status() -> int:
+        page = [("page", "maintenance", "shown" if flag.exists() else "off")] if config.get("proxy") else []
+        return stack.status(page)
+
     if command == "status":
-        return stack.status()
+        return show_status()
     if command in ("stop", "restart"):
-        print("Stopping…", flush=True)
+        if proxy:
+            flag.parent.mkdir(exist_ok=True)
+            flag.touch()
+            print(f"Stopping all but {proxy}, which shows the maintenance page…", flush=True)
+        else:
+            print("Stopping…", flush=True)
         if config["component"] == "glodrik":
             print("The worker lets a running job finish, for at most 5 minutes.", flush=True)
-        status = stack.stop()
+        status = stack.stop(proxy)
         if status != 0 or command == "stop":
             return status
     print("Starting…", flush=True)
     status = stack.start()
-    return status if status != 0 else stack.status()
+    if status != 0:
+        return status
+    flag.unlink(missing_ok=True)
+    return show_status()
 
 
 if __name__ == "__main__":

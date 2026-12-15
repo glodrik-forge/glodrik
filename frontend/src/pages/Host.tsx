@@ -32,11 +32,13 @@ import { GatewayLink } from "../components/GatewayLink";
 import "./project-detail.css";
 import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
+import { ErrorPage } from "../components/ErrorPage";
 import { formatAgo, formatTime } from "../components/format";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { useLoad } from "../components/useLoad";
 import { type Entry, outcomeOf } from "../entryRuns";
+import { failedLoad } from "../errorPages";
 import { hostGroups } from "../groups";
 import { EntryActivity, EntryJobsTab, EntryStatsTab, groupPage } from "./EntryTabs";
 import { HostGroupsTab, HostVariablesTab } from "./HostTabs";
@@ -124,6 +126,8 @@ export function HostPage() {
     h && can(inventory.data, "edit")
       ? () => navigate(`/inventories/${inv}/hosts/${h.id}/edit`)
       : undefined;
+  const failed = failedLoad(inventory, host);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

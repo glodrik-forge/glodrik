@@ -44,6 +44,8 @@ import {
 } from "../library";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 export function RemoteSourceFormPage() {
   const { id } = useParams();
@@ -52,6 +54,8 @@ export function RemoteSourceFormPage() {
     (s) => (id ? api.get<RemoteSource>(`/remote-sources/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(src);
+  if (failed) return <ErrorPage {...failed} />;
   if (id && !src.data) {
     return (
       <PageSection>

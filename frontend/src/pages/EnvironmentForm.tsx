@@ -34,6 +34,8 @@ import { useLoad } from "../components/useLoad";
 import { IMAGE, PULL_HELP, PULL_OPTIONS, registryHost, registryOf } from "../environments";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 export function EnvironmentFormPage() {
   const { id } = useParams();
@@ -45,6 +47,8 @@ export function EnvironmentFormPage() {
         : Promise.resolve(undefined),
     [id],
   );
+  const failed = failedLoad(env);
+  if (failed) return <ErrorPage {...failed} />;
   if (id && !env.data) {
     return (
       <PageSection>

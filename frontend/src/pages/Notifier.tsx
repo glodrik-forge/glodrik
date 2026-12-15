@@ -66,7 +66,9 @@ import { useOwners } from "../owners";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { DeleteNotifierModal } from "./Notifications";
 import "./project-detail.css";
+import { ErrorPage } from "../components/ErrorPage";
 import { useSort } from "../components/useSort";
+import { failedLoad } from "../errorPages";
 
 const TABS = ["details", "jobs", "deliveries"] as const;
 type TabKey = (typeof TABS)[number];
@@ -124,6 +126,8 @@ export function NotifierPage() {
     sent.reload();
   }
 
+  const failed = failedLoad(notifier);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

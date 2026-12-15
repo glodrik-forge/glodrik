@@ -28,6 +28,12 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md
 - With Podman, `glodrik-proxy.socket` opens `glodrik_port` on the host and hands it to nginx, which binds nothing itself: a
   port published by rootless podman would hide the users' addresses, which the audit log needs. nginx only takes over a
   socket that one of its `listen` lines matches, so `nginx.conf` listens on `glodrik_port` too.
+- The proxy runs the frontend's image with `nginx` as its entrypoint, for its error pages (`frontend/README.md`), so
+  there is no nginx image of its own. While `/run/user/<uid>/glodrik/maintenance` exists (`glodrik_maintenance_flag`,
+  mounted at `/run/glodrik`), it answers everything but the error pages' images with the maintenance page. The role
+  creates the flag before it stops Glodrik for an update, restarts only the proxy then, and removes the flag once
+  Glodrik is started again; `glodrikctl stop` does the same without `--all`. The runtime directory is a tmpfs, so a
+  reboot clears a forgotten flag.
 - Users get the installer as a tarball from each GitHub release (`.github/scripts/installer.py`, run by the release
   workflow; CI builds one and checks its playbook): what `install/ansible/` has in git without the linters' settings,
   with `VERSION` set to the release, `images.txt` and the license texts. `VERSION` stays `latest` in git, so a run
@@ -35,7 +41,8 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md
   (`glodrik_version`, `glodrik_gateway_version`), and `glodrik` records the installed version in
   `~/.config/glodrik/version` to stop an older installer.
 - `glodrik_runtime` installs `/usr/bin/glodrikctl` (`files/usr/bin/glodrikctl`, Python's standard library only, 3.10
-  and later) and `~/.config/glodrikctl.conf` (component, engine and the image of `glodrikctl debug`, written with the images) in
+  and later) and `~/.config/glodrikctl.conf` (component, engine, the image of `glodrikctl debug` and the proxy that `stop` leaves
+  running, written with the images) in
   the service account's home, owned by it: the team running Glodrik needs no root. Started as root, it finds the account by that file and runs itself again as
   that account, which reads it. It finds the component's Quadlets and sockets by their `X-Glodrik-Component` line and
   its Compose project in `~/.config/<component>`, so a new container, network, volume or socket needs no change there.

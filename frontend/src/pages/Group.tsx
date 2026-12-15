@@ -45,7 +45,9 @@ import { grantLink } from "../organization";
 import { DeleteGroupModal } from "./Organization";
 import { AddMemberModal } from "./OrganizationMembers";
 import "./project-detail.css";
+import { ErrorPage } from "../components/ErrorPage";
 import { useSort } from "../components/useSort";
+import { failedLoad } from "../errorPages";
 
 const TABS = ["details", "members", "roles"] as const;
 type TabKey = (typeof TABS)[number];
@@ -75,6 +77,8 @@ export function UserGroupPage() {
   const admin = can(org ?? undefined, "admin");
   const tabTitle = (label: string) => <TabTitleText>{label}</TabTitleText>;
 
+  const failed = failedLoad(group);
+  if (failed) return <ErrorPage {...failed} />;
   return (
     <>
       <PageSection className="glodrik-project-detail-head">

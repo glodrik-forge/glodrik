@@ -17,6 +17,12 @@
     enabled: true
     state: started
 
+- name: Start the proxy
+  ansible.builtin.systemd_service:
+    name: glodrik-proxy
+    scope: user
+    state: started
+
 - name: Download the container images the worker needs
   containers.podman.podman_container_exec:
     name: glodrik-worker

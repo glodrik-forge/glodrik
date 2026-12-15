@@ -129,7 +129,6 @@ Mirror these repositories with these tags. `<version>` is Glodrik's version:
 | `ghcr.io/glodrik-forge/glodrik-debug` | `<version>` | `glodrikctl debug`, on Glodrik's and the gateways' machines |
 | `quay.io/hummingbird/postgresql` | `19` | Glodrik |
 | `quay.io/hummingbird/valkey` | `9` | Glodrik |
-| `quay.io/hummingbird/nginx` | `1` | Glodrik |
 
 The tags of `quay.io/hummingbird` get updates, so sync them regularly. Then set the registries in `inventory.yml`; the
 name and tag of each image stay the same:
@@ -214,11 +213,14 @@ sudo glodrikctl status
 sudo glodrikctl stop
 sudo glodrikctl start
 sudo glodrikctl restart
+sudo glodrikctl stop --all
 ```
 
-`status` shows one line per container, network, volume and socket. Its exit status is 3 if one of them isn't running
-or is missing. Stopping lets a running job finish, for at most 5 minutes. A stopped Glodrik starts again when the
-machine boots. On a gateway's machine, `glodrikctl` does the same for the gateway.
+`status` shows one line per container, network, volume and socket, and whether the maintenance page is shown. Its exit
+status is 3 if one of them isn't running or is missing, or while the maintenance page is shown. Stopping lets a
+running job finish, for at most 5 minutes. `stop` leaves the proxy running: it shows a maintenance page in browsers
+(and answers 503 to the API's clients) until `start`. `stop --all` stops the proxy too. A stopped Glodrik starts
+again when the machine boots. On a gateway's machine, `glodrikctl` does the same for the gateway.
 
 Glodrik's images have no shell or tools. To look into a running container, start a
 [troubleshooting container](../../debug/README.md) beside it, with `ps`, `ss`, `curl`, `psql`, `strace`, `tcpdump` and
@@ -250,7 +252,7 @@ ansible-playbook playbook.yml
 
 It pulls the new release's images ([mirror or import them](#without-internet-access) first without
 internet access). If an image or a setting changed, it
-updates the database and restarts Glodrik. Gateways are updated the same way. An installer older than the installed
+updates the database and restarts Glodrik, with the maintenance page meanwhile. Gateways are updated the same way. An installer older than the installed
 Glodrik stops before it changes anything: the database can't go back to an older version.
 
 When a release moves to a new PostgreSQL major version (its changelog says so), the old database can't be opened by
@@ -367,7 +369,7 @@ To restore on a new machine, with either engine:
 **This deletes all of Glodrik's data.**
 
 ```sh
-glodrikctl stop
+glodrikctl stop --all
 systemctl --user disable glodrik-proxy.socket
 rm ~/.config/containers/systemd/glodrik* ~/.config/systemd/user/glodrik-proxy.socket
 systemctl --user daemon-reload

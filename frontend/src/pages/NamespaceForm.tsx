@@ -26,6 +26,8 @@ import { useLoad } from "../components/useLoad";
 import { GALAXY_NAME, linksText, parseLinks } from "../library";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 export function NamespaceFormPage() {
   const { id } = useParams();
@@ -34,6 +36,8 @@ export function NamespaceFormPage() {
     (s) => (id ? api.get<Namespace>(`/namespaces/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(ns);
+  if (failed) return <ErrorPage {...failed} />;
   if (id && !ns.data) {
     return (
       <PageSection>

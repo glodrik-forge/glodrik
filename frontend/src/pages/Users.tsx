@@ -47,7 +47,9 @@ import { useLoad } from "../components/useLoad";
 import { useUrlSearch } from "../components/useUrlSearch";
 import { MeContext } from "../me";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
 import { useSort } from "../components/useSort";
+import { failedLoad } from "../errorPages";
 
 /** Same rule as the API (schemas.MIN_PASSWORD). */
 export const MIN_PASSWORD = 12;
@@ -595,6 +597,8 @@ export function UserFormPage() {
     (s) => (id ? api.get<User>(`/users/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(user);
+  if (failed) return <ErrorPage {...failed} />;
   if (id && !user.data) {
     return (
       <PageSection>

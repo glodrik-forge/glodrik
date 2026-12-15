@@ -31,6 +31,8 @@ import {
 } from "../gateways";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 export function GatewayFormPage() {
   const { id } = useParams();
@@ -39,6 +41,8 @@ export function GatewayFormPage() {
     (s) => (id ? api.get<Gateway>(`/gateways/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(gw);
+  if (failed) return <ErrorPage {...failed} />;
   if (id && !gw.data) {
     return (
       <PageSection>

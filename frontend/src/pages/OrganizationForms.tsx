@@ -23,6 +23,8 @@ import { useLoad } from "../components/useLoad";
 import { useOrg } from "../org";
 import { directoryGroups } from "../organization";
 import "./project-form.css";
+import { ErrorPage } from "../components/ErrorPage";
+import { failedLoad } from "../errorPages";
 
 interface Named {
   name: string;
@@ -77,6 +79,8 @@ export function TeamFormPage() {
     (s) => (id ? api.get<Team>(`/teams/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(team);
+  if (failed) return <ErrorPage {...failed} />;
   if (!org || (id && !team.data)) return <Loading error={team.error} />;
   const t = team.data;
   return (
@@ -108,6 +112,8 @@ export function UserGroupFormPage() {
     (s) => (id ? api.get<UserGroup>(`/groups/${id}`, s) : Promise.resolve(undefined)),
     [id],
   );
+  const failed = failedLoad(group);
+  if (failed) return <ErrorPage {...failed} />;
   if (!org || (id && !group.data)) return <Loading error={group.error} />;
   const g = group.data;
   return (

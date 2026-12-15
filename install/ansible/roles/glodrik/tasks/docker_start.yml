@@ -12,6 +12,14 @@
     remove_orphans: true
     state: present
 
+- name: Start the proxy
+  community.docker.docker_compose_v2:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    dependencies: false
+    services:
+      - proxy
+    state: present
+
 - name: Download the container images the worker needs
   community.docker.docker_compose_v2_exec:
     project_src: "{{ glodrik_home }}/.config/glodrik"

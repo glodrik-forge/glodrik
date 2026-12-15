@@ -42,9 +42,10 @@ import SunIcon from "@patternfly/react-icons/dist/esm/icons/rh-standard-sun-icon
 import SearchIcon from "@patternfly/react-icons/dist/esm/icons/search-icon";
 import TopologyIcon from "@patternfly/react-icons/dist/esm/icons/topology-icon";
 import UserIcon from "@patternfly/react-icons/dist/esm/icons/user-icon";
-import { type ComponentProps, useContext, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
+  ApiError,
   type AuthState,
   api,
   authState,
@@ -56,10 +57,12 @@ import {
 } from "./api";
 import { BreadcrumbContext, type Crumb, type Tail, type Trail } from "./breadcrumb";
 import { ApiTokensModal } from "./components/ApiTokens";
+import { ErrorPage } from "./components/ErrorPage";
 import { setDateFormat } from "./components/format";
 import { Wordmark } from "./components/Logo";
 import { SearchDialog } from "./components/SearchDialog";
 import { SignInsModal } from "./components/SignIns";
+import { errorPageCode } from "./errorPages";
 import { KeysProvider, useKeyboardHelp } from "./keys";
 import { KIND_ICONS, type KindTone, toneClass } from "./kindIcons";
 import { DOCUMENTATION_URL, SOURCE_URL } from "./links";
@@ -131,13 +134,17 @@ function useAuth(): AuthState {
 
 /** The signed-in user, asked for whenever the browser may be signed in (a new tab, another tab signed in); a 401
  * (no session or an expired one) marks it signed out, which shows the sign-in page. */
-function useMe(auth: AuthState): { me: User | null; error: string | null } {
+function useMe(auth: AuthState) {
   const [me, setMe] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<number | null>(null);
+  const [tick, setTick] = useState(0);
   const signedOut = auth === "out";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick asks again
   useEffect(() => {
     setMe(null);
     setError(null);
+    setStatus(null);
     if (signedOut) return;
     const ctl = new AbortController();
     api.get<User>("/me", ctl.signal).then(
@@ -147,13 +154,15 @@ function useMe(auth: AuthState): { me: User | null; error: string | null } {
         confirmSignedIn();
       },
       (e) => {
-        if (!ctl.signal.aborted && authState() !== "out")
-          setError(e instanceof Error ? e.message : String(e));
+        if (ctl.signal.aborted || authState() === "out") return;
+        setError(e instanceof Error ? e.message : String(e));
+        setStatus(e instanceof ApiError ? e.status : null);
       },
     );
     return () => ctl.abort();
-  }, [signedOut]);
-  return { me, error };
+  }, [signedOut, tick]);
+  const retry = useCallback(() => setTick((t) => t + 1), []);
+  return { me, error, status, retry };
 }
 
 /** also: other paths that belong to the entry (the organization's teams and groups). */
@@ -384,8 +393,10 @@ function TeamSwitcher({ compact }: { compact: boolean }) {
 
 export function App() {
   const auth = useAuth();
-  const { me, error } = useMe(auth);
+  const { me, error, status, retry } = useMe(auth);
   if (auth === "out") return <Login />;
+  const failed = errorPageCode(status, error);
+  if (!me && failed) return <ErrorPage code={failed} retry={retry} />;
   if (!me) {
     return (
       <Bullseye>
@@ -885,7 +896,7 @@ function Shell({ me }: { me: User }) {
               <Route path="/topology/gateways/:id/edit" element={<GatewayFormPage />} />
             )}
             {(mayAudit || !loaded) && <Route path="/audit" element={<AuditLogPage me={me} />} />}
-            <Route path="*" element={<Navigate to="/overview" replace />} />
+            <Route path="*" element={<ErrorPage code="404" />} />
           </Routes>
           {panel === "search" && <SearchDialog pages={pages} onClose={() => setPanel(null)} />}
           {panel && panel !== "search" && (
