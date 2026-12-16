@@ -96,7 +96,7 @@ def test_own_images_come_back_when_missing_execution_environments_keep_their_pol
     class Source:
         ee_image: str | None = None
 
-    assert inventory.pull_flag(Source()) == "--pull=missing"  # type: ignore[arg-type]
+    assert inventory.own_image(Source())  # type: ignore[arg-type]
     Source.ee_image = "quay.io/example/ee:1"
-    assert inventory.pull_flag(Source()) == "--pull=never"  # type: ignore[arg-type]
+    assert not inventory.own_image(Source())  # type: ignore[arg-type]
     assert "--pull=never" in runner._in_ee(type("J", (), {"ee_image": "ee"})(), tmp_path)  # type: ignore[arg-type]
