@@ -18,6 +18,19 @@ spec:
     - name: http
       port: 8000
 ---
+{{- if .Values.library.s3.bucket }}
+{{- with .Values.library.s3.ca }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: glodrik-library-ca
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+data:
+  ca.crt: {{ . | quote }}
+---
+{{- end }}
+{{- else }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -33,6 +46,7 @@ spec:
     requests:
       storage: {{ .Values.library.size }}
 ---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -41,7 +55,7 @@ metadata:
     {{- include "glodrik.labels" $ctx | nindent 4 }}
 spec:
   replicas: {{ .Values.api.replicas }}
-  {{- if eq .Values.library.accessMode "ReadWriteOnce" }}
+  {{- if and (not .Values.library.s3.bucket) (eq .Values.library.accessMode "ReadWriteOnce") }}
   strategy:
     type: Recreate
   {{- end }}

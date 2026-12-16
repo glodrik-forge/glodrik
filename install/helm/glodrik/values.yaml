@@ -46,11 +46,23 @@ worker:
   # A PEM file's content: Glodrik's HTTPS certificate or its CA, for syncs and test runs that install from the Library.
   trustedCA: ""
 
-# The Library's collections. With more than one API replica, the volume must be ReadWriteMany.
+# The Library's collections: on a volume (with more than one API replica, ReadWriteMany) or in an S3 bucket.
 library:
   size: 20Gi
   accessMode: ReadWriteOnce
   storageClass: ""
+  # With a bucket, no volume: the collections go to this S3-compatible bucket.
+  s3:
+    bucket: ""
+    # The S3 server's address; empty: AWS S3.
+    endpoint: ""
+    region: ""
+    prefix: ""
+    # A Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (as an ObjectBucketClaim's). Without one, the pod's
+    # own identity (such as an AWS role for its service account).
+    existingSecret: ""
+    # A PEM file's content: the endpoint's CA, if it's not publicly trusted.
+    ca: ""
 
 # Glodrik's own PostgreSQL (one instance). For high availability, use an external one: enabled false, and a Secret
 # with the key database-url (postgresql+psycopg://user:password@host:5432/glodrik?sslmode=verify-full).
