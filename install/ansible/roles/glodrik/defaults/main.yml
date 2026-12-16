@@ -69,6 +69,38 @@ glodrik_local_names:
 #   behind a load balancer with a publicly trusted certificate.
 glodrik_trusted_certificates: "{{ glodrik_home }}/.config/glodrik/tls/tls.crt"
 
+# title: S3-compatible bucket for the Library's collections
+# required: false
+# description: Empty to keep them in the volume glodrik-library.
+glodrik_library_s3_bucket: ""
+
+# title: Address of the S3 server
+# required: false
+# description: Such as https://s3.example.com. Empty for AWS S3.
+glodrik_library_s3_endpoint: ""
+
+# title: Region of the bucket
+# required: false
+glodrik_library_s3_region: ""
+
+# title: Prefix of the Library's files in the bucket
+# required: false
+glodrik_library_s3_prefix: ""
+
+# title: Access key for the bucket
+# required: false
+# description: Empty to use the machine's own credentials, such as an AWS instance role.
+glodrik_library_s3_access_key: ""
+
+# title: Secret key for the bucket
+# required: false
+glodrik_library_s3_secret_key: ""
+
+# title: CA certificates for the S3 server
+# required: false
+# description: A PEM file on this machine, if the S3 server's certificate isn't publicly trusted.
+glodrik_library_s3_ca: ""
+
 # title: Podman secret storage driver (Podman only)
 # required: false
 # description: Leave empty to use Podman’s default secret storage.
@@ -213,14 +245,24 @@ glodrik_containers:
         GLODRIK_CA_KEY: /etc/glodrik/ca/user_ca
         GLODRIK_MANAGEMENT_EE: "{{ glodrik_image_management_ee }}"
         GLODRIK_LIBRARY_DIR: /var/lib/glodrik/library
+        GLODRIK_LIBRARY_S3_BUCKET: "{{ glodrik_library_s3_bucket }}"
+        GLODRIK_LIBRARY_S3_ENDPOINT: "{{ glodrik_library_s3_endpoint }}"
+        GLODRIK_LIBRARY_S3_REGION: "{{ glodrik_library_s3_region }}"
+        GLODRIK_LIBRARY_S3_PREFIX: "{{ glodrik_library_s3_prefix }}"
+        GLODRIK_LIBRARY_S3_CA_FILE: >-
+          {{ '/etc/glodrik/library-s3-ca.pem' if glodrik_library_s3_ca | length > 0 else '' }}
+        # The bucket's keys, if any, as an AWS credentials file.
+        AWS_SHARED_CREDENTIALS_FILE: /run/secrets/glodrik-library-s3-credentials
       Secret:
         - glodrik-database-url,type=env,target=GLODRIK_DATABASE_URL
         - glodrik-valkey-url,type=env,target=GLODRIK_VALKEY_URL
         - glodrik-worker-token,type=env,target=GLODRIK_WORKER_TOKEN
         - glodrik-secret-key,type=env,target=GLODRIK_SECRET_KEY
+        - glodrik-library-s3-credentials,uid=65532,gid=65532,mode=0400
       Volume:
         - "%h/.config/glodrik/ca:/etc/glodrik/ca:ro,Z"
         - glodrik-library.volume:/var/lib/glodrik/library:U
+        - "%h/.config/glodrik/library-s3-ca.pem:/etc/glodrik/library-s3-ca.pem:ro,Z"
     service:
       # The first start with a new image has podman copy it for the user mapping, without syncing each file
       # (glodrik_runtime's storage.conf.d): this syncs them once.
@@ -347,8 +389,16 @@ glodrik_compose:
         valkey: {condition: service_started}
       networks: [api, db, valkey, egress]
       environment: "{{ glodrik_api_container['container']['Environment'] | combine(glodrik_api_secrets) }}"
-      secrets: [glodrik-database-url, glodrik-valkey-url, glodrik-worker-token, glodrik-secret-key, glodrik-user-ca]
-      volumes: ["library:/var/lib/glodrik/library"]
+      secrets:
+        - glodrik-database-url
+        - glodrik-valkey-url
+        - glodrik-worker-token
+        - glodrik-secret-key
+        - glodrik-user-ca
+        - glodrik-library-s3-credentials
+      volumes:
+        - library:/var/lib/glodrik/library
+        - ./library-s3-ca.pem:/etc/glodrik/library-s3-ca.pem:ro
 
     frontend:
       container_name: glodrik-frontend
@@ -418,6 +468,7 @@ glodrik_compose:
     glodrik-valkey-url: {file: ./secrets/glodrik-valkey-url}
     glodrik-worker-token: {file: ./secrets/glodrik-worker-token}
     glodrik-secret-key: {file: ./secrets/glodrik-secret-key}
+    glodrik-library-s3-credentials: {file: ./secrets/glodrik-library-s3-credentials}
     glodrik-user-ca: {file: ./user_ca}
 
 ...

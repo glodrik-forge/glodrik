@@ -109,6 +109,31 @@ glodrik_url: https://glodrik.example.com
 glodrik_proxy_trusted: [192.0.2.10, 192.0.2.11]
 ```
 
+## The Library in an S3 bucket
+
+The Library keeps its collections in the volume `glodrik-library`. To keep them in an S3-compatible bucket instead
+(AWS S3, Ceph, Garage, SeaweedFS, …), name the bucket:
+
+```yaml
+glodrik_library_s3_bucket: glodrik-library
+glodrik_library_s3_endpoint: https://s3.example.com
+glodrik_library_s3_region: eu-central-1
+glodrik_library_s3_access_key: glodrik
+glodrik_library_s3_secret_key: "{{ vault_glodrik_library_s3_secret_key }}"
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `glodrik_library_s3_bucket` | empty | The bucket; empty for the volume |
+| `glodrik_library_s3_endpoint`, `glodrik_library_s3_region` | empty | The S3 server's address (empty for AWS S3) and the bucket's region |
+| `glodrik_library_s3_prefix` | empty | A prefix for the Library's files in the bucket |
+| `glodrik_library_s3_access_key`, `glodrik_library_s3_secret_key` | empty | The bucket's keys, kept as the secret `glodrik-library-s3-credentials`; empty for the machine's own, such as an AWS instance role |
+| `glodrik_library_s3_ca` | empty | A PEM file on the machine with the CA of the S3 server, if it's not publicly trusted |
+
+The bucket must exist. Files already in the volume move with any S3 client before the playbook runs, such as
+`podman volume mount glodrik-library` (in `podman unshare`) and `aws s3 sync <that directory> s3://<bucket>/<prefix>`,
+leaving out the directory `.incoming`.
+
 ## The first job
 
 A job needs a project, an inventory, a credential and an execution environment. For a first try, use the image
@@ -318,7 +343,8 @@ the new one: take the database out with the old version, start with an empty one
 
 ## :floppy_disk: Backup and restore
 
-A backup is the database, the Library's volume `glodrik-library` (its collection tarballs), the directory
+A backup is the database, the Library's volume `glodrik-library` (its collection tarballs; with a bucket, the
+bucket instead), the directory
 `~/.config/glodrik` and the installation's secrets. **Without the key in the secret `glodrik-secret-key`, the
 credentials stored in the database can't be read.** Keep them together somewhere safe.
 

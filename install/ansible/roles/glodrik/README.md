@@ -12,7 +12,7 @@ Installs or updates Glodrik on one machine with rootless Podman or Docker
 
 | Role information                | Value           |
 |--------------------- |-----------------|
-| Last dev update      | 2026-12-15 |
+| Last dev update      | 2026-12-16 |
 | Last release         | 2026-12-16 |
 | README update        | 2026-12-16 |
 | Version              | 0.2.1 |
@@ -150,6 +150,69 @@ Installs or updates Glodrik on one machine with rootless Podman or Docker
     - **Type**: str
     - **Default**: none
     - **Description**: Certificates the worker's jobs trust for Glodrik's own address
+  
+  
+  
+
+  - **glodrik_library_s3_bucket**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: S3-compatible bucket for the Library's collections
+  
+  
+  
+
+  - **glodrik_library_s3_endpoint**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: Address of the S3 server
+  
+  
+  
+
+  - **glodrik_library_s3_region**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: Region of the bucket
+  
+  
+  
+
+  - **glodrik_library_s3_prefix**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: Prefix of the Library's files in the bucket
+  
+  
+  
+
+  - **glodrik_library_s3_access_key**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: Access key for the bucket
+  
+  
+  
+
+  - **glodrik_library_s3_secret_key**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: Secret key for the bucket
+  
+  
+  
+
+  - **glodrik_library_s3_ca**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: CA certificates for the S3 server
   
   
   
@@ -509,350 +572,369 @@ Available variables are listed below, along with default values.
 | [glodrik_local_names](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L60)   |  false  | list   | `[]`  | `None`  |  Names the worker's jobs reach on this machine |
 | [glodrik_local_names.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L60)   |  false  | str   | `{{ glodrik_url_host if glodrik_url_host == glodrik_name and glodrik_url_host is not ansible.builtin.match('^[0-9.]+$¦.*:') else '' }}`  | `None`  |  Names the worker's jobs reach on this machine |
 | [glodrik_trusted_certificates](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L70)   |  false  | str   | `{{ glodrik_home }}/.config/glodrik/tls/tls.crt`  | `None`  |  Certificates the worker's jobs trust for Glodrik's own address |
-| [glodrik_secrets_driver](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L75)   |  false  | str   | ``  | `None`  |  Podman secret storage driver (Podman only) |
-| [glodrik_secrets_driver_opts](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L79)   |  false  | dict   | `{}`  | `None`  |  Options for the selected secret storage driver (Podman only) |
-| [glodrik_image_auth_file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L84)   |  false  | str   | ``  | `None`  |  Registry credentials file for installer image downloads |
-| [glodrik_image_ghcr_registry](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L88)   |  false  | str   | `ghcr.io/glodrik-forge`  | `None`  |  Registry and repository prefix for Glodrik images |
-| [glodrik_image_hummingbird_registry](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L92)   |  false  | str   | `quay.io/hummingbird`  | `None`  |  Registry and repository prefix for PostgreSQL, Valkey and nginx images |
-| [glodrik_version](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L97)   |  false  | str   | `{{ lookup('ansible.builtin.file', playbook_dir ~ '/VERSION') }}`  | `None`  |  Version of Glodrik's images |
-| [glodrik_image_postgresql](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L101)   |  false  | str   | `{{ glodrik_image_hummingbird_registry }}/postgresql:19`  | `None`  |  PostgreSQL database image |
-| [glodrik_image_valkey](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L105)   |  false  | str   | `{{ glodrik_image_hummingbird_registry }}/valkey:9`  | `None`  |  Valkey job queue image |
-| [glodrik_image_debug](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L109)   |  false  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-debug:{{ glodrik_version }}`  | `None`  |  Troubleshooting image for glodrikctl debug |
-| [glodrik_images](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L113)   |  false  | list   | `[]`  | `None`  |  Container images to download on the Glodrik host |
-| [glodrik_images.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L114)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-api:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_images.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L115)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-worker:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_images.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L116)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_images.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L117)   |  None  | str   | `{{ glodrik_image_postgresql }}`  | `None`  |  None |
-| [glodrik_images.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L118)   |  None  | str   | `{{ glodrik_image_valkey }}`  | `None`  |  None |
-| [glodrik_images.5](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L119)   |  None  | str   | `{{ glodrik_image_debug }}`  | `None`  |  None |
-| [glodrik_image_broker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L123)   |  false  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-broker:{{ glodrik_version }}`  | `None`  |  SSH connection broker image for jobs |
-| [glodrik_image_management_ee](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L127)   |  false  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-management-ee:{{ glodrik_version }}`  | `None`  |  Default execution environment image for sync jobs |
-| [glodrik_images_worker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L131)   |  false  | list   | `[]`  | `None`  |  Container images to download for the worker |
-| [glodrik_images_worker.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L132)   |  None  | str   | `{{ glodrik_image_broker }}`  | `None`  |  None |
-| [glodrik_images_worker.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L133)   |  None  | str   | `{{ glodrik_image_management_ee }}`  | `None`  |  None |
-| [glodrik_container_networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L138)   |  false  | list   | `[]`  | `None`  |  Container networks for Glodrik services (Podman only) |
-| [glodrik_container_networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L139)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_container_networks.0.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L139)   |  None  | str   | `glodrik-web`  | `None`  |  None |
-| [glodrik_container_networks.0.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L140)   |  None  | bool   | `True`  | `None`  |  None |
-| [glodrik_container_networks.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L141)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_container_networks.1.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L141)   |  None  | str   | `glodrik-api`  | `None`  |  None |
-| [glodrik_container_networks.1.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L142)   |  None  | bool   | `True`  | `None`  |  None |
-| [glodrik_container_networks.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L143)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_container_networks.2.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L143)   |  None  | str   | `glodrik-db`  | `None`  |  None |
-| [glodrik_container_networks.2.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L144)   |  None  | bool   | `True`  | `None`  |  None |
-| [glodrik_container_networks.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L145)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_container_networks.3.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L145)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
-| [glodrik_container_networks.3.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L146)   |  None  | bool   | `True`  | `None`  |  None |
-| [glodrik_container_networks.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L147)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_container_networks.4.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L147)   |  None  | str   | `glodrik-egress`  | `None`  |  None |
-| [glodrik_container_volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L152)   |  false  | list   | `[]`  | `None`  |  Persistent storage volumes for Glodrik services (Podman only) |
-| [glodrik_container_volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L153)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_container_volumes.0.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L153)   |  None  | str   | `glodrik-postgres`  | `None`  |  None |
-| [glodrik_container_volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L154)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_container_volumes.1.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L154)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
-| [glodrik_container_volumes.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L155)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_container_volumes.2.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L155)   |  None  | str   | `glodrik-library`  | `None`  |  None |
-| [glodrik_container_volumes.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L156)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_container_volumes.3.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L156)   |  None  | str   | `glodrik-worker`  | `None`  |  None |
-| [glodrik_container_volumes_recreate](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L160)   |  false  | bool   | `False`  | `None`  |  Remove changed or unlisted storage volumes and their data (Podman only) |
-| [glodrik_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L169)   |  false  | list   | `[]`  | `None`  |  Container settings for Glodrik services |
-| [glodrik_containers.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L170)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.0.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L170)   |  None  | str   | `glodrik-postgres`  | `None`  |  None |
-| [glodrik_containers.0.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L171)   |  None  | str   | `Glodrik's database`  | `None`  |  None |
-| [glodrik_containers.0.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L172)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.0.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L173)   |  None  | str   | `{{ glodrik_image_postgresql }}`  | `None`  |  None |
-| [glodrik_containers.0.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L174)   |  None  | str   | `glodrik-db.network`  | `None`  |  None |
-| [glodrik_containers.0.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L175)   |  None  | str   | `glodrik-postgres.volume:/var/lib/postgresql/data`  | `None`  |  None |
-| [glodrik_containers.0.container.Environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L176)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.0.container.Environment.POSTGRES_USER](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L177)   |  None  | str   | `glodrik`  | `None`  |  None |
-| [glodrik_containers.0.container.Environment.POSTGRES_DB](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L178)   |  None  | str   | `glodrik`  | `None`  |  None |
-| [glodrik_containers.0.container.Secret](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L179)   |  None  | str   | `glodrik-postgres-password,type=env,target=POSTGRES_PASSWORD`  | `None`  |  None |
-| [glodrik_containers.0.container.HealthCmd](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L181)   |  None  | str   | `pg_isready -q -h 127.0.0.1 -U glodrik -d glodrik`  | `None`  |  None |
-| [glodrik_containers.0.container.HealthInterval](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L182)   |  None  | str   | `5s`  | `None`  |  None |
-| [glodrik_containers.0.container.HealthStartPeriod](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L183)   |  None  | str   | `60s`  | `None`  |  None |
-| [glodrik_containers.0.container.Notify](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L184)   |  None  | str   | `healthy`  | `None`  |  None |
-| [glodrik_containers.0.service](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L185)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.0.service.TimeoutStartSec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L186)   |  None  | int   | `900`  | `None`  |  None |
-| [glodrik_containers.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L188)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.1.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L188)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
-| [glodrik_containers.1.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L189)   |  None  | str   | `Glodrik's job queue`  | `None`  |  None |
-| [glodrik_containers.1.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L190)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.1.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L191)   |  None  | str   | `{{ glodrik_image_valkey }}`  | `None`  |  None |
-| [glodrik_containers.1.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L192)   |  None  | str   | `glodrik-valkey.network`  | `None`  |  None |
-| [glodrik_containers.1.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L193)   |  None  | str   | `glodrik-valkey.volume:/data:U`  | `None`  |  None |
-| [glodrik_containers.1.container.Secret](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L195)   |  None  | str   | `glodrik-valkey-auth`  | `None`  |  None |
-| [glodrik_containers.1.container.Exec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L196)   |  None  | str   | `/run/secrets/glodrik-valkey-auth --dir /data --appendonly yes`  | `None`  |  None |
-| [glodrik_containers.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L198)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.2.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L198)   |  None  | str   | `glodrik-api`  | `None`  |  None |
-| [glodrik_containers.2.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L199)   |  None  | str   | `Glodrik's API`  | `None`  |  None |
-| [glodrik_containers.2.unit](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L200)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.2.unit.Requires](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L201)   |  None  | str   | `glodrik-postgres.service glodrik-valkey.service`  | `None`  |  None |
-| [glodrik_containers.2.unit.After](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L202)   |  None  | str   | `glodrik-postgres.service glodrik-valkey.service`  | `None`  |  None |
-| [glodrik_containers.2.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L203)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.2.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L204)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-api:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_containers.2.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L205)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_containers.2.container.Network.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L206)   |  None  | str   | `glodrik-api.network`  | `None`  |  None |
-| [glodrik_containers.2.container.Network.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L207)   |  None  | str   | `glodrik-db.network`  | `None`  |  None |
-| [glodrik_containers.2.container.Network.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L208)   |  None  | str   | `glodrik-valkey.network`  | `None`  |  None |
-| [glodrik_containers.2.container.Network.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L209)   |  None  | str   | `glodrik-egress.network`  | `None`  |  None |
-| [glodrik_containers.2.container.UserNS](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L210)   |  None  | str   | `keep-id:uid=65532,gid=65532`  | `None`  |  None |
-| [glodrik_containers.2.container.Environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L211)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.2.container.Environment.GLODRIK_URL](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L212)   |  None  | str   | `{{ glodrik_url }}`  | `None`  |  None |
-| [glodrik_containers.2.container.Environment.GLODRIK_CA_KEY](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L213)   |  None  | str   | `/etc/glodrik/ca/user_ca`  | `None`  |  None |
-| [glodrik_containers.2.container.Environment.GLODRIK_MANAGEMENT_EE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L214)   |  None  | str   | `{{ glodrik_image_management_ee }}`  | `None`  |  None |
-| [glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_DIR](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L215)   |  None  | str   | `/var/lib/glodrik/library`  | `None`  |  None |
-| [glodrik_containers.2.container.Secret](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L216)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_containers.2.container.Secret.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L217)   |  None  | str   | `glodrik-database-url,type=env,target=GLODRIK_DATABASE_URL`  | `None`  |  None |
-| [glodrik_containers.2.container.Secret.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L218)   |  None  | str   | `glodrik-valkey-url,type=env,target=GLODRIK_VALKEY_URL`  | `None`  |  None |
-| [glodrik_containers.2.container.Secret.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L219)   |  None  | str   | `glodrik-worker-token,type=env,target=GLODRIK_WORKER_TOKEN`  | `None`  |  None |
-| [glodrik_containers.2.container.Secret.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L220)   |  None  | str   | `glodrik-secret-key,type=env,target=GLODRIK_SECRET_KEY`  | `None`  |  None |
-| [glodrik_containers.2.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L221)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_containers.2.container.Volume.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L222)   |  None  | str   | `%h/.config/glodrik/ca:/etc/glodrik/ca:ro,Z`  | `None`  |  None |
-| [glodrik_containers.2.container.Volume.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L223)   |  None  | str   | `glodrik-library.volume:/var/lib/glodrik/library:U`  | `None`  |  None |
-| [glodrik_containers.2.service](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L224)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.2.service.ExecStartPost](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L227)   |  None  | str   | `-/usr/bin/sync --file-system %h/.local/share/containers/storage`  | `None`  |  None |
-| [glodrik_containers.2.service.TimeoutStartSec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L229)   |  None  | int   | `900`  | `None`  |  None |
-| [glodrik_containers.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L231)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.3.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L231)   |  None  | str   | `glodrik-frontend`  | `None`  |  None |
-| [glodrik_containers.3.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L232)   |  None  | str   | `Glodrik's web UI`  | `None`  |  None |
-| [glodrik_containers.3.unit](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L233)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.3.unit.Wants](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L234)   |  None  | str   | `glodrik-api.service`  | `None`  |  None |
-| [glodrik_containers.3.unit.After](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L235)   |  None  | str   | `glodrik-api.service`  | `None`  |  None |
-| [glodrik_containers.3.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L236)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.3.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L237)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_containers.3.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L238)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_containers.3.container.Network.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L239)   |  None  | str   | `glodrik-web.network`  | `None`  |  None |
-| [glodrik_containers.3.container.Network.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L240)   |  None  | str   | `glodrik-api.network`  | `None`  |  None |
-| [glodrik_containers.3.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L241)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_containers.3.container.Volume.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L242)   |  None  | str   | `%h/.config/glodrik/api-upstream.conf:/etc/nginx/glodrik/api-upstream.conf:ro,z`  | `None`  |  None |
-| [glodrik_containers.3.container.Volume.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L243)   |  None  | str   | `%h/.config/glodrik/resolver-glodrik-api.conf:/etc/nginx/glodrik/resolver.conf:ro,z`  | `None`  |  None |
-| [glodrik_containers.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L245)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.4.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L245)   |  None  | str   | `glodrik-proxy`  | `None`  |  None |
-| [glodrik_containers.4.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L246)   |  None  | str   | `Glodrik's reverse proxy (HTTPS)`  | `None`  |  None |
-| [glodrik_containers.4.unit](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L247)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.4.unit.Wants](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L248)   |  None  | str   | `glodrik-frontend.service`  | `None`  |  None |
-| [glodrik_containers.4.unit.Requires](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L249)   |  None  | str   | `glodrik-proxy.socket`  | `None`  |  None |
-| [glodrik_containers.4.unit.After](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L250)   |  None  | str   | `glodrik-frontend.service glodrik-proxy.socket`  | `None`  |  None |
-| [glodrik_containers.4.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L251)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.4.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L253)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_containers.4.container.Entrypoint](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L254)   |  None  | str   | `/usr/sbin/nginx`  | `None`  |  None |
-| [glodrik_containers.4.container.Exec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L255)   |  None  | str   | `-e /dev/stderr`  | `None`  |  None |
-| [glodrik_containers.4.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L256)   |  None  | str   | `glodrik-web.network`  | `None`  |  None |
-| [glodrik_containers.4.container.Environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L258)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.4.container.Environment.NGINX](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L259)   |  None  | str   | `3;4;`  | `None`  |  None |
-| [glodrik_containers.4.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L260)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_containers.4.container.Volume.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L261)   |  None  | str   | `%h/.config/glodrik/nginx.conf:/etc/nginx/nginx.conf:ro,Z`  | `None`  |  None |
-| [glodrik_containers.4.container.Volume.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L262)   |  None  | str   | `%h/.config/glodrik/resolver-glodrik-web.conf:/etc/nginx/glodrik/resolver.conf:ro,z`  | `None`  |  None |
-| [glodrik_containers.4.container.Volume.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L263)   |  None  | str   | `%h/.config/glodrik/tls:/etc/nginx/tls:ro,Z`  | `None`  |  None |
-| [glodrik_containers.4.container.Volume.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L265)   |  None  | str   | `%t/glodrik:/run/glodrik:ro,z`  | `None`  |  None |
-| [glodrik_containers.4.service](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L266)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.4.service.ExecStartPre](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L267)   |  None  | str   | `/usr/bin/mkdir -p %t/glodrik`  | `None`  |  None |
-| [glodrik_containers.5](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L269)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.5.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L269)   |  None  | str   | `glodrik-worker`  | `None`  |  None |
-| [glodrik_containers.5.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L270)   |  None  | str   | `Glodrik's worker`  | `None`  |  None |
-| [glodrik_containers.5.unit](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L271)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.5.unit.Requires](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L272)   |  None  | str   | `glodrik-valkey.service`  | `None`  |  None |
-| [glodrik_containers.5.unit.After](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L273)   |  None  | str   | `glodrik-valkey.service glodrik-api.service`  | `None`  |  None |
-| [glodrik_containers.5.unit.Wants](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L274)   |  None  | str   | `glodrik-api.service`  | `None`  |  None |
-| [glodrik_containers.5.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L275)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.5.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L276)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-worker:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_containers.5.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L277)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_containers.5.container.Network.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L278)   |  None  | str   | `glodrik-valkey.network`  | `None`  |  None |
-| [glodrik_containers.5.container.Network.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L279)   |  None  | str   | `glodrik-egress.network`  | `None`  |  None |
-| [glodrik_containers.5.container.AddHost](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L280)   |  None  | str   | `{{ glodrik_local_names ¦ select ¦ product(['host-gateway']) ¦ map('join', ':') ¦ list }}`  | `None`  |  None |
-| [glodrik_containers.5.container.Environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L281)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.5.container.Environment.GLODRIK_API_URL](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L282)   |  None  | str   | `http://glodrik-api:8000`  | `None`  |  None |
-| [glodrik_containers.5.container.Environment.GLODRIK_BROKER_IMAGE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L283)   |  None  | str   | `{{ glodrik_image_broker }}`  | `None`  |  None |
-| [glodrik_containers.5.container.Environment.GLODRIK_MANAGEMENT_EE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L284)   |  None  | str   | `{{ glodrik_image_management_ee }}`  | `None`  |  None |
-| [glodrik_containers.5.container.Environment.REGISTRY_AUTH_FILE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L286)   |  None  | str   | `/etc/glodrik/registry-auth.json`  | `None`  |  None |
-| [glodrik_containers.5.container.Environment.GLODRIK_TRUSTED_CA](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L287)   |  None  | str   | `/etc/glodrik/trusted-ca.pem`  | `None`  |  None |
-| [glodrik_containers.5.container.Secret](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L288)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_containers.5.container.Secret.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L289)   |  None  | str   | `glodrik-valkey-url,type=env,target=GLODRIK_VALKEY_URL`  | `None`  |  None |
-| [glodrik_containers.5.container.Secret.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L290)   |  None  | str   | `glodrik-worker-token,type=env,target=GLODRIK_WORKER_TOKEN`  | `None`  |  None |
-| [glodrik_containers.5.container.SecurityLabelType](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L294)   |  None  | str   | `container_engine_t`  | `None`  |  None |
-| [glodrik_containers.5.container.Unmask](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L295)   |  None  | str   | `ALL`  | `None`  |  None |
-| [glodrik_containers.5.container.AddDevice](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L296)   |  None  | str   | `/dev/net/tun`  | `None`  |  None |
-| [glodrik_containers.5.container.Tmpfs](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L297)   |  None  | str   | `/run/user/65532:rw,mode=0700,U`  | `None`  |  None |
-| [glodrik_containers.5.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L298)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_containers.5.container.Volume.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L299)   |  None  | str   | `glodrik-worker.volume:/var/lib/glodrik`  | `None`  |  None |
-| [glodrik_containers.5.container.Volume.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L300)   |  None  | str   | `%h/.config/glodrik/registry-auth.json:/etc/glodrik/registry-auth.json:ro,Z`  | `None`  |  None |
-| [glodrik_containers.5.container.Volume.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L301)   |  None  | str   | `%h/.config/glodrik/trusted-ca.pem:/etc/glodrik/trusted-ca.pem:ro,Z`  | `None`  |  None |
-| [glodrik_containers.5.container.StopTimeout](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L303)   |  None  | int   | `300`  | `None`  |  None |
-| [glodrik_containers.5.service](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L304)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_containers.5.service.TimeoutStopSec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L305)   |  None  | int   | `330`  | `None`  |  None |
-| [glodrik_compose](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L309)   |  false  | dict   | `{}`  | `None`  |  Compose project of Glodrik (Docker only) |
-| [glodrik_compose.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L310)   |  None  | str   | `glodrik`  | `None`  |  None |
-| [glodrik_compose.services](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L311)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.postgres](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L312)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.postgres.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L313)   |  None  | str   | `glodrik-postgres`  | `None`  |  None |
-| [glodrik_compose.services.postgres.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L314)   |  None  | str   | `glodrik-postgres`  | `None`  |  None |
-| [glodrik_compose.services.postgres.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L315)   |  None  | str   | `{{ glodrik_image_postgresql }}`  | `None`  |  None |
-| [glodrik_compose.services.postgres.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L316)   |  None  | str   | `always`  | `None`  |  None |
-| [glodrik_compose.services.postgres.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L317)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.postgres.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L317)   |  None  | str   | `db`  | `None`  |  None |
-| [glodrik_compose.services.postgres.environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L318)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.postgres.environment.POSTGRES_USER](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L319)   |  None  | str   | `glodrik`  | `None`  |  None |
-| [glodrik_compose.services.postgres.environment.POSTGRES_DB](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L320)   |  None  | str   | `glodrik`  | `None`  |  None |
-| [glodrik_compose.services.postgres.environment.POSTGRES_PASSWORD_FILE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L321)   |  None  | str   | `/run/secrets/glodrik-postgres-password`  | `None`  |  None |
-| [glodrik_compose.services.postgres.environment.PGDATA](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L322)   |  None  | str   | `/var/lib/postgresql/data`  | `None`  |  None |
-| [glodrik_compose.services.postgres.secrets](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L323)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.postgres.secrets.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L323)   |  None  | str   | `glodrik-postgres-password`  | `None`  |  None |
-| [glodrik_compose.services.postgres.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L324)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.postgres.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L324)   |  None  | str   | `postgres:/var/lib/postgresql`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L325)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.test](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.test.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | str   | `CMD`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.test.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | str   | `pg_isready`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.test.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | str   | `-q`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.test.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | str   | `-h`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.test.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | str   | `127.0.0.1`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.test.5](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | str   | `-U`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.test.6](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | str   | `glodrik`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.test.7](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | str   | `-d`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.test.8](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | str   | `glodrik`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.interval](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L327)   |  None  | str   | `5s`  | `None`  |  None |
-| [glodrik_compose.services.postgres.healthcheck.start_period](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L328)   |  None  | str   | `60s`  | `None`  |  None |
-| [glodrik_compose.services.valkey](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L330)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.valkey.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L331)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
-| [glodrik_compose.services.valkey.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L332)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
-| [glodrik_compose.services.valkey.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L333)   |  None  | str   | `{{ glodrik_image_valkey }}`  | `None`  |  None |
-| [glodrik_compose.services.valkey.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L334)   |  None  | str   | `always`  | `None`  |  None |
-| [glodrik_compose.services.valkey.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L335)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.valkey.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L335)   |  None  | str   | `valkey`  | `None`  |  None |
-| [glodrik_compose.services.valkey.secrets](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L336)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.valkey.secrets.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L336)   |  None  | str   | `glodrik-valkey-auth`  | `None`  |  None |
-| [glodrik_compose.services.valkey.command](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L337)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.valkey.command.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L337)   |  None  | str   | `/run/secrets/glodrik-valkey-auth`  | `None`  |  None |
-| [glodrik_compose.services.valkey.command.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L337)   |  None  | str   | `--dir`  | `None`  |  None |
-| [glodrik_compose.services.valkey.command.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L337)   |  None  | str   | `/data`  | `None`  |  None |
-| [glodrik_compose.services.valkey.command.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L337)   |  None  | str   | `--appendonly`  | `None`  |  None |
-| [glodrik_compose.services.valkey.command.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L337)   |  None  | str   | `yes`  | `None`  |  None |
-| [glodrik_compose.services.valkey.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L338)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.valkey.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L338)   |  None  | str   | `valkey:/data`  | `None`  |  None |
-| [glodrik_compose.services.api](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L340)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.api.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L341)   |  None  | str   | `glodrik-api`  | `None`  |  None |
-| [glodrik_compose.services.api.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L342)   |  None  | str   | `glodrik-api`  | `None`  |  None |
-| [glodrik_compose.services.api.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L343)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-api:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_compose.services.api.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L344)   |  None  | str   | `always`  | `None`  |  None |
-| [glodrik_compose.services.api.depends_on](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L345)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.api.depends_on.postgres](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L346)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.api.depends_on.postgres.condition](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L346)   |  None  | str   | `service_healthy`  | `None`  |  None |
-| [glodrik_compose.services.api.depends_on.valkey](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L347)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.api.depends_on.valkey.condition](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L347)   |  None  | str   | `service_started`  | `None`  |  None |
-| [glodrik_compose.services.api.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L348)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.api.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L348)   |  None  | str   | `api`  | `None`  |  None |
-| [glodrik_compose.services.api.networks.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L348)   |  None  | str   | `db`  | `None`  |  None |
-| [glodrik_compose.services.api.networks.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L348)   |  None  | str   | `valkey`  | `None`  |  None |
-| [glodrik_compose.services.api.networks.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L348)   |  None  | str   | `egress`  | `None`  |  None |
-| [glodrik_compose.services.api.environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L349)   |  None  | str   | `{{ glodrik_api_container['container']['Environment'] ¦ combine(glodrik_api_secrets) }}`  | `None`  |  None |
-| [glodrik_compose.services.api.secrets](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L350)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.api.secrets.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L350)   |  None  | str   | `glodrik-database-url`  | `None`  |  None |
-| [glodrik_compose.services.api.secrets.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L350)   |  None  | str   | `glodrik-valkey-url`  | `None`  |  None |
-| [glodrik_compose.services.api.secrets.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L350)   |  None  | str   | `glodrik-worker-token`  | `None`  |  None |
-| [glodrik_compose.services.api.secrets.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L350)   |  None  | str   | `glodrik-secret-key`  | `None`  |  None |
-| [glodrik_compose.services.api.secrets.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L350)   |  None  | str   | `glodrik-user-ca`  | `None`  |  None |
-| [glodrik_compose.services.api.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L351)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.api.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L351)   |  None  | str   | `library:/var/lib/glodrik/library`  | `None`  |  None |
-| [glodrik_compose.services.frontend](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L353)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.frontend.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L354)   |  None  | str   | `glodrik-frontend`  | `None`  |  None |
-| [glodrik_compose.services.frontend.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L355)   |  None  | str   | `glodrik-frontend`  | `None`  |  None |
-| [glodrik_compose.services.frontend.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L356)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_compose.services.frontend.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L357)   |  None  | str   | `always`  | `None`  |  None |
-| [glodrik_compose.services.frontend.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L358)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.frontend.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L358)   |  None  | str   | `web`  | `None`  |  None |
-| [glodrik_compose.services.frontend.networks.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L358)   |  None  | str   | `api`  | `None`  |  None |
-| [glodrik_compose.services.frontend.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L359)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.frontend.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L360)   |  None  | str   | `./api-upstream.conf:/etc/nginx/glodrik/api-upstream.conf:ro`  | `None`  |  None |
-| [glodrik_compose.services.frontend.volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L361)   |  None  | str   | `./resolver-docker.conf:/etc/nginx/glodrik/resolver.conf:ro`  | `None`  |  None |
-| [glodrik_compose.services.proxy](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L363)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.proxy.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L364)   |  None  | str   | `glodrik-proxy`  | `None`  |  None |
-| [glodrik_compose.services.proxy.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L365)   |  None  | str   | `glodrik-proxy`  | `None`  |  None |
-| [glodrik_compose.services.proxy.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L366)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_compose.services.proxy.entrypoint](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L367)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.proxy.entrypoint.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L367)   |  None  | str   | `/usr/sbin/nginx`  | `None`  |  None |
-| [glodrik_compose.services.proxy.entrypoint.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L367)   |  None  | str   | `-e`  | `None`  |  None |
-| [glodrik_compose.services.proxy.entrypoint.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L367)   |  None  | str   | `/dev/stderr`  | `None`  |  None |
-| [glodrik_compose.services.proxy.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | str   | `always`  | `None`  |  None |
-| [glodrik_compose.services.proxy.ports](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L369)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.proxy.ports.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L369)   |  None  | str   | `{{ glodrik_port }}:{{ glodrik_port }}`  | `None`  |  None |
-| [glodrik_compose.services.proxy.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L371)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.proxy.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L371)   |  None  | str   | `web`  | `None`  |  None |
-| [glodrik_compose.services.proxy.networks.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L371)   |  None  | str   | `ingress`  | `None`  |  None |
-| [glodrik_compose.services.proxy.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L372)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.proxy.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L373)   |  None  | str   | `./nginx.conf:/etc/nginx/nginx.conf:ro`  | `None`  |  None |
-| [glodrik_compose.services.proxy.volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L374)   |  None  | str   | `./resolver-docker.conf:/etc/nginx/glodrik/resolver.conf:ro`  | `None`  |  None |
-| [glodrik_compose.services.proxy.volumes.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L375)   |  None  | str   | `./tls:/etc/nginx/tls:ro`  | `None`  |  None |
-| [glodrik_compose.services.proxy.volumes.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L376)   |  None  | str   | `/run/user/{{ glodrik_uid }}/glodrik:/run/glodrik:ro`  | `None`  |  None |
-| [glodrik_compose.services.worker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L378)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.services.worker.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L379)   |  None  | str   | `glodrik-worker`  | `None`  |  None |
-| [glodrik_compose.services.worker.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L380)   |  None  | str   | `glodrik-worker`  | `None`  |  None |
-| [glodrik_compose.services.worker.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L381)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-worker:{{ glodrik_version }}`  | `None`  |  None |
-| [glodrik_compose.services.worker.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L382)   |  None  | str   | `always`  | `None`  |  None |
-| [glodrik_compose.services.worker.depends_on](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L383)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.worker.depends_on.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L383)   |  None  | str   | `valkey`  | `None`  |  None |
-| [glodrik_compose.services.worker.depends_on.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L383)   |  None  | str   | `api`  | `None`  |  None |
-| [glodrik_compose.services.worker.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L384)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.worker.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L384)   |  None  | str   | `api`  | `None`  |  None |
-| [glodrik_compose.services.worker.networks.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L384)   |  None  | str   | `valkey`  | `None`  |  None |
-| [glodrik_compose.services.worker.networks.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L384)   |  None  | str   | `egress`  | `None`  |  None |
-| [glodrik_compose.services.worker.extra_hosts](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L385)   |  None  | str   | `{{ glodrik_worker_container['container']['AddHost'] }}`  | `None`  |  None |
-| [glodrik_compose.services.worker.environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L386)   |  None  | str   | `{{ glodrik_worker_container['container']['Environment'] ¦ combine(glodrik_worker_secrets) }}`  | `None`  |  None |
-| [glodrik_compose.services.worker.secrets](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L387)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.worker.secrets.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L387)   |  None  | str   | `glodrik-valkey-url`  | `None`  |  None |
-| [glodrik_compose.services.worker.secrets.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L387)   |  None  | str   | `glodrik-worker-token`  | `None`  |  None |
-| [glodrik_compose.services.worker.security_opt](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L390)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.worker.security_opt.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L390)   |  None  | str   | `seccomp=./seccomp.json`  | `None`  |  None |
-| [glodrik_compose.services.worker.security_opt.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L390)   |  None  | str   | `systempaths=unconfined`  | `None`  |  None |
-| [glodrik_compose.services.worker.devices](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L391)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.worker.devices.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L391)   |  None  | str   | `/dev/net/tun`  | `None`  |  None |
-| [glodrik_compose.services.worker.tmpfs](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L392)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.worker.tmpfs.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L392)   |  None  | str   | `/run/user/65532:rw,exec,mode=0700,uid=65532,gid=65532`  | `None`  |  None |
-| [glodrik_compose.services.worker.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L393)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_compose.services.worker.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L394)   |  None  | str   | `worker:/var/lib/glodrik`  | `None`  |  None |
-| [glodrik_compose.services.worker.volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L395)   |  None  | str   | `./registry-auth.json:/etc/glodrik/registry-auth.json:ro`  | `None`  |  None |
-| [glodrik_compose.services.worker.volumes.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L396)   |  None  | str   | `./trusted-ca.pem:/etc/glodrik/trusted-ca.pem:ro`  | `None`  |  None |
-| [glodrik_compose.services.worker.stop_grace_period](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L398)   |  None  | str   | `5m`  | `None`  |  None |
-| [glodrik_compose.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L400)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.networks.web](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L401)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.networks.web.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L401)   |  None  | str   | `glodrik-web`  | `None`  |  None |
-| [glodrik_compose.networks.web.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L401)   |  None  | bool   | `True`  | `None`  |  None |
-| [glodrik_compose.networks.api](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L402)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.networks.api.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L402)   |  None  | str   | `glodrik-api`  | `None`  |  None |
-| [glodrik_compose.networks.api.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L402)   |  None  | bool   | `True`  | `None`  |  None |
-| [glodrik_compose.networks.db](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L403)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.networks.db.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L403)   |  None  | str   | `glodrik-db`  | `None`  |  None |
-| [glodrik_compose.networks.db.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L403)   |  None  | bool   | `True`  | `None`  |  None |
-| [glodrik_compose.networks.valkey](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L404)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.networks.valkey.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L404)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
-| [glodrik_compose.networks.valkey.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L404)   |  None  | bool   | `True`  | `None`  |  None |
-| [glodrik_compose.networks.egress](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L405)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.networks.egress.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L405)   |  None  | str   | `glodrik-egress`  | `None`  |  None |
-| [glodrik_compose.networks.ingress](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L406)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.networks.ingress.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L406)   |  None  | str   | `glodrik-ingress`  | `None`  |  None |
-| [glodrik_compose.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L408)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.volumes.postgres](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L409)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.volumes.postgres.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L409)   |  None  | str   | `glodrik-postgres`  | `None`  |  None |
-| [glodrik_compose.volumes.valkey](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L410)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.volumes.valkey.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L410)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
-| [glodrik_compose.volumes.library](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L411)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.volumes.library.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L411)   |  None  | str   | `glodrik-library`  | `None`  |  None |
-| [glodrik_compose.volumes.worker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L412)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.volumes.worker.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L412)   |  None  | str   | `glodrik-worker`  | `None`  |  None |
-| [glodrik_compose.secrets](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L414)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-postgres-password](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L415)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-postgres-password.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L415)   |  None  | str   | `./secrets/glodrik-postgres-password`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-valkey-auth](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L416)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-valkey-auth.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L416)   |  None  | str   | `./secrets/glodrik-valkey-auth`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-database-url](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L417)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-database-url.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L417)   |  None  | str   | `./secrets/glodrik-database-url`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-valkey-url](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L418)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-valkey-url.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L418)   |  None  | str   | `./secrets/glodrik-valkey-url`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-worker-token](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L419)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-worker-token.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L419)   |  None  | str   | `./secrets/glodrik-worker-token`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-secret-key](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L420)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-secret-key.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L420)   |  None  | str   | `./secrets/glodrik-secret-key`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-user-ca](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L421)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_compose.secrets.glodrik-user-ca.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L421)   |  None  | str   | `./user_ca`  | `None`  |  None |
+| [glodrik_library_s3_bucket](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L75)   |  false  | str   | ``  | `None`  |  S3-compatible bucket for the Library's collections |
+| [glodrik_library_s3_endpoint](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L80)   |  false  | str   | ``  | `None`  |  Address of the S3 server |
+| [glodrik_library_s3_region](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L84)   |  false  | str   | ``  | `None`  |  Region of the bucket |
+| [glodrik_library_s3_prefix](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L88)   |  false  | str   | ``  | `None`  |  Prefix of the Library's files in the bucket |
+| [glodrik_library_s3_access_key](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L93)   |  false  | str   | ``  | `None`  |  Access key for the bucket |
+| [glodrik_library_s3_secret_key](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L97)   |  false  | str   | ``  | `None`  |  Secret key for the bucket |
+| [glodrik_library_s3_ca](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L102)   |  false  | str   | ``  | `None`  |  CA certificates for the S3 server |
+| [glodrik_secrets_driver](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L107)   |  false  | str   | ``  | `None`  |  Podman secret storage driver (Podman only) |
+| [glodrik_secrets_driver_opts](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L111)   |  false  | dict   | `{}`  | `None`  |  Options for the selected secret storage driver (Podman only) |
+| [glodrik_image_auth_file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L116)   |  false  | str   | ``  | `None`  |  Registry credentials file for installer image downloads |
+| [glodrik_image_ghcr_registry](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L120)   |  false  | str   | `ghcr.io/glodrik-forge`  | `None`  |  Registry and repository prefix for Glodrik images |
+| [glodrik_image_hummingbird_registry](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L124)   |  false  | str   | `quay.io/hummingbird`  | `None`  |  Registry and repository prefix for PostgreSQL, Valkey and nginx images |
+| [glodrik_version](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L129)   |  false  | str   | `{{ lookup('ansible.builtin.file', playbook_dir ~ '/VERSION') }}`  | `None`  |  Version of Glodrik's images |
+| [glodrik_image_postgresql](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L133)   |  false  | str   | `{{ glodrik_image_hummingbird_registry }}/postgresql:19`  | `None`  |  PostgreSQL database image |
+| [glodrik_image_valkey](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L137)   |  false  | str   | `{{ glodrik_image_hummingbird_registry }}/valkey:9`  | `None`  |  Valkey job queue image |
+| [glodrik_image_debug](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L141)   |  false  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-debug:{{ glodrik_version }}`  | `None`  |  Troubleshooting image for glodrikctl debug |
+| [glodrik_images](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L145)   |  false  | list   | `[]`  | `None`  |  Container images to download on the Glodrik host |
+| [glodrik_images.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L146)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-api:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_images.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L147)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-worker:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_images.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L148)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_images.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L149)   |  None  | str   | `{{ glodrik_image_postgresql }}`  | `None`  |  None |
+| [glodrik_images.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L150)   |  None  | str   | `{{ glodrik_image_valkey }}`  | `None`  |  None |
+| [glodrik_images.5](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L151)   |  None  | str   | `{{ glodrik_image_debug }}`  | `None`  |  None |
+| [glodrik_image_broker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L155)   |  false  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-broker:{{ glodrik_version }}`  | `None`  |  SSH connection broker image for jobs |
+| [glodrik_image_management_ee](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L159)   |  false  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-management-ee:{{ glodrik_version }}`  | `None`  |  Default execution environment image for sync jobs |
+| [glodrik_images_worker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L163)   |  false  | list   | `[]`  | `None`  |  Container images to download for the worker |
+| [glodrik_images_worker.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L164)   |  None  | str   | `{{ glodrik_image_broker }}`  | `None`  |  None |
+| [glodrik_images_worker.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L165)   |  None  | str   | `{{ glodrik_image_management_ee }}`  | `None`  |  None |
+| [glodrik_container_networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L170)   |  false  | list   | `[]`  | `None`  |  Container networks for Glodrik services (Podman only) |
+| [glodrik_container_networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L171)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_container_networks.0.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L171)   |  None  | str   | `glodrik-web`  | `None`  |  None |
+| [glodrik_container_networks.0.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L172)   |  None  | bool   | `True`  | `None`  |  None |
+| [glodrik_container_networks.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L173)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_container_networks.1.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L173)   |  None  | str   | `glodrik-api`  | `None`  |  None |
+| [glodrik_container_networks.1.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L174)   |  None  | bool   | `True`  | `None`  |  None |
+| [glodrik_container_networks.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L175)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_container_networks.2.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L175)   |  None  | str   | `glodrik-db`  | `None`  |  None |
+| [glodrik_container_networks.2.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L176)   |  None  | bool   | `True`  | `None`  |  None |
+| [glodrik_container_networks.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L177)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_container_networks.3.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L177)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
+| [glodrik_container_networks.3.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L178)   |  None  | bool   | `True`  | `None`  |  None |
+| [glodrik_container_networks.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L179)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_container_networks.4.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L179)   |  None  | str   | `glodrik-egress`  | `None`  |  None |
+| [glodrik_container_volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L184)   |  false  | list   | `[]`  | `None`  |  Persistent storage volumes for Glodrik services (Podman only) |
+| [glodrik_container_volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L185)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_container_volumes.0.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L185)   |  None  | str   | `glodrik-postgres`  | `None`  |  None |
+| [glodrik_container_volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L186)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_container_volumes.1.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L186)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
+| [glodrik_container_volumes.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L187)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_container_volumes.2.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L187)   |  None  | str   | `glodrik-library`  | `None`  |  None |
+| [glodrik_container_volumes.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L188)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_container_volumes.3.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L188)   |  None  | str   | `glodrik-worker`  | `None`  |  None |
+| [glodrik_container_volumes_recreate](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L192)   |  false  | bool   | `False`  | `None`  |  Remove changed or unlisted storage volumes and their data (Podman only) |
+| [glodrik_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L201)   |  false  | list   | `[]`  | `None`  |  Container settings for Glodrik services |
+| [glodrik_containers.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L202)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.0.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L202)   |  None  | str   | `glodrik-postgres`  | `None`  |  None |
+| [glodrik_containers.0.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L203)   |  None  | str   | `Glodrik's database`  | `None`  |  None |
+| [glodrik_containers.0.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L204)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.0.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L205)   |  None  | str   | `{{ glodrik_image_postgresql }}`  | `None`  |  None |
+| [glodrik_containers.0.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L206)   |  None  | str   | `glodrik-db.network`  | `None`  |  None |
+| [glodrik_containers.0.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L207)   |  None  | str   | `glodrik-postgres.volume:/var/lib/postgresql/data`  | `None`  |  None |
+| [glodrik_containers.0.container.Environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L208)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.0.container.Environment.POSTGRES_USER](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L209)   |  None  | str   | `glodrik`  | `None`  |  None |
+| [glodrik_containers.0.container.Environment.POSTGRES_DB](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L210)   |  None  | str   | `glodrik`  | `None`  |  None |
+| [glodrik_containers.0.container.Secret](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L211)   |  None  | str   | `glodrik-postgres-password,type=env,target=POSTGRES_PASSWORD`  | `None`  |  None |
+| [glodrik_containers.0.container.HealthCmd](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L213)   |  None  | str   | `pg_isready -q -h 127.0.0.1 -U glodrik -d glodrik`  | `None`  |  None |
+| [glodrik_containers.0.container.HealthInterval](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L214)   |  None  | str   | `5s`  | `None`  |  None |
+| [glodrik_containers.0.container.HealthStartPeriod](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L215)   |  None  | str   | `60s`  | `None`  |  None |
+| [glodrik_containers.0.container.Notify](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L216)   |  None  | str   | `healthy`  | `None`  |  None |
+| [glodrik_containers.0.service](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L217)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.0.service.TimeoutStartSec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L218)   |  None  | int   | `900`  | `None`  |  None |
+| [glodrik_containers.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L220)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.1.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L220)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
+| [glodrik_containers.1.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L221)   |  None  | str   | `Glodrik's job queue`  | `None`  |  None |
+| [glodrik_containers.1.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L222)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.1.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L223)   |  None  | str   | `{{ glodrik_image_valkey }}`  | `None`  |  None |
+| [glodrik_containers.1.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L224)   |  None  | str   | `glodrik-valkey.network`  | `None`  |  None |
+| [glodrik_containers.1.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L225)   |  None  | str   | `glodrik-valkey.volume:/data:U`  | `None`  |  None |
+| [glodrik_containers.1.container.Secret](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L227)   |  None  | str   | `glodrik-valkey-auth`  | `None`  |  None |
+| [glodrik_containers.1.container.Exec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L228)   |  None  | str   | `/run/secrets/glodrik-valkey-auth --dir /data --appendonly yes`  | `None`  |  None |
+| [glodrik_containers.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L230)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.2.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L230)   |  None  | str   | `glodrik-api`  | `None`  |  None |
+| [glodrik_containers.2.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L231)   |  None  | str   | `Glodrik's API`  | `None`  |  None |
+| [glodrik_containers.2.unit](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L232)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.2.unit.Requires](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L233)   |  None  | str   | `glodrik-postgres.service glodrik-valkey.service`  | `None`  |  None |
+| [glodrik_containers.2.unit.After](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L234)   |  None  | str   | `glodrik-postgres.service glodrik-valkey.service`  | `None`  |  None |
+| [glodrik_containers.2.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L235)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.2.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L236)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-api:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_containers.2.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L237)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_containers.2.container.Network.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L238)   |  None  | str   | `glodrik-api.network`  | `None`  |  None |
+| [glodrik_containers.2.container.Network.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L239)   |  None  | str   | `glodrik-db.network`  | `None`  |  None |
+| [glodrik_containers.2.container.Network.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L240)   |  None  | str   | `glodrik-valkey.network`  | `None`  |  None |
+| [glodrik_containers.2.container.Network.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L241)   |  None  | str   | `glodrik-egress.network`  | `None`  |  None |
+| [glodrik_containers.2.container.UserNS](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L242)   |  None  | str   | `keep-id:uid=65532,gid=65532`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L243)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment.GLODRIK_URL](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L244)   |  None  | str   | `{{ glodrik_url }}`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment.GLODRIK_CA_KEY](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L245)   |  None  | str   | `/etc/glodrik/ca/user_ca`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment.GLODRIK_MANAGEMENT_EE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L246)   |  None  | str   | `{{ glodrik_image_management_ee }}`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_DIR](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L247)   |  None  | str   | `/var/lib/glodrik/library`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_S3_BUCKET](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L248)   |  None  | str   | `{{ glodrik_library_s3_bucket }}`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_S3_ENDPOINT](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L249)   |  None  | str   | `{{ glodrik_library_s3_endpoint }}`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_S3_REGION](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L250)   |  None  | str   | `{{ glodrik_library_s3_region }}`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_S3_PREFIX](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L251)   |  None  | str   | `{{ glodrik_library_s3_prefix }}`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_S3_CA_FILE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L252)   |  None  | str   | `<multiline value: folded_strip>`  | `None`  |  None |
+| [glodrik_containers.2.container.Environment.AWS_SHARED_CREDENTIALS_FILE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L255)   |  None  | str   | `/run/secrets/glodrik-library-s3-credentials`  | `None`  |  None |
+| [glodrik_containers.2.container.Secret](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L256)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_containers.2.container.Secret.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L257)   |  None  | str   | `glodrik-database-url,type=env,target=GLODRIK_DATABASE_URL`  | `None`  |  None |
+| [glodrik_containers.2.container.Secret.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L258)   |  None  | str   | `glodrik-valkey-url,type=env,target=GLODRIK_VALKEY_URL`  | `None`  |  None |
+| [glodrik_containers.2.container.Secret.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L259)   |  None  | str   | `glodrik-worker-token,type=env,target=GLODRIK_WORKER_TOKEN`  | `None`  |  None |
+| [glodrik_containers.2.container.Secret.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L260)   |  None  | str   | `glodrik-secret-key,type=env,target=GLODRIK_SECRET_KEY`  | `None`  |  None |
+| [glodrik_containers.2.container.Secret.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L261)   |  None  | str   | `glodrik-library-s3-credentials,uid=65532,gid=65532,mode=0400`  | `None`  |  None |
+| [glodrik_containers.2.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L262)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_containers.2.container.Volume.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L263)   |  None  | str   | `%h/.config/glodrik/ca:/etc/glodrik/ca:ro,Z`  | `None`  |  None |
+| [glodrik_containers.2.container.Volume.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L264)   |  None  | str   | `glodrik-library.volume:/var/lib/glodrik/library:U`  | `None`  |  None |
+| [glodrik_containers.2.container.Volume.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L265)   |  None  | str   | `%h/.config/glodrik/library-s3-ca.pem:/etc/glodrik/library-s3-ca.pem:ro,Z`  | `None`  |  None |
+| [glodrik_containers.2.service](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L266)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.2.service.ExecStartPost](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L269)   |  None  | str   | `-/usr/bin/sync --file-system %h/.local/share/containers/storage`  | `None`  |  None |
+| [glodrik_containers.2.service.TimeoutStartSec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L271)   |  None  | int   | `900`  | `None`  |  None |
+| [glodrik_containers.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L273)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.3.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L273)   |  None  | str   | `glodrik-frontend`  | `None`  |  None |
+| [glodrik_containers.3.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L274)   |  None  | str   | `Glodrik's web UI`  | `None`  |  None |
+| [glodrik_containers.3.unit](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L275)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.3.unit.Wants](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L276)   |  None  | str   | `glodrik-api.service`  | `None`  |  None |
+| [glodrik_containers.3.unit.After](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L277)   |  None  | str   | `glodrik-api.service`  | `None`  |  None |
+| [glodrik_containers.3.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L278)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.3.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L279)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_containers.3.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L280)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_containers.3.container.Network.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L281)   |  None  | str   | `glodrik-web.network`  | `None`  |  None |
+| [glodrik_containers.3.container.Network.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L282)   |  None  | str   | `glodrik-api.network`  | `None`  |  None |
+| [glodrik_containers.3.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L283)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_containers.3.container.Volume.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L284)   |  None  | str   | `%h/.config/glodrik/api-upstream.conf:/etc/nginx/glodrik/api-upstream.conf:ro,z`  | `None`  |  None |
+| [glodrik_containers.3.container.Volume.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L285)   |  None  | str   | `%h/.config/glodrik/resolver-glodrik-api.conf:/etc/nginx/glodrik/resolver.conf:ro,z`  | `None`  |  None |
+| [glodrik_containers.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L287)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.4.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L287)   |  None  | str   | `glodrik-proxy`  | `None`  |  None |
+| [glodrik_containers.4.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L288)   |  None  | str   | `Glodrik's reverse proxy (HTTPS)`  | `None`  |  None |
+| [glodrik_containers.4.unit](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L289)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.4.unit.Wants](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L290)   |  None  | str   | `glodrik-frontend.service`  | `None`  |  None |
+| [glodrik_containers.4.unit.Requires](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L291)   |  None  | str   | `glodrik-proxy.socket`  | `None`  |  None |
+| [glodrik_containers.4.unit.After](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L292)   |  None  | str   | `glodrik-frontend.service glodrik-proxy.socket`  | `None`  |  None |
+| [glodrik_containers.4.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L293)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.4.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L295)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_containers.4.container.Entrypoint](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L296)   |  None  | str   | `/usr/sbin/nginx`  | `None`  |  None |
+| [glodrik_containers.4.container.Exec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L297)   |  None  | str   | `-e /dev/stderr`  | `None`  |  None |
+| [glodrik_containers.4.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L298)   |  None  | str   | `glodrik-web.network`  | `None`  |  None |
+| [glodrik_containers.4.container.Environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L300)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.4.container.Environment.NGINX](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L301)   |  None  | str   | `3;4;`  | `None`  |  None |
+| [glodrik_containers.4.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L302)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_containers.4.container.Volume.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L303)   |  None  | str   | `%h/.config/glodrik/nginx.conf:/etc/nginx/nginx.conf:ro,Z`  | `None`  |  None |
+| [glodrik_containers.4.container.Volume.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L304)   |  None  | str   | `%h/.config/glodrik/resolver-glodrik-web.conf:/etc/nginx/glodrik/resolver.conf:ro,z`  | `None`  |  None |
+| [glodrik_containers.4.container.Volume.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L305)   |  None  | str   | `%h/.config/glodrik/tls:/etc/nginx/tls:ro,Z`  | `None`  |  None |
+| [glodrik_containers.4.container.Volume.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L307)   |  None  | str   | `%t/glodrik:/run/glodrik:ro,z`  | `None`  |  None |
+| [glodrik_containers.4.service](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L308)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.4.service.ExecStartPre](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L309)   |  None  | str   | `/usr/bin/mkdir -p %t/glodrik`  | `None`  |  None |
+| [glodrik_containers.5](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L311)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.5.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L311)   |  None  | str   | `glodrik-worker`  | `None`  |  None |
+| [glodrik_containers.5.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L312)   |  None  | str   | `Glodrik's worker`  | `None`  |  None |
+| [glodrik_containers.5.unit](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L313)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.5.unit.Requires](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L314)   |  None  | str   | `glodrik-valkey.service`  | `None`  |  None |
+| [glodrik_containers.5.unit.After](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L315)   |  None  | str   | `glodrik-valkey.service glodrik-api.service`  | `None`  |  None |
+| [glodrik_containers.5.unit.Wants](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L316)   |  None  | str   | `glodrik-api.service`  | `None`  |  None |
+| [glodrik_containers.5.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L317)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.5.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L318)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-worker:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_containers.5.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L319)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_containers.5.container.Network.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L320)   |  None  | str   | `glodrik-valkey.network`  | `None`  |  None |
+| [glodrik_containers.5.container.Network.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L321)   |  None  | str   | `glodrik-egress.network`  | `None`  |  None |
+| [glodrik_containers.5.container.AddHost](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L322)   |  None  | str   | `{{ glodrik_local_names ¦ select ¦ product(['host-gateway']) ¦ map('join', ':') ¦ list }}`  | `None`  |  None |
+| [glodrik_containers.5.container.Environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L323)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.5.container.Environment.GLODRIK_API_URL](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L324)   |  None  | str   | `http://glodrik-api:8000`  | `None`  |  None |
+| [glodrik_containers.5.container.Environment.GLODRIK_BROKER_IMAGE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L325)   |  None  | str   | `{{ glodrik_image_broker }}`  | `None`  |  None |
+| [glodrik_containers.5.container.Environment.GLODRIK_MANAGEMENT_EE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L326)   |  None  | str   | `{{ glodrik_image_management_ee }}`  | `None`  |  None |
+| [glodrik_containers.5.container.Environment.REGISTRY_AUTH_FILE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L328)   |  None  | str   | `/etc/glodrik/registry-auth.json`  | `None`  |  None |
+| [glodrik_containers.5.container.Environment.GLODRIK_TRUSTED_CA](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L329)   |  None  | str   | `/etc/glodrik/trusted-ca.pem`  | `None`  |  None |
+| [glodrik_containers.5.container.Secret](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L330)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_containers.5.container.Secret.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L331)   |  None  | str   | `glodrik-valkey-url,type=env,target=GLODRIK_VALKEY_URL`  | `None`  |  None |
+| [glodrik_containers.5.container.Secret.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L332)   |  None  | str   | `glodrik-worker-token,type=env,target=GLODRIK_WORKER_TOKEN`  | `None`  |  None |
+| [glodrik_containers.5.container.SecurityLabelType](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L336)   |  None  | str   | `container_engine_t`  | `None`  |  None |
+| [glodrik_containers.5.container.Unmask](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L337)   |  None  | str   | `ALL`  | `None`  |  None |
+| [glodrik_containers.5.container.AddDevice](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L338)   |  None  | str   | `/dev/net/tun`  | `None`  |  None |
+| [glodrik_containers.5.container.Tmpfs](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L339)   |  None  | str   | `/run/user/65532:rw,mode=0700,U`  | `None`  |  None |
+| [glodrik_containers.5.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L340)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_containers.5.container.Volume.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L341)   |  None  | str   | `glodrik-worker.volume:/var/lib/glodrik`  | `None`  |  None |
+| [glodrik_containers.5.container.Volume.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L342)   |  None  | str   | `%h/.config/glodrik/registry-auth.json:/etc/glodrik/registry-auth.json:ro,Z`  | `None`  |  None |
+| [glodrik_containers.5.container.Volume.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L343)   |  None  | str   | `%h/.config/glodrik/trusted-ca.pem:/etc/glodrik/trusted-ca.pem:ro,Z`  | `None`  |  None |
+| [glodrik_containers.5.container.StopTimeout](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L345)   |  None  | int   | `300`  | `None`  |  None |
+| [glodrik_containers.5.service](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L346)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_containers.5.service.TimeoutStopSec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L347)   |  None  | int   | `330`  | `None`  |  None |
+| [glodrik_compose](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L351)   |  false  | dict   | `{}`  | `None`  |  Compose project of Glodrik (Docker only) |
+| [glodrik_compose.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L352)   |  None  | str   | `glodrik`  | `None`  |  None |
+| [glodrik_compose.services](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L353)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.postgres](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L354)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.postgres.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L355)   |  None  | str   | `glodrik-postgres`  | `None`  |  None |
+| [glodrik_compose.services.postgres.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L356)   |  None  | str   | `glodrik-postgres`  | `None`  |  None |
+| [glodrik_compose.services.postgres.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L357)   |  None  | str   | `{{ glodrik_image_postgresql }}`  | `None`  |  None |
+| [glodrik_compose.services.postgres.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L358)   |  None  | str   | `always`  | `None`  |  None |
+| [glodrik_compose.services.postgres.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L359)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.postgres.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L359)   |  None  | str   | `db`  | `None`  |  None |
+| [glodrik_compose.services.postgres.environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L360)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.postgres.environment.POSTGRES_USER](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L361)   |  None  | str   | `glodrik`  | `None`  |  None |
+| [glodrik_compose.services.postgres.environment.POSTGRES_DB](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L362)   |  None  | str   | `glodrik`  | `None`  |  None |
+| [glodrik_compose.services.postgres.environment.POSTGRES_PASSWORD_FILE](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L363)   |  None  | str   | `/run/secrets/glodrik-postgres-password`  | `None`  |  None |
+| [glodrik_compose.services.postgres.environment.PGDATA](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L364)   |  None  | str   | `/var/lib/postgresql/data`  | `None`  |  None |
+| [glodrik_compose.services.postgres.secrets](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L365)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.postgres.secrets.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L365)   |  None  | str   | `glodrik-postgres-password`  | `None`  |  None |
+| [glodrik_compose.services.postgres.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L366)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.postgres.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L366)   |  None  | str   | `postgres:/var/lib/postgresql`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L367)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.test](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.test.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | str   | `CMD`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.test.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | str   | `pg_isready`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.test.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | str   | `-q`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.test.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | str   | `-h`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.test.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | str   | `127.0.0.1`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.test.5](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | str   | `-U`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.test.6](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | str   | `glodrik`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.test.7](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | str   | `-d`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.test.8](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L368)   |  None  | str   | `glodrik`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.interval](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L369)   |  None  | str   | `5s`  | `None`  |  None |
+| [glodrik_compose.services.postgres.healthcheck.start_period](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L370)   |  None  | str   | `60s`  | `None`  |  None |
+| [glodrik_compose.services.valkey](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L372)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.valkey.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L373)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
+| [glodrik_compose.services.valkey.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L374)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
+| [glodrik_compose.services.valkey.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L375)   |  None  | str   | `{{ glodrik_image_valkey }}`  | `None`  |  None |
+| [glodrik_compose.services.valkey.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L376)   |  None  | str   | `always`  | `None`  |  None |
+| [glodrik_compose.services.valkey.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L377)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.valkey.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L377)   |  None  | str   | `valkey`  | `None`  |  None |
+| [glodrik_compose.services.valkey.secrets](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L378)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.valkey.secrets.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L378)   |  None  | str   | `glodrik-valkey-auth`  | `None`  |  None |
+| [glodrik_compose.services.valkey.command](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L379)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.valkey.command.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L379)   |  None  | str   | `/run/secrets/glodrik-valkey-auth`  | `None`  |  None |
+| [glodrik_compose.services.valkey.command.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L379)   |  None  | str   | `--dir`  | `None`  |  None |
+| [glodrik_compose.services.valkey.command.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L379)   |  None  | str   | `/data`  | `None`  |  None |
+| [glodrik_compose.services.valkey.command.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L379)   |  None  | str   | `--appendonly`  | `None`  |  None |
+| [glodrik_compose.services.valkey.command.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L379)   |  None  | str   | `yes`  | `None`  |  None |
+| [glodrik_compose.services.valkey.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L380)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.valkey.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L380)   |  None  | str   | `valkey:/data`  | `None`  |  None |
+| [glodrik_compose.services.api](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L382)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.api.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L383)   |  None  | str   | `glodrik-api`  | `None`  |  None |
+| [glodrik_compose.services.api.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L384)   |  None  | str   | `glodrik-api`  | `None`  |  None |
+| [glodrik_compose.services.api.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L385)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-api:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_compose.services.api.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L386)   |  None  | str   | `always`  | `None`  |  None |
+| [glodrik_compose.services.api.depends_on](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L387)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.api.depends_on.postgres](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L388)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.api.depends_on.postgres.condition](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L388)   |  None  | str   | `service_healthy`  | `None`  |  None |
+| [glodrik_compose.services.api.depends_on.valkey](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L389)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.api.depends_on.valkey.condition](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L389)   |  None  | str   | `service_started`  | `None`  |  None |
+| [glodrik_compose.services.api.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L390)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.api.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L390)   |  None  | str   | `api`  | `None`  |  None |
+| [glodrik_compose.services.api.networks.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L390)   |  None  | str   | `db`  | `None`  |  None |
+| [glodrik_compose.services.api.networks.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L390)   |  None  | str   | `valkey`  | `None`  |  None |
+| [glodrik_compose.services.api.networks.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L390)   |  None  | str   | `egress`  | `None`  |  None |
+| [glodrik_compose.services.api.environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L391)   |  None  | str   | `{{ glodrik_api_container['container']['Environment'] ¦ combine(glodrik_api_secrets) }}`  | `None`  |  None |
+| [glodrik_compose.services.api.secrets](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L392)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.api.secrets.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L393)   |  None  | str   | `glodrik-database-url`  | `None`  |  None |
+| [glodrik_compose.services.api.secrets.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L394)   |  None  | str   | `glodrik-valkey-url`  | `None`  |  None |
+| [glodrik_compose.services.api.secrets.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L395)   |  None  | str   | `glodrik-worker-token`  | `None`  |  None |
+| [glodrik_compose.services.api.secrets.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L396)   |  None  | str   | `glodrik-secret-key`  | `None`  |  None |
+| [glodrik_compose.services.api.secrets.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L397)   |  None  | str   | `glodrik-user-ca`  | `None`  |  None |
+| [glodrik_compose.services.api.secrets.5](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L398)   |  None  | str   | `glodrik-library-s3-credentials`  | `None`  |  None |
+| [glodrik_compose.services.api.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L399)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.api.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L400)   |  None  | str   | `library:/var/lib/glodrik/library`  | `None`  |  None |
+| [glodrik_compose.services.api.volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L401)   |  None  | str   | `./library-s3-ca.pem:/etc/glodrik/library-s3-ca.pem:ro`  | `None`  |  None |
+| [glodrik_compose.services.frontend](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L403)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.frontend.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L404)   |  None  | str   | `glodrik-frontend`  | `None`  |  None |
+| [glodrik_compose.services.frontend.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L405)   |  None  | str   | `glodrik-frontend`  | `None`  |  None |
+| [glodrik_compose.services.frontend.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L406)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_compose.services.frontend.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L407)   |  None  | str   | `always`  | `None`  |  None |
+| [glodrik_compose.services.frontend.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L408)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.frontend.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L408)   |  None  | str   | `web`  | `None`  |  None |
+| [glodrik_compose.services.frontend.networks.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L408)   |  None  | str   | `api`  | `None`  |  None |
+| [glodrik_compose.services.frontend.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L409)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.frontend.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L410)   |  None  | str   | `./api-upstream.conf:/etc/nginx/glodrik/api-upstream.conf:ro`  | `None`  |  None |
+| [glodrik_compose.services.frontend.volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L411)   |  None  | str   | `./resolver-docker.conf:/etc/nginx/glodrik/resolver.conf:ro`  | `None`  |  None |
+| [glodrik_compose.services.proxy](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L413)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.proxy.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L414)   |  None  | str   | `glodrik-proxy`  | `None`  |  None |
+| [glodrik_compose.services.proxy.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L415)   |  None  | str   | `glodrik-proxy`  | `None`  |  None |
+| [glodrik_compose.services.proxy.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L416)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_compose.services.proxy.entrypoint](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L417)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.proxy.entrypoint.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L417)   |  None  | str   | `/usr/sbin/nginx`  | `None`  |  None |
+| [glodrik_compose.services.proxy.entrypoint.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L417)   |  None  | str   | `-e`  | `None`  |  None |
+| [glodrik_compose.services.proxy.entrypoint.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L417)   |  None  | str   | `/dev/stderr`  | `None`  |  None |
+| [glodrik_compose.services.proxy.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L418)   |  None  | str   | `always`  | `None`  |  None |
+| [glodrik_compose.services.proxy.ports](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L419)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.proxy.ports.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L419)   |  None  | str   | `{{ glodrik_port }}:{{ glodrik_port }}`  | `None`  |  None |
+| [glodrik_compose.services.proxy.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L421)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.proxy.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L421)   |  None  | str   | `web`  | `None`  |  None |
+| [glodrik_compose.services.proxy.networks.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L421)   |  None  | str   | `ingress`  | `None`  |  None |
+| [glodrik_compose.services.proxy.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L422)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.proxy.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L423)   |  None  | str   | `./nginx.conf:/etc/nginx/nginx.conf:ro`  | `None`  |  None |
+| [glodrik_compose.services.proxy.volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L424)   |  None  | str   | `./resolver-docker.conf:/etc/nginx/glodrik/resolver.conf:ro`  | `None`  |  None |
+| [glodrik_compose.services.proxy.volumes.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L425)   |  None  | str   | `./tls:/etc/nginx/tls:ro`  | `None`  |  None |
+| [glodrik_compose.services.proxy.volumes.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L426)   |  None  | str   | `/run/user/{{ glodrik_uid }}/glodrik:/run/glodrik:ro`  | `None`  |  None |
+| [glodrik_compose.services.worker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L428)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.services.worker.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L429)   |  None  | str   | `glodrik-worker`  | `None`  |  None |
+| [glodrik_compose.services.worker.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L430)   |  None  | str   | `glodrik-worker`  | `None`  |  None |
+| [glodrik_compose.services.worker.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L431)   |  None  | str   | `{{ glodrik_image_ghcr_registry }}/glodrik-worker:{{ glodrik_version }}`  | `None`  |  None |
+| [glodrik_compose.services.worker.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L432)   |  None  | str   | `always`  | `None`  |  None |
+| [glodrik_compose.services.worker.depends_on](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L433)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.worker.depends_on.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L433)   |  None  | str   | `valkey`  | `None`  |  None |
+| [glodrik_compose.services.worker.depends_on.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L433)   |  None  | str   | `api`  | `None`  |  None |
+| [glodrik_compose.services.worker.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L434)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.worker.networks.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L434)   |  None  | str   | `api`  | `None`  |  None |
+| [glodrik_compose.services.worker.networks.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L434)   |  None  | str   | `valkey`  | `None`  |  None |
+| [glodrik_compose.services.worker.networks.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L434)   |  None  | str   | `egress`  | `None`  |  None |
+| [glodrik_compose.services.worker.extra_hosts](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L435)   |  None  | str   | `{{ glodrik_worker_container['container']['AddHost'] }}`  | `None`  |  None |
+| [glodrik_compose.services.worker.environment](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L436)   |  None  | str   | `{{ glodrik_worker_container['container']['Environment'] ¦ combine(glodrik_worker_secrets) }}`  | `None`  |  None |
+| [glodrik_compose.services.worker.secrets](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L437)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.worker.secrets.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L437)   |  None  | str   | `glodrik-valkey-url`  | `None`  |  None |
+| [glodrik_compose.services.worker.secrets.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L437)   |  None  | str   | `glodrik-worker-token`  | `None`  |  None |
+| [glodrik_compose.services.worker.security_opt](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L440)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.worker.security_opt.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L440)   |  None  | str   | `seccomp=./seccomp.json`  | `None`  |  None |
+| [glodrik_compose.services.worker.security_opt.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L440)   |  None  | str   | `systempaths=unconfined`  | `None`  |  None |
+| [glodrik_compose.services.worker.devices](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L441)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.worker.devices.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L441)   |  None  | str   | `/dev/net/tun`  | `None`  |  None |
+| [glodrik_compose.services.worker.tmpfs](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L442)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.worker.tmpfs.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L442)   |  None  | str   | `/run/user/65532:rw,exec,mode=0700,uid=65532,gid=65532`  | `None`  |  None |
+| [glodrik_compose.services.worker.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L443)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_compose.services.worker.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L444)   |  None  | str   | `worker:/var/lib/glodrik`  | `None`  |  None |
+| [glodrik_compose.services.worker.volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L445)   |  None  | str   | `./registry-auth.json:/etc/glodrik/registry-auth.json:ro`  | `None`  |  None |
+| [glodrik_compose.services.worker.volumes.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L446)   |  None  | str   | `./trusted-ca.pem:/etc/glodrik/trusted-ca.pem:ro`  | `None`  |  None |
+| [glodrik_compose.services.worker.stop_grace_period](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L448)   |  None  | str   | `5m`  | `None`  |  None |
+| [glodrik_compose.networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L450)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.networks.web](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L451)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.networks.web.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L451)   |  None  | str   | `glodrik-web`  | `None`  |  None |
+| [glodrik_compose.networks.web.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L451)   |  None  | bool   | `True`  | `None`  |  None |
+| [glodrik_compose.networks.api](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L452)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.networks.api.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L452)   |  None  | str   | `glodrik-api`  | `None`  |  None |
+| [glodrik_compose.networks.api.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L452)   |  None  | bool   | `True`  | `None`  |  None |
+| [glodrik_compose.networks.db](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L453)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.networks.db.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L453)   |  None  | str   | `glodrik-db`  | `None`  |  None |
+| [glodrik_compose.networks.db.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L453)   |  None  | bool   | `True`  | `None`  |  None |
+| [glodrik_compose.networks.valkey](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L454)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.networks.valkey.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L454)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
+| [glodrik_compose.networks.valkey.internal](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L454)   |  None  | bool   | `True`  | `None`  |  None |
+| [glodrik_compose.networks.egress](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L455)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.networks.egress.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L455)   |  None  | str   | `glodrik-egress`  | `None`  |  None |
+| [glodrik_compose.networks.ingress](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L456)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.networks.ingress.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L456)   |  None  | str   | `glodrik-ingress`  | `None`  |  None |
+| [glodrik_compose.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L458)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.volumes.postgres](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L459)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.volumes.postgres.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L459)   |  None  | str   | `glodrik-postgres`  | `None`  |  None |
+| [glodrik_compose.volumes.valkey](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L460)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.volumes.valkey.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L460)   |  None  | str   | `glodrik-valkey`  | `None`  |  None |
+| [glodrik_compose.volumes.library](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L461)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.volumes.library.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L461)   |  None  | str   | `glodrik-library`  | `None`  |  None |
+| [glodrik_compose.volumes.worker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L462)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.volumes.worker.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L462)   |  None  | str   | `glodrik-worker`  | `None`  |  None |
+| [glodrik_compose.secrets](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L464)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-postgres-password](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L465)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-postgres-password.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L465)   |  None  | str   | `./secrets/glodrik-postgres-password`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-valkey-auth](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L466)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-valkey-auth.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L466)   |  None  | str   | `./secrets/glodrik-valkey-auth`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-database-url](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L467)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-database-url.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L467)   |  None  | str   | `./secrets/glodrik-database-url`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-valkey-url](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L468)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-valkey-url.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L468)   |  None  | str   | `./secrets/glodrik-valkey-url`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-worker-token](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L469)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-worker-token.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L469)   |  None  | str   | `./secrets/glodrik-worker-token`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-secret-key](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L470)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-secret-key.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L470)   |  None  | str   | `./secrets/glodrik-secret-key`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-library-s3-credentials](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L471)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-library-s3-credentials.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L471)   |  None  | str   | `./secrets/glodrik-library-s3-credentials`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-user-ca](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L472)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_compose.secrets.glodrik-user-ca.file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik/defaults/main.yml#L472)   |  None  | str   | `./user_ca`  | `None`  |  None |
 <details>
 <summary><b>🖇️ Full descriptions for vars in defaults/main.yml</b></summary>
 <br>
@@ -883,6 +965,20 @@ Available variables are listed below, along with default values.
 <b>glodrik_local_names.0:</b> Mapped to this machine for the worker and its jobs, as rootless podman's containers can't reach
 <br>
 <b>glodrik_trusted_certificates:</b> A PEM file on this machine with Glodrik's HTTPS certificate or the CAs that signed it, for jobs
+<br>
+<b>glodrik_library_s3_bucket:</b> Empty to keep them in the volume glodrik-library.
+<br>
+<b>glodrik_library_s3_endpoint:</b> Such as https://s3.example.com. Empty for AWS S3.
+<br>
+<b>glodrik_library_s3_region:</b> None
+<br>
+<b>glodrik_library_s3_prefix:</b> None
+<br>
+<b>glodrik_library_s3_access_key:</b> Empty to use the machine's own credentials, such as an AWS instance role.
+<br>
+<b>glodrik_library_s3_secret_key:</b> None
+<br>
+<b>glodrik_library_s3_ca:</b> A PEM file on this machine, if the S3 server's certificate isn't publicly trusted.
 <br>
 <b>glodrik_secrets_driver:</b> Leave empty to use Podman’s default secret storage.
 <br>
@@ -1070,6 +1166,18 @@ With Docker, only the API's and the worker's Environment and the worker's AddHos
 <br>
 <b>glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_DIR:</b> None
 <br>
+<b>glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_S3_BUCKET:</b> None
+<br>
+<b>glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_S3_ENDPOINT:</b> None
+<br>
+<b>glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_S3_REGION:</b> None
+<br>
+<b>glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_S3_PREFIX:</b> None
+<br>
+<b>glodrik_containers.2.container.Environment.GLODRIK_LIBRARY_S3_CA_FILE:</b> None
+<br>
+<b>glodrik_containers.2.container.Environment.AWS_SHARED_CREDENTIALS_FILE:</b> None
+<br>
 <b>glodrik_containers.2.container.Secret:</b> None
 <br>
 <b>glodrik_containers.2.container.Secret.0:</b> None
@@ -1080,11 +1188,15 @@ With Docker, only the API's and the worker's Environment and the worker's AddHos
 <br>
 <b>glodrik_containers.2.container.Secret.3:</b> None
 <br>
+<b>glodrik_containers.2.container.Secret.4:</b> None
+<br>
 <b>glodrik_containers.2.container.Volume:</b> None
 <br>
 <b>glodrik_containers.2.container.Volume.0:</b> None
 <br>
 <b>glodrik_containers.2.container.Volume.1:</b> None
+<br>
+<b>glodrik_containers.2.container.Volume.2:</b> None
 <br>
 <b>glodrik_containers.2.service:</b> None
 <br>
@@ -1370,9 +1482,13 @@ With Docker, only the API's and the worker's Environment and the worker's AddHos
 <br>
 <b>glodrik_compose.services.api.secrets.4:</b> None
 <br>
+<b>glodrik_compose.services.api.secrets.5:</b> None
+<br>
 <b>glodrik_compose.services.api.volumes:</b> None
 <br>
 <b>glodrik_compose.services.api.volumes.0:</b> None
+<br>
+<b>glodrik_compose.services.api.volumes.1:</b> None
 <br>
 <b>glodrik_compose.services.frontend:</b> None
 <br>
@@ -1570,6 +1686,10 @@ With Docker, only the API's and the worker's Environment and the worker's AddHos
 <br>
 <b>glodrik_compose.secrets.glodrik-secret-key.file:</b> None
 <br>
+<b>glodrik_compose.secrets.glodrik-library-s3-credentials:</b> None
+<br>
+<b>glodrik_compose.secrets.glodrik-library-s3-credentials.file:</b> None
+<br>
 <b>glodrik_compose.secrets.glodrik-user-ca:</b> None
 <br>
 <b>glodrik_compose.secrets.glodrik-user-ca.file:</b> None
@@ -1725,6 +1845,8 @@ Description of all tasks and used modules.
 | Create a self-signed HTTPS certificate | community.crypto.x509_certificate | True |
 | Give the worker the certificates for Glodrik's own address | ansible.builtin.copy | True |
 | Configure the worker without certificates for Glodrik's own address | ansible.builtin.copy | True |
+| Give the API the CA certificates for the Library's S3 server | ansible.builtin.copy | True |
+| Configure the API without CA certificates for the Library's S3 server | ansible.builtin.copy | True |
 | Check for container registry credentials | ansible.builtin.stat | False |
 | Configure the worker to use the saved registry credentials | ansible.builtin.copy | True |
 | Configure the worker for downloads without registry credentials | ansible.builtin.copy | True |
@@ -1886,6 +2008,7 @@ Description of all tasks and used modules.
 | ---- | ------ | --------- |
 | Check whether the initial admin account was already set up | ansible.builtin.stat | False |
 | Validate the password for the initial admin account | ansible.builtin.assert | True |
+| Require both keys for the Library's bucket or neither | ansible.builtin.assert | False |
 
 #### File: tasks/secrets.yml
 
