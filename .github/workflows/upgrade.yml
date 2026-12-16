@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# The upgrade test, for ci.yml and release.yml (tests/upgrade/README.md): the last release installed on GitHub's
+# The upgrade test, for ci.yml (tests/upgrade/README.md): the last release installed on GitHub's
 # machine, data made in it, then upgraded with the installer and the images of the commit. The images come from the
 # same cache as the system tests' (system.yml), by their files and the week, with `cache`.
 name: Upgrade test
