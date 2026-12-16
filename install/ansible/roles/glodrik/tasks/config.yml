@@ -20,6 +20,17 @@
   loop_control:
     label: "{{ item['path'] }}"
 
+- name: Check for an existing signing key for gateway access
+  ansible.builtin.stat:
+    path: "{{ glodrik_home }}/.config/glodrik/ca/user_ca"
+  register: _glodrik_ca_key
+
+- name: Keep the existing signing key private, as ssh-keygen requires
+  ansible.builtin.file:
+    path: "{{ glodrik_home }}/.config/glodrik/ca/user_ca"
+    mode: "0600"
+  when: _glodrik_ca_key['stat']['exists']
+
 - name: Set up the signing key for gateway access
   community.crypto.openssh_keypair:
     path: "{{ glodrik_home }}/.config/glodrik/ca/user_ca"
@@ -28,6 +39,7 @@
     regenerate: never
     owner: "{{ glodrik_user }}"
     group: "{{ glodrik_user }}"
+    mode: "0600"
     state: present
 
 - name: Check for an existing HTTPS certificate

@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+bugfixes:
+  - "Installer: the signing key for gateway access is always readable by its account only. Where the home
+     directory hands down a default ACL, it was readable by others, and the next run of the installer failed with
+     \"Unable to read the key\"."
+
+...
