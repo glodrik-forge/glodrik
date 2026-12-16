@@ -13,7 +13,7 @@ import subprocess
 import pytest
 from test_spec_and_jobdir import project, spec
 
-from glodrik_worker import jobdir, runner, vault
+from glodrik_worker import containers, jobdir, runner, vault
 from glodrik_worker.mask import Masker
 from glodrik_worker.spec import SpecError
 
@@ -146,7 +146,7 @@ def test_scan(tmp_path, monkeypatch):
     assert found.values == ["s3cr3t-db-pass", "tok-abcdef"]  # 5432: too short to mask
     assert (found.failed, found.files, found.unopened) == (2, 1, {"secrets.yml": 2})
     cmd, request = calls[0]
-    assert cmd[:4] == [runner.podman(), "run", "--rm", "-i"] and "--network" in cmd and cmd[-3:-1] == ["sh", "-c"]
+    assert cmd[:4] == [containers.podman(), "run", "--rm", "-i"] and "--network" in cmd and cmd[-3:-1] == ["sh", "-c"]
     assert "ansible-playbook" in cmd[-1] and cmd[-1].endswith("/runner/bin/glodrik-vault-scan")
     assert request == {"ids": [["prod", "/runner/vault/0"], ["default", "/runner/vault/1"]], "files": ["secrets.yml"]}
     assert (out / "bin/glodrik-vault-scan").read_bytes() == vault.SCAN.read_bytes()

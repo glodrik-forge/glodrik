@@ -65,7 +65,7 @@ from typing import Any
 
 import valkey
 
-from . import containers, gatecheck, images, metricpoints, preview, projects, runner, telemetry
+from . import gatecheck, images, metricpoints, preview, projects, runner, telemetry
 from .mask import Masker
 from .spec import InventorySyncSpec, JobSpec, LibraryImportSpec, LibrarySyncSpec, Registry, SyncSpec, parse_any
 
@@ -799,19 +799,8 @@ class Inspector(threading.Thread):
                 spec.get("ee_pull") or "missing",
                 registry,
                 workdir,
-                [
-                    containers.podman(),
-                    "run",
-                    "--rm",
-                    "--network",
-                    "none",
-                    "--pull=never",
-                    "--userns",
-                    runner.EE_USERNS,
-                    "--security-opt",
-                    runner._label(),
-                ],
-                runner.EE_USERNS,
+                runner.EE_UID,
+                runner._label(),
             )
             api.inspection(ee_id, "ok", inspection=found)
             log.info(

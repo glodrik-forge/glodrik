@@ -45,7 +45,7 @@ from urllib.parse import quote
 import yaml
 
 from . import catalog, containers, images, tags
-from .containers import podman
+from .containers import Container, Mount
 from .mask import Masker
 from .spec import REF_RE, UUID_RE, SpecError, Submodule, SyncSpec, submodule_path
 
@@ -268,30 +268,17 @@ PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PRO
 
 def sync_command(spec: SyncSpec, eedir: Path, cache: Path, ee_uid: int) -> list[str]:
     # podman passes the worker's proxy variables into containers unless told not to; a direct sync doesn't take them.
-    direct = ["--http-proxy=false"] if spec.proxy_direct else []
-    return [
-        podman(),
-        "run",
-        "--rm",
-        "--name",
-        f"glodrik-job-{spec.job_id}-sync",
-        containers.OWN_IMAGE_PULL,
-        *direct,
-        "--userns",
-        f"keep-id:uid={ee_uid},gid={ee_uid}",
-        "-v",
-        f"{eedir}:/runner:Z",
-        "-v",
-        f"{cache}:{CACHE_MOUNT}:z",
-        management_ee(),
-        "ansible-runner",
-        "run",
-        "/runner",
-        "--ident",
-        spec.job_id,
-        "--playbook",
-        SYNC_PLAYBOOK,
-    ]
+    return containers.run_args(
+        Container(
+            management_ee(),
+            ("ansible-runner", "run", "/runner", "--ident", spec.job_id, "--playbook", SYNC_PLAYBOOK),
+            name=f"glodrik-job-{spec.job_id}-sync",
+            uid=ee_uid,
+            own_image=True,
+            proxy=not spec.proxy_direct,
+            mounts=(Mount(eedir, "/runner"), Mount(cache, CACHE_MOUNT, shared=True)),
+        )
+    )
 
 
 @dataclass
@@ -384,7 +371,7 @@ def _run_sync(
             error = "The sync didn't report its commit"
         else:
             found = catalog.scan(cache / "repo", cache / ".install" if content else None)
-            tags.add(found["playbooks"], cache, ee_uid, management_ee(), podman(), bool(content), spec.job_id)
+            tags.add(found["playbooks"], cache, ee_uid, management_ee(), bool(content), spec.job_id)
             playbooks = [pb["path"] for pb in found["playbooks"]]
     elif status_file.exists():
         error = sync_failure_reason(follower.events)
@@ -592,29 +579,18 @@ def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, wha
     gitdir = f"{CACHE_MOUNT}/repo/.git" + (f"/{module}" if module else "")
     # git archive runs filters: an EE with git-lfs installed would try to download LFS files (without
     # network, retrying for minutes). Pointer files pass through; fill_lfs puts the content in.
-    cmd = [
-        podman(),
-        "run",
-        "--rm",
-        "-i",
-        "--network",
-        "none",
-        containers.OWN_IMAGE_PULL,
-        "--userns",
-        f"keep-id:uid={ee_uid},gid={ee_uid}",
-        "--env",
-        "GIT_LFS_SKIP_SMUDGE=1",
-        "-v",
-        f"{cache}:{CACHE_MOUNT}:ro,z",
-        management_ee(),
-        "git",
-        "-c",
-        "safe.directory=*",
-        f"--git-dir={gitdir}",
-        "archive",
-        "--format=tar",
-        f"{commit}^{{commit}}",
-    ]
+    cmd = containers.run_args(
+        Container(
+            management_ee(),
+            ("git", "-c", "safe.directory=*", f"--git-dir={gitdir}", "archive", "--format=tar", f"{commit}^{{commit}}"),
+            uid=ee_uid,
+            stdin=True,
+            network=containers.NO_NETWORK,
+            own_image=True,
+            env=(("GIT_LFS_SKIP_SMUDGE", "1"),),
+            mounts=(Mount(cache, CACHE_MOUNT, read_only=True, shared=True),),
+        )
+    )
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     stderr = cast(IO[bytes], proc.stderr)
     try:
@@ -740,27 +716,18 @@ def glodrik_refs(gitdir: Path) -> set[str]:
 
 def ee_command(cache: Path, ee_uid: int, argv: list[str]) -> list[str]:
     """argv in the management EE without network, with the project's directory at /cache."""
-    return [
-        podman(),
-        "run",
-        "--rm",
-        "-i",
-        "--network",
-        "none",
-        containers.OWN_IMAGE_PULL,
-        "--userns",
-        f"keep-id:uid={ee_uid},gid={ee_uid}",
-        "--env",
-        "GIT_CONFIG_COUNT=1",
-        "--env",
-        "GIT_CONFIG_KEY_0=safe.directory",
-        "--env",
-        "GIT_CONFIG_VALUE_0=*",
-        "-v",
-        f"{cache}:{CACHE_MOUNT}:z",
-        management_ee(),
-        *argv,
-    ]
+    return containers.run_args(
+        Container(
+            management_ee(),
+            tuple(argv),
+            uid=ee_uid,
+            stdin=True,
+            network=containers.NO_NETWORK,
+            own_image=True,
+            env=(("GIT_CONFIG_COUNT", "1"), ("GIT_CONFIG_KEY_0", "safe.directory"), ("GIT_CONFIG_VALUE_0", "*")),
+            mounts=(Mount(cache, CACHE_MOUNT, shared=True),),
+        )
+    )
 
 
 def prune(project_id: str, ask: Callable[[], set[str] | None], ee_uid: int, timeout: int = 3600) -> Pruned:

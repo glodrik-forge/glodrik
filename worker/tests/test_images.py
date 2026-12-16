@@ -93,14 +93,14 @@ def test_a_pull_that_fails(podman, tmp_path):
 def test_an_image_is_prepared_once(podman, tmp_path):
     """podman copies the image's files for the job's user mapping before the job's own containers start."""
     steps: list[str] = []
-    images.own("quay.io/x/broker:1", USERNS, tmp_path, steps.append)
+    images.own("quay.io/x/broker:1", 1000, tmp_path, steps.append)
     assert steps == ["Pulling the image quay.io/x/broker:1", "Preparing the image quay.io/x/broker:1"]
     calls = podman.calls()
     assert f"create --pull=never --network none --userns {USERNS} quay.io/x/broker:1 true" in calls
     assert "rm c0ffee" in calls
-    images.own("quay.io/x/broker:1", USERNS, tmp_path, steps.append)  # there and prepared: nothing to wait for
+    images.own("quay.io/x/broker:1", 1000, tmp_path, steps.append)  # there and prepared: nothing to wait for
     assert len(steps) == 2 and podman.calls().count("create ") == 1
-    images.prepare("quay.io/x/broker:1", "keep-id:uid=65532,gid=65532")  # another mapping is another copy
+    images.prepare("quay.io/x/broker:1", 65532)  # another mapping is another copy
     assert podman.calls().count("create ") == 2
 
 
@@ -140,18 +140,16 @@ def test_inspection(podman, tmp_path):
         )
         + "\n",
     )
-    found = images.inspect(
-        "quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm", "--network", "none"], USERNS
-    )
+    found = images.inspect("quay.io/x/ee:1", "missing", None, tmp_path, 1000)
     assert found["ansible_core"] == "2.16.14" and found["digest"] == "sha256:abc"
     assert found["collections"] == [{"name": "community.general", "version": "9.0.0"}]
-    assert "run --rm --network none quay.io/x/ee:1 sh -c" in podman.calls()
+    assert f"run --rm --pull=never --network none --userns {USERNS} quay.io/x/ee:1 sh -c" in podman.calls()
     podman.put("inspect.out", '{"error": "ansible-playbook is not in the image"}\n')
     with pytest.raises(images.InspectError, match="ansible-playbook is not in the image"):
-        images.inspect("quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm"], USERNS)
+        images.inspect("quay.io/x/ee:1", "missing", None, tmp_path, 1000)
     podman.put("inspect.out", "")
     with pytest.raises(images.InspectError, match="no result"):
-        images.inspect("quay.io/x/ee:1", "missing", None, tmp_path, [images.podman(), "run", "--rm"], USERNS)
+        images.inspect("quay.io/x/ee:1", "missing", None, tmp_path, 1000)
 
 
 def test_inspection_script_is_shell():

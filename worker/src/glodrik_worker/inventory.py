@@ -29,6 +29,7 @@ from pathlib import Path
 
 from . import containers, images, projects
 from . import vault as vault_mod
+from .containers import Container, Mount
 from .jobdir import EE_ROOT, callbacks_env, content_paths, vault_args, write_vaults
 from .mask import Masker
 from .projects import _write, proxy_url
@@ -208,53 +209,38 @@ def render(spec: InventorySyncSpec, eedir: Path, fill_project: Callable[[Path], 
     )
 
 
-def pull_flag(spec: InventorySyncSpec) -> str:
+def own_image(spec: InventorySyncSpec) -> bool:
     """The source's EE was pulled as its policy says (runner.run_inventory_sync); the management EE comes back when
     missing."""
-    return "--pull=never" if spec.ee_image else containers.OWN_IMAGE_PULL
+    return not spec.ee_image
 
 
 def command(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> list[str]:
-    return [
-        projects.podman(),
-        "run",
-        "--rm",
-        "--name",
-        f"glodrik-job-{spec.job_id}-inventory",
-        pull_flag(spec),
-        "--userns",
-        f"keep-id:uid={ee_uid},gid={ee_uid}",
-        "-v",
-        f"{eedir}:{EE_ROOT}:Z",
-        ee_image(spec),
-        "ansible-runner",
-        "run",
-        EE_ROOT,
-        "--ident",
-        spec.job_id,
-        "--playbook",
-        f"{EE_ROOT}/bin/{PLAYBOOK_NAME}",
-    ]
+    return containers.run_args(
+        Container(
+            ee_image(spec),
+            ("ansible-runner", "run", EE_ROOT, "--ident", spec.job_id, "--playbook", f"{EE_ROOT}/bin/{PLAYBOOK_NAME}"),
+            name=f"glodrik-job-{spec.job_id}-inventory",
+            uid=ee_uid,
+            own_image=own_image(spec),
+            mounts=(Mount(eedir, EE_ROOT),),
+        )
+    )
 
 
 def ee_cmd(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> list[str]:
     """A short run in the source's EE, as vault.scan_cmd needs it: no network, the project as the working directory."""
-    return [
-        projects.podman(),
-        "run",
-        "--rm",
-        "-i",
-        "--network",
-        "none",
-        pull_flag(spec),
-        "--userns",
-        f"keep-id:uid={ee_uid},gid={ee_uid}",
-        "-v",
-        f"{eedir}:{EE_ROOT}:Z",
-        "-w",
-        f"{EE_ROOT}/project",
-        ee_image(spec),
-    ]
+    return containers.run_args(
+        Container(
+            ee_image(spec),
+            uid=ee_uid,
+            stdin=True,
+            network=containers.NO_NETWORK,
+            own_image=own_image(spec),
+            mounts=(Mount(eedir, EE_ROOT),),
+            workdir=f"{EE_ROOT}/project",
+        )
+    )
 
 
 def read_result(path: Path) -> tuple[dict | None, str | None]:

@@ -27,7 +27,6 @@ import logging
 import os
 import random
 import shutil
-import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -41,7 +40,7 @@ from . import requirements as requirements_mod
 from . import scope as scope_mod
 from . import upload as upload_mod
 from . import vault as vault_mod
-from .containers import podman
+from .containers import Container, Mount
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
 from .jobdir import (
     BROKER_ROOT,
@@ -61,8 +60,6 @@ log = logging.getLogger("glodrik.worker")
 
 EE_UID = int(os.environ.get("GLODRIK_EE_UID", "1000"))
 BROKER_UID = 65532
-EE_USERNS = f"keep-id:uid={EE_UID},gid={EE_UID}"
-BROKER_USERNS = f"keep-id:uid={BROKER_UID},gid={BROKER_UID}"
 BROKER_READY_TIMEOUT = 120
 
 
@@ -140,7 +137,7 @@ class Stopper:
         if self.reason is not None and now - self.last_stop >= self.RETRY_SECONDS:
             self.last_stop = now
             log.info("%s: stopping (%s)", self.container, self.reason)
-            subprocess.run([podman(), "stop", "-t", str(self.grace), self.container], capture_output=True)
+            containers.stop(self.container, self.grace)
 
     def error(self, timeout: int | None) -> str | None:
         return f"timed out after {timeout} s" if self.reason == "timeout" else None
@@ -166,23 +163,17 @@ def _in_ee(spec: JobSpec, eedir: Path, stdin: bool = False) -> list[str]:
     """podman run in the job's EE without network, with the project's installed collections and roles first on
     Ansible's paths, as the job itself has them."""
     paths = content_paths(eedir / "project")
-    return [
-        podman(),
-        "run",
-        "--rm",
-        *(["-i"] if stdin else []),
-        "--network",
-        "none",
-        "--pull=never",
-        "--userns",
-        EE_USERNS,
-        "-v",
-        f"{eedir}:{EE_ROOT}:Z",
-        "-w",
-        f"{EE_ROOT}/project",
-        *[a for k in sorted(paths) for a in ("--env", f"{k}={paths[k]}")],
-        spec.ee_image,
-    ]
+    return containers.run_args(
+        Container(
+            spec.ee_image,
+            uid=EE_UID,
+            stdin=stdin,
+            network=containers.NO_NETWORK,
+            mounts=(Mount(eedir, EE_ROOT),),
+            workdir=f"{EE_ROOT}/project",
+            env=tuple((k, paths[k]) for k in sorted(paths)),
+        )
+    )
 
 
 def list_hosts_cmd(spec: JobSpec, eedir: Path) -> list[str]:
@@ -294,12 +285,8 @@ def wait_for_broker(broker: str, shared: Path) -> dict:
             status = {}
         if status.get("ready"):
             return status
-        state = subprocess.run(
-            [podman(), "inspect", "--format", "{{.State.Running}}", broker], capture_output=True, text=True
-        ).stdout.strip()
-        if state != "true":
-            logs = subprocess.run([podman(), "logs", broker], capture_output=True, text=True)
-            raise RuntimeError(f"broker exited:\n{logs.stdout[-2000:]}{logs.stderr[-2000:]}")
+        if not containers.running(broker):
+            raise RuntimeError(f"broker exited:\n{containers.logs(broker)[-4000:]}")
         time.sleep(0.2)
     raise RuntimeError(f"broker not ready after {BROKER_READY_TIMEOUT}s: {status}")
 
@@ -366,10 +353,10 @@ def run_sync(
     jobdir = root / spec.job_id
     jobdir.mkdir(mode=0o700)
     try:
-        images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
+        images_mod.own(projects.management_ee(), EE_UID, jobdir, on_step)
         return projects.run_sync(spec, jobdir, EE_UID, stream=stream, on_event=on_event, canceled=canceled)
     finally:
-        subprocess.run([podman(), "rm", "-f", "-t", "5", f"glodrik-job-{spec.job_id}-sync"], capture_output=True)
+        containers.remove(f"glodrik-job-{spec.job_id}-sync")
         if not keep_jobdir:
             shutil.rmtree(jobdir, ignore_errors=True)
 
@@ -392,7 +379,7 @@ def run_library(
     jobdir = root / spec.job_id
     jobdir.mkdir(mode=0o700)
     try:
-        images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
+        images_mod.own(projects.management_ee(), EE_UID, jobdir, on_step)
         return library.run(
             spec, jobdir, EE_UID, api, stream=stream, on_event=on_event, canceled=canceled, threads=threads
         )
@@ -421,10 +408,10 @@ def run_inventory_sync(
     warnings: list[str] = []
     try:
         if spec.project_id is not None or not spec.ee_image:  # the management EE reads the project's commit too
-            images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
+            images_mod.own(projects.management_ee(), EE_UID, jobdir, on_step)
         if spec.ee_image:
             images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir, on_step)
-            images_mod.prepare(spec.ee_image, EE_USERNS, on_step)
+            images_mod.prepare(spec.ee_image, EE_UID, on_step)
         result = inventory.run(
             spec,
             jobdir,
@@ -437,7 +424,7 @@ def run_inventory_sync(
         result.warnings = warnings + result.warnings
         return result
     finally:
-        subprocess.run([podman(), "rm", "-f", "-t", "5", f"glodrik-job-{spec.job_id}-inventory"], capture_output=True)
+        containers.remove(f"glodrik-job-{spec.job_id}-inventory")
         if not keep_jobdir:
             shutil.rmtree(jobdir, ignore_errors=True)
 
@@ -474,10 +461,10 @@ def run(
     try:
         # 0. The images: the execution environment's as its pull policy says, and Glodrik's own (images.py).
         images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir, on_step)
-        images_mod.prepare(spec.ee_image, EE_USERNS, on_step)
-        images_mod.own(broker_image(), BROKER_USERNS, jobdir, on_step)
+        images_mod.prepare(spec.ee_image, EE_UID, on_step)
+        images_mod.own(broker_image(), BROKER_UID, jobdir, on_step)
         if spec.project_id is not None:
-            images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
+            images_mod.own(projects.management_ee(), EE_UID, jobdir, on_step)
         if on_step:
             on_step("Reading the project and the inventory")
         # 1. EE directory without credentials (secret survey answers are variables, masked in the output), then the
@@ -530,25 +517,18 @@ def run(
 
         # 3. Broker, then the EE in the broker's network namespace.
         containers.run(
-            [
-                podman(),
-                "run",
-                "-d",
-                "--name",
-                broker,
-                containers.OWN_IMAGE_PULL,
-                "--userns",
-                BROKER_USERNS,
-                "--user",
-                f"{BROKER_UID}:{BROKER_UID}",
-                "--security-opt",
-                label,
-                "-v",
-                f"{brokerdir}:{BROKER_ROOT}:Z",
-                "-v",
-                f"{shared}:{SHARED_ROOT}:Z",
-                broker_image(),
-            ],
+            containers.run_args(
+                Container(
+                    broker_image(),
+                    name=broker,
+                    uid=BROKER_UID,
+                    run_as=True,
+                    detach=True,
+                    own_image=True,
+                    label=label,
+                    mounts=(Mount(brokerdir, BROKER_ROOT), Mount(shared, SHARED_ROOT)),
+                )
+            ),
             "starting the connection broker",
         )
         broker_status = wait_for_broker(broker, shared)
@@ -567,35 +547,27 @@ def run(
                 warnings=warnings,
             )
         proc = containers.start(
-            [
-                podman(),
-                "run",
-                "--rm",
-                "--name",
-                ee,
-                "--pull=never",
-                "--network",
-                f"container:{broker}",
-                "--userns",
-                EE_USERNS,
-                "--security-opt",
-                label,
-                "-v",
-                f"{eedir}:{EE_ROOT}:Z",
-                "-v",
-                f"{shared}:{SHARED_ROOT}:ro,Z",
-                "--env",
-                "ANSIBLE_FORCE_COLOR=0",
-                spec.ee_image,
-                "ansible-runner",
-                "run",
-                EE_ROOT,
-                "--ident",
-                spec.job_id,
-                "--playbook",
-                spec.playbook,
-                *(["--limit", spec.limit] if spec.limit else []),
-            ],
+            containers.run_args(
+                Container(
+                    spec.ee_image,
+                    (
+                        "ansible-runner",
+                        "run",
+                        EE_ROOT,
+                        "--ident",
+                        spec.job_id,
+                        "--playbook",
+                        spec.playbook,
+                        *(["--limit", spec.limit] if spec.limit else []),
+                    ),
+                    name=ee,
+                    uid=EE_UID,
+                    network=broker,
+                    label=label,
+                    mounts=(Mount(eedir, EE_ROOT), Mount(shared, SHARED_ROOT, read_only=True)),
+                    env=(("ANSIBLE_FORCE_COLOR", "0"),),
+                )
+            ),
             jobdir,
             stream,
         )
@@ -635,6 +607,6 @@ def run(
             warnings=warnings,
         )
     finally:
-        subprocess.run([podman(), "rm", "-f", "-t", "5", ee, broker], capture_output=True)
+        containers.remove(ee, broker)
         if not keep_jobdir:
             shutil.rmtree(jobdir, ignore_errors=True)

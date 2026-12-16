@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +27,7 @@ from importlib import resources
 from pathlib import Path
 
 from . import containers, images, projects
+from .containers import Container, Mount
 from .jobdir import EE_ROOT
 from .mask import Masker
 from .projects import _write, proxy_url
@@ -74,30 +74,18 @@ def render(eedir: Path, stage: str, extravars: dict) -> None:
 
 
 def command(job_id: str, eedir: Path, ee_uid: int, name: str, network: bool, proxy_direct: bool = False) -> list[str]:
-    isolation = [] if network else ["--network", "none"]
-    direct = ["--http-proxy=false"] if proxy_direct or not network else []
-    return [
-        projects.podman(),
-        "run",
-        "--rm",
-        "--name",
-        name,
-        containers.OWN_IMAGE_PULL,
-        *isolation,
-        *direct,
-        "--userns",
-        f"keep-id:uid={ee_uid},gid={ee_uid}",
-        "-v",
-        f"{eedir}:{EE_ROOT}:Z",
-        projects.management_ee(),
-        "ansible-runner",
-        "run",
-        EE_ROOT,
-        "--ident",
-        job_id,
-        "--playbook",
-        f"{EE_ROOT}/bin/{PLAYBOOK_NAME}",
-    ]
+    return containers.run_args(
+        Container(
+            projects.management_ee(),
+            ("ansible-runner", "run", EE_ROOT, "--ident", job_id, "--playbook", f"{EE_ROOT}/bin/{PLAYBOOK_NAME}"),
+            name=name,
+            uid=ee_uid,
+            own_image=True,
+            network=None if network else containers.NO_NETWORK,
+            proxy=network and not proxy_direct,
+            mounts=(Mount(eedir, EE_ROOT),),
+        )
+    )
 
 
 def _run(
@@ -218,7 +206,7 @@ def run_import(
             stream,
         )
     finally:
-        subprocess.run([projects.podman(), "rm", "-f", "-t", "5", name], capture_output=True)
+        containers.remove(name)
     digest = images.digest(projects.management_ee())
     result = _imports(eedir, entries)[0]
     if error is not None:
@@ -378,7 +366,7 @@ def run_sync(
                 started,
             )
         finally:
-            subprocess.run([projects.podman(), "rm", "-f", "-t", "5", name], capture_output=True)
+            containers.remove(name)
             relay.next()
 
     plan = jobdir / "plan"

@@ -21,8 +21,8 @@ from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
 
-from . import telemetry
-from .containers import PodmanError, message, podman
+from . import containers, telemetry
+from .containers import Container, PodmanError, message, podman
 from .spec import Registry
 
 INSPECT = resources.files(__package__).joinpath("scripts", "ee_inspect.sh")
@@ -105,11 +105,12 @@ def ensure(image: str, pull: str, registry: Registry | None, workdir: Path, on_s
 _prepared: set[tuple[str, str]] = set()
 
 
-def prepare(image: str, userns: str, on_step: OnStep | None = None) -> None:
+def prepare(image: str, uid: int, on_step: OnStep | None = None) -> None:
     """Has podman copy the image's files for the user mapping (podman run's --userns), if it hasn't yet, and syncs
     them to the disk: the copy itself doesn't (storage.conf), and a power cut would leave an image with empty
     files. A failure is left to the container that needs the image, which says why."""
     r = subprocess.run([podman(), "image", "inspect", "--format", "{{.Id}}", image], capture_output=True, text=True)
+    userns = containers.userns(uid)
     key = (r.stdout.strip(), userns)
     if r.returncode != 0 or key in _prepared:
         return
@@ -135,10 +136,10 @@ def prepare(image: str, userns: str, on_step: OnStep | None = None) -> None:
     _prepared.add(key)
 
 
-def own(image: str, userns: str, workdir: Path, on_step: OnStep | None = None) -> None:
+def own(image: str, uid: int, workdir: Path, on_step: OnStep | None = None) -> None:
     """One of Glodrik's own images (containers.OWN_IMAGE_PULL), pulled if it's missing, and prepared."""
     ensure(image, "missing", None, workdir, on_step)
-    prepare(image, userns, on_step)
+    prepare(image, uid, on_step)
 
 
 def local_images(limit: int = 1000) -> list[dict]:
@@ -175,15 +176,17 @@ def parse_inspection(stdout: str) -> dict:
     return found
 
 
-def inspect(image: str, pull: str, registry: Registry | None, workdir: Path, run: list[str], userns: str) -> dict:
-    """Pulls the image as for a job, then runs the inspection in it. run: podman run's options (user namespace
-    userns, no network) before the image."""
+def inspect(
+    image: str, pull: str, registry: Registry | None, workdir: Path, uid: int, label: str | None = None
+) -> dict:
+    """Pulls the image as for a job, then runs the inspection in it, as the user uid, without network."""
     ensure(image, pull, registry, workdir)
-    prepare(image, userns)
+    prepare(image, uid)
+    cmd = containers.run_args(
+        Container(image, ("sh", "-c", INSPECT.read_text()), uid=uid, network=containers.NO_NETWORK, label=label)
+    )
     try:
-        r = subprocess.run(
-            [*run, image, "sh", "-c", INSPECT.read_text()], capture_output=True, text=True, timeout=INSPECT_TIMEOUT
-        )
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=INSPECT_TIMEOUT)
     except subprocess.TimeoutExpired:
         raise InspectError(f"the inspection took longer than {INSPECT_TIMEOUT} seconds") from None
     if r.returncode != 0:

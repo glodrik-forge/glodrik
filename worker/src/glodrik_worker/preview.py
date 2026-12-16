@@ -98,7 +98,7 @@ def run_preview(spec: JobSpec, host: str, on_copy: Callable[..., None] | None = 
     eedir = workdir / "ee"
     try:
         images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, workdir)
-        images_mod.prepare(spec.ee_image, runner.EE_USERNS)
+        images_mod.prepare(spec.ee_image, runner.EE_UID)
         warnings: list[str] = []
         fill = None
         if spec.project_dir is None:
