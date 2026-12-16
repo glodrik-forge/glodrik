@@ -11,6 +11,7 @@
     release.py tags VERSION    the images' tags that move to a new build of VERSION
     release.py kind VERSION    release or prerelease
     release.py notes VERSION   VERSION's section of CHANGELOG.md
+    release.py chart VERSION   the Helm chart's version of VERSION, as the SemVer Helm requires: 0.1.0rc1 is 0.1.0-rc.1
     release.py dependencies    writes changelogs/fragments/dependencies.yml: what the images ship that changed since
                                the latest release (Python and npm packages, collections), if anything did
 
@@ -75,6 +76,11 @@ def key(version: str) -> tuple:
 
 def prerelease(version: str) -> bool:
     return key(version)[3] != "z"
+
+
+def chart_version(version: str) -> str:
+    major, minor, patch, pre, n = key(version)
+    return f"{major}.{minor}.{patch}" + (f"-{pre}.{n}" if pre != "z" else "")
 
 
 def newest(known: list[str], pre: bool) -> str | None:
@@ -232,6 +238,8 @@ def main() -> None:
         print("prerelease" if prerelease(args[0]) else "release")
     elif command == "notes" and len(args) == 1:
         print(notes(args[0]))
+    elif command == "chart" and len(args) == 1:
+        print(chart_version(args[0]))
     elif command == "dependencies" and not args:
         print(dependencies() or "no dependency changed since the latest release")
     else:

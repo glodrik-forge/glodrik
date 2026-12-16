@@ -75,7 +75,9 @@ Adds to the [repository's rules](../AGENTS.md). The guides are [`ansible/README.
   settings, a new secret or volume) needs a look at the other. Its pods run without root or capabilities, with
   OpenShift's `restricted-v2` (the cluster's user, group 0). The workers and the jobs' pods are in a namespace of their
   own, which the workers' Role is limited to. Check it with `helm lint` and `helm template`, and install it on
-  OpenShift Local (CRC).
+  OpenShift Local (CRC). In git it is version 0.0.0 with the images' `latest`; a release packages it with the
+  release's version (as SemVer: `0.1.0rc1` is `0.1.0-rc.1`, `release.py chart`) and pushes it to
+  `oci://ghcr.io/glodrik-forge/charts/glodrik` (`.github/scripts/chart.sh`).
 
 ## Checks
 

@@ -12,13 +12,16 @@ each part reach only the parts it needs.
 
 ## Install
 
-Create both namespaces, then install:
+Create both namespaces, then install the release's chart (Helm 3.8 or later):
 
 ```sh
 kubectl create namespace glodrik
 kubectl create namespace glodrik-jobs
-helm install glodrik install/helm/glodrik -n glodrik --set url=https://glodrik.example.com
+helm install glodrik oci://ghcr.io/glodrik-forge/charts/glodrik -n glodrik --set url=https://glodrik.example.com
 ```
+
+That's the newest release; `--version` picks another. Pre-releases have SemVer versions, such as `0.3.0-rc.1` for
+Glodrik 0.3.0rc1, and `--devel` takes the newest of them.
 
 On OpenShift, `oc new-project glodrik` and `oc new-project glodrik-jobs` create them. The chart detects OpenShift and
 lets it choose the pods' users (`restricted-v2`); elsewhere they run as user 65532 (`uid`).
@@ -69,7 +72,7 @@ kubectl -n glodrik exec deploy/glodrik-api -- python3.15 -m glodrik_api ca-publi
 
 ## Upgrades
 
-`helm upgrade` with the new chart. Each API pod brings the database up to date before it starts; the first one
+`helm upgrade` with the new release's chart (`--version`). Each API pod brings the database up to date before it starts; the first one
 migrates, the others wait for it.
 
 ## Maintenance page
