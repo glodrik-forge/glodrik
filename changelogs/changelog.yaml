@@ -520,6 +520,84 @@ releases:
     release_date: '2026-12-13'
   0.2.0rc2:
     release_date: '2026-12-13'
+  0.2.1:
+    changes:
+      bugfixes:
+      - 'Installer: with Podman, the host reaches ``network-online.target`` at boot,
+        which rootless Quadlet services wait for. Without it, as on Debian with ifupdown,
+        each network, volume and container waited 90 seconds, during the installation
+        and at every boot.'
+      minor_changes:
+      - 'Images: the API''s and the management EE''s writable directories belong to
+        group 0 too, so they work under OpenShift''s random user IDs. The management
+        EE''s ``/etc/passwd`` is group-writable, as in ansible-builder''s EEs, so
+        its entrypoint can add a random user ID.'
+      - 'Installer: a missing or too short password for the initial admin account
+        stops the playbook at its start, before it changes anything on the host.'
+      - 'Installer: the playbook ends its Glodrik part with Glodrik''s version and
+        address.'
+      - 'glodrikctl: ``status`` shows the maintenance page as ``maintenance-mode on``
+        or ``off`` instead of ``page maintenance shown`` or ``off``.'
+      release_summary: 'Glodrik 0.2.1 installs on Debian and Ubuntu, runs with Docker
+        as well as Podman, and brings ``glodrikctl`` to check, start, stop and troubleshoot
+        an installation. Updating from 0.2.0 is a run of the new installer. Documentation:
+        https://docs.glodrik.com/
+
+
+        **More platforms**
+
+
+        - The installer supports Debian 13 and Ubuntu 26.04 LTS besides Red Hat Enterprise
+        Linux 10 and AlmaLinux 10, with Podman and with Docker.
+
+        - Glodrik and its gateways run with rootless Docker too. Set ``glodrik_container_engine:
+        docker`` or ``glodrik_gateway_container_engine: docker``.
+
+        - The installer runs with ``ansible-core`` 2.16, the version Red Hat Enterprise
+        Linux 10 ships.
+
+        - The API and the worker read their secrets from files too, such as those
+        a container platform mounts, and the images run under OpenShift''s random
+        user IDs.
+
+
+        **Operating Glodrik**
+
+
+        - ``glodrikctl status``, ``start``, ``stop`` and ``restart`` show, start and
+        stop all of Glodrik''s or a gateway''s containers, as root or as the ``glodrik``
+        user.
+
+        - While Glodrik is stopped or updated, browsers get a maintenance page and
+        API clients status 503. ``glodrikctl status`` shows it as ``maintenance-mode
+        on``.
+
+        - ``glodrikctl debug`` opens a shell beside one of the containers, with tools
+        such as ``ps``, ``ss``, ``curl``, ``psql``, ``strace`` and ``tcpdump``.
+
+        - Error pages instead of bare errors, in nginx and in the web UI.
+
+
+        **Installer and jobs**
+
+
+        - The playbook checks the admin password before it changes anything, and ends
+        with Glodrik''s version and address.
+
+        - With Podman, the API and the gateway start in seconds after an update, and
+        on Debian the installation and every boot no longer wait 90 seconds per network,
+        volume and container.
+
+        - The first job with a new execution environment no longer times out while
+        the image is prepared, and a job''s output shows what happens before it starts.'
+    fragments:
+    - installer-preflight.yml
+    - installer-url.yml
+    - maintenance-mode.yml
+    - network-online.yml
+    - openshift-images.yml
+    - release-summary.yml
+    release_date: '2026-12-16'
   0.2.1rc1:
     changes:
       bugfixes:
