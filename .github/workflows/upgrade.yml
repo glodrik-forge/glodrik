@@ -153,5 +153,21 @@ jobs:
       - name: The containers' logs
         if: failure()
         run: tests/.venv/bin/python tests/upgrade/upgrade.py logs ~/upgrade
+      # Temporary: why the installer can't read the CA key the last release made (no key material shown).
+      - name: The CA key as root sees it
+        if: failure()
+        run: |
+          ca=/home/glodrik/.config/glodrik/ca
+          sudo ls -la "$ca" || true
+          sudo file "$ca/user_ca" "$ca/user_ca.pub" || true
+          sudo head -n 1 "$ca/user_ca" || true
+          sudo cut -d ' ' -f 1,3 "$ca/user_ca.pub" || true
+          echo "== ssh-keygen -l"
+          rc=0; sudo ssh-keygen -l -f "$ca/user_ca" || rc=$?; echo "rc=$rc"
+          echo "== ssh-keygen -y"
+          rc=0; out=$(sudo ssh-keygen -P '' -y -f "$ca/user_ca") || rc=$?; echo "${out%% *} rc=$rc"
+          echo "== sudo's PATH"; sudo sh -c 'echo "$PATH"; command -v ssh-keygen'
+          which -a ssh-keygen || true; ssh -V
+          sudo grep -rh "secure_path\|env_keep\|env_reset" /etc/sudoers /etc/sudoers.d || true
 
 ...
