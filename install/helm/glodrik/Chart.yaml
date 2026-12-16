@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+apiVersion: v2
+name: glodrik
+description: Glodrik on Kubernetes and OpenShift
+type: application
+# The release workflow sets both to the release; "latest" images from a checkout.
+version: 0.0.0
+appVersion: latest
+annotations:
+  artifacthub.io/license: AGPL-3.0-or-later
+home: https://glodrik.com
+sources:
+  - https://github.com/glodrik-forge/glodrik
+...

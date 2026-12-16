@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+major_changes:
+  - "Kubernetes and OpenShift: a Helm chart (``install/helm/glodrik``) installs Glodrik into its namespace and the
+     workers with their jobs' pods into a second one, with a Route or an Ingress, network policies, and PostgreSQL and
+     Valkey of its own or external ones. Several API, frontend, proxy and worker replicas can run at once."
+
+minor_changes:
+  - "API: database migrations run one at a time when several API instances start together."
+  - "API: the gateways' SSH CA key may also be in PEM format; ``python -m glodrik_api ca-public-key`` prints its
+     public key."
+
+...

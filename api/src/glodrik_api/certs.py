@@ -34,7 +34,17 @@ def key_id(job_id: str, destinations: list[str]) -> str:
 
 
 def load_ca(path: Path):
-    return serialization.load_ssh_private_key(path.read_bytes(), password=None)
+    """The CA's private key: OpenSSH's format (ssh-keygen, the installer) or PEM (PKCS#8, Helm's genPrivateKey)."""
+    data = path.read_bytes()
+    if data.lstrip().startswith(b"-----BEGIN OPENSSH PRIVATE KEY-----"):
+        return serialization.load_ssh_private_key(data, password=None)
+    return serialization.load_pem_private_key(data, password=None)
+
+
+def ca_public_key(path: Path) -> str:
+    """The CA's public key as gateways trust it (their user_ca.pub)."""
+    public = load_ca(path).public_key()
+    return public.public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
 
 
 def sign(ca, public_key: str, job_id: str, destinations: list[str], validity: timedelta) -> str:

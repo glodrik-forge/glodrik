@@ -1,0 +1,127 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 René Koch
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+Each API pod brings the database up to date before it starts (alembic, one at a time through a lock in the database).
+*/ -}}
+{{- $ctx := dict "name" "glodrik-api" "root" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: glodrik-api
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "glodrik.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 8000
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: glodrik-library
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ .Values.library.accessMode }}]
+  {{- include "glodrik.storageClass" .Values.library.storageClass | nindent 2 }}
+  resources:
+    requests:
+      storage: {{ .Values.library.size }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: glodrik-api
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  {{- if eq .Values.library.accessMode "ReadWriteOnce" }}
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "glodrik.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "glodrik.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "glodrik.podSecurity" . | nindent 8 }}
+      initContainers:
+        - name: migrate
+          image: {{ include "glodrik.image" (dict "name" "api" "root" .) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: [alembic, upgrade, head]
+          env:
+            - name: GLODRIK_DATABASE_URL
+              valueFrom: {secretKeyRef: {name: {{ include "glodrik.databaseSecret" . }}, key: database-url}}
+          securityContext:
+            {{- include "glodrik.containerSecurity" . | nindent 12 }}
+      containers:
+        - name: api
+          image: {{ include "glodrik.image" (dict "name" "api" "root" .) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          env:
+            {{- include "glodrik.apiEnv" . | nindent 12 }}
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+          {{- with .Values.api.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- include "glodrik.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            {{- include "glodrik.apiMounts" . | nindent 12 }}
+      volumes:
+        {{- include "glodrik.apiVolumes" . | nindent 8 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: glodrik-admin
+  labels:
+    {{- include "glodrik.labels" (dict "name" "glodrik-admin" "root" .) | nindent 4 }}
+  annotations:
+    # Once, at installation: later, the admin's password is theirs.
+    helm.sh/hook: post-install
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 20
+  template:
+    metadata:
+      labels:
+        {{- include "glodrik.labels" (dict "name" "glodrik-admin" "root" .) | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "glodrik.podSecurity" . | nindent 8 }}
+      containers:
+        - name: admin
+          image: {{ include "glodrik.image" (dict "name" "api" "root" .) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: [python3.15, -m, glodrik_api, ensure-admin, {{ .Values.admin.username | quote }}]
+          env:
+            {{- include "glodrik.apiEnv" . | nindent 12 }}
+            - name: GLODRIK_ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: glodrik, key: admin-password}}
+          securityContext:
+            {{- include "glodrik.containerSecurity" . | nindent 12 }}
