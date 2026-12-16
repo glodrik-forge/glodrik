@@ -13,9 +13,9 @@ Installs or updates a Glodrik gateway with rootless Podman or Docker
 | Role information                | Value           |
 |--------------------- |-----------------|
 | Last dev update      | 2026-12-15 |
-| Last release         | 2026-12-14 |
-| README update        | 2026-12-15 |
-| Version              | 0.2.0 |
+| Last release         | 2026-12-16 |
+| README update        | 2026-12-16 |
+| Version              | 0.2.1 |
 | Category             | Ansible |
 | Sub category         | Installation |
 | Git Repository       | https://github.com/glodrik-forge/glodrik |
@@ -583,7 +583,7 @@ AGPL-3.0-or-later
 
 #### Minimum Ansible Version
 
-2.17
+2.16
 
 #### Platforms
 

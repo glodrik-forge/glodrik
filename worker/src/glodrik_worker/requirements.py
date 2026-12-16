@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import containers
+from .containers import Container, Mount
 from .jobdir import CONTENT_DIR, EE_ROOT
 from .mask import Masker
 from .projects import galaxy_env, trusted_ca
@@ -51,39 +52,28 @@ def find(project: Path) -> dict[str, str]:
 
 def install_cmd(
     spec: JobSpec, project: Path, kind: str, path: str, name: str, env: dict[str, str], trusted: bool = False
-) -> list[str]:
+) -> Container:
     """ansible-galaxy in the run's EE with the copy mounted as a job has it; the Galaxy settings by name only,
     their values from podman's environment (so tokens aren't on the command line). trusted: the copy has
     Glodrik's certificate (TRUSTED), which ansible-galaxy trusts besides the EE's CAs."""
-    from .containers import podman
-    from .runner import EE_USERNS
+    from .runner import EE_UID
 
     target = f"{EE_ROOT}/project/{CONTENT_DIR}/{kind}"
-    return [
-        podman(),
-        "run",
-        "--rm",
-        "--name",
-        name,
-        "--pull=never",
-        "--userns",
-        EE_USERNS,
-        "-v",
-        f"{project}:{EE_ROOT}/project:Z",
-        "-w",
-        f"{EE_ROOT}/project",
-        *[a for k in sorted(env) for a in ("--env", k)],
-        *(["--env", f"GLODRIK_TRUSTED={EE_ROOT}/project/{CONTENT_DIR}/{TRUSTED}"] if trusted else []),
+    galaxy = ("sh", "-c", WITH_TRUSTED, "ansible-galaxy") if trusted else ("ansible-galaxy",)
+    return Container(
         spec.ee_image,
-        *(["sh", "-c", WITH_TRUSTED, "ansible-galaxy"] if trusted else ["ansible-galaxy"]),
-        kind[:-1],
-        "install",
-        "--force",
-        "-r",
-        path,
-        "-p",
-        target,
-    ]
+        (*galaxy, kind[:-1], "install", "--force", "-r", path, "-p", target),
+        name=name,
+        uid=EE_UID,
+        pull=spec.ee_pull,
+        registry=spec.ee_registry,
+        mounts=(Mount(project, f"{EE_ROOT}/project"),),
+        workdir=f"{EE_ROOT}/project",
+        env=(
+            *((k, None) for k in sorted(env)),
+            *([("GLODRIK_TRUSTED", f"{EE_ROOT}/project/{CONTENT_DIR}/{TRUSTED}")] if trusted else []),
+        ),
+    )
 
 
 def install(
@@ -108,14 +98,9 @@ def install(
     for kind, path in files.items():
         name = f"glodrik-job-{spec.job_id}-requirements"
         with tempfile.TemporaryFile("w+") as log:
-            proc = subprocess.Popen(
-                install_cmd(spec, project, kind, path, name, env, trusted is not None),
-                env={**os.environ, **env},
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-            stopped = _wait(proc, name, deadline, canceled)
+            with containers.session(install_cmd(spec, project, kind, path, name, env, trusted is not None), env) as cmd:
+                proc = subprocess.Popen(cmd, env={**os.environ, **env}, stdout=log, stderr=subprocess.STDOUT, text=True)
+                stopped = _wait(proc, name, deadline, canceled)
             log.seek(0)
             output = log.read()
         if stopped == "canceled":
@@ -132,8 +117,6 @@ def install(
 def _wait(proc: subprocess.Popen, name: str, deadline: float, canceled: Callable[[], bool] | None) -> str | None:
     """Waits for ansible-galaxy; stops its container past the deadline or when the job is canceled (asked at most
     once a second). None, "timeout" or "canceled"."""
-    from .containers import podman
-
     last_check = float("-inf")
     try:
         while proc.poll() is None:
@@ -148,7 +131,7 @@ def _wait(proc: subprocess.Popen, name: str, deadline: float, canceled: Callable
                 except Exception:  # noqa: BLE001, S110 - Valkey away: asked again in a second
                     pass
             if stopped:
-                subprocess.run([podman(), "rm", "-f", "-t", "5", name], capture_output=True)
+                containers.remove(name)
                 try:
                     proc.wait(timeout=15)
                 except subprocess.TimeoutExpired:

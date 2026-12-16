@@ -329,10 +329,10 @@ def delete_expired_output(sessions, retention_days: int, limit: int = 50) -> int
 
 
 class Maintenance(threading.Thread):
-    def __init__(self, sessions, retention_days: int, interval: float = 5.0, library_dir=None) -> None:
+    def __init__(self, sessions, retention_days: int, interval: float = 5.0, settings=None) -> None:
         super().__init__(name="glodrik-maintenance", daemon=True)
         self.sessions, self.retention_days, self.interval = sessions, retention_days, interval
-        self.library_dir = library_dir  # failed Library imports go with their output (library_jobs.py)
+        self.settings = settings  # failed Library imports go with their output, files too (library_jobs.py)
         self.stopping = threading.Event()
 
     def run(self) -> None:
@@ -349,7 +349,7 @@ class Maintenance(threading.Thread):
                         auth.delete_expired_sessions(db)
                     from .library_jobs import delete_failed
 
-                    delete_failed(self.sessions, self.retention_days, self.library_dir)
+                    delete_failed(self.sessions, self.retention_days, self.settings)
                     last_retention = now
             except Exception:  # noqa: BLE001 - keep the thread alive, retry
                 log.exception("maintenance failed, retrying")

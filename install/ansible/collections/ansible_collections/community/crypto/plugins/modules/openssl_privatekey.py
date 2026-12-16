@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2016, Yanis Guenane <yanis+ansible@guenane.org>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: openssl_privatekey
@@ -19,9 +25,9 @@ author:
   - Felix Fontein (@felixfontein)
 extends_documentation_fragment:
   - ansible.builtin.files
-  - community.crypto._attributes
-  - community.crypto._attributes.files
-  - community.crypto._module_privatekey
+  - community.crypto.attributes
+  - community.crypto.attributes.files
+  - community.crypto.module_privatekey
 attributes:
   check_mode:
     support: full
@@ -148,65 +154,53 @@ privatekey:
   description:
     - The (current or generated) private key's content.
     - Will be Base64-encoded if the key is in raw format.
-    - B(Note) on ansible-core 2.22+, this will be registered as a secret.
-      See R(Masking secrets in Ansible output, secret_masking) for more information.
   returned: if O(state) is V(present) and O(return_content) is V(true)
   type: str
   version_added: '1.0.0'
 """
 
 import os
-import typing as t
 
-from ansible_collections.community.crypto.plugins.module_utils._crypto.basic import (
+from ansible.module_utils.common.text.converters import to_native
+from ansible_collections.community.crypto.plugins.module_utils.crypto.basic import (
     OpenSSLObjectError,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.module_backends.privatekey import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.module_backends.privatekey import (
     get_privatekey_argument_spec,
     select_backend,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.support import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.support import (
     OpenSSLObject,
 )
-from ansible_collections.community.crypto.plugins.module_utils._io import (
+from ansible_collections.community.crypto.plugins.module_utils.io import (
     load_file_if_exists,
     write_file,
 )
 
-if t.TYPE_CHECKING:  # pragma: no cover
-    from ansible.module_utils.basic import AnsibleModule
-
-    from ansible_collections.community.crypto.plugins.module_utils._crypto.module_backends.privatekey import (
-        PrivateKeyBackend,
-    )
-
 
 class PrivateKeyModule(OpenSSLObject):
-    def __init__(
-        self, module: AnsibleModule, module_backend: PrivateKeyBackend
-    ) -> None:
-        super().__init__(
-            path=module.params["path"],
-            state=module.params["state"],
-            force=module.params["force"],
-            check_mode=module.check_mode,
+
+    def __init__(self, module, module_backend):
+        super(PrivateKeyModule, self).__init__(
+            module.params["path"],
+            module.params["state"],
+            module.params["force"],
+            module.check_mode,
         )
         self.module_backend = module_backend
-        self.return_content: bool = module.params["return_content"]
+        self.return_content = module.params["return_content"]
         if self.force:
             module_backend.regenerate = "always"
 
-        self.backup: str | None = module.params["backup"]
-        self.backup_file: str | None = None
+        self.backup = module.params["backup"]
+        self.backup_file = None
 
         if module.params["mode"] is None:
             module.params["mode"] = "0600"
 
-        module_backend.set_existing(
-            privatekey_bytes=load_file_if_exists(path=self.path, module=module)
-        )
+        module_backend.set_existing(load_file_if_exists(self.path, module))
 
-    def generate(self, module: AnsibleModule) -> None:
+    def generate(self, module):
         """Generate a keypair."""
 
         if self.module_backend.needs_regeneration():
@@ -216,7 +210,9 @@ class PrivateKeyModule(OpenSSLObject):
                     self.backup_file = module.backup_local(self.path)
                 self.module_backend.generate_private_key()
                 privatekey_data = self.module_backend.get_private_key_data()
-                write_file(module=module, content=privatekey_data, default_mode=0o600)
+                if self.return_content:
+                    self.privatekey_bytes = privatekey_data
+                write_file(module, privatekey_data, 0o600)
             self.changed = True
         elif self.module_backend.needs_conversion():
             # Convert
@@ -225,7 +221,9 @@ class PrivateKeyModule(OpenSSLObject):
                     self.backup_file = module.backup_local(self.path)
                 self.module_backend.convert_private_key()
                 privatekey_data = self.module_backend.get_private_key_data()
-                write_file(module=module, content=privatekey_data, default_mode=0o600)
+                if self.return_content:
+                    self.privatekey_bytes = privatekey_data
+                write_file(module, privatekey_data, 0o600)
             self.changed = True
 
         file_args = module.load_file_common_arguments(module.params)
@@ -236,13 +234,13 @@ class PrivateKeyModule(OpenSSLObject):
                 file_args, self.changed
             )
 
-    def remove(self, module: AnsibleModule) -> None:
-        self.module_backend.set_existing(privatekey_bytes=None)
+    def remove(self, module):
+        self.module_backend.set_existing(None)
         if self.backup and not self.check_mode:
             self.backup_file = module.backup_local(self.path)
-        super().remove(module)
+        super(PrivateKeyModule, self).remove(module)
 
-    def dump(self) -> dict[str, t.Any]:
+    def dump(self):
         """Serialize the object into a dictionary."""
 
         result = self.module_backend.dump(include_key=self.return_content)
@@ -254,20 +252,17 @@ class PrivateKeyModule(OpenSSLObject):
         return result
 
 
-def main() -> t.NoReturn:
+def main():
+
     argument_spec = get_privatekey_argument_spec()
     argument_spec.argument_spec.update(
-        {
-            "state": {
-                "type": "str",
-                "default": "present",
-                "choices": ["present", "absent"],
-            },
-            "force": {"type": "bool", "default": False},
-            "path": {"type": "path", "required": True},
-            "backup": {"type": "bool", "default": False},
-            "return_content": {"type": "bool", "default": False},
-        }
+        dict(
+            state=dict(type="str", default="present", choices=["present", "absent"]),
+            force=dict(type="bool", default=False),
+            path=dict(type="path", required=True),
+            backup=dict(type="bool", default=False),
+            return_content=dict(type="bool", default=False),
+        )
     )
     module = argument_spec.create_ansible_module(
         supports_check_mode=True,
@@ -278,10 +273,14 @@ def main() -> t.NoReturn:
     if not os.path.isdir(base_dir):
         module.fail_json(
             name=base_dir,
-            msg=f"The directory {base_dir} does not exist or the file is not a directory",
+            msg="The directory %s does not exist or the file is not a directory"
+            % base_dir,
         )
 
-    module_backend = select_backend(module=module)
+    backend, module_backend = select_backend(
+        module=module,
+        backend=module.params["select_crypto_backend"],
+    )
 
     try:
         private_key = PrivateKeyModule(module, module_backend)
@@ -294,7 +293,7 @@ def main() -> t.NoReturn:
         result = private_key.dump()
         module.exit_json(**result)
     except OpenSSLObjectError as exc:
-        module.fail_json(msg=str(exc))
+        module.fail_json(msg=to_native(exc))
 
 
 if __name__ == "__main__":

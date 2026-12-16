@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2019, Patrick Pichler <ppichler+ansible@mgit.at>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: openssl_signature
@@ -12,12 +18,13 @@ short_description: Sign data with openssl
 description:
   - This module allows one to sign data using a private key.
   - The module uses the cryptography Python library.
+requirements:
+  - cryptography >= 1.4 (some key types require newer versions)
 author:
   - Patrick Pichler (@aveexy)
   - Markus Teufelberger (@MarkusTeufelberger)
 extends_documentation_fragment:
-  - community.crypto._attributes
-  - community.crypto._cryptography_dep.minimum
+  - community.crypto.attributes
 attributes:
   check_mode:
     support: full
@@ -57,12 +64,13 @@ options:
       - Determines which crypto backend to use.
       - The default choice is V(auto), which tries to use C(cryptography) if available.
       - If set to V(cryptography), will try to use the L(cryptography,https://cryptography.io/) library.
-      - Note that with community.crypto 3.0.0, all values behave the same.
-        This option is deprecated and will be removed from community.crypto 4.0.0.
-        We recommend to not set it explicitly.
     type: str
     default: auto
     choices: [auto, cryptography]
+notes:
+  - "When using the C(cryptography) backend, the following key types require at least the following C(cryptography) version:\n
+    RSA keys: C(cryptography) >= 1.4\nDSA and ECDSA keys: C(cryptography) >= 1.5\ned448 and ed25519 keys: C(cryptography)
+    >= 2.6."
 seealso:
   - module: community.crypto.openssl_signature_info
   - module: community.crypto.openssl_privatekey
@@ -98,77 +106,82 @@ signature:
 
 import base64
 import os
-import typing as t
+import traceback
 
-from ansible_collections.community.crypto.plugins.module_utils._cryptography_dep import (
-    COLLECTION_MINIMUM_CRYPTOGRAPHY_VERSION,
-    assert_required_cryptography_version,
-)
-from ansible_collections.community.crypto.plugins.module_utils._version import (
+from ansible_collections.community.crypto.plugins.module_utils.version import (
     LooseVersion,
 )
 
-MINIMAL_CRYPTOGRAPHY_VERSION = COLLECTION_MINIMUM_CRYPTOGRAPHY_VERSION
 
+MINIMAL_CRYPTOGRAPHY_VERSION = "1.4"
+
+CRYPTOGRAPHY_IMP_ERR = None
 try:
     import cryptography
     import cryptography.hazmat.primitives.asymmetric.padding
     import cryptography.hazmat.primitives.hashes
 
-except ImportError:
-    CRYPTOGRAPHY_VERSION = LooseVersion("0.0")  # pylint: disable=invalid-name
-else:
-    # pylint: disable-next=invalid-name
     CRYPTOGRAPHY_VERSION = LooseVersion(cryptography.__version__)
+except ImportError:
+    CRYPTOGRAPHY_IMP_ERR = traceback.format_exc()
+    CRYPTOGRAPHY_FOUND = False
+else:
+    CRYPTOGRAPHY_FOUND = True
 
-from ansible.module_utils.basic import AnsibleModule
-
-from ansible_collections.community.crypto.plugins.module_utils._crypto.basic import (
+from ansible.module_utils.basic import AnsibleModule, missing_required_lib
+from ansible.module_utils.common.text.converters import to_native
+from ansible_collections.community.crypto.plugins.module_utils.crypto.basic import (
+    CRYPTOGRAPHY_HAS_DSA_SIGN,
+    CRYPTOGRAPHY_HAS_EC_SIGN,
+    CRYPTOGRAPHY_HAS_ED448_SIGN,
+    CRYPTOGRAPHY_HAS_ED25519_SIGN,
+    CRYPTOGRAPHY_HAS_RSA_SIGN,
     OpenSSLObjectError,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.support import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.support import (
     OpenSSLObject,
     load_privatekey,
 )
 
 
 class SignatureBase(OpenSSLObject):
-    def __init__(self, module: AnsibleModule) -> None:
-        super().__init__(
+
+    def __init__(self, module, backend):
+        super(SignatureBase, self).__init__(
             path=module.params["path"],
             state="present",
             force=False,
             check_mode=module.check_mode,
         )
 
-        self.module = module
-        self.privatekey_path: str | None = module.params["privatekey_path"]
-        privatekey_content: str | None = module.params["privatekey_content"]
-        if privatekey_content is not None:
-            self.privatekey_content: bytes | None = privatekey_content.encode("utf-8")
-        else:
-            self.privatekey_content = None
-        self.privatekey_passphrase: str | None = module.params["privatekey_passphrase"]
+        self.backend = backend
 
-    def generate(self, module: AnsibleModule) -> None:
+        self.privatekey_path = module.params["privatekey_path"]
+        self.privatekey_content = module.params["privatekey_content"]
+        if self.privatekey_content is not None:
+            self.privatekey_content = self.privatekey_content.encode("utf-8")
+        self.privatekey_passphrase = module.params["privatekey_passphrase"]
+
+    def generate(self):
         # Empty method because OpenSSLObject wants this
         pass
 
-    def dump(self) -> dict[str, t.Any]:
+    def dump(self):
         # Empty method because OpenSSLObject wants this
-        return {}
+        pass
 
 
 # Implementation with using cryptography
 class SignatureCryptography(SignatureBase):
-    def __init__(self, module: AnsibleModule) -> None:
-        super().__init__(module)
 
-    def run(self) -> dict[str, t.Any]:
+    def __init__(self, module, backend):
+        super(SignatureCryptography, self).__init__(module, backend)
+
+    def run(self):
         _padding = cryptography.hazmat.primitives.asymmetric.padding.PKCS1v15()
         _hash = cryptography.hazmat.primitives.hashes.SHA256()
 
-        result: dict[str, t.Any] = {}
+        result = dict()
 
         try:
             with open(self.path, "rb") as f:
@@ -178,66 +191,73 @@ class SignatureCryptography(SignatureBase):
                 path=self.privatekey_path,
                 content=self.privatekey_content,
                 passphrase=self.privatekey_passphrase,
+                backend=self.backend,
             )
 
             signature = None
 
-            if isinstance(
-                private_key,
-                cryptography.hazmat.primitives.asymmetric.dsa.DSAPrivateKey,
-            ):
-                signature = private_key.sign(_in, _hash)
+            if CRYPTOGRAPHY_HAS_DSA_SIGN:
+                if isinstance(
+                    private_key,
+                    cryptography.hazmat.primitives.asymmetric.dsa.DSAPrivateKey,
+                ):
+                    signature = private_key.sign(_in, _hash)
 
-            elif isinstance(
-                private_key,
-                cryptography.hazmat.primitives.asymmetric.ec.EllipticCurvePrivateKey,
-            ):
-                signature = private_key.sign(
-                    _in, cryptography.hazmat.primitives.asymmetric.ec.ECDSA(_hash)
-                )
+            if CRYPTOGRAPHY_HAS_EC_SIGN:
+                if isinstance(
+                    private_key,
+                    cryptography.hazmat.primitives.asymmetric.ec.EllipticCurvePrivateKey,
+                ):
+                    signature = private_key.sign(
+                        _in, cryptography.hazmat.primitives.asymmetric.ec.ECDSA(_hash)
+                    )
 
-            elif isinstance(
-                private_key,
-                (
+            if CRYPTOGRAPHY_HAS_ED25519_SIGN:
+                if isinstance(
+                    private_key,
                     cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey,
-                    cryptography.hazmat.primitives.asymmetric.ed448.Ed448PrivateKey,
-                ),
-            ):
-                signature = private_key.sign(_in)
+                ):
+                    signature = private_key.sign(_in)
 
-            elif isinstance(
-                private_key,
-                cryptography.hazmat.primitives.asymmetric.rsa.RSAPrivateKey,
-            ):
-                signature = private_key.sign(_in, _padding, _hash)
+            if CRYPTOGRAPHY_HAS_ED448_SIGN:
+                if isinstance(
+                    private_key,
+                    cryptography.hazmat.primitives.asymmetric.ed448.Ed448PrivateKey,
+                ):
+                    signature = private_key.sign(_in)
+
+            if CRYPTOGRAPHY_HAS_RSA_SIGN:
+                if isinstance(
+                    private_key,
+                    cryptography.hazmat.primitives.asymmetric.rsa.RSAPrivateKey,
+                ):
+                    signature = private_key.sign(_in, _padding, _hash)
 
             if signature is None:
                 self.module.fail_json(
-                    msg=f"Unsupported key type. Your cryptography version is {CRYPTOGRAPHY_VERSION}"
+                    msg="Unsupported key type. Your cryptography version is {0}".format(
+                        CRYPTOGRAPHY_VERSION
+                    )
                 )
 
             result["signature"] = base64.b64encode(signature)
             return result
 
         except Exception as e:
-            raise OpenSSLObjectError(e) from e
+            raise OpenSSLObjectError(e)
 
 
-def main() -> t.NoReturn:
+def main():
     module = AnsibleModule(
-        argument_spec={
-            "privatekey_path": {"type": "path"},
-            "privatekey_content": {"type": "str", "no_log": True},
-            "privatekey_passphrase": {"type": "str", "no_log": True},
-            "path": {"type": "path", "required": True},
-            "select_crypto_backend": {
-                "type": "str",
-                "choices": ["auto", "cryptography"],
-                "default": "auto",
-                "removed_in_version": "4.0.0",
-                "removed_from_collection": "community.crypto",
-            },
-        },
+        argument_spec=dict(
+            privatekey_path=dict(type="path"),
+            privatekey_content=dict(type="str", no_log=True),
+            privatekey_passphrase=dict(type="str", no_log=True),
+            path=dict(type="path", required=True),
+            select_crypto_backend=dict(
+                type="str", choices=["auto", "cryptography"], default="auto"
+            ),
+        ),
         mutually_exclusive=(["privatekey_path", "privatekey_content"],),
         required_one_of=(["privatekey_path", "privatekey_content"],),
         supports_check_mode=True,
@@ -246,21 +266,44 @@ def main() -> t.NoReturn:
     if not os.path.isfile(module.params["path"]):
         module.fail_json(
             name=module.params["path"],
-            msg=f"The file {module.params['path']} does not exist",
+            msg="The file {0} does not exist".format(module.params["path"]),
         )
 
-    assert_required_cryptography_version(
-        module, minimum_cryptography_version=MINIMAL_CRYPTOGRAPHY_VERSION
-    )
+    backend = module.params["select_crypto_backend"]
+    if backend == "auto":
+        # Detection what is possible
+        can_use_cryptography = (
+            CRYPTOGRAPHY_FOUND
+            and CRYPTOGRAPHY_VERSION >= LooseVersion(MINIMAL_CRYPTOGRAPHY_VERSION)
+        )
 
+        # Decision
+        if can_use_cryptography:
+            backend = "cryptography"
+
+        # Success?
+        if backend == "auto":
+            module.fail_json(
+                msg=(
+                    "Cannot detect the required Python library " "cryptography (>= {0})"
+                ).format(MINIMAL_CRYPTOGRAPHY_VERSION)
+            )
     try:
-        _sign = SignatureCryptography(module)
+        if backend == "cryptography":
+            if not CRYPTOGRAPHY_FOUND:
+                module.fail_json(
+                    msg=missing_required_lib(
+                        "cryptography >= {0}".format(MINIMAL_CRYPTOGRAPHY_VERSION)
+                    ),
+                    exception=CRYPTOGRAPHY_IMP_ERR,
+                )
+            _sign = SignatureCryptography(module, backend)
 
         result = _sign.run()
 
         module.exit_json(**result)
     except OpenSSLObjectError as exc:
-        module.fail_json(msg=str(exc))
+        module.fail_json(msg=to_native(exc))
 
 
 if __name__ == "__main__":

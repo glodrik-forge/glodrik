@@ -33,11 +33,19 @@ http {
     }
 
     server {
-        listen 0.0.0.0:{{ glodrik_port }} ssl;
-        listen [::]:{{ glodrik_port }} ssl ipv6only=on;
+        listen 0.0.0.0:{{ glodrik_port }} ssl{{ ' proxy_protocol' if glodrik_proxy_protocol else '' }};
+        listen [::]:{{ glodrik_port }} ssl{{ ' proxy_protocol' if glodrik_proxy_protocol else '' }} ipv6only=on;
         ssl_certificate     /etc/nginx/tls/tls.crt;
         ssl_certificate_key /etc/nginx/tls/tls.key;
         ssl_protocols TLSv1.2 TLSv1.3;
+{% if glodrik_proxy_trusted %}
+        # The client's address as the load balancers in front give it, from them only.
+{% for address in glodrik_proxy_trusted %}
+        set_real_ip_from {{ address }};
+{% endfor %}
+        real_ip_header {{ 'proxy_protocol' if glodrik_proxy_protocol else 'X-Forwarded-For' }};
+        real_ip_recursive on;
+{% endif %}
         # Plain HTTP on this port is sent to HTTPS.
         error_page 497 =301 https://$http_host$request_uri;
 
@@ -61,7 +69,7 @@ http {
             proxy_http_version 1.1;
             proxy_set_header Connection "";
             proxy_set_header Host $http_host;
-            # Not what the client claims.
+            # Not what the client claims: the peer, or the client a trusted load balancer names (real_ip_header).
             proxy_set_header X-Forwarded-For $remote_addr;
             proxy_set_header X-Forwarded-Proto https;
         }

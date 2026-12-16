@@ -4,15 +4,23 @@ import { describe, expect, it } from "vitest";
 import type { Gateway } from "./api";
 import {
   choosableGateways,
+  choosableMembers,
   GATEWAY_ADDRESS,
+  gatewayDepth,
   gatewayOption,
   gatewaysUrl,
+  gatewayTarget,
+  groupMembers,
+  groupsOf,
+  reachedFrom,
   validPort,
 } from "./gateways";
 
 const gw = (over: Partial<Gateway> = {}): Gateway => ({
   id: "g1",
   name: "dmz",
+  kind: "gateway",
+  member_ids: [],
   address: "gw.example.com",
   port: 2222,
   via_id: null,
@@ -57,5 +65,57 @@ describe("gateways", () => {
       value: "g1",
       label: "dmz: gw.example.com (Acme)",
     });
+  });
+
+  it("offers gateways as members of a group, never groups, the current ones always", () => {
+    const a = gw({ id: "a" });
+    const pool = gw({ id: "pool", kind: "group", address: null, port: null, member_ids: ["a"] });
+    const noUse = gw({ id: "nouse", access: [] });
+    const ids = (l: Gateway[]) => l.map((g) => g.id);
+    expect(ids(choosableMembers([a, pool, noUse], null, []))).toEqual(["a"]);
+    expect(ids(choosableMembers([a, pool, noUse], null, ["nouse"]))).toEqual(["a", "nouse"]);
+  });
+
+  it("names a group by its size", () => {
+    const pool = gw({ kind: "group", address: null, port: null, member_ids: ["a", "b"] });
+    expect(gatewayTarget(pool)).toBe("group of 2 gateways");
+    expect(gatewayTarget({ ...pool, member_ids: ["a"] })).toBe("group of 1 gateway");
+    expect(gatewayTarget(gw())).toBe("gw.example.com:2222");
+    expect(gatewayOption({ ...pool, name: "pool" }, () => "Acme").label).toBe(
+      "pool: group of 2 gateways (Acme)",
+    );
+  });
+
+  it("places gateways on the map: groups as deep as their members, through a group one further", () => {
+    const all = [
+      { id: "a", name: "a", via_id: null },
+      { id: "b", name: "b", via_id: "a" },
+      { id: "pool", name: "pool", kind: "group" as const, via_id: null, member_ids: ["a", "b"] },
+      { id: "inner", name: "inner", via_id: "pool" },
+    ];
+    const depth = (id: string) => gatewayDepth(all.find((g) => g.id === id)!, all);
+    expect(["a", "b", "pool", "inner"].map(depth)).toEqual([0, 1, 1, 2]);
+    expect(reachedFrom(all[3]!, all)).toEqual(["a", "b"]);
+    expect(reachedFrom(all[1]!, all)).toEqual(["a"]);
+    expect(reachedFrom(all[0]!, all)).toEqual([]);
+    expect(groupsOf(all[0]!, all).map((g) => g.id)).toEqual(["pool"]);
+  });
+
+  it("counts a group's reachable members of those checked", () => {
+    const all = [
+      { id: "a", name: "a", via_id: null, status: "ok" },
+      { id: "b", name: "b", via_id: null, status: "down" },
+      { id: "c", name: "c", via_id: null, status: "off" },
+    ];
+    const pool = {
+      id: "p",
+      name: "p",
+      kind: "group" as const,
+      via_id: null,
+      member_ids: ["a", "b", "c", "x"],
+    };
+    const got = groupMembers(pool, all);
+    expect([got.up, got.checked]).toEqual([1, 2]);
+    expect(got.members.map((m) => m.name)).toEqual(["a", "b", "c", "one you can't see"]);
   });
 });

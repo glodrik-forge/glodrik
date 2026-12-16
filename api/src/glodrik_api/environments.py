@@ -24,6 +24,7 @@ from sqlalchemy import func, or_, select
 
 from . import models as m
 from . import schemas as s
+from . import topology
 from .access import EDIT, USE, VIEW
 from .app import AccessDep, SessionDep, SignedIn, Worker
 
@@ -330,7 +331,7 @@ def spec(secret_key: bytes, ee: m.ExecutionEnvironment) -> dict:
 
 def claim(session, worker: m.Worker, now: datetime) -> list[uuid.UUID]:
     """Pending inspections (and running ones whose worker never answered) for a worker that runs playbooks."""
-    if worker.role not in PLAYBOOK_ROLES or worker.state != "online":
+    if worker.role not in PLAYBOOK_ROLES or worker.state != "online" or not topology.current(worker):
         return []
     E = m.ExecutionEnvironment
     rows = session.scalars(

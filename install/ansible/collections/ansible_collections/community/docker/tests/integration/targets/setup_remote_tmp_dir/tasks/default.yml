@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 - name: create temporary directory
-  ansible.builtin.tempfile:
+  tempfile:
     state: directory
     suffix: .test
   register: remote_tmp_dir
@@ -12,5 +12,5 @@
     - delete temporary directory
 
 - name: record temporary directory
-  ansible.builtin.set_fact:
+  set_fact:
     remote_tmp_dir: "{{ remote_tmp_dir.path }}"

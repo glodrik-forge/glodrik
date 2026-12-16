@@ -61,7 +61,7 @@ SPECS: dict[type, Spec] = {
     m.Grant: Spec("grant"),
     m.User: Spec("user", ignore=frozenset({"last_login_at"}), secret=frozenset({"password_hash"})),
     m.Credential: Spec("credential", secret=frozenset({"secret"})),
-    m.Gateway: Spec("gateway"),
+    m.Gateway: Spec("gateway", collections=("members",)),
     m.ExecutionEnvironment: Spec(
         "execution_environment",
         ignore=frozenset(

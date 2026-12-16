@@ -1,9 +1,0 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-
-minor_changes:
-  - "Installer: ``glodrikctl status``, ``start``, ``stop`` and ``restart`` show, start and stop all of Glodrik's or a
-     gateway's containers, with Podman or Docker, as root or as the service account."
-
-...

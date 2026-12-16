@@ -10,6 +10,7 @@ connections through them in the last day.
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import os
@@ -35,11 +36,18 @@ HOST = os.environ.get("GLODRIK_API_NAME") or socket.gethostname()
 INSTANCE = f"{HOST}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
 
 
+@functools.cache
 def version() -> str:
     try:
         return metadata.version("glodrik-api")
     except metadata.PackageNotFoundError:
         return "unknown"
+
+
+def current(worker: m.Worker) -> bool:
+    """The worker runs the API's version. Only those get work (dispatch.py): the job spec and the internal API may
+    change with any release."""
+    return worker.version == version()
 
 
 class Heartbeat(threading.Thread):
@@ -160,6 +168,7 @@ def workers(session, offline_seconds: float, now: datetime | None = None) -> lis
     for w in session.scalars(select(m.Worker).order_by(m.Worker.name)):
         o = s.WorkerOut.model_validate(w)
         o.online = _seen(w, offline_seconds, now)
+        o.other_version = not current(w)
         copies = session.scalars(select(m.WorkerCopy).where(m.WorkerCopy.worker_id == w.id)).all()
         o.copies = sorted(
             (
@@ -201,8 +210,9 @@ def brokers(session) -> list[s.BrokerOut]:
 
 
 def _hosts_behind(session, gateways: list[m.Gateway]) -> dict[uuid.UUID, set[tuple[uuid.UUID, str]]]:
-    """Per gateway, the (inventory, host name) pairs set to it: on the host, or on one of its groups or their
-    parents when the host has none of its own (the job's own order picks between groups; close enough here)."""
+    """Per gateway (or gateway group), the (inventory, host name) pairs set to it: on the host, or on one of its
+    groups or their parents when the host has none of its own (the job's own order picks between groups; close
+    enough here), else on its inventory."""
     ids = [g.id for g in gateways]
     out: dict[uuid.UUID, set[tuple[uuid.UUID, str]]] = {i: set() for i in ids}
     own = {}
@@ -210,8 +220,6 @@ def _hosts_behind(session, gateways: list[m.Gateway]) -> dict[uuid.UUID, set[tup
         out[h.gateway_id].add((h.inventory_id, h.name))
         own[h.id] = h.gateway_id
     groups = session.scalars(select(m.Group).where(m.Group.gateway_id.in_(ids))).all()
-    if not groups:
-        return out
     children: dict[uuid.UUID, list[uuid.UUID]] = {}
     for parent, child in session.execute(select(m.group_children.c.parent_id, m.group_children.c.child_id)):
         children.setdefault(parent, []).append(child)
@@ -229,6 +237,11 @@ def _hosts_behind(session, gateways: list[m.Gateway]) -> dict[uuid.UUID, set[tup
             .where(m.group_hosts.c.group_id.in_(seen))
         ).all()
         out[g.gateway_id].update((inv, name) for _hid, inv, name, gw in rows if gw is None)
+    inventories = session.execute(select(m.Inventory.id, m.Inventory.gateway_id).where(m.Inventory.gateway_id.in_(ids)))
+    for inv, gw in inventories.all():
+        covered = {name for pairs in out.values() for i, name in pairs if i == inv}
+        names = session.scalars(select(m.Host.name).where(m.Host.inventory_id == inv))
+        out[gw].update((inv, name) for name in names if name not in covered)
     return out
 
 
@@ -258,9 +271,11 @@ def gateways(
             s.GatewayStateOut(
                 id=g.id,
                 name=g.name,
+                kind=g.kind,
                 address=g.address,
                 port=g.port,
                 via_id=g.via_id,
+                member_ids=g.member_ids,
                 owner=owner,
                 hosts=len(behind[g.id]),
                 reached=c.get("ok", 0) + c.get("auth_failed", 0),

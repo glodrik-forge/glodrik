@@ -40,7 +40,7 @@ argument_specs:
       glodrik_runtime_ports:
         type: "list"
         required: false
-        description: "TCP ports to open in firewalld"
+        description: "TCP ports to open in firewalld or ufw, whichever is active"
       glodrik_runtime_images:
         type: "list"
         required: false
@@ -106,6 +106,14 @@ argument_specs:
         type: "dict"
         required: false
         description: "Files that show an installation with the other container engine"
+      glodrik_runtime_docker_packages:
+        type: "dict"
+        required: false
+        description: "Docker packages from the distribution's repositories, by distribution"
+      glodrik_runtime_docker_rootless_dir:
+        type: "str"
+        required: false
+        description: "Directory of dockerd-rootless.sh, which starts the rootless Docker daemon"
       glodrik_runtime_docker_kernel_modules:
         type: "list"
         required: false

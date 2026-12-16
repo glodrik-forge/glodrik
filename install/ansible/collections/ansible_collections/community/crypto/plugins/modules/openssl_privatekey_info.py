@@ -1,10 +1,16 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2016-2017, Yanis Guenane <yanis+ansible@guenane.org>
 # Copyright (c) 2017, Markus Teufelberger <mteufelberger+ansible@mgit.at>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: openssl_privatekey_info
@@ -15,14 +21,15 @@ description:
     return variables are still returned. Note that key consistency checks are not available all key types; if none is available,
     V(none) is returned for RV(key_is_consistent).
   - It uses the cryptography python library to interact with OpenSSL.
+requirements:
+  - cryptography >= 1.2.3
 author:
   - Felix Fontein (@felixfontein)
   - Yanis Guenane (@Spredzy)
 extends_documentation_fragment:
-  - community.crypto._attributes
-  - community.crypto._attributes.info_module
-  - community.crypto._attributes.idempotent_not_modify_state
-  - community.crypto._cryptography_dep.minimum
+  - community.crypto.attributes
+  - community.crypto.attributes.info_module
+  - community.crypto.attributes.idempotent_not_modify_state
 options:
   path:
     description:
@@ -63,9 +70,6 @@ options:
       - Determines which crypto backend to use.
       - The default choice is V(auto), which tries to use C(cryptography) if available.
       - If set to V(cryptography), will try to use the L(cryptography,https://cryptography.io/) library.
-      - Note that with community.crypto 3.0.0, all values behave the same.
-        This option is deprecated and will be removed from community.crypto 4.0.0.
-        We recommend to not set it explicitly.
     type: str
     default: auto
     choices: [auto, cryptography]
@@ -195,52 +199,45 @@ public_data:
 private_data:
   description:
     - Private key data. Depends on key type.
-    - B(Note) on ansible-core 2.22+, the values (with integers converted to strings) will be registered as secrets.
-      See R(Masking secrets in Ansible output, secret_masking) for more information.
   returned: success and when O(return_private_key_data) is set to V(true)
   type: dict
 """
 
-import typing as t
 
 from ansible.module_utils.basic import AnsibleModule
-
-from ansible_collections.community.crypto.plugins.module_utils._crypto.basic import (
+from ansible.module_utils.common.text.converters import to_native
+from ansible_collections.community.crypto.plugins.module_utils.crypto.basic import (
     OpenSSLObjectError,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.module_backends.privatekey_info import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.module_backends.privatekey_info import (
     PrivateKeyConsistencyError,
     PrivateKeyParseError,
     select_backend,
 )
 
 
-def main() -> t.NoReturn:
+def main():
     module = AnsibleModule(
-        argument_spec={
-            "path": {"type": "path"},
-            "content": {"type": "str", "no_log": True},
-            "passphrase": {"type": "str", "no_log": True},
-            "return_private_key_data": {"type": "bool", "default": False},
-            "check_consistency": {"type": "bool", "default": False},
-            "select_crypto_backend": {
-                "type": "str",
-                "default": "auto",
-                "choices": ["auto", "cryptography"],
-                "removed_in_version": "4.0.0",
-                "removed_from_collection": "community.crypto",
-            },
-        },
+        argument_spec=dict(
+            path=dict(type="path"),
+            content=dict(type="str", no_log=True),
+            passphrase=dict(type="str", no_log=True),
+            return_private_key_data=dict(type="bool", default=False),
+            check_consistency=dict(type="bool", default=False),
+            select_crypto_backend=dict(
+                type="str", default="auto", choices=["auto", "cryptography"]
+            ),
+        ),
         required_one_of=(["path", "content"],),
         mutually_exclusive=(["path", "content"],),
         supports_check_mode=True,
     )
 
-    result = {
-        "can_load_key": False,
-        "can_parse_key": False,
-        "key_is_consistent": None,
-    }
+    result = dict(
+        can_load_key=False,
+        can_parse_key=False,
+        key_is_consistent=None,
+    )
 
     if module.params["content"] is not None:
         data = module.params["content"].encode("utf-8")
@@ -250,15 +247,16 @@ def main() -> t.NoReturn:
                 data = f.read()
         except (IOError, OSError) as e:
             module.fail_json(
-                msg=f"Error while reading private key file from disk: {e}",
-                **result,  # type: ignore
+                msg="Error while reading private key file from disk: {0}".format(e),
+                **result
             )
 
     result["can_load_key"] = True
 
-    module_backend = select_backend(
-        module=module,
-        content=data,
+    backend, module_backend = select_backend(
+        module,
+        module.params["select_crypto_backend"],
+        data,
         passphrase=module.params["passphrase"],
         return_private_key_data=module.params["return_private_key_data"],
         check_consistency=module.params["check_consistency"],
@@ -269,12 +267,12 @@ def main() -> t.NoReturn:
         module.exit_json(**result)
     except PrivateKeyParseError as exc:
         result.update(exc.result)
-        module.fail_json(msg=exc.error_message, **result)  # type: ignore
+        module.fail_json(msg=exc.error_message, **result)
     except PrivateKeyConsistencyError as exc:
         result.update(exc.result)
-        module.fail_json(msg=exc.error_message, **result)  # type: ignore
+        module.fail_json(msg=exc.error_message, **result)
     except OpenSSLObjectError as exc:
-        module.fail_json(msg=str(exc))
+        module.fail_json(msg=to_native(exc))
 
 
 if __name__ == "__main__":

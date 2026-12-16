@@ -20,6 +20,8 @@ from typing import Callable
 
 from . import containers, runner
 from . import images as images_mod
+from . import vault as vault_mod
+from .containers import Container
 from .jobdir import EE_ROOT, render_ee
 from .mask import MASK, NOT_SECRET, SECRET_NAME, Masker
 from .spec import JobSpec, host_groups
@@ -33,10 +35,9 @@ class PreviewError(Exception):
     pass
 
 
-def preview_cmd(ee: list[str]) -> list[str]:
-    """The script in the EE (ee: podman run -i … image), with ansible-playbook's interpreter, as the vault scan."""
-    script = f"{EE_ROOT}/bin/glodrik-vars-preview"
-    return [*ee, "sh", "-c", f'exec $(sed -n "1s/^#!//p" "$(command -v ansible-playbook)") {script}']
+def preview_cmd(ee: Container) -> Container:
+    """The script in the EE (ee: with stdin), with ansible-playbook's interpreter, as the vault scan."""
+    return vault_mod.with_ansible_python(ee, f"{EE_ROOT}/bin/glodrik-vars-preview")
 
 
 def _masked(v, masker: Masker, secret: bool):
@@ -73,7 +74,8 @@ def mask(out: dict, masker: Masker) -> dict:
 
 def connection(spec: JobSpec, host: str) -> dict:
     """The credential and gateway jobs give the host (spec.resolve), by id, and where they come from: "host",
-    "group <name>", or for a credential the job's default ("template", "team", "organization")."""
+    "group <name>", for a gateway the inventory's ("inventory"), for a credential the job's default ("template",
+    "team", "organization")."""
     out: dict = {"credential": None, "gateway": None}
     h = spec.hosts.get(host)
     if h is None:
@@ -86,6 +88,8 @@ def connection(spec: JobSpec, host: str) -> dict:
             if getattr(g, kind):
                 out[kind] = {"id": getattr(g, kind), "from": f"group {g.name}"}
                 break
+    if out["gateway"] is None and spec.inventory_gateway:
+        out["gateway"] = {"id": spec.inventory_gateway, "from": "inventory"}
     if out["credential"] is None and spec.default_credential:
         out["credential"] = {"id": spec.default_credential, "from": spec.default_credential_from or "template"}
     return out
@@ -98,7 +102,7 @@ def run_preview(spec: JobSpec, host: str, on_copy: Callable[..., None] | None = 
     eedir = workdir / "ee"
     try:
         images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, workdir)
-        images_mod.prepare(spec.ee_image, runner.EE_USERNS)
+        images_mod.prepare(spec.ee_image, runner.EE_UID)
         warnings: list[str] = []
         fill = None
         if spec.project_dir is None:
@@ -116,13 +120,8 @@ def run_preview(spec: JobSpec, host: str, on_copy: Callable[..., None] | None = 
             "ids": [[v.id, f"{EE_ROOT}/vault/{i}"] for i, v in enumerate(spec.vaults)],
         }
         try:
-            r = subprocess.run(
-                preview_cmd(runner._in_ee(spec, eedir, stdin=True)),
-                input=json.dumps(request),
-                capture_output=True,
-                text=True,
-                timeout=TIMEOUT,
-            )
+            with containers.session(preview_cmd(runner._in_ee(spec, eedir, stdin=True))) as cmd:
+                r = subprocess.run(cmd, input=json.dumps(request), capture_output=True, text=True, timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             raise PreviewError(f"Ansible took longer than {TIMEOUT} seconds") from None
         masker = Masker(spec.secrets(), spec.mask_patterns)

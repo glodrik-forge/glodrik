@@ -1,0 +1,139 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 René Koch
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+The entry point behind the Route or Ingress, which ends TLS: the users' addresses from the trusted load balancers
+only, and the maintenance page while the ConfigMap glodrik-maintenance has the key maintenance. It runs the frontend's
+image for its error pages.
+*/ -}}
+{{- $ctx := dict "name" "glodrik-proxy" "root" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: glodrik-proxy
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+data:
+  nginx.conf: |
+    worker_processes auto;
+    daemon off;
+    error_log /dev/stderr notice;
+    pid /tmp/nginx.pid;
+
+    events {
+        worker_connections 1024;
+    }
+
+    http {
+        include      /etc/nginx/mime.types;
+        default_type application/octet-stream;
+        access_log /dev/stdout;
+        server_tokens off;
+        client_body_temp_path /tmp/nginx-client-body;
+        proxy_temp_path       /tmp/nginx-proxy;
+        fastcgi_temp_path     /tmp/nginx-fastcgi;
+        uwsgi_temp_path       /tmp/nginx-uwsgi;
+        scgi_temp_path        /tmp/nginx-scgi;
+        include /etc/nginx/glodrik/errors-http.conf;
+        {{- range .Values.proxy.trustedProxies }}
+        set_real_ip_from {{ . }};
+        {{- end }}
+        {{- if .Values.proxy.trustedProxies }}
+        real_ip_header X-Forwarded-For;
+        real_ip_recursive on;
+        {{- end }}
+
+        upstream glodrik_frontend {
+            server glodrik-frontend:8080;
+            keepalive 16;
+        }
+
+        server {
+            listen 8080;
+            client_max_body_size 0;
+            proxy_request_buffering off;
+            proxy_buffering off;
+            proxy_connect_timeout 2s;
+            proxy_read_timeout 600s;
+            proxy_send_timeout 600s;
+
+            include /etc/nginx/glodrik/errors-server.conf;
+
+            location / {
+                if (-f /run/glodrik/maintenance) {
+                    return 503;
+                }
+                proxy_pass http://glodrik_frontend;
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_set_header Host $http_host;
+                proxy_set_header X-Forwarded-For $remote_addr;
+                proxy_set_header X-Forwarded-Proto https;
+            }
+        }
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: glodrik-proxy
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "glodrik.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: glodrik-proxy
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.proxy.replicas }}
+  selector:
+    matchLabels:
+      {{- include "glodrik.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "glodrik.labels" $ctx | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Values.proxy.trustedProxies | toJson | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "glodrik.podSecurity" . | nindent 8 }}
+      containers:
+        - name: proxy
+          image: {{ include "glodrik.image" (dict "name" "frontend" "root" .) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: [/usr/sbin/nginx, -e, /dev/stderr]
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 10
+          {{- with .Values.proxy.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- include "glodrik.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/nginx/nginx.conf, subPath: nginx.conf, readOnly: true}
+            - {name: maintenance, mountPath: /run/glodrik, readOnly: true}
+      volumes:
+        - name: config
+          configMap:
+            name: glodrik-proxy
+        - name: maintenance
+          configMap:
+            name: glodrik-maintenance
+            optional: true
+            items:
+              - {key: maintenance, path: maintenance}

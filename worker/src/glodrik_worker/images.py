@@ -13,7 +13,6 @@ removed after the pull: never the EE, never the worker's own podman configuratio
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import subprocess
@@ -21,17 +20,13 @@ from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
 
-from . import telemetry
-from .containers import PodmanError, message, podman
+from . import containers, telemetry
+from .containers import Container, PodmanError, message, podman
 from .spec import Registry
 
 INSPECT = resources.files(__package__).joinpath("scripts", "ee_inspect.sh")
 PULL_POLICIES = ("missing", "always", "never")
 INSPECT_TIMEOUT = 300
-
-
-def pull_timeout() -> int:
-    return int(os.environ.get("GLODRIK_PULL_TIMEOUT", "1800"))
 
 
 class PullError(PodmanError):
@@ -47,27 +42,35 @@ OnStep = Callable[[str], None]
 
 
 def present(image: str) -> bool:
+    if containers.kubernetes():
+        return True  # the node's kubelet pulls when the pod starts
     return subprocess.run([podman(), "image", "exists", image], capture_output=True).returncode == 0
 
 
 def digest(image: str) -> str | None:
+    if containers.kubernetes():
+        from . import kube
+
+        return kube.digests.get(image)
     r = subprocess.run([podman(), "image", "inspect", "--format", "{{.Digest}}", image], capture_output=True, text=True)
     return (r.stdout.strip() or None) if r.returncode == 0 else None
 
 
 def _authfile(registry: Registry, workdir: Path) -> Path:
     path = workdir / "registry-auth.json"
-    login = base64.b64encode(f"{registry.username}:{registry.password}".encode()).decode()
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as f:
-        json.dump({"auths": {registry.host: {"auth": login}}}, f)
+        json.dump({"auths": registry.auth()}, f)
     return path
 
 
 def ensure(image: str, pull: str, registry: Registry | None, workdir: Path, on_step: OnStep | None = None) -> bool:
-    """The image on this worker as its pull policy says; True if it was pulled. PullError says why not."""
+    """The image on this worker as its pull policy says; True if it was pulled. PullError says why not. In a pod, the
+    node pulls it when the pod starts."""
     if pull not in PULL_POLICIES:
         raise PullError(f"unknown pull policy {pull!r}")
+    if containers.kubernetes():
+        return False
     if pull == "never":
         if not present(image):
             raise PullError(
@@ -85,11 +88,13 @@ def ensure(image: str, pull: str, registry: Registry | None, workdir: Path, on_s
             [podman(), "pull", "-q", *(["--authfile", str(auth)] if auth else []), image],
             capture_output=True,
             text=True,
-            timeout=pull_timeout(),
+            timeout=containers.pull_timeout(),
         )
     except subprocess.TimeoutExpired:
         telemetry.IMAGE_PULLS.add(1, {"result": "timeout"})
-        raise PullError(f"pulling {image} took longer than {pull_timeout()} seconds (GLODRIK_PULL_TIMEOUT)") from None
+        raise PullError(
+            f"pulling {image} took longer than {containers.pull_timeout()} seconds (GLODRIK_PULL_TIMEOUT)"
+        ) from None
     finally:
         if auth is not None:
             auth.unlink(missing_ok=True)
@@ -105,11 +110,14 @@ def ensure(image: str, pull: str, registry: Registry | None, workdir: Path, on_s
 _prepared: set[tuple[str, str]] = set()
 
 
-def prepare(image: str, userns: str, on_step: OnStep | None = None) -> None:
+def prepare(image: str, uid: int, on_step: OnStep | None = None) -> None:
     """Has podman copy the image's files for the user mapping (podman run's --userns), if it hasn't yet, and syncs
     them to the disk: the copy itself doesn't (storage.conf), and a power cut would leave an image with empty
-    files. A failure is left to the container that needs the image, which says why."""
+    files. A failure is left to the container that needs the image, which says why. Pods need none of it."""
+    if containers.kubernetes():
+        return
     r = subprocess.run([podman(), "image", "inspect", "--format", "{{.Id}}", image], capture_output=True, text=True)
+    userns = containers.userns(uid)
     key = (r.stdout.strip(), userns)
     if r.returncode != 0 or key in _prepared:
         return
@@ -120,7 +128,7 @@ def prepare(image: str, userns: str, on_step: OnStep | None = None) -> None:
             [podman(), "create", "--pull=never", "--network", "none", "--userns", userns, image, "true"],
             capture_output=True,
             text=True,
-            timeout=pull_timeout(),
+            timeout=containers.pull_timeout(),
         )
         if r.returncode != 0:
             return
@@ -135,14 +143,19 @@ def prepare(image: str, userns: str, on_step: OnStep | None = None) -> None:
     _prepared.add(key)
 
 
-def own(image: str, userns: str, workdir: Path, on_step: OnStep | None = None) -> None:
+def own(image: str, uid: int, workdir: Path, on_step: OnStep | None = None) -> None:
     """One of Glodrik's own images (containers.OWN_IMAGE_PULL), pulled if it's missing, and prepared."""
     ensure(image, "missing", None, workdir, on_step)
-    prepare(image, userns, on_step)
+    prepare(image, uid, on_step)
 
 
 def local_images(limit: int = 1000) -> list[dict]:
-    """[{"image", "digest"}] for every name of every image podman has (for the heartbeat)."""
+    """[{"image", "digest"}] for every name of every image podman has (for the heartbeat); with pods, those they
+    started with."""
+    if containers.kubernetes():
+        from . import kube
+
+        return [{"image": i, "digest": d} for i, d in sorted(kube.digests.items())][:limit]
     r = subprocess.run([podman(), "images", "--format", "json"], capture_output=True, text=True, timeout=60)
     if r.returncode != 0:
         return []
@@ -175,15 +188,24 @@ def parse_inspection(stdout: str) -> dict:
     return found
 
 
-def inspect(image: str, pull: str, registry: Registry | None, workdir: Path, run: list[str], userns: str) -> dict:
-    """Pulls the image as for a job, then runs the inspection in it. run: podman run's options (user namespace
-    userns, no network) before the image."""
+def inspect(
+    image: str, pull: str, registry: Registry | None, workdir: Path, uid: int, label: str | None = None
+) -> dict:
+    """Pulls the image as for a job, then runs the inspection in it, as the user uid, without network."""
     ensure(image, pull, registry, workdir)
-    prepare(image, userns)
+    prepare(image, uid)
+    inspection = Container(
+        image,
+        ("sh", "-c", INSPECT.read_text()),
+        uid=uid,
+        network=containers.NO_NETWORK,
+        label=label,
+        pull=pull,
+        registry=registry,
+    )
     try:
-        r = subprocess.run(
-            [*run, image, "sh", "-c", INSPECT.read_text()], capture_output=True, text=True, timeout=INSPECT_TIMEOUT
-        )
+        with containers.session(inspection) as cmd:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=INSPECT_TIMEOUT)
     except subprocess.TimeoutExpired:
         raise InspectError(f"the inspection took longer than {INSPECT_TIMEOUT} seconds") from None
     if r.returncode != 0:

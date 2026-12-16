@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2024 Felix Fontein <felix@fontein.de>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = """
 module: acme_certificate_order_create
@@ -16,8 +22,8 @@ description:
     Authority such as L(Let's Encrypt,https://letsencrypt.org/).
     This module does not support ACME v1, the original version of the ACME protocol
     before standardization.
-  - The current implementation supports the V(http-01), V(dns-01), V(dns-account-01), V(dns-persist-01),
-    and V(tls-alpn-01) challenges.
+  - The current implementation supports the V(http-01), V(dns-01) and V(tls-alpn-01)
+    challenges.
   - This module needs to be used in conjunction with the
     M(community.crypto.acme_certificate_order_validate) and.
     M(community.crypto.acme_certificate_order_finalize) module.
@@ -29,23 +35,15 @@ description:
   - Between the call of this module and M(community.crypto.acme_certificate_order_finalize),
     you have to fulfill the required steps for the chosen challenge by whatever means necessary.
     For V(http-01) that means creating the necessary challenge file on the destination webserver.
-    For V(dns-01), V(dns-account-01), and V(dns-persist-01) the necessary DNS records have to be created.
-    For V(tls-alpn-01) the necessary certificate has to be created and served.
-    It is I(not) the responsibility of this module to perform these steps.
+    For V(dns-01) the necessary dns record has to be created. For V(tls-alpn-01) the necessary
+    certificate has to be created and served. It is I(not) the responsibility of this module to
+    perform these steps.
   - For details on how to fulfill these challenges, you might have to read through
     L(the main ACME specification,https://tools.ietf.org/html/rfc8555#section-8)
     and the L(TLS-ALPN-01 specification,https://www.rfc-editor.org/rfc/rfc8737.html#section-3).
     Also, consider the examples provided for this module.
   - The module includes support for IP identifiers according to
-    L(RFC 8738,https://www.rfc-editor.org/rfc/rfc8738.html) ACME extension.
-  - The module B(experimentally) supports the V(dns-account-01) challenge type according to
-    L(acme-dns-account-label draft 02, https://datatracker.ietf.org/doc/html/draft-ietf-acme-dns-account-label-02).
-    Note that the supported draft version can change at any time,
-    and changes will only be considered breaking once the draft reached RFC status.
-  - The module B(experimentally) supports the V(dns-persist-01) challenge type according to
-    L(acme-dns-persist draft 01, https://www.ietf.org/archive/id/draft-ietf-acme-dns-persist-01.html).
-    Note that the supported draft version can change at any time,
-    and changes will only be considered breaking once the draft reached RFC status.
+    the L(RFC 8738,https://www.rfc-editor.org/rfc/rfc8738.html) ACME extension.
 seealso:
   - module: community.crypto.acme_certificate_order_validate
     description: Validate pending authorizations of an ACME order.
@@ -83,11 +81,11 @@ seealso:
   - module: community.crypto.acme_inspect
     description: Allows to debug problems.
 extends_documentation_fragment:
-  - community.crypto._acme.basic
-  - community.crypto._acme.account
-  - community.crypto._acme.certificate
-  - community.crypto._attributes
-  - community.crypto._attributes.actiongroup_acme
+  - community.crypto.acme.basic
+  - community.crypto.acme.account
+  - community.crypto.acme.certificate
+  - community.crypto.attributes
+  - community.crypto.attributes.actiongroup_acme
 attributes:
   check_mode:
     support: none
@@ -130,7 +128,7 @@ options:
     description:
       - Chose a specific profile for certificate selection. The available profiles depend on the CA.
       - See L(a blog post by Let's Encrypt, https://letsencrypt.org/2025/01/09/acme-profiles/) and
-        L(draft-aaron-acme-profiles-01, https://datatracker.ietf.org/doc/draft-aaron-acme-profiles/)
+        L(draft-aaron-acme-profiles-00, https://datatracker.ietf.org/doc/draft-aaron-acme-profiles/)
         for more information.
     type: str
   order_creation_error_strategy:
@@ -213,6 +211,7 @@ EXAMPLES = r"""
 - name: Create a challenge for sample.com using a account key file.
   community.crypto.acme_certificate_order_create:
     acme_directory: https://acme-v01.api.letsencrypt.org/directory
+    acme_version: 2
     account_key_src: /etc/pki/cert/private/account.key
     csr: /etc/pki/cert/csr/sample.com.csr
   register: sample_com_challenge
@@ -235,6 +234,7 @@ EXAMPLES = r"""
 - name: Let the challenge be validated
   community.crypto.acme_certificate_order_validate:
     acme_directory: https://acme-v01.api.letsencrypt.org/directory
+    acme_version: 2
     account_key_src: /etc/pki/cert/private/account.key
     order_uri: "{{ sample_com_challenge.order_uri }}"
     challenge: dns-01
@@ -242,6 +242,7 @@ EXAMPLES = r"""
 - name: Retrieve the cert and intermediate certificate
   community.crypto.acme_certificate_order_finalize:
     acme_directory: https://acme-v01.api.letsencrypt.org/directory
+    acme_version: 2
     account_key_src: /etc/pki/cert/private/account.key
     csr: /etc/pki/cert/csr/sample.com.csr
     order_uri: "{{ sample_com_challenge.order_uri }}"
@@ -311,7 +312,6 @@ challenge_data:
             resource:
               description:
                 - Always contains the string V(_acme-challenge).
-              returned: success
               type: str
               sample: _acme-challenge
             resource_value:
@@ -325,62 +325,6 @@ challenge_data:
               returned: success
               type: str
               sample: _acme-challenge.example.com
-        dns-account-01:
-          description:
-            - Information for V(dns-account-01) authorization.
-            - A DNS TXT record needs to be created with the record name RV(challenge_data[].challenges.dns-01.record)
-              and value RV(challenge_data[].challenges.dns-01.resource_value).
-            - B(Note) that this return value is B(experimental) and can change in a breaking way also in minor releases,
-              until the acme-dns-account-label draft is in a more stable state.
-          returned: if the identifier supports V(dns-account-01) authorization
-          version_added: 3.2.0
-          type: dict
-          contains:
-            resource:
-              description:
-                - Always ends with the string V(._acme-challenge).
-              returned: success
-              type: str
-              sample: _ujmmovf2vn55tgye._acme-challenge
-            resource_value:
-              description:
-                - The value the resource has to produce for the validation.
-              returned: success
-              type: str
-              sample: IlirfxKKXA...17Dt3juxGJ-PCt92wr-oA
-            record:
-              description: The full DNS record's name for the challenge.
-              returned: success
-              type: str
-              sample: _ujmmovf2vn55tgye._acme-challenge.example.com
-        dns-persist-01:
-          description:
-            - Information for V(dns-persist-01) authorization.
-            - A DNS TXT record needs to be created with the record name V(_validation-persist.<domain>).
-              See the P(community.crypto.acme_dns_persist_record#filter) for how to create the record's content.
-            - B(Note) that this return value is B(experimental) and can change in a breaking way also in minor releases,
-              until the acme-dns-persist draft is in a more stable state.
-          returned: if the identifier supports V(dns-persist-01) authorization
-          version_added: 3.2.0
-          type: dict
-          contains:
-            account_uri:
-              description:
-                - The account URI that must be mentioned in the DNS TXT record.
-                - B(Note) that the type of this return value might change in a breaking way also in minor releases,
-                  until the acme-dns-persist draft is in a more stable state.
-                  This challenge field is currently under discussion in the ACME WG.
-              returned: success
-              type: str
-              sample: https://ca.example/acct/123
-            issuer_domain_names:
-              description:
-                - One of the issuer domain names must be mentioned in the DNS TXT record.
-              returned: success
-              type: list
-              elements: str
-              sample:
-                - letsencrypt.org
         tls-alpn-01:
           description:
             - Information for V(tls-alpn-01) authorization.
@@ -422,13 +366,6 @@ challenge_data_dns:
     - Only challenges which are not yet valid are returned.
   returned: success
   type: dict
-challenge_data_dns_account:
-  description:
-    - List of TXT values per DNS record for V(dns-account-01) challenges.
-    - Only challenges which are not yet valid are returned.
-  returned: success
-  type: dict
-  version_added: 3.2.0
 order_uri:
   description: ACME order URI.
   returned: success
@@ -439,39 +376,39 @@ account_uri:
   type: str
 """
 
-import typing as t
-
-from ansible_collections.community.crypto.plugins.module_utils._acme.acme import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.acme import (
     create_backend,
     create_default_argspec,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.certificate import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.certificate import (
     ACMECertificateClient,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.errors import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.errors import (
     ModuleFailException,
 )
 
 
-def main() -> t.NoReturn:
+def main():
     argument_spec = create_default_argspec(with_certificate=True)
     argument_spec.update_argspec(
-        deactivate_authzs={"type": "bool", "default": True},
-        replaces_cert_id={"type": "str"},
-        profile={"type": "str"},
-        order_creation_error_strategy={
-            "type": "str",
-            "default": "auto",
-            "choices": ["auto", "always", "fail", "retry_without_replaces_cert_id"],
-        },
-        order_creation_max_retries={"type": "int", "default": 3},
+        deactivate_authzs=dict(type="bool", default=True),
+        replaces_cert_id=dict(type="str"),
+        profile=dict(type="str"),
+        order_creation_error_strategy=dict(
+            type="str",
+            default="auto",
+            choices=["auto", "always", "fail", "retry_without_replaces_cert_id"],
+        ),
+        order_creation_max_retries=dict(type="int", default=3),
     )
     module = argument_spec.create_ansible_module()
+    if module.params["acme_version"] == 1:
+        module.fail_json("The module does not support acme_version=1")
 
-    backend = create_backend(module, needs_acme_v2=False)
+    backend = create_backend(module, False)
 
     try:
-        client = ACMECertificateClient(module=module, backend=backend)
+        client = ACMECertificateClient(module, backend)
 
         profile = module.params["profile"]
         if profile is not None:
@@ -484,7 +421,9 @@ def main() -> t.NoReturn:
                 )
             if profile not in meta_profiles:
                 raise ModuleFailException(
-                    msg=f"The ACME CA does not support selected profile {profile!r}."
+                    msg="The ACME CA does not support selected profile {0!r}.".format(
+                        profile
+                    )
                 )
 
         order = None
@@ -498,17 +437,16 @@ def main() -> t.NoReturn:
         finally:
             if module.params["deactivate_authzs"] and order and not done:
                 client.deactivate_authzs(order)
-        data, data_dns, data_dns_account = client.get_challenges_data(order)
+        data, data_dns = client.get_challenges_data(order)
         module.exit_json(
             changed=True,
             order_uri=order.url,
             account_uri=client.client.account_uri,
             challenge_data=data,
             challenge_data_dns=data_dns,
-            challenge_data_dns_account=data_dns_account,
         )
     except ModuleFailException as e:
-        e.do_fail(module=module)
+        e.do_fail(module)
 
 
 if __name__ == "__main__":

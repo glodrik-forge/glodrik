@@ -104,6 +104,51 @@ podman run -d --name glodrik-worker --env-file worker.env --network host \
 - `--network host` reaches a backend on the host's loopback, as in development. On the backend's container network,
   use that network instead.
 
+## :cloud: Run on Kubernetes or OpenShift
+
+With `GLODRIK_RUNTIME=kubernetes` the worker (the same image) starts no containers itself: each job, sync and
+inspection becomes a pod, created, run and removed with `kubectl`. A playbook job is one pod: the broker and the EE
+side by side, sharing the pod's network and the broker's connections; the steps before the playbook (reading the
+vaulted content, the hosts in scope) run in its EE too. Each container of a pod sleeps until the worker runs its command
+with `kubectl exec`; the worker's directories go in and out through `exec` as well (secret variables as a file, never
+in the pod's definition), and ansible-runner's events come back while it writes them. The node pulls the images: an
+EE with its pull policy (`Always`, `IfNotPresent`, `Never`) and its registry login as a pull secret that goes with the
+pod; Glodrik's own images when missing.
+
+Run the workers as a StatefulSet in a namespace of their own, apart from the API, PostgreSQL and Valkey: their pods
+start there, and the project clones are on a volume of each worker that the pods mount.
+
+| Setting | Meaning |
+|---|---|
+| `GLODRIK_RUNTIME` | `kubernetes`; default `podman` |
+| `GLODRIK_KUBE_NAMESPACE` | The namespace of the pods: the worker's own (from `metadata.namespace`) |
+| `GLODRIK_WORKER_NAME` | The worker's pod name (`metadata.name`): its pods carry it (`glodrik.com/worker`), and a worker removes those it left behind when it starts again |
+| `GLODRIK_KUBE_CACHE_CLAIM` | The worker's ReadWriteOnce volume claim, mounted at `GLODRIK_PROJECT_CACHE`: the pods mount the clones from it. Without one, they are copied into each pod and back |
+| `GLODRIK_KUBE_NODE` | The worker's node (`spec.nodeName`): with a claim, the pods run there |
+| `GLODRIK_KUBE_UID` | Plain Kubernetes: the user the pods run as. OpenShift picks one from the namespace's range |
+| `GLODRIK_KUBECTL` | The client, default `kubectl` (`oc` works too) |
+| `GLODRIK_JOB_ROOT` | A memory volume (`emptyDir` with `medium: Memory`): the job directories hold secrets |
+| `/var/lib/glodrik` | The image's home is its own user's only (its rootless podman needs that): mount an `emptyDir` there for the user Kubernetes or OpenShift picks, and the claim at `/var/lib/glodrik/projects` |
+
+The worker's service account needs, in its namespace:
+
+```yaml
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, get, list, delete]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create, get]
+  - apiGroups: [""]
+    resources: [secrets]               # the EEs' pull secrets
+    verbs: [create, patch, list, delete]
+```
+
+The pods run without a service account token, as a non-root user without capabilities, with the default seccomp
+profile. Pods that need no network carry the label
+`glodrik.com/network=none`: a NetworkPolicy without rules for them takes their network away.
+
 ## Git projects
 
 [`projects.py`](src/glodrik_worker/projects.py) handles Git syncs. A spec of kind `project_sync` runs Glodrik's own sync playbook ([`src/glodrik_worker/playbooks/sync.yml`](src/glodrik_worker/playbooks/sync.yml), `ansible.builtin.git`, clean under ansible-lint's production profile) in `GLODRIK_MANAGEMENT_EE` with only that project's clone mounted; nothing from the repository runs.
@@ -167,12 +212,14 @@ The JSON contract between the API and the worker.
   "inventory": {
     "hosts":  {"app01": {"address": "10.1.2.3", "credential": "ops", "gateway": "dmz", "vars": {}}},
     "groups": {"web": {"hosts": ["app01"], "children": [], "vars": {}, "priority": 10,
-                       "credential": "deploy", "gateway": "dmz"}}
+                       "credential": "deploy", "gateway": "dmz"}},
+    "vars": {},
+    "gateway": null
   }
 }
 ```
 
-- **Credentials and gateways** can be set on hosts and groups. They resolve like Ansible variables: groups sorted by depth, then `priority`, then name, with later ones winning, and the host's own setting wins over all groups.
+- **Credentials and gateways** can be set on hosts and groups. They resolve like Ansible variables: groups sorted by depth, then `priority`, then name, with later ones winning, and the host's own setting wins over all groups. A host that gets no gateway that way gets the inventory's (`inventory.gateway`). Gateway groups never reach the worker: the API puts in the member it picked for the job.
 - **`delegate_hosts`:** Ansible host patterns (names, groups, wildcards, `~regex`, `!`, `&`) for hosts the play delegates to that its plays don't match; the limit doesn't apply to them. With strict scope, delegated tasks to other hosts fail with "not in this job's scope".
 - **`secret_vars`:** secret survey answers. They go into the EE's extra variables with `extra_vars` and are masked in the output like credentials' secrets.
 - **`vaults`:** `[{id, password}]`, Ansible Vault passwords with their vault IDs (`default` without one), each ID once. They and what the project's vaulted content decrypts to are masked. An inventory sync's spec has them too: one `--vault-id` each for `ansible-inventory`, and the values of whole encrypted vars files are encrypted again before the inventory goes to the API (`vault.seal`).
@@ -181,6 +228,9 @@ The JSON contract between the API and the worker.
 - **Connection settings** ([`connection.py`](src/glodrik_worker/connection.py)): a machine credential's `platform` (`unix`, `windows`) and `connection` (`connection` `ssh`, `psrp` or `winrm`, `port`, `protocol`, `auth`, `cert_validation`, `message_encryption`, `shell_type`, `domain_controllers`), and in inventory, group and host variables Ansible's own for them (`VARIABLES`, such as `ansible_connection`, `ansible_psrp_auth`, `ansible_winrm_transport`). The credential's come first, then the variables in Ansible's order, so the most specific wins. Windows without settings is `psrp` over HTTPS with Negotiate. With a gateway, its certificate also allows the domain controllers' port 88. They go to the broker; the EE's inventory points WinRM hosts at the broker's relay instead. A setting that can't be used, such as a template, fails only that host.
 - **Host keys aren't checked,** as in AAP. The spec carries none.
 - **Gateways can chain** through their own `gateway`.
+- **Version:** the heartbeat's answer has the API's `version`. The API gives work (jobs, syncs, inspections) only to
+  workers of its own version, since the job spec may change with any release; a worker of another logs a warning
+  once and shows **other version** in **Topology → Workers** until it's updated.
 - **Gateway checks:** a worker taking playbooks checks the gateways the API's heartbeat answer names (`gateways`: those connected to directly) with every heartbeat, and sends the results with the next one (`gateway_checks`: id, ok, error, seconds); the topology's gateway states and dispatch come from them.
 
 ## EE requirements

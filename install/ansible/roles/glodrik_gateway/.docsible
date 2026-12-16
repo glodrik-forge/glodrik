@@ -4,12 +4,12 @@ category: Ansible
 critical: null
 description: null
 dt_dev: 2026-12-15
-dt_prod: 2026-12-14
-dt_update: 2026-12-15
+dt_prod: 2026-12-16
+dt_update: 2026-12-16
 git_repo: https://github.com/glodrik-forge/glodrik
 requester: null
 requirements: null
 subCategory: Installation
 time_saving: null
 users: null
-version: 0.2.0
+version: 0.2.1

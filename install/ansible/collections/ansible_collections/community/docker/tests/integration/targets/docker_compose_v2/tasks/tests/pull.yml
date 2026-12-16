@@ -21,17 +21,17 @@
 
   block:
     - name: Registering container name
-      ansible.builtin.set_fact:
+      set_fact:
         cnames: "{{ cnames + [pname ~ '-' ~ cname ~ '-1'] }}"
         dnetworks: "{{ dnetworks + [pname ~ '_default'] }}"
 
     - name: Create project directory
-      ansible.builtin.file:
+      file:
         path: '{{ project_src }}'
         state: directory
 
     - name: Make sure images are not around
-      community.docker.docker_image_remove:
+      docker_image_remove:
         name: '{{ item }}'
       loop:
         - '{{ non_existing_image }}'
@@ -42,12 +42,12 @@
 ####################################################################
 
     - name: Template project file with non-existing image
-      ansible.builtin.copy:
+      copy:
         dest: '{{ project_src }}/docker-compose.yml'
         content: '{{ test_service_non_existing }}'
 
     - name: Present with pull=never (check)
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: never
@@ -56,7 +56,7 @@
       ignore_errors: true
 
     - name: Present with pull=never
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: never
@@ -64,7 +64,7 @@
       ignore_errors: true
 
     - name: Present without explicit pull (check)
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
       check_mode: true
@@ -72,13 +72,13 @@
       ignore_errors: true
 
     - name: Present without explicit pull
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
       register: present_2
       ignore_errors: true
 
-    - ansible.builtin.assert:
+    - assert:
         that:
           - present_1_check is failed or present_1_check is changed
           - present_1_check is changed or 'General error:' in present_1_check.msg
@@ -101,12 +101,12 @@
 ####################################################################
 
     - name: Template project file with simple image
-      ansible.builtin.copy:
+      copy:
         dest: '{{ project_src }}/docker-compose.yml'
         content: '{{ test_service_simple }}'
 
     - name: Present with pull=missing (check)
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: missing
@@ -114,14 +114,14 @@
       register: present_1_check
 
     - name: Present with pull=missing
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: missing
       register: present_1
 
     - name: Present with pull=missing (idempotent, check)
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: missing
@@ -129,14 +129,14 @@
       register: present_2_check
 
     - name: Present with pull=missing (idempotent)
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: missing
       register: present_2
 
     - name: Present with pull=always (check)
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: always
@@ -144,19 +144,19 @@
       register: present_3_check
 
     - name: Present with pull=always
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: always
       register: present_3
 
     - name: Stopping service
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: absent
 
     - name: Present with pull=never (check)
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: missing
@@ -164,14 +164,14 @@
       register: present_4_check
 
     - name: Present with pull=never
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: missing
       register: present_4
 
     - name: Present with pull=never (idempotent, check)
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: missing
@@ -179,18 +179,18 @@
       register: present_5_check
 
     - name: Present with pull=never (idempotent)
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: present
         pull: missing
       register: present_5
 
     - name: Cleanup
-      community.docker.docker_compose_v2:
+      docker_compose_v2:
         project_src: '{{ project_src }}'
         state: absent
 
-    - ansible.builtin.assert:
+    - assert:
         that:
           - present_1_check is changed
           - (present_1_check.actions | selectattr('status', 'eq', 'Pulling') | first) is truthy

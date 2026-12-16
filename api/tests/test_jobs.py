@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -166,6 +167,22 @@ def test_certificate(running, client, worker, keypair, settings):
         ["ssh-keygen", "-l", "-f", f"{settings.ca_key}.pub"], capture_output=True, text=True
     ).stdout.split()[1]
     assert ca_fp in info  # signed by the configured CA
+
+
+def test_ca_key_in_openssh_or_pem_format(settings, tmp_path):
+    from cryptography.hazmat.primitives import serialization
+
+    from glodrik_api import certs
+
+    expected = " ".join(Path(f"{settings.ca_key}.pub").read_text().split()[:2])
+    assert certs.ca_public_key(settings.ca_key) == expected
+    pem = tmp_path / "ca.pem"  # as Helm's genPrivateKey makes it
+    pem.write_bytes(
+        certs.load_ca(settings.ca_key).private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+    )
+    assert certs.ca_public_key(pem) == expected
 
 
 def test_certificate_only_for_inventory_destinations(running, client, worker, keypair):

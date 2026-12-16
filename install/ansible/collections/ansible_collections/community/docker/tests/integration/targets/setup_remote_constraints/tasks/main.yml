@@ -9,10 +9,10 @@
 ####################################################################
 
 - name: record constraints.txt path on remote host
-  ansible.builtin.set_fact:
+  set_fact:
     remote_constraints: "{{ remote_tmp_dir }}/constraints.txt"
 
 - name: copy constraints.txt to remote host
-  ansible.builtin.copy:
+  copy:
     src: "{{ role_path }}/../../../utils/constraints.txt"
     dest: "{{ remote_constraints }}"

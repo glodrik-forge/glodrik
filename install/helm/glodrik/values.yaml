@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Glodrik's address for users, as they type it (https://glodrik.example.com). The Route or Ingress serves its host.
+url: ""
+
+# The namespace of the workers and the jobs' pods, apart from the rest. It must exist; default <release namespace>-jobs.
+jobsNamespace: ""
+
+images:
+  registry: ghcr.io/glodrik-forge
+  # Default: the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+  postgresql: quay.io/hummingbird/postgresql:19
+  valkey: quay.io/hummingbird/valkey:9
+  # Default: <registry>/glodrik-broker:<tag> and <registry>/glodrik-management-ee:<tag>.
+  broker: ""
+  managementEE: ""
+
+# OpenShift picks the users of the pods from the namespace's range. Elsewhere they run as this user.
+# Default: detected from the cluster's APIs (route.openshift.io).
+openshift: null
+uid: 65532
+
+api:
+  replicas: 1
+  resources: {}
+frontend:
+  replicas: 1
+  resources: {}
+proxy:
+  replicas: 1
+  resources: {}
+  # Addresses (CIDR) of the load balancers or routers in front, whose X-Forwarded-For names the user's address.
+  trustedProxies: []
+worker:
+  replicas: 1
+  resources: {}
+  # Which queues the workers take jobs from: all, syncs or playbooks.
+  jobs: all
+  # Each worker's volume for the project clones (ReadWriteOnce).
+  projects:
+    size: 20Gi
+    storageClass: ""
+  # A PEM file's content: Glodrik's HTTPS certificate or its CA, for syncs and test runs that install from the Library.
+  trustedCA: ""
+
+# The Library's collections: on a volume (with more than one API replica, ReadWriteMany) or in an S3 bucket.
+library:
+  size: 20Gi
+  accessMode: ReadWriteOnce
+  storageClass: ""
+  # With a bucket, no volume: the collections go to this S3-compatible bucket.
+  s3:
+    bucket: ""
+    # The S3 server's address; empty: AWS S3.
+    endpoint: ""
+    region: ""
+    prefix: ""
+    # A Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (as an ObjectBucketClaim's). Without one, the pod's
+    # own identity (such as an AWS role for its service account).
+    existingSecret: ""
+    # A PEM file's content: the endpoint's CA, if it's not publicly trusted.
+    ca: ""
+
+# Glodrik's own PostgreSQL (one instance). For high availability, use an external one: enabled false, and a Secret
+# with the key database-url (postgresql+psycopg://user:password@host:5432/glodrik?sslmode=verify-full).
+postgresql:
+  enabled: true
+  size: 10Gi
+  storageClass: ""
+  existingSecret: ""
+
+# Glodrik's own Valkey. External: enabled false, and a Secret with the key valkey-url (rediss://...).
+valkey:
+  enabled: true
+  size: 2Gi
+  storageClass: ""
+  existingSecret: ""
+
+# The first admin, created at installation. Without a password, one is generated: helm's notes say where it is.
+admin:
+  username: admin
+  password: ""
+
+# How users reach Glodrik: route (OpenShift), ingress, or none (your own). Default: route on OpenShift, else ingress.
+expose:
+  type: ""
+  ingress:
+    className: ""
+    annotations: {}
+    # A Secret with tls.crt and tls.key for the host; without one, the Ingress controller's default certificate.
+    tlsSecret: ""
+  route:
+    # The router's default of 30 seconds would end the jobs' live output.
+    annotations:
+      haproxy.router.openshift.io/timeout: 10m
+
+networkPolicies: true
+...

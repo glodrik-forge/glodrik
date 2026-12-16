@@ -13,9 +13,9 @@ Prepares a host for Glodrik's containers and runs them with rootless Podman or D
 | Role information                | Value           |
 |--------------------- |-----------------|
 | Last dev update      | 2026-12-15 |
-| Last release         | 2026-12-14 |
-| README update        | 2026-12-15 |
-| Version              | 0.2.0 |
+| Last release         | 2026-12-16 |
+| README update        | 2026-12-16 |
+| Version              | 0.2.1 |
 | Category             | Ansible |
 | Sub category         | Installation |
 | Git Repository       | https://github.com/glodrik-forge/glodrik |
@@ -95,7 +95,7 @@ Prepares a host for Glodrik's containers and runs them with rootless Podman or D
     - **Required**: False
     - **Type**: list
     - **Default**: none
-    - **Description**: TCP ports to open in firewalld
+    - **Description**: TCP ports to open in firewalld or ufw, whichever is active
   
   
   
@@ -244,6 +244,24 @@ Prepares a host for Glodrik's containers and runs them with rootless Podman or D
   
   
 
+  - **glodrik_runtime_docker_packages**
+    - **Required**: False
+    - **Type**: dict
+    - **Default**: none
+    - **Description**: Docker packages from the distribution's repositories, by distribution
+  
+  
+  
+
+  - **glodrik_runtime_docker_rootless_dir**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: Directory of dockerd-rootless.sh, which starts the rootless Docker daemon
+  
+  
+  
+
   - **glodrik_runtime_docker_kernel_modules**
     - **Required**: False
     - **Type**: list
@@ -328,20 +346,20 @@ Available variables are listed below, along with default values.
 | [glodrik_runtime_engine](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L15)   |  false  | str   | `podman`  | `podman, docker`  |  Container engine |
 | [glodrik_runtime_user](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L19)   |  false  | str   | `glodrik`  | `None`  |  Dedicated Linux account that runs the containers |
 | [glodrik_runtime_uid](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L24)   |  false  | int   | `1000`  | `None`  |  User ID of the service account |
-| [glodrik_runtime_docker_daemon](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L29)   |  false  | dict   | `{}`  | `None`  |  Settings of the account's rootless Docker daemon (Docker only) |
-| [glodrik_runtime_docker_daemon.userland-proxy](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L30)   |  None  | bool   | `False`  | `None`  |  None |
-| [glodrik_runtime_compose](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L34)   |  false  | dict   | `{}`  | `None`  |  Compose project (Docker only) |
-| [glodrik_runtime_ports](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L42)   |  false  | list   | `[]`  | `None`  |  TCP ports to open in firewalld |
-| [glodrik_runtime_images](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L46)   |  false  | list   | `[]`  | `None`  |  Container images to download |
-| [glodrik_runtime_debug_image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L51)   |  false  | str   | ``  | `None`  |  Troubleshooting image for glodrikctl debug |
-| [glodrik_runtime_proxy](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L56)   |  false  | str   | ``  | `None`  |  Container that glodrikctl stop leaves running, to show the maintenance page |
-| [glodrik_runtime_pull](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L60)   |  false  | bool   | `True`  | `None`  |  Download container images (false uses images already on the host) |
-| [glodrik_runtime_image_auth_file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L65)   |  false  | str   | ``  | `None`  |  Registry credentials file for image downloads |
-| [glodrik_runtime_networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L70)   |  false  | list   | `[]`  | `None`  |  Container networks (Podman only) |
-| [glodrik_runtime_volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L75)   |  false  | list   | `[]`  | `None`  |  Persistent storage volumes (Podman only) |
-| [glodrik_runtime_volumes_recreate](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L79)   |  false  | bool   | `False`  | `None`  |  Remove changed or unlisted storage volumes (deletes their data) |
-| [glodrik_runtime_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L87)   |  false  | list   | `[]`  | `None`  |  Containers (Podman only) |
-| [glodrik_runtime_units_changed](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L91)   |  false  | bool   | `False`  | `None`  |  Other user units of the component changed and need loading too |
+| [glodrik_runtime_docker_daemon](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L32)   |  false  | dict   | `{}`  | `None`  |  Settings of the account's rootless Docker daemon (Docker only) |
+| [glodrik_runtime_docker_daemon.userland-proxy](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L33)   |  None  | bool   | `False`  | `None`  |  None |
+| [glodrik_runtime_compose](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L37)   |  false  | dict   | `{}`  | `None`  |  Compose project (Docker only) |
+| [glodrik_runtime_ports](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L45)   |  false  | list   | `[]`  | `None`  |  TCP ports to open in firewalld or ufw, whichever is active |
+| [glodrik_runtime_images](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L49)   |  false  | list   | `[]`  | `None`  |  Container images to download |
+| [glodrik_runtime_debug_image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L54)   |  false  | str   | ``  | `None`  |  Troubleshooting image for glodrikctl debug |
+| [glodrik_runtime_proxy](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L59)   |  false  | str   | ``  | `None`  |  Container that glodrikctl stop leaves running, to show the maintenance page |
+| [glodrik_runtime_pull](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L63)   |  false  | bool   | `True`  | `None`  |  Download container images (false uses images already on the host) |
+| [glodrik_runtime_image_auth_file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L68)   |  false  | str   | ``  | `None`  |  Registry credentials file for image downloads |
+| [glodrik_runtime_networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L73)   |  false  | list   | `[]`  | `None`  |  Container networks (Podman only) |
+| [glodrik_runtime_volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L78)   |  false  | list   | `[]`  | `None`  |  Persistent storage volumes (Podman only) |
+| [glodrik_runtime_volumes_recreate](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L82)   |  false  | bool   | `False`  | `None`  |  Remove changed or unlisted storage volumes (deletes their data) |
+| [glodrik_runtime_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L90)   |  false  | list   | `[]`  | `None`  |  Containers (Podman only) |
+| [glodrik_runtime_units_changed](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L94)   |  false  | bool   | `False`  | `None`  |  Other user units of the component changed and need loading too |
 <details>
 <summary><b>🖇️ Full descriptions for vars in defaults/main.yml</b></summary>
 <br>
@@ -353,7 +371,8 @@ Available variables are listed below, along with default values.
 <br>
 <b>glodrik_runtime_uid:</b> The containers' tasks run with this account's runtime directory.
 <br>
-<b>glodrik_runtime_docker_daemon:</b> Without the userland proxy, the audit log has the users' addresses instead of the container network's.
+<b>glodrik_runtime_docker_daemon:</b> Without the userland proxy, the audit log has the users' addresses instead of the container network's. Before<br>
+Docker 29, the playbook keeps the userland proxy: without it, rootless Docker publishes no ports.<br>
 <br>
 <b>glodrik_runtime_docker_daemon.userland-proxy:</b> None
 <br>
@@ -414,21 +433,33 @@ Available variables are listed below, along with default values.
 | [glodrik_runtime_directories.docker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L33)   |  None  | list   | `[]`  | `None`  |  None |
 | [glodrik_runtime_directories.docker.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L34)   |  None  | str   | `{{ glodrik_runtime_config_dir }}`  | `None`  |  None |
 | [glodrik_runtime_directories.docker.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L35)   |  None  | str   | `{{ glodrik_runtime_home }}/.config/docker`  | `None`  |  None |
-| [glodrik_runtime_other_engine_files](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L39)   |  false  | dict   | `{}`  | `None`  |  Files that show an installation with the other container engine |
-| [glodrik_runtime_other_engine_files.podman](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L40)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_runtime_other_engine_files.podman.path](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L41)   |  None  | str   | `{{ glodrik_runtime_config_dir }}`  | `None`  |  None |
-| [glodrik_runtime_other_engine_files.podman.pattern](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L42)   |  None  | str   | `compose.yml`  | `None`  |  None |
-| [glodrik_runtime_other_engine_files.docker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L43)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_runtime_other_engine_files.docker.path](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L44)   |  None  | str   | `{{ glodrik_runtime_quadlet_dir }}`  | `None`  |  None |
-| [glodrik_runtime_other_engine_files.docker.pattern](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L45)   |  None  | str   | `glodrik-*.container`  | `None`  |  None |
-| [glodrik_runtime_docker_kernel_modules](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L49)   |  false  | list   | `[]`  | `None`  |  Kernel modules that rootless Docker needs |
-| [glodrik_runtime_docker_kernel_modules.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L50)   |  None  | str   | `nf_tables`  | `None`  |  None |
-| [glodrik_runtime_docker_kernel_modules.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L51)   |  None  | str   | `br_netfilter`  | `None`  |  None |
-| [glodrik_runtime_marker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L55)   |  false  | str   | `X-Glodrik-Component={{ glodrik_runtime_component }}`  | `None`  |  Line that marks the component's definitions |
-| [glodrik_runtime_lowest_port](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L59)   |  false  | str   | `{{ glodrik_runtime_ports ¦ map(attribute='port') ¦ map('int') ¦ min ¦ default(1024) }}`  | `None`  |  Lowest port to open |
-| [glodrik_runtime_public_ports](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L63)   |  false  | str   | `{{ glodrik_runtime_ports ¦ rejectattr('sources', 'defined') ¦ map(attribute='port') }}`  | `None`  |  Ports open to everyone |
-| [glodrik_runtime_port_sources](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L67)   |  false  | str   | `{{ glodrik_runtime_ports ¦ subelements('sources', skip_missing=true) }}`  | `None`  |  Ports with the addresses that may connect to them |
-| [glodrik_runtime_images_state](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L71)   |  false  | str   | `{{ glodrik_runtime_config_dir }}/images`  | `None`  |  File with the image IDs of the last successful run |
+| [glodrik_runtime_directories.docker.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L36)   |  None  | str   | `{{ glodrik_runtime_home }}/.config/systemd/user`  | `None`  |  None |
+| [glodrik_runtime_other_engine_files](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L40)   |  false  | dict   | `{}`  | `None`  |  Files that show an installation with the other container engine |
+| [glodrik_runtime_other_engine_files.podman](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L41)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_runtime_other_engine_files.podman.path](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L42)   |  None  | str   | `{{ glodrik_runtime_config_dir }}`  | `None`  |  None |
+| [glodrik_runtime_other_engine_files.podman.pattern](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L43)   |  None  | str   | `compose.yml`  | `None`  |  None |
+| [glodrik_runtime_other_engine_files.docker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L44)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_runtime_other_engine_files.docker.path](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L45)   |  None  | str   | `{{ glodrik_runtime_quadlet_dir }}`  | `None`  |  None |
+| [glodrik_runtime_other_engine_files.docker.pattern](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L46)   |  None  | str   | `glodrik-*.container`  | `None`  |  None |
+| [glodrik_runtime_docker_packages](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L51)   |  false  | dict   | `{}`  | `None`  |  Docker packages from the distribution's repositories, by distribution |
+| [glodrik_runtime_docker_packages.Debian](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L52)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_runtime_docker_packages.Debian.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L53)   |  None  | str   | `docker.io`  | `None`  |  None |
+| [glodrik_runtime_docker_packages.Debian.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L54)   |  None  | str   | `docker-cli`  | `None`  |  None |
+| [glodrik_runtime_docker_packages.Debian.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L55)   |  None  | str   | `docker-compose`  | `None`  |  None |
+| [glodrik_runtime_docker_packages.Debian.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L56)   |  None  | str   | `rootlesskit`  | `None`  |  None |
+| [glodrik_runtime_docker_packages.Ubuntu](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L57)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_runtime_docker_packages.Ubuntu.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L58)   |  None  | str   | `docker.io`  | `None`  |  None |
+| [glodrik_runtime_docker_packages.Ubuntu.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L59)   |  None  | str   | `docker-compose-v2`  | `None`  |  None |
+| [glodrik_runtime_docker_packages.Ubuntu.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L60)   |  None  | str   | `rootlesskit`  | `None`  |  None |
+| [glodrik_runtime_docker_rootless_dir](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L64)   |  false  | str   | `<multiline value: folded_strip>`  | `None`  |  Directory of dockerd-rootless.sh, which starts the rootless Docker daemon |
+| [glodrik_runtime_docker_kernel_modules](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L70)   |  false  | list   | `[]`  | `None`  |  Kernel modules that rootless Docker needs |
+| [glodrik_runtime_docker_kernel_modules.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L71)   |  None  | str   | `nf_tables`  | `None`  |  None |
+| [glodrik_runtime_docker_kernel_modules.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L72)   |  None  | str   | `br_netfilter`  | `None`  |  None |
+| [glodrik_runtime_marker](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L76)   |  false  | str   | `X-Glodrik-Component={{ glodrik_runtime_component }}`  | `None`  |  Line that marks the component's definitions |
+| [glodrik_runtime_lowest_port](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L80)   |  false  | str   | `{{ glodrik_runtime_ports ¦ map(attribute='port') ¦ map('int') ¦ min ¦ default(1024) }}`  | `None`  |  Lowest port to open |
+| [glodrik_runtime_public_ports](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L84)   |  false  | str   | `{{ glodrik_runtime_ports ¦ rejectattr('sources', 'defined') ¦ map(attribute='port') }}`  | `None`  |  Ports open to everyone |
+| [glodrik_runtime_port_sources](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L88)   |  false  | str   | `{{ glodrik_runtime_ports ¦ subelements('sources', skip_missing=true) }}`  | `None`  |  Ports with the addresses that may connect to them |
+| [glodrik_runtime_images_state](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L92)   |  false  | str   | `{{ glodrik_runtime_config_dir }}/images`  | `None`  |  File with the image IDs of the last successful run |
 <details>
 <summary><b>🖇️ Full Descriptions for vars in vars/main.yml</b></summary>
 <br>
@@ -462,6 +493,8 @@ Available variables are listed below, along with default values.
 <br>
 <b>glodrik_runtime_directories.docker.1:</b> None
 <br>
+<b>glodrik_runtime_directories.docker.2:</b> None
+<br>
 <b>glodrik_runtime_other_engine_files:</b> None
 <br>
 <b>glodrik_runtime_other_engine_files.podman:</b> None
@@ -475,6 +508,28 @@ Available variables are listed below, along with default values.
 <b>glodrik_runtime_other_engine_files.docker.path:</b> None
 <br>
 <b>glodrik_runtime_other_engine_files.docker.pattern:</b> None
+<br>
+<b>glodrik_runtime_docker_packages:</b> Elsewhere, Docker must be installed already.
+<br>
+<b>glodrik_runtime_docker_packages.Debian:</b> None
+<br>
+<b>glodrik_runtime_docker_packages.Debian.0:</b> None
+<br>
+<b>glodrik_runtime_docker_packages.Debian.1:</b> None
+<br>
+<b>glodrik_runtime_docker_packages.Debian.2:</b> None
+<br>
+<b>glodrik_runtime_docker_packages.Debian.3:</b> None
+<br>
+<b>glodrik_runtime_docker_packages.Ubuntu:</b> None
+<br>
+<b>glodrik_runtime_docker_packages.Ubuntu.0:</b> None
+<br>
+<b>glodrik_runtime_docker_packages.Ubuntu.1:</b> None
+<br>
+<b>glodrik_runtime_docker_packages.Ubuntu.2:</b> None
+<br>
+<b>glodrik_runtime_docker_rootless_dir:</b> None
 <br>
 <b>glodrik_runtime_docker_kernel_modules:</b> None
 <br>
@@ -527,7 +582,7 @@ Description of all tasks and used modules.
 | Name | Module | Has Conditions |
 | ---- | ------ | --------- |
 | Configure the Docker daemon | ansible.builtin.copy | False |
-| Create the service of the rootless Docker daemon | ansible.builtin.command | False |
+| Create the service of the rootless Docker daemon | ansible.builtin.template | False |
 | Run the rootless Docker daemon now and at boot | ansible.builtin.systemd_service | False |
 
 #### File: tasks/docker_images.yml
@@ -541,6 +596,7 @@ Description of all tasks and used modules.
 
 | Name | Module | Has Conditions |
 | ---- | ------ | --------- |
+| Install Docker, its Compose plugin and rootlesskit from the distribution | ansible.builtin.package | True |
 | Look for Docker, its Compose plugin and its rootless extras | ansible.builtin.command | False |
 | Make sure Docker is installed | ansible.builtin.assert | False |
 | Install the packages for managing containers | ansible.builtin.package | False |
@@ -593,6 +649,9 @@ Description of all tasks and used modules.
 | Name | Module | Has Conditions |
 | ---- | ------ | --------- |
 | Configure Podman for interactive sign-ins | ansible.builtin.template | False |
+| Reach the network-online target at boot, which rootless Quadlet services wait for | ansible.builtin.file | False |
+| Reach the network-online target now | ansible.builtin.systemd_service | False |
+| Read the Podman version | ansible.builtin.command | False |
 | Skip the disk sync of each copied file on a container's first start | ansible.builtin.copy | False |
 
 #### File: tasks/podman_containers.yml
@@ -643,9 +702,12 @@ Description of all tasks and used modules.
 | Name | Module | Has Conditions |
 | ---- | ------ | --------- |
 | Check whether firewalld is running | ansible.builtin.command | False |
+| Check whether ufw is active | ansible.builtin.command | False |
 | Allow unprivileged services to listen on port {{ glodrik_runtime_lowest_port }} | ansible.posix.sysctl | True |
 | Allow connections from everywhere through firewalld | ansible.posix.firewalld | True |
 | Allow connections from the listed addresses through firewalld | ansible.posix.firewalld | True |
+| Allow connections from everywhere through ufw | ansible.builtin.command | True |
+| Allow connections from the listed addresses through ufw | ansible.builtin.command | True |
 
 #### File: tasks/volumes.yml
 
@@ -673,7 +735,7 @@ AGPL-3.0-or-later
 
 #### Minimum Ansible Version
 
-2.17
+2.16
 
 #### Platforms
 

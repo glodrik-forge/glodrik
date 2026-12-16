@@ -1,0 +1,154 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 René Koch
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+The workers, in the jobs' namespace: they start the jobs' pods there with kubectl (worker/README.md, "Run on
+Kubernetes or OpenShift"). A StatefulSet, so each keeps its name (its pods carry it, and it removes those it left
+behind) and its volume of project clones, which its pods mount on its node.
+*/ -}}
+{{- $ns := include "glodrik.jobsNamespace" . }}
+{{- $ctx := dict "name" "glodrik-worker" "root" . }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: glodrik-worker
+  namespace: {{ $ns }}
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: glodrik-worker
+  namespace: {{ $ns }}
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, get, list, delete]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create, get]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, patch, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: glodrik-worker
+  namespace: {{ $ns }}
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: glodrik-worker
+    namespace: {{ $ns }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: glodrik-worker
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: glodrik-worker
+  namespace: {{ $ns }}
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "glodrik.selector" $ctx | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: glodrik-worker
+  namespace: {{ $ns }}
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  serviceName: glodrik-worker
+  replicas: {{ .Values.worker.replicas }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "glodrik.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "glodrik.labels" $ctx | nindent 8 }}
+    spec:
+      serviceAccountName: glodrik-worker
+      enableServiceLinks: false
+      # Its running jobs end first (SIGTERM).
+      terminationGracePeriodSeconds: 330
+      securityContext:
+        {{- include "glodrik.podSecurity" . | nindent 8 }}
+      containers:
+        - name: worker
+          image: {{ include "glodrik.image" (dict "name" "worker" "root" .) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          env:
+            - {name: GLODRIK_RUNTIME, value: kubernetes}
+            - name: GLODRIK_WORKER_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: GLODRIK_KUBE_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - name: GLODRIK_KUBE_NODE
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+            - {name: GLODRIK_KUBE_CACHE_CLAIM, value: projects-$(GLODRIK_WORKER_NAME)}
+            {{- if ne (include "glodrik.openshift" .) "true" }}
+            - {name: GLODRIK_KUBE_UID, value: {{ .Values.uid | quote }}}
+            {{- end }}
+            - {name: GLODRIK_JOB_ROOT, value: /run/glodrik/jobs}
+            - {name: GLODRIK_WORKER_JOBS, value: {{ .Values.worker.jobs | quote }}}
+            - {name: GLODRIK_API_URL, value: {{ printf "http://glodrik-api.%s.svc:8000" .Release.Namespace | quote }}}
+            - {name: GLODRIK_BROKER_IMAGE, value: {{ .Values.images.broker | default (include "glodrik.image" (dict "name" "broker" "root" .)) | quote }}}
+            - {name: GLODRIK_MANAGEMENT_EE, value: {{ .Values.images.managementEE | default (include "glodrik.image" (dict "name" "management-ee" "root" .)) | quote }}}
+            {{- if .Values.worker.trustedCA }}
+            - {name: GLODRIK_TRUSTED_CA, value: /etc/glodrik/trusted-ca.pem}
+            {{- end }}
+            - name: GLODRIK_VALKEY_URL
+              valueFrom: {secretKeyRef: {name: {{ ternary "glodrik-worker" .Values.valkey.existingSecret .Values.valkey.enabled }}, key: valkey-url}}
+            - name: GLODRIK_WORKER_TOKEN
+              valueFrom: {secretKeyRef: {name: glodrik-worker, key: worker-token}}
+          {{- with .Values.worker.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- include "glodrik.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            # The image's home is its user's only (its podman needs that); here the user is the cluster's choice.
+            - {name: home, mountPath: /var/lib/glodrik}
+            - {name: projects, mountPath: /var/lib/glodrik/projects}
+            # The jobs' directories hold their secrets: in memory.
+            - {name: jobs, mountPath: /run/glodrik}
+            {{- if .Values.worker.trustedCA }}
+            - {name: trusted-ca, mountPath: /etc/glodrik, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: home
+          emptyDir: {}
+        - name: jobs
+          emptyDir:
+            medium: Memory
+        {{- if .Values.worker.trustedCA }}
+        - name: trusted-ca
+          secret:
+            secretName: glodrik-worker
+            items:
+              - {key: trusted-ca.pem, path: trusted-ca.pem}
+        {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: projects
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- include "glodrik.storageClass" .Values.worker.projects.storageClass | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.worker.projects.size }}

@@ -1,9 +1,14 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2018, David Kainz <dkainz@mgit.at> <dave.jokain@gmx.at>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
 
 DOCUMENTATION = r"""
 module: openssh_keypair
@@ -11,15 +16,16 @@ author: "David Kainz (@lolcube)"
 short_description: Generate OpenSSH private and public keys
 description:
   - This module allows one to (re)generate OpenSSH private and public keys. It uses ssh-keygen to generate keys. One can generate
-    V(rsa), V(dsa), V(rsa1), V(ed25519), V(mldsa44-ed25519) or V(ecdsa) private keys.
+    V(rsa), V(dsa), V(rsa1), V(ed25519) or V(ecdsa) private keys.
 requirements:
   - ssh-keygen (if O(backend=openssh))
-  - cryptography >= 3.3 (if O(backend=cryptography))
+  - cryptography >= 2.6 (if O(backend=cryptography) and OpenSSH < 7.8 is installed)
+  - cryptography >= 3.0 (if O(backend=cryptography) and OpenSSH >= 7.8 is installed)
   - bcrypt (if O(backend=cryptography) and O(passphrase) is used)
 extends_documentation_fragment:
   - ansible.builtin.files
-  - community.crypto._attributes
-  - community.crypto._attributes.files
+  - community.crypto.attributes
+  - community.crypto.attributes.files
 attributes:
   check_mode:
     support: full
@@ -44,20 +50,15 @@ options:
         is 4096 bits. Generally, 2048 bits is considered sufficient. DSA keys must be exactly 1024 bits as specified by FIPS
         186-2. For ECDSA keys, size determines the key length by selecting from one of three elliptic curve sizes: 256, 384
         or 521 bits. Attempting to use bit lengths other than these three values for ECDSA keys will cause this module to
-        fail. Ed25519 and ML-DSA-44 keys have a fixed length and the size will be ignored.'
+        fail. Ed25519 keys have a fixed length and the size will be ignored.'
     type: int
   type:
     description:
       - The algorithm used to generate the SSH private key. V(rsa1) is for protocol version 1. V(rsa1) is deprecated and may
         not be supported by every version of ssh-keygen.
-      - Support for V(mldsa44-ed25519) has been added in community.crypto 3.5.1.
-        The value V(mldsa44) added in community.crypto 3.5.0 never worked and was
-        removed in community.crypto 3.5.1.
-      - V(mldsa44-ed25519) requires C(ssh-keygen) and is only supported for O(backend=opensshbin)
-        or for O(backend=auto) when C(ssh-keygen) is installed.
     type: str
     default: rsa
-    choices: ['rsa', 'dsa', 'rsa1', 'ecdsa', 'ed25519', 'mldsa44-ed25519']
+    choices: ['rsa', 'dsa', 'rsa1', 'ecdsa', 'ed25519']
   force:
     description:
       - Should the key be regenerated even if it already exists.
@@ -114,7 +115,8 @@ options:
       - Allows to configure in which situations the module is allowed to regenerate private keys. The module will always generate
         a new key if the destination file does not exist.
       - By default, the key will be regenerated when it does not match the module's options, except when the key cannot be
-        read or the passphrase does not match.
+        read or the passphrase does not match. Please note that this B(changed) for Ansible 2.10. For Ansible 2.9, the behavior
+        was as if V(full_idempotence) is specified.
       - If set to V(never), the module will fail if the key cannot be read or the passphrase is not matching, and will never
         regenerate an existing key.
       - If set to V(fail), the module will fail if the key does not correspond to the module's options.
@@ -210,68 +212,55 @@ comment:
   sample: test@comment
 """
 
-import typing as t
-
 from ansible.module_utils.basic import AnsibleModule
-
-from ansible_collections.community.crypto.plugins.module_utils._openssh.backends.keypair_backend import (
+from ansible_collections.community.crypto.plugins.module_utils.openssh.backends.keypair_backend import (
     select_backend,
 )
 
 
-def main() -> t.NoReturn:
+def main():
+
     module = AnsibleModule(
-        argument_spec={
-            "state": {
-                "type": "str",
-                "default": "present",
-                "choices": ["present", "absent"],
-            },
-            "size": {"type": "int"},
-            "type": {
-                "type": "str",
-                "default": "rsa",
-                "choices": [
-                    "rsa",
-                    "dsa",
-                    "rsa1",
-                    "ecdsa",
-                    "ed25519",
-                    "mldsa44-ed25519",
-                ],
-            },
-            "force": {"type": "bool", "default": False},
-            "path": {"type": "path", "required": True},
-            "comment": {"type": "str"},
-            "regenerate": {
-                "type": "str",
-                "default": "partial_idempotence",
-                "choices": [
+        argument_spec=dict(
+            state=dict(type="str", default="present", choices=["present", "absent"]),
+            size=dict(type="int"),
+            type=dict(
+                type="str",
+                default="rsa",
+                choices=["rsa", "dsa", "rsa1", "ecdsa", "ed25519"],
+            ),
+            force=dict(type="bool", default=False),
+            path=dict(type="path", required=True),
+            comment=dict(type="str"),
+            regenerate=dict(
+                type="str",
+                default="partial_idempotence",
+                choices=[
                     "never",
                     "fail",
                     "partial_idempotence",
                     "full_idempotence",
                     "always",
                 ],
-            },
-            "passphrase": {"type": "str", "no_log": True},
-            "private_key_format": {
-                "type": "str",
-                "default": "auto",
-                "no_log": False,
-                "choices": ["auto", "pkcs1", "pkcs8", "ssh"],
-            },
-            "backend": {
-                "type": "str",
-                "default": "auto",
-                "choices": ["auto", "cryptography", "opensshbin"],
-            },
-        },
+            ),
+            passphrase=dict(type="str", no_log=True),
+            private_key_format=dict(
+                type="str",
+                default="auto",
+                no_log=False,
+                choices=["auto", "pkcs1", "pkcs8", "ssh"],
+            ),
+            backend=dict(
+                type="str",
+                default="auto",
+                choices=["auto", "cryptography", "opensshbin"],
+            ),
+        ),
         supports_check_mode=True,
         add_file_common_args=True,
     )
 
-    keypair = select_backend(module=module, backend=module.params["backend"])
+    keypair = select_backend(module, module.params["backend"])[1]
 
     keypair.execute()
 

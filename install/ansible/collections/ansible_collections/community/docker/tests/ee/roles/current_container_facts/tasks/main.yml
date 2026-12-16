@@ -14,11 +14,11 @@
 # The following two tasks are useful if we ever have to debug why this fails.
 
 - name: Print all Ansible facts
-  ansible.builtin.debug:
+  debug:
     var: ansible_facts
 
 - name: Read some files
-  ansible.builtin.slurp:
+  slurp:
     src: "{{ path }}"
   loop:
     - /proc/self/cpuset
@@ -29,7 +29,7 @@
     loop_var: path
 
 - name: Validate results
-  ansible.builtin.assert:
+  assert:
     that:
       - ansible_module_running_in_container
       - ansible_module_container_type != ''

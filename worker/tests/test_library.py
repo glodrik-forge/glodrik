@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from glodrik_worker import library, projects
+from glodrik_worker import containers, library
 from glodrik_worker.spec import LibraryImportSpec, LibrarySyncSpec, SpecError, parse_any
 
 SCRIPTS = Path(library.__file__).parent / "scripts"
@@ -215,9 +215,9 @@ def test_import_script(tmp_path, threads):
 
 
 def _have_ee() -> bool:
-    if not shutil.which(projects.podman()):
+    if not shutil.which(containers.podman()):
         return False
-    return subprocess.run([projects.podman(), "image", "exists", EE], capture_output=True).returncode == 0
+    return subprocess.run([containers.podman(), "image", "exists", EE], capture_output=True).returncode == 0
 
 
 @pytest.mark.skipif(not _have_ee(), reason=f"needs podman and {EE} (dev/dev.py app builds it)")

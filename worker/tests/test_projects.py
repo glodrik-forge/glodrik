@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import stat
 import threading
@@ -11,7 +12,7 @@ import time
 
 import pytest
 
-from glodrik_worker import projects
+from glodrik_worker import containers, projects
 from glodrik_worker.spec import JobSpec, SpecError, SyncSpec, parse_any
 
 PID = "11111111-2222-3333-4444-555555555555"
@@ -187,14 +188,14 @@ def test_skip_tls_verify(tmp_path):
 def test_proxy_direct(tmp_path):
     """Connecting directly: podman doesn't pass the worker's proxy in, and an image's proxy is emptied."""
     spec = parse_any(sync(proxy_direct=True))
-    assert "--http-proxy=false" in projects.sync_command(spec, tmp_path, tmp_path, 1000)
+    assert "--http-proxy=false" in containers.run_args(projects.sync_command(spec, tmp_path, tmp_path, 1000))
     d = tmp_path / "ee"
     projects.render_sync(spec, d)
     env = json.loads((d / "env" / "envvars").read_text())
     assert env["https_proxy"] == env["HTTPS_PROXY"] == env["http_proxy"] == ""
     # The worker's settings (the default): as the host passes them.
     plain = parse_any(sync())
-    assert "--http-proxy=false" not in projects.sync_command(plain, tmp_path, tmp_path, 1000)
+    assert "--http-proxy=false" not in containers.run_args(projects.sync_command(plain, tmp_path, tmp_path, 1000))
     # A proxy credential wins: then it's the proxy.
     both = parse_any(sync(proxy_direct=True, proxy={"url": "http://proxy.corp:3128"}))
     assert not both.proxy_direct
@@ -418,6 +419,19 @@ def test_heartbeat_resync_and_self_heal(monkeypatch):
     assert copier.all_requested.is_set()
 
 
+def test_heartbeat_warns_of_another_api_version(caplog):
+    from glodrik_worker.serve import Heartbeat, Worker, version
+
+    api = FakeApi({"state": "online", "version": version()})
+    hb = Heartbeat(Worker(api, None, "p", "w2", "playbooks"), None)
+    hb.beat()
+    assert "gets no jobs" not in caplog.text
+    api.answer = {"state": "online", "version": "0.0.1"}
+    hb.beat()
+    hb.beat()
+    assert caplog.text.count("Glodrik is 0.0.1") == 1
+
+
 def test_copier_reports(monkeypatch, tmp_path):
     from glodrik_worker.serve import Copier, Worker
 
@@ -520,10 +534,15 @@ def _local_ee(monkeypatch, cache_dir, lfs_out=""):
 
     def fake(cache, ee_uid, argv):
         if "lfs" in argv:
-            return ["printf", "%s", lfs_out]
-        return [a.replace(projects.CACHE_MOUNT, str(cache)) if a == projects.CACHE_MOUNT else a for a in argv]
+            return containers.Container("local", ("printf", "%s", lfs_out))
+        return containers.Container("local", tuple(str(cache) if a == projects.CACHE_MOUNT else a for a in argv))
+
+    @contextlib.contextmanager
+    def here(c, secrets=None):
+        yield list(c.command)
 
     monkeypatch.setattr(projects, "ee_command", fake)
+    monkeypatch.setattr(projects.containers, "session", here)
 
 
 def test_prune_drops_old_refs_and_gcs(monkeypatch, tmp_path):

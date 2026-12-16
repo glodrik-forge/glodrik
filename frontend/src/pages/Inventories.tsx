@@ -22,7 +22,15 @@ import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-ico
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { api, can, type Group, type Host, type Inventory, type InventoryUsage } from "../api";
+import {
+  api,
+  can,
+  type Gateway,
+  type Group,
+  type Host,
+  type Inventory,
+  type InventoryUsage,
+} from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
 import { Card, KindLink, Row } from "../components/DetailCard";
@@ -38,6 +46,7 @@ import { SourcesTab } from "./InventorySources";
 import { GroupsTab, HostsTab, VariablesTab } from "./InventoryTabs";
 import "./project-detail.css";
 import { ErrorPage } from "../components/ErrorPage";
+import { GatewayLink } from "../components/GatewayLink";
 import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { SyncStatus } from "../components/ProjectStatus";
@@ -317,6 +326,9 @@ function InventoryDetails({
           <Row term="Sources">
             <Link to="?tab=sources">{plural(inv.sources.length, "source", "sources")}</Link>
           </Row>
+          <Row term="Gateway">
+            <InventoryGateway id={inv.gateway_id} />
+          </Row>
         </Card>
         <UsedBy inventory={inv} now={now} />
       </div>
@@ -387,4 +399,16 @@ function UsedBy({ inventory: inv, now }: { inventory: Inventory; now: number }) 
       ) : undefined}
     </Card>
   );
+}
+
+/** The inventory's gateway, for hosts that get none from themselves or their groups. */
+function InventoryGateway({ id }: { id: string | null }) {
+  const gw = useLoad(
+    (s) =>
+      id ? api.get<Gateway>(`/gateways/${id}`, s).catch(() => null) : Promise.resolve(undefined),
+    [id],
+  );
+  if (!id) return <span className="glodrik-muted">None</span>;
+  if (gw.data === null) return <span className="glodrik-muted">not visible to you</span>;
+  return gw.data ? <GatewayLink g={gw.data} /> : <>…</>;
 }

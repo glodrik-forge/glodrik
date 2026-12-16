@@ -1,6 +1,7 @@
 # AGENTS.md: installing
 
-Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md`](ansible/README.md).
+Adds to the [repository's rules](../AGENTS.md). The guides are [`ansible/README.md`](ansible/README.md) and
+[`helm/glodrik/README.md`](helm/glodrik/README.md).
 
 ## Rules
 
@@ -20,11 +21,23 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md
   `community.library_inventory_filtering_v1`, `containers.podman`), which are in git so `ansible-core` is
   enough to run them. `collections/requirements.yml` pins their versions; an update is
   `ansible-galaxy collection install -r collections/requirements.yml -p collections --force`, without `__pycache__`.
-- The playbook never installs Docker, it only checks for it: companies mirror its repository under their own names.
-  Each service account has its own rootless daemon with `userland-proxy: false`, which keeps the users' addresses, and
-  needs `br_netfilter` for it. Compose can't store secrets in rootless Docker, so they are files owned by the user ID
-  that the container's user has on the host (`/etc/subuid`). `files/config/glodrik/seccomp.json` is podman's own
-  profile from containers/common: Docker's doesn't let the worker's podman start containers.
+  The installer supports `ansible-core` 2.16 (Red Hat Enterprise Linux 10): `community.crypto` stays below 3 and
+  `community.docker` below 5 (`renovate.json`), and `community.general` needs a newer `ansible-core`.
+- The playbook installs Docker only from Debian's and Ubuntu's own repositories (`glodrik_runtime_docker_packages`);
+  elsewhere it only checks for it: companies mirror Docker's repository under their own names. The rootless daemon's
+  unit comes from a template, not `dockerd-rootless-setuptool.sh`, which expects its scripts and `docker` in one
+  directory. Each service account has its own rootless daemon with `userland-proxy: false`, which keeps the users'
+  addresses, and needs `br_netfilter` for it; before Docker 29 the playbook keeps the userland proxy, without which
+  rootless Docker publishes no ports. Compose can't store secrets in rootless Docker, so they are files owned by the
+  user ID that the container's user has on the host (`/etc/subuid`). `files/config/glodrik/seccomp.json` is podman's
+  own profile from containers/common: Docker's doesn't let the worker's podman start containers.
+- Rootless Quadlet units wait for the system's `network-online.target` (`podman-user-wait-network-online.service`,
+  90 seconds, again for each unit). Nothing pulls it in on Debian with ifupdown, so the role adds it to
+  `multi-user.target` as `systemctl add-wants` would, and starts it.
+- Podman before 6 (Debian 13, Ubuntu 26.04) reads no drop-ins in the account's `~/.config/containers/storage.conf.d`,
+  so the role writes `~/.config/containers/storage.conf` there instead, by the version `podman --version` reports.
+- Ports open through firewalld or ufw, whichever is active. ufw through its command: `community.general.ufw` would
+  need a newer `ansible-core` than the installer supports.
 - With Podman, `glodrik-proxy.socket` opens `glodrik_port` on the host and hands it to nginx, which binds nothing itself: a
   port published by rootless podman would hide the users' addresses, which the audit log needs. nginx only takes over a
   socket that one of its `listen` lines matches, so `nginx.conf` listens on `glodrik_port` too.
@@ -58,6 +71,13 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md
   the role and run `python3 .github/scripts/role_docs.py write` (docsible is in `requirements-lint.txt`). CI fails if
   they aren't current; a release writes the version and `dt_prod` into `.docsible`.
 - Commands in the guide are run as written: test them on a clean machine (or VM) before changing them.
+- `helm/glodrik/` installs the same services on Kubernetes and OpenShift; what one installer changes (a container's
+  settings, a new secret or volume) needs a look at the other. Its pods run without root or capabilities, with
+  OpenShift's `restricted-v2` (the cluster's user, group 0). The workers and the jobs' pods are in a namespace of their
+  own, which the workers' Role is limited to. Check it with `helm lint` and `helm template`, and install it on
+  OpenShift Local (CRC). In git it is version 0.0.0 with the images' `latest`; a release packages it with the
+  release's version (as SemVer: `0.1.0rc1` is `0.1.0-rc.1`, `release.py chart`) and pushes it to
+  `oci://ghcr.io/glodrik-forge/charts/glodrik` (`.github/scripts/chart.sh`).
 
 ## Checks
 

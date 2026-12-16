@@ -2,11 +2,11 @@
 
 Glodrik's images are minimal: no shell, `ps` or network tools. `glodrikctl debug` starts this image beside one of
 Glodrik's or a gateway's containers, in its process and network namespaces, as described in the
-[install guide](../install/ansible/README.md#gear-manage-the-services):
+[install guide](../install/ansible/README.md#gear-manage-the-services). Run it as root or as the user `glodrik`:
 
 ```sh
-sudo glodrikctl debug glodrik-api            # a shell
-sudo glodrikctl debug glodrik-api ss -tlnp   # one command
+glodrikctl debug glodrik-api            # a shell
+glodrikctl debug glodrik-api ss -tlnp   # one command
 ```
 
 - **Processes:** `ps`, `top`, `strace`, `lsof`, `kill` see the container's processes. Its first process is PID 1.

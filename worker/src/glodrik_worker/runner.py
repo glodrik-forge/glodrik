@@ -27,7 +27,6 @@ import logging
 import os
 import random
 import shutil
-import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -41,7 +40,7 @@ from . import requirements as requirements_mod
 from . import scope as scope_mod
 from . import upload as upload_mod
 from . import vault as vault_mod
-from .containers import podman
+from .containers import Container, Mount
 from .issuer import CertificateIssuer, issuer_from_env, new_key_pair
 from .jobdir import (
     BROKER_ROOT,
@@ -61,8 +60,6 @@ log = logging.getLogger("glodrik.worker")
 
 EE_UID = int(os.environ.get("GLODRIK_EE_UID", "1000"))
 BROKER_UID = 65532
-EE_USERNS = f"keep-id:uid={EE_UID},gid={EE_UID}"
-BROKER_USERNS = f"keep-id:uid={BROKER_UID},gid={BROKER_UID}"
 BROKER_READY_TIMEOUT = 120
 
 
@@ -140,7 +137,7 @@ class Stopper:
         if self.reason is not None and now - self.last_stop >= self.RETRY_SECONDS:
             self.last_stop = now
             log.info("%s: stopping (%s)", self.container, self.reason)
-            subprocess.run([podman(), "stop", "-t", str(self.grace), self.container], capture_output=True)
+            containers.stop(self.container, self.grace)
 
     def error(self, timeout: int | None) -> str | None:
         return f"timed out after {timeout} s" if self.reason == "timeout" else None
@@ -162,31 +159,26 @@ def _label() -> str:
     return f"label=level:s0:c{a},c{b}"
 
 
-def _in_ee(spec: JobSpec, eedir: Path, stdin: bool = False) -> list[str]:
-    """podman run in the job's EE without network, with the project's installed collections and roles first on
-    Ansible's paths, as the job itself has them."""
+def _in_ee(spec: JobSpec, eedir: Path, stdin: bool = False, command: tuple[str, ...] = ()) -> Container:
+    """A run in the job's EE without network, with the project's installed collections and roles first on
+    Ansible's paths, as the job itself has them. It only reads the EE directory."""
     paths = content_paths(eedir / "project")
-    return [
-        podman(),
-        "run",
-        "--rm",
-        *(["-i"] if stdin else []),
-        "--network",
-        "none",
-        "--pull=never",
-        "--userns",
-        EE_USERNS,
-        "-v",
-        f"{eedir}:{EE_ROOT}:Z",
-        "-w",
-        f"{EE_ROOT}/project",
-        *[a for k in sorted(paths) for a in ("--env", f"{k}={paths[k]}")],
+    return Container(
         spec.ee_image,
-    ]
+        command,
+        uid=EE_UID,
+        pull=spec.ee_pull,
+        registry=spec.ee_registry,
+        stdin=stdin,
+        network=containers.NO_NETWORK,
+        mounts=(Mount(eedir, EE_ROOT, read_only=True),),
+        workdir=f"{EE_ROOT}/project",
+        env=tuple((k, paths[k]) for k in sorted(paths)),
+    )
 
 
-def list_hosts_cmd(spec: JobSpec, eedir: Path) -> list[str]:
-    cmd = _in_ee(spec, eedir) + [
+def list_hosts_cmd(spec: JobSpec, eedir: Path) -> Container:
+    cmd = [
         "ansible-playbook",
         "--list-hosts",
         "-i",
@@ -197,15 +189,17 @@ def list_hosts_cmd(spec: JobSpec, eedir: Path) -> list[str]:
     ]
     if spec.limit:
         cmd += ["--limit", spec.limit]
-    return cmd + [spec.playbook]
+    return _in_ee(spec, eedir, command=(*cmd, spec.playbook))
 
 
-def delegates_cmd(spec: JobSpec, eedir: Path) -> list[str] | None:
+def delegates_cmd(spec: JobSpec, eedir: Path) -> Container | None:
     """`ansible --list-hosts` for the template's delegate patterns (without the limit), if any needs it."""
     pattern = scope_mod.delegate_pattern(spec)
     if pattern is None:
         return None
-    return _in_ee(spec, eedir) + ["ansible", "-i", f"{EE_ROOT}/inventory/hosts.json", "--list-hosts", "--", pattern]
+    return _in_ee(
+        spec, eedir, command=("ansible", "-i", f"{EE_ROOT}/inventory/hosts.json", "--list-hosts", "--", pattern)
+    )
 
 
 class EventFollower:
@@ -254,8 +248,15 @@ class Certifier:
     certreq/<n>.json ({"host", "destination"}) gets runtime/<n>-cert.pub for the job's gateway key, signed for
     that one destination, or certreq/<n>.error saying why not."""
 
-    def __init__(self, brokerdir: Path, job_id: str, issuer: Callable[[], CertificateIssuer]) -> None:
+    def __init__(
+        self,
+        brokerdir: Path,
+        job_id: str,
+        issuer: Callable[[], CertificateIssuer],
+        push: Callable[[Path, str], None] | None = None,
+    ) -> None:
         self.brokerdir, self.job_id, self.issuer = brokerdir, job_id, issuer
+        self.push = push  # in a pod: each answer into the broker's directory there (kube.JobPod.put)
         self.done: set[str] = set()
 
     def poll(self) -> None:
@@ -272,6 +273,8 @@ class Certifier:
                 tmp = requests / f".{n}.error"
                 tmp.write_text(f"no gateway certificate for it: {e}"[:500])
                 os.replace(tmp, requests / f"{n}.error")
+                if self.push is not None:
+                    self.push(requests / f"{n}.error", f"{BROKER_ROOT}/certreq/{n}.error")
 
     def sign(self, n: str, host: str, destination: str) -> None:
         work = self.brokerdir / "certwork"
@@ -281,10 +284,13 @@ class Certifier:
         cert = self.issuer().sign(pub, self.job_id, [destination], runtime_host=host)
         cert.chmod(0o600)
         os.replace(cert, self.brokerdir / "ssh" / "runtime" / f"{n}-cert.pub")
+        if self.push is not None:
+            self.push(self.brokerdir / "ssh" / "runtime" / f"{n}-cert.pub", f"{BROKER_ROOT}/ssh/runtime/{n}-cert.pub")
         pub.unlink(missing_ok=True)
 
 
-def wait_for_broker(broker: str, shared: Path) -> dict:
+def wait_for_broker(running: Callable[[], bool], logs: Callable[[], str], shared: Path) -> dict:
+    """The broker's status once it's ready; RuntimeError with its log if it exits first."""
     deadline = time.monotonic() + BROKER_READY_TIMEOUT
     status: dict = {}
     while time.monotonic() < deadline:
@@ -294,12 +300,8 @@ def wait_for_broker(broker: str, shared: Path) -> dict:
             status = {}
         if status.get("ready"):
             return status
-        state = subprocess.run(
-            [podman(), "inspect", "--format", "{{.State.Running}}", broker], capture_output=True, text=True
-        ).stdout.strip()
-        if state != "true":
-            logs = subprocess.run([podman(), "logs", broker], capture_output=True, text=True)
-            raise RuntimeError(f"broker exited:\n{logs.stdout[-2000:]}{logs.stderr[-2000:]}")
+        if not running():
+            raise RuntimeError(f"broker exited:\n{logs()[-4000:]}")
         time.sleep(0.2)
     raise RuntimeError(f"broker not ready after {BROKER_READY_TIMEOUT}s: {status}")
 
@@ -366,10 +368,10 @@ def run_sync(
     jobdir = root / spec.job_id
     jobdir.mkdir(mode=0o700)
     try:
-        images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
+        images_mod.own(projects.management_ee(), EE_UID, jobdir, on_step)
         return projects.run_sync(spec, jobdir, EE_UID, stream=stream, on_event=on_event, canceled=canceled)
     finally:
-        subprocess.run([podman(), "rm", "-f", "-t", "5", f"glodrik-job-{spec.job_id}-sync"], capture_output=True)
+        containers.remove(f"glodrik-job-{spec.job_id}-sync")
         if not keep_jobdir:
             shutil.rmtree(jobdir, ignore_errors=True)
 
@@ -392,7 +394,7 @@ def run_library(
     jobdir = root / spec.job_id
     jobdir.mkdir(mode=0o700)
     try:
-        images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
+        images_mod.own(projects.management_ee(), EE_UID, jobdir, on_step)
         return library.run(
             spec, jobdir, EE_UID, api, stream=stream, on_event=on_event, canceled=canceled, threads=threads
         )
@@ -421,10 +423,10 @@ def run_inventory_sync(
     warnings: list[str] = []
     try:
         if spec.project_id is not None or not spec.ee_image:  # the management EE reads the project's commit too
-            images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
+            images_mod.own(projects.management_ee(), EE_UID, jobdir, on_step)
         if spec.ee_image:
             images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir, on_step)
-            images_mod.prepare(spec.ee_image, EE_USERNS, on_step)
+            images_mod.prepare(spec.ee_image, EE_UID, on_step)
         result = inventory.run(
             spec,
             jobdir,
@@ -437,7 +439,7 @@ def run_inventory_sync(
         result.warnings = warnings + result.warnings
         return result
     finally:
-        subprocess.run([podman(), "rm", "-f", "-t", "5", f"glodrik-job-{spec.job_id}-inventory"], capture_output=True)
+        containers.remove(f"glodrik-job-{spec.job_id}-inventory")
         if not keep_jobdir:
             shutil.rmtree(jobdir, ignore_errors=True)
 
@@ -471,13 +473,57 @@ def run(
     ee = f"glodrik-job-{spec.job_id}-ee"
     label = _label()
     warnings: list[str] = []
+    job_pod = None
     try:
+        # The broker and the EE that runs the playbook in the broker's network namespace (with Kubernetes: one pod
+        # for both, which also runs the steps before the playbook, kube.JobPod).
+        broker_c = Container(
+            broker_image(),
+            ("python3", "-m", "glodrik_broker"),
+            name=broker,
+            uid=BROKER_UID,
+            run_as=True,
+            detach=True,
+            own_image=True,
+            label=label,
+            mounts=(Mount(brokerdir, BROKER_ROOT), Mount(shared, SHARED_ROOT)),
+        )
+        ee_c = Container(
+            spec.ee_image,
+            (
+                "ansible-runner",
+                "run",
+                EE_ROOT,
+                "--ident",
+                spec.job_id,
+                "--playbook",
+                spec.playbook,
+                *(["--limit", spec.limit] if spec.limit else []),
+            ),
+            name=ee,
+            uid=EE_UID,
+            pull=spec.ee_pull,
+            registry=spec.ee_registry,
+            network=broker,
+            label=label,
+            mounts=(Mount(eedir, EE_ROOT), Mount(shared, SHARED_ROOT, read_only=True)),
+            env=(("ANSIBLE_FORCE_COLOR", "0"),),
+            follow=(f"{EE_ROOT}/artifacts",),
+        )
         # 0. The images: the execution environment's as its pull policy says, and Glodrik's own (images.py).
         images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir, on_step)
-        images_mod.prepare(spec.ee_image, EE_USERNS, on_step)
-        images_mod.own(broker_image(), BROKER_USERNS, jobdir, on_step)
+        images_mod.prepare(spec.ee_image, EE_UID, on_step)
+        images_mod.own(broker_image(), BROKER_UID, jobdir, on_step)
         if spec.project_id is not None:
-            images_mod.own(projects.management_ee(), EE_USERNS, jobdir, on_step)
+            images_mod.own(projects.management_ee(), EE_UID, jobdir, on_step)
+        session: containers.Session = containers.session
+        if containers.kubernetes():  # the node pulls the images as the pod starts
+            from . import kube
+
+            if on_step:
+                on_step("Starting the job's pod")
+            job_pod = kube.JobPod(broker_c, ee_c, containers.pull_timeout())
+            session = job_pod.session
         if on_step:
             on_step("Reading the project and the inventory")
         # 1. EE directory without credentials (secret survey answers are variables, masked in the output), then the
@@ -499,12 +545,12 @@ def run(
 
         render_ee(spec, eedir, fill)
         # What the project's vaulted content decrypts to, masked like the credentials' secrets (vault.py).
-        vaulted = vault_mod.scan(spec, eedir, _in_ee(spec, eedir, stdin=True))
+        vaulted = vault_mod.scan(spec, eedir, _in_ee(spec, eedir, stdin=True), session)
         if spec.vaults and (unopened := vault_mod.unopened_warning(vaulted, "job's")):
             warnings.append(unopened)
         # The planned hosts (matched and declared) are recorded and opened at once; the others in scope
         # connect on demand (every inventory host, unless the template has strict scope).
-        planned = scope_mod.compute(spec, list_hosts_cmd(spec, eedir), delegates_cmd(spec, eedir), warnings)
+        planned = scope_mod.compute(spec, list_hosts_cmd(spec, eedir), delegates_cmd(spec, eedir), warnings, session)
         in_scope = scope_mod.allowed(spec, planned)
         if on_scope:
             on_scope(sorted(planned))
@@ -529,29 +575,19 @@ def run(
         shared.mkdir(mode=0o700)
 
         # 3. Broker, then the EE in the broker's network namespace.
-        containers.run(
-            [
-                podman(),
-                "run",
-                "-d",
-                "--name",
-                broker,
-                containers.OWN_IMAGE_PULL,
-                "--userns",
-                BROKER_USERNS,
-                "--user",
-                f"{BROKER_UID}:{BROKER_UID}",
-                "--security-opt",
-                label,
-                "-v",
-                f"{brokerdir}:{BROKER_ROOT}:Z",
-                "-v",
-                f"{shared}:{SHARED_ROOT}:Z",
-                broker_image(),
-            ],
-            "starting the connection broker",
-        )
-        broker_status = wait_for_broker(broker, shared)
+        if job_pod is not None:
+            job_pod.start_broker(
+                {
+                    SHARED_ROOT: shared,
+                    f"{BROKER_ROOT}/certreq": brokerdir / "certreq",
+                    f"{BROKER_ROOT}/log": brokerdir / "log",
+                }
+            )
+            certifier.push = job_pod.put
+            broker_status = wait_for_broker(job_pod.broker_running, job_pod.broker_log, shared)
+        else:
+            containers.run(containers.run_args(broker_c), "starting the connection broker")
+            broker_status = wait_for_broker(lambda: containers.running(broker), lambda: containers.logs(broker), shared)
 
         masker = Masker(spec.secrets() + vaulted.values, spec.mask_patterns)
         follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
@@ -566,39 +602,10 @@ def run(
                 broker_status=broker_status,
                 warnings=warnings,
             )
-        proc = containers.start(
-            [
-                podman(),
-                "run",
-                "--rm",
-                "--name",
-                ee,
-                "--pull=never",
-                "--network",
-                f"container:{broker}",
-                "--userns",
-                EE_USERNS,
-                "--security-opt",
-                label,
-                "-v",
-                f"{eedir}:{EE_ROOT}:Z",
-                "-v",
-                f"{shared}:{SHARED_ROOT}:ro,Z",
-                "--env",
-                "ANSIBLE_FORCE_COLOR=0",
-                spec.ee_image,
-                "ansible-runner",
-                "run",
-                EE_ROOT,
-                "--ident",
-                spec.job_id,
-                "--playbook",
-                spec.playbook,
-                *(["--limit", spec.limit] if spec.limit else []),
-            ],
-            jobdir,
-            stream,
-        )
+        if job_pod is not None:
+            proc = job_pod.start_ee(stream is not None)
+        else:
+            proc = containers.start(ee_c, jobdir, stream)
         copier = None
         if stream is not None:
             copier = threading.Thread(target=_copy_masked, args=(proc.stdout, stream, masker), daemon=True)
@@ -635,6 +642,8 @@ def run(
             warnings=warnings,
         )
     finally:
-        subprocess.run([podman(), "rm", "-f", "-t", "5", ee, broker], capture_output=True)
+        if job_pod is not None:
+            job_pod.close()
+        containers.remove(ee, broker)
         if not keep_jobdir:
             shutil.rmtree(jobdir, ignore_errors=True)

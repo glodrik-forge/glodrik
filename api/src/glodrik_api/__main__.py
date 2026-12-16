@@ -12,6 +12,9 @@ python -m glodrik_api ensure-gateway <name> --address ADDRESS [--port 2222] [--o
 create that gateway, owned by the team or else the organization, or give an existing one of that name and owner
 this address and port. For the installer, which registers the gateways it sets up.
 
+python -m glodrik_api ca-public-key: print the public key of the SSH user CA (GLODRIK_CA_KEY), which gateways
+trust.
+
 python -m glodrik_api demo-data [--remove]: load the demo data (a credential, project, inventory and template)
 into an organization and one of its teams ("Default" for both, or --organization and --team), or remove it
 (demo.py).
@@ -104,6 +107,8 @@ def ensure_gateway(name: str, address: str, port: int, organization: str, team: 
                     )
                 )
                 print(f"created gateway {name}")
+            elif gw.kind == "group":
+                sys.exit(f"ensure-gateway: {name} is a gateway group")
             elif (gw.address, gw.port) == (address, port):
                 print(f"gateway {name} is already set up")
                 return
@@ -126,6 +131,7 @@ def main() -> None:
     g.add_argument("--port", type=int, default=2222)
     g.add_argument("--organization", default="Default")
     g.add_argument("--team", help="the owning team; without it, the organization")
+    sub.add_parser("ca-public-key", help="print the gateway CA's public key")
     d = sub.add_parser("demo-data", help="load the demo data, or remove it")
     d.add_argument("--remove", action="store_true", help="remove the demo data and its jobs")
     d.add_argument("--organization", default="Default")
@@ -138,6 +144,15 @@ def main() -> None:
         return
     if args.command == "ensure-gateway":
         ensure_gateway(args.name, args.address, args.port, args.organization, args.team)
+        return
+    if args.command == "ca-public-key":
+        from . import certs
+        from .settings import Settings
+
+        ca = Settings.from_env().ca_key
+        if ca is None:
+            sys.exit("ca-public-key: GLODRIK_CA_KEY isn't set")
+        print(certs.ca_public_key(ca))
         return
     if args.command == "demo-data":
         from . import demo

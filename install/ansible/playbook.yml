@@ -11,6 +11,11 @@
   gather_facts: true
 
   tasks:
+    - name: Check the settings before changing anything
+      ansible.builtin.include_role:
+        name: glodrik
+        tasks_from: preflight
+
     - name: Include role glodrik_runtime
       ansible.builtin.include_role:
         name: glodrik_runtime

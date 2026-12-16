@@ -49,6 +49,14 @@ argument_specs:
         type: "str"
         required: false
         description: "Public URL users open to reach Glodrik"
+      glodrik_proxy_trusted:
+        type: "list"
+        required: false
+        description: "Load balancers in front of Glodrik (addresses or networks) whose client addresses the proxy uses"
+      glodrik_proxy_protocol:
+        type: "bool"
+        required: false
+        description: "The load balancers send the PROXY protocol instead of X-Forwarded-For"
       glodrik_local_names:
         type: "list"
         required: false
@@ -57,6 +65,34 @@ argument_specs:
         type: "str"
         required: false
         description: "Certificates the worker's jobs trust for Glodrik's own address"
+      glodrik_library_s3_bucket:
+        type: "str"
+        required: false
+        description: "S3-compatible bucket for the Library's collections"
+      glodrik_library_s3_endpoint:
+        type: "str"
+        required: false
+        description: "Address of the S3 server"
+      glodrik_library_s3_region:
+        type: "str"
+        required: false
+        description: "Region of the bucket"
+      glodrik_library_s3_prefix:
+        type: "str"
+        required: false
+        description: "Prefix of the Library's files in the bucket"
+      glodrik_library_s3_access_key:
+        type: "str"
+        required: false
+        description: "Access key for the bucket"
+      glodrik_library_s3_secret_key:
+        type: "str"
+        required: false
+        description: "Secret key for the bucket"
+      glodrik_library_s3_ca:
+        type: "str"
+        required: false
+        description: "CA certificates for the S3 server"
       glodrik_secrets_driver:
         type: "str"
         required: false

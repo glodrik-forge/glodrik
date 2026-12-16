@@ -25,14 +25,14 @@
    "name": ".azure-pipelines/scripts/aggregate-coverage.sh",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a66c319d17b506827f37213502826713230920d629d63a0af58c445d36aa83b4",
+   "chksum_sha256": "e468f84219edab8cf96c5f785b97533c954ae441eb8a3ecdc78465f0610fe85c",
    "format": 1
   },
   {
    "name": ".azure-pipelines/scripts/combine-coverage.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "bfdfa7247a3677d687c409dd76c22081fae097430719cf1b09c9bc0001c8d31e",
+   "chksum_sha256": "49d3567c21d253290b5c075e250b1460ea46c3f33b7d25a8994447824aa19279",
    "format": 1
   },
   {
@@ -46,14 +46,14 @@
    "name": ".azure-pipelines/scripts/publish-codecov.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "7d7cfafa5cd1de1bb1bcb6bd4344a9316db66b71112d3eb90580fc7dd58b4e36",
+   "chksum_sha256": "31c38e5c2f6021b3762c52c5c55f9fb565586b69e998b36519d3072608564546",
    "format": 1
   },
   {
    "name": ".azure-pipelines/scripts/report-coverage.sh",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0d61f921311b94d2c00733ba8c1e6fcdb34f6dc0236e99595e57ea54f4811197",
+   "chksum_sha256": "bc7a84929a59e74c09c3e59e0fabbb6888538b4dc6a4dd6ec7ef554a64cc10b6",
    "format": 1
   },
   {
@@ -67,7 +67,7 @@
    "name": ".azure-pipelines/scripts/time-command.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5b8611402e55e78f7666aa4fc6391d889af9f6f0ec654924d1bcc867a081310d",
+   "chksum_sha256": "486dd0a00417773b1a8901b4d411cb82f7e3ffea636ed69163743c4b43bf683a",
    "format": 1
   },
   {
@@ -95,7 +95,7 @@
    "name": ".azure-pipelines/templates/test.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0a960c6448e8df3a1e1683ae52ab6118057ba8a9a362f2ea56eebfe4184904a1",
+   "chksum_sha256": "3e9a7979157e6c92437f1dfe44e12a8535e0c1ac7b7b667a5a30d2d51aa26abd",
    "format": 1
   },
   {
@@ -109,7 +109,7 @@
    "name": ".azure-pipelines/azure-pipelines.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "41fda78c5a6bbd305c26b7feacc6cba6ab92c712da80bdfc6b100cea3098a189",
+   "chksum_sha256": "d76a2bd64c28cc15d29c2cf16b53d36a93bb8d71a91a7a67b16c74e36ffd2550",
    "format": 1
   },
   {
@@ -130,21 +130,21 @@
    "name": ".github/workflows/docs-pr.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "15bffb207f649b6780f65235793f93aacb6f40f37a6b95196129d65894acc18e",
+   "chksum_sha256": "0060f2c804d06e004467e3cb48fe4a46d0c1be533bfea5c9caa0086b86e3b951",
    "format": 1
   },
   {
    "name": ".github/workflows/docs-push.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "720981a7c69a1fc469b45acc2dc1a0d06be804ebe481040b2e0e7265c1885122",
+   "chksum_sha256": "3bd0f45a510357ee644ad07031c2a1a41158957e4c10b09e495f5419421bb418",
    "format": 1
   },
   {
    "name": ".github/workflows/nox.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "e1c663ce25a11343dbfe8d81dc6592cc7df1f9a707c0367d9c4b89919775f5a2",
+   "chksum_sha256": "d2fa170eb07a250dc0acd9684ae1d0617e61712202faf9919d72fa78ed9b52c2",
    "format": 1
   },
   {
@@ -183,10 +183,24 @@
    "format": 1
   },
   {
+   "name": "LICENSES/BSD-2-Clause.txt",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "f11e51ed1eec39ad21d458ba44d805807a301c17ee9fe39538ccc9e2b280936c",
+   "format": 1
+  },
+  {
    "name": "LICENSES/BSD-3-Clause.txt",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "602c4c7482de6479dd2e9793cda275e5e63d773dacd1eca689232ab7008fb4fb",
+   "format": 1
+  },
+  {
+   "name": "LICENSES/PSF-2.0.txt",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "83b042fc7d6aca0f10d68e45efa56b9bc0a1496608e7e7728fe09d1a534a054a",
    "format": 1
   },
   {
@@ -214,7 +228,7 @@
    "name": "changelogs/changelog.yaml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "902b62f4d1fb302da2357fce4e015c2f0afe26b178157044b4a81b1ea7a4e33c",
+   "chksum_sha256": "48def397db6aa0fbed1820768941d89c261a4324482b46d188cf9d25d93766e9",
    "format": 1
   },
   {
@@ -298,7 +312,7 @@
    "name": "meta/ee-bindep.txt",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "b643200b6a723ee088f221a34b5343d5159b4ab7a77f5dbdf6f87ae3f94c235a",
+   "chksum_sha256": "2bb12adf92d90ab1d0669a80f1cf07a4ad245d12d2263e9470fd8e49c35a314a",
    "format": 1
   },
   {
@@ -319,7 +333,7 @@
    "name": "meta/runtime.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "7cff1306df01f9f02f9cec7895bd5a9da5e549c3fd8e436fc5e2f14ce77adf89",
+   "chksum_sha256": "d5efc66388142e2619b48ffabaa2588a62b9d5d1121db67726f403b10a06a2e9",
    "format": 1
   },
   {
@@ -340,7 +354,7 @@
    "name": "plugins/action/openssl_privatekey_pipe.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "25be1294deb2808ae1225b110a8f63b3cec3520aea1c948c148ba5028f146158",
+   "chksum_sha256": "49f254024f138cefd21298cdd4f86f91fdb1dc61b0f00130e105c237d73108d7",
    "format": 1
   },
   {
@@ -351,59 +365,59 @@
    "format": 1
   },
   {
-   "name": "plugins/doc_fragments/_acme.py",
+   "name": "plugins/doc_fragments/acme.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c6a8d74d3863a983f7cc7aeec7a9ce0ed2dc389703f4f178dfa864fe062e06af",
+   "chksum_sha256": "3e2afc1665ae12f7f47c8546e73481ec30d111ad9680a819983143c9c07d3dcb",
    "format": 1
   },
   {
-   "name": "plugins/doc_fragments/_attributes.py",
+   "name": "plugins/doc_fragments/attributes.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "8a9fcaf465816ab0c0c902e4efd1e48a3e6fb798dab5906394cad7a9fc885bb9",
+   "chksum_sha256": "918447131a392d3aa99383006505d2f12f69da6d5933869912935cdde3e44a9c",
    "format": 1
   },
   {
-   "name": "plugins/doc_fragments/_cryptography_dep.py",
+   "name": "plugins/doc_fragments/ecs_credential.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0b370084e1f4b8cd88f2eddb048beacbd2118d6061481b2654f72bb8312565bf",
+   "chksum_sha256": "0c1014ed62350868379b75ef50a2b9e117ccf209597adb7ae41a139ffd188b80",
    "format": 1
   },
   {
-   "name": "plugins/doc_fragments/_module_certificate.py",
+   "name": "plugins/doc_fragments/module_certificate.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "4cbbd160dadceb04a5f7646135aedf012a7f61d2fcb1a5c832910cd84387c424",
+   "chksum_sha256": "e0b3677b828fbe847b8c0e7d76718b6ba8df48cfb48fc8ade4f882d90f83fbac",
    "format": 1
   },
   {
-   "name": "plugins/doc_fragments/_module_csr.py",
+   "name": "plugins/doc_fragments/module_csr.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0141b35f10300c99735f10f6cd1cd09b3c7537bc36fcade4e98d5247cce0dc20",
+   "chksum_sha256": "bd2e25389cdb398ca14c2ea997374aafe313a61f1130ab8ad28e2d5127ce0f40",
    "format": 1
   },
   {
-   "name": "plugins/doc_fragments/_module_privatekey.py",
+   "name": "plugins/doc_fragments/module_privatekey.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "7d23713d89ee3d53e2d97856472b9c3d9334e92bf47fe7762f495f745692642e",
+   "chksum_sha256": "f399eeaf48b58453214daae22063cc036b88b372a00b95be2196f7f3ff20aacc",
    "format": 1
   },
   {
-   "name": "plugins/doc_fragments/_module_privatekey_convert.py",
+   "name": "plugins/doc_fragments/module_privatekey_convert.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0affb3ea92c227570d55a09d231064d00c9821929ca22af10893ab6fb9e45e41",
+   "chksum_sha256": "fea382dd0d1e8bd2eb81de43584725ff2e82f6b2e5582f254afb65a2c13cac2a",
    "format": 1
   },
   {
-   "name": "plugins/doc_fragments/_name_encoding.py",
+   "name": "plugins/doc_fragments/name_encoding.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a9af41bcce7071df7ae49300782228a8d66263458bc1f9c71832b68f14201ea4",
+   "chksum_sha256": "f5db988a684b71d8120de5f3bc50a843239f29f2caed05f6561db0adbb6cc3c2",
    "format": 1
   },
   {
@@ -414,80 +428,66 @@
    "format": 1
   },
   {
-   "name": "plugins/filter/acme_dns_persist_record.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "e7abd150ba67e20de37b12e1231fb02d89383d2e2d0ea39c438788512a94db30",
-   "format": 1
-  },
-  {
-   "name": "plugins/filter/acme_dns_persist_record_parse.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "b85dc6cb573df9b4b85e6d69839a74b345a349b47ee2a05559cecb9e0d2828d9",
-   "format": 1
-  },
-  {
    "name": "plugins/filter/gpg_fingerprint.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "e2cdf445c3e8913774c7b1b8e5bad96fdbd5782e864b6af48eb2412fad1f1e00",
+   "chksum_sha256": "f646296a21da2469719d42475b15069cdeeb6c4160d60850d0ea36035823b8fb",
    "format": 1
   },
   {
    "name": "plugins/filter/openssl_csr_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "02543359e2227559f36d9c7a83c6fdcbb4e22b6a3a8bd10083d4b72a868c200e",
+   "chksum_sha256": "283016003507c80d3318c783457f866f7427ebea287f2c500ceee5b108c182ea",
    "format": 1
   },
   {
    "name": "plugins/filter/openssl_privatekey_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "17a0e3bb8a9cb9df71c684834a50e43efb84736917d62364919760d2c7c0093b",
+   "chksum_sha256": "8faa94064b49255feb674021f103d5c1f9cfba9ae76c630503336173e23b0d7d",
    "format": 1
   },
   {
    "name": "plugins/filter/openssl_publickey_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c1b4ace713b24f05619e06d9527e9b599862391b85fee77d2439bbf576f8635e",
+   "chksum_sha256": "dd0f19180d485298ea4eb942e57e1d5320600e6100fdecab26d97ba403c1e7b0",
    "format": 1
   },
   {
    "name": "plugins/filter/parse_serial.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "b2886a1035b6c0bd4001f9c60669665ecf34e89d97dbd8268c647a8a3ad8fb11",
+   "chksum_sha256": "2e728faa5f555987e547e92206288801e7a07e99696b735d3ef6c6af5295b82b",
    "format": 1
   },
   {
    "name": "plugins/filter/split_pem.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "bbba16fbcf0550885ab6a0516f44af3888121d47a722e457af97292c56880fa7",
+   "chksum_sha256": "f7cb0498ed747e66973dd0f912b967873d44e19c5f87e21fb9ac5a802bc0fe74",
    "format": 1
   },
   {
    "name": "plugins/filter/to_serial.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6a6456dee724e5ac5b6d41d906f878d21dc0aa44fcbfd9dbcabf1e1b2f3d44eb",
+   "chksum_sha256": "53cada6ceff323645961c6a9091a5b2cf9292af4e5d3da5bb834d80ce3032fbc",
    "format": 1
   },
   {
    "name": "plugins/filter/x509_certificate_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1bbba38b1eb6c8a72f7114cd36de9735d7143c39737cdf870a46d7039396c98d",
+   "chksum_sha256": "b4c36d1a1908315260fa884e2b829c6129c34a0a66603b4a45e7079a53cc0606",
    "format": 1
   },
   {
    "name": "plugins/filter/x509_crl_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "ada19855764c647e8d0dab0db2ef5ad2fd6f80a6e9a18eb59e317bb7d865381f",
+   "chksum_sha256": "fbcffd40b3a226c5393c91a5757d06a0f691d5f8043fda39666ca9cfe151c8d0",
    "format": 1
   },
   {
@@ -501,7 +501,7 @@
    "name": "plugins/lookup/gpg_fingerprint.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9d003ab5dd96386df98e5d8160d0be3b363556316d3a63369dd93c883f467204",
+   "chksum_sha256": "0eb2bbd8272f1f75f7e62359ca63dae79b9e1d2f03797169ac985ea6586aefd5",
    "format": 1
   },
   {
@@ -512,381 +512,402 @@
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme",
+   "name": "plugins/module_utils/acme",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/account.py",
+   "name": "plugins/module_utils/acme/account.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "aac6dce6c1c619cf00a37fa6a65cb0432444ebeb835160c9e710008f3f4ef9c3",
+   "chksum_sha256": "354e320796b639ddb38b0986dfcf780942347610e359a25cbd3fd284291ae1ed",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/acme.py",
+   "name": "plugins/module_utils/acme/acme.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "ff8feb9c02b294a30daeda0a68e9f5dc3699f25a9e4e900b153ca7bbbcb9cf15",
+   "chksum_sha256": "5d48e6991261321b127eb074465fd90db4b8c1e6b4d0f74076a081d0e1ead536",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/backend_cryptography.py",
+   "name": "plugins/module_utils/acme/backend_cryptography.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "238a5e56dcb284c066b5093ef01e9e3e0bbb6501863cad2a57db5f858742e918",
+   "chksum_sha256": "fcc774f3e42443c3f8bcabbbf12f846e7286b4184d137ca6bdaf3d4ca58ee2be",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/backend_openssl_cli.py",
+   "name": "plugins/module_utils/acme/backend_openssl_cli.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "81121108f31b31cd52f5a00720066d36a7f6cb825f9fc2ede1762c799929a365",
+   "chksum_sha256": "8ad32784370ca05f744ace1015b49e7f03bd333339006b6cef294a9bbc0c5be5",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/backends.py",
+   "name": "plugins/module_utils/acme/backends.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "3d8b20c751c65ce0d598e1e380f45951cb4842e72710651cd8dfd516e929fac7",
+   "chksum_sha256": "a9e8b33ae138ff290b0c307c5e67242e00a24acbec5aaf9432289a43b3ba3adc",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/certificate.py",
+   "name": "plugins/module_utils/acme/certificate.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "de524207cae38c4c6c1356ca200b57c5667a4dc9a68a25d78c7d387b7c98ff59",
+   "chksum_sha256": "67f8027d732162acd6099a672a44ae42617b38851730e478faf6048a9ede985b",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/certificates.py",
+   "name": "plugins/module_utils/acme/certificates.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "273c7580259335a0b21adcb70ced917dd2a6370005a9b28345383ad1db61cec9",
+   "chksum_sha256": "07fe3611fce431c96b2b0230e985e1073250ea0157b0337f5c644eb44c7dc814",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/challenges.py",
+   "name": "plugins/module_utils/acme/challenges.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "e8c289108e549870e60d4400abf011a2775e7ec625f3f92e447bde6b92ce01e7",
+   "chksum_sha256": "6716b5477d5a196d0750ac51fe4a4188fa5552f787069e13d3b5b12c0361595a",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/errors.py",
+   "name": "plugins/module_utils/acme/errors.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c31751f4bc34df585c9dbe57971621c65021ca915ed0a66f2f310f7439341c4b",
+   "chksum_sha256": "47fc0ba3fdd26c4972c12dd2ec33be4642355cab8a4ebcf938c9ee4b91515780",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/io.py",
+   "name": "plugins/module_utils/acme/io.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "2aaeae2f73cf66be63ae1ccde52355dfbe5ac18c4d01cd4fb7b43fbb2eecf3ed",
+   "chksum_sha256": "634f3564ff7cb71fc161776d70b19e664fe3902e8b2753e21f0b75fe2a1ee983",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/orders.py",
+   "name": "plugins/module_utils/acme/orders.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "4fe6508307f5948fa73dfa218e9d0a925fed937c87d243e080a93d80c9bc3758",
+   "chksum_sha256": "26ad81fd3c4086dcfe45adec7bf3d6e5f89205699ce7d15a0adf622640821f57",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_acme/utils.py",
+   "name": "plugins/module_utils/acme/utils.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0fafa8f80a12e115013298a6a727f6ce4bfea05a251579f89e9b04c21fe5e8dc",
+   "chksum_sha256": "063765b3e95e1617eae602944cf106ff3bf35151f24a4ed916774ac1b6265a5b",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto",
+   "name": "plugins/module_utils/crypto",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends",
+   "name": "plugins/module_utils/crypto/module_backends",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/certificate.py",
+   "name": "plugins/module_utils/crypto/module_backends/certificate.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "24b6457161a9e08b9286d22dc31b87b4a7f93562967372de538109ad3d49899d",
+   "chksum_sha256": "9ecec376ee24367a81370ac5118424a3c2d622f49ebcce54b82def427f48d7f0",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/certificate_acme.py",
+   "name": "plugins/module_utils/crypto/module_backends/certificate_acme.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "66a7dc902a179ac04aad4fdaef6298172bf07c41f8ec1bd08150a90cf2f27961",
+   "chksum_sha256": "1c4c0735c4a8bc6051fb416364c9dac3723230deba435259a7ed7cccfa04ab61",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/certificate_info.py",
+   "name": "plugins/module_utils/crypto/module_backends/certificate_entrust.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a42a24deb271f49bd89e137aa54f2876ca84d3f5ee30ac06e3d679abe6897f71",
+   "chksum_sha256": "fc6a4e2dda075dbc700bff46ae512e6cf1d86de54ffd57cca0ee274a5751a337",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/certificate_ownca.py",
+   "name": "plugins/module_utils/crypto/module_backends/certificate_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "b5de8c130ca0932456cbdcbbd72369c16114b7a325eaaa1d4673df0302985312",
+   "chksum_sha256": "cbad30734fe1b97b08a4b6031ccd21e1af83c2a634b6c460ecf75d2fcdb1a125",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/certificate_selfsigned.py",
+   "name": "plugins/module_utils/crypto/module_backends/certificate_ownca.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "396d158ac43d804e7653d6c97fa33b695e4068958e4998b47f43f5aee2cd9e8e",
+   "chksum_sha256": "0317c14782906e1f22498b41ed37f1f3ba967c23928058465ce4b4ff5e05d846",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/crl_info.py",
+   "name": "plugins/module_utils/crypto/module_backends/certificate_selfsigned.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "bd56c21c783aabdadf31bb602516f1480ed1388526622b6252c1fafc055ce0b2",
+   "chksum_sha256": "01a642515f4f3af9d6b8653472fa37bd1840e333a5986506aaca9ee7a324a405",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/csr.py",
+   "name": "plugins/module_utils/crypto/module_backends/common.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0929535bf5fb2c71ae3a80021c587d316eee5d2b681b041d3b4e82b71a5761eb",
+   "chksum_sha256": "74701eeab9f3d9d27f03cd024ff80f65a65b9ffae0c098adee05f1df27a15bcb",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/csr_info.py",
+   "name": "plugins/module_utils/crypto/module_backends/crl_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6bcc0f9c53606fd49fa6b98aa3ebd2e322a2d3bcc3368737e713724d640d5023",
+   "chksum_sha256": "efea375c5cee128d22bda0b44b9caa49ff24c88ecad8a0c09a56d44e682e6290",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/privatekey.py",
+   "name": "plugins/module_utils/crypto/module_backends/csr.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "f91361ca7b51148e3254cf2b3167ae978c7d2d9e8a987c0d1a2651c834506f92",
+   "chksum_sha256": "f9f3ac91bc35d448fd0ec7056ffa588ed838a03b15c44f8d92516443d8285044",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/privatekey_convert.py",
+   "name": "plugins/module_utils/crypto/module_backends/csr_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "2b1ecad9c6fb33c9d339070f227096038e9d8cbc87456e31ce86362a34cd04e3",
+   "chksum_sha256": "bb84e8d64f204e9305b249d6770a5ea1f0bdd1e921e91d77ec26aef25abda6ab",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/privatekey_info.py",
+   "name": "plugins/module_utils/crypto/module_backends/privatekey.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9d8d137daa2a28a5e5b51d3220cd669bc2cab377085c6a372a95b211de0e9464",
+   "chksum_sha256": "344b2ad61a87fa12ff4c6d030761738061592d7a63fabca51fcc2a7d53bcc00d",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/module_backends/publickey_info.py",
+   "name": "plugins/module_utils/crypto/module_backends/privatekey_convert.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "459b5630baa9de972f375eed1bcebaf6453bf39fb70596570a4e395c36eb2eef",
+   "chksum_sha256": "67502098ebdfa071d04632f456e14394651eee61de144f037dbd0ad390ba972d",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/_asn1.py",
+   "name": "plugins/module_utils/crypto/module_backends/privatekey_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c557eaafb41ba2f1a28225bcbafa8e8e0c133a28d13fc8e18f55c04b95ad4253",
+   "chksum_sha256": "8e2869b933c9bc543b7a456d4232715c27dd093e469ea769938df51434b3673a",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/_obj2txt.py",
+   "name": "plugins/module_utils/crypto/module_backends/publickey_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5dfa22cb339f251619bfbfc342a5ce20d09f789d13f3cd81b3e6793facad9bcb",
+   "chksum_sha256": "2afc2768ef069972cd09d44b35fe1dd0eb2c4266391f7a706143841a7720c4b0",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/_objects.py",
+   "name": "plugins/module_utils/crypto/_asn1.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5b601d4a9d525499f37599b99dca33d40cf1ad639a4584407df8776e28f87998",
+   "chksum_sha256": "cda01de4296524fb9afc9e98a68ac410a62e4670e980a092989d3a67224b7a0a",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/_objects_data.py",
+   "name": "plugins/module_utils/crypto/_obj2txt.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "3fa24c45cd87eebf09b05b212fa199ee47190e5a87c4f905426a7401043ee699",
+   "chksum_sha256": "d9a4bcc006fd793e440c053ab899cb5ba94c5631fdef977f16840088a6512a11",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/basic.py",
+   "name": "plugins/module_utils/crypto/_objects.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "627e5e2f5add576eb8800703bcd88368b8186c0254483b6d0f8ab720c99c45fe",
+   "chksum_sha256": "ff8852c7475ddbd57e338ac74419d2386a9c749ded1097d5658420b72db1f926",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/cryptography_crl.py",
+   "name": "plugins/module_utils/crypto/_objects_data.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d10d11d9888d11b945bc219abd98a266376d8064e67ba038f276ff905994e1d2",
+   "chksum_sha256": "ad5a73b8d97f9790aad65bc58275971dbc8b238bba4d4878c4c3caef598ff461",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/cryptography_support.py",
+   "name": "plugins/module_utils/crypto/basic.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0a28cc9e6eb5cbdbad3a284a4d255bf6870bf83d49b330749ddb9fc9ea20c2f3",
+   "chksum_sha256": "d609ed5e2cbef5bd6492efae044ef976d53867d865fc445193a02ff2a571c3db",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/math.py",
+   "name": "plugins/module_utils/crypto/cryptography_crl.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "26efbc2717d0b62569b749073d3db7c83490ff895ed22eaa811b945dc26f5ff4",
+   "chksum_sha256": "13eef86ccf1c0a5a0e643d545ac1155611807bb6c754d3a29978bd350e5545ec",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/pem.py",
+   "name": "plugins/module_utils/crypto/cryptography_support.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "62f599a8659f6bd198c2e64e177291db9e06ef88a598a4d5aaec32f3bd9641f7",
+   "chksum_sha256": "e188d7b6f13d075695ef81bf23f2a3ca9bfa5ab5f92538bc83f79f3f1bf37c00",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_crypto/support.py",
+   "name": "plugins/module_utils/crypto/math.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "f3b1b0879add1080a763d6d0812cd0fac32dd084766c482943b331d38885795a",
+   "chksum_sha256": "0e8801fee581400ec328cd86a829eb4e796252fc8ae4677ea3e95fd52f63337b",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_gnupg",
+   "name": "plugins/module_utils/crypto/openssh.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "3282c2c3276eb4639a92cfa01370c3d53732b023345d8f6669a0e8240a8072ce",
+   "format": 1
+  },
+  {
+   "name": "plugins/module_utils/crypto/pem.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "6edc36e70736645fda262b5f3b3054fb72162d529c38d98faefa88685fa8d178",
+   "format": 1
+  },
+  {
+   "name": "plugins/module_utils/crypto/support.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "5f2e1f9157ce23b49d8ff835b17326db52ddc1fe67ed04a391954bef3c3545c9",
+   "format": 1
+  },
+  {
+   "name": "plugins/module_utils/ecs",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_gnupg/cli.py",
+   "name": "plugins/module_utils/ecs/api.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9c94ecfd0ce6f8cea784d9727b2e707380134798251390a45a566ffc04d1e5b2",
+   "chksum_sha256": "18b08023e909e8ebf61a26e58df7fce62c933950ac180588c3aff7deb85d361d",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_openssh",
+   "name": "plugins/module_utils/gnupg",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_openssh/backends",
+   "name": "plugins/module_utils/gnupg/cli.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "cfa8f80569045aa0328c25c45c92faf577ff8802728ed7e64f94acb875641cd7",
+   "format": 1
+  },
+  {
+   "name": "plugins/module_utils/openssh",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_openssh/backends/common.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "6d32a98efb2f8a0192153e6d2965f4c8736dcdad3342750bc6f59ad038844150",
+   "name": "plugins/module_utils/openssh/backends",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_openssh/backends/keypair_backend.py",
+   "name": "plugins/module_utils/openssh/backends/common.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "f0a9280754222e067145e8b2d93878049a0f80a23b0ba18a49ce8f6915da34ab",
+   "chksum_sha256": "1e160e809020619eaa8a73ce2e8f3211e5d7f8294449049dfd770810b127169e",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_openssh/certificate.py",
+   "name": "plugins/module_utils/openssh/backends/keypair_backend.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "18e43aeb581a5244ba600557581c9b39723acbc30e36ecd70df055fa922c4427",
+   "chksum_sha256": "0c414de045041829e9c1eb5da25df2d002f78949e6feec2e98afa82bf18c2edb",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_openssh/cryptography.py",
+   "name": "plugins/module_utils/openssh/certificate.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "21f2c3a00ab2fb6d8b81d1a895cbf419e9a6b96c67295378ce0c5f2b19e4027a",
+   "chksum_sha256": "4ebce6695af3fca3345aabc95469f65a1e71754fb15174544c9c4380c71a134d",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_openssh/utils.py",
+   "name": "plugins/module_utils/openssh/cryptography.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a5dc75c95dd689f77d62588949f8b4fb5376248f5d9c234164ce270e0272dbd7",
+   "chksum_sha256": "c6e22732d21cd4cea64783883efb21638d66c2afc3baac18f70a3fd7bdf2abab",
    "format": 1
   },
   {
-   "name": "plugins/module_utils/_argspec.py",
+   "name": "plugins/module_utils/openssh/utils.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "7f03a93f256561dfd6f5f71bc72b7ff921b2f41134591977d2b4e269fabb1de8",
-   "format": 1
-  },
-  {
-   "name": "plugins/module_utils/_caa.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "a1858fcdb0657ce4ac7a653c37d160af9b66923635d39135d89632cd473593d1",
-   "format": 1
-  },
-  {
-   "name": "plugins/module_utils/_cryptography_dep.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "e525e3bcbb9c1cddf53437f6eba8081596d4116dd8657243f6c30996c87f5d28",
-   "format": 1
-  },
-  {
-   "name": "plugins/module_utils/_io.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "fb955a37dd1f64aa815d5520c073cf2849189f9966ad085bae0f96909efd8e2d",
-   "format": 1
-  },
-  {
-   "name": "plugins/module_utils/_secrets.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "6c2ac36b30b609593a3f0f4f4a640d67b1a31ef8eaa3323c7f19268baacc8cb3",
-   "format": 1
-  },
-  {
-   "name": "plugins/module_utils/_serial.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "566a04919f9e061c9aac23c46361cf8a65971b644f4a94beb1a91f0bf67530a0",
-   "format": 1
-  },
-  {
-   "name": "plugins/module_utils/_time.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "51f23707869853b1781e1bd10d95d622217e64f56bfaf44406e503bb946043fe",
+   "chksum_sha256": "31788a0885181919b2300ccb3bc28f11207065d928614557c25615f57e4d3dea",
    "format": 1
   },
   {
    "name": "plugins/module_utils/_version.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a33bcc38ef9d945b63d16bdc43b3c13bd8d97760d42bde8eb1cadd4f86637fee",
+   "chksum_sha256": "6514076e46abcbfed9b7c2a34274f18e206c93daddc62b74a2650e9f70ef8959",
+   "format": 1
+  },
+  {
+   "name": "plugins/module_utils/argspec.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "ee5a69550b9b0a507b009c4522647f72b297e8a20d3e38a76d1f7ecadfece875",
+   "format": 1
+  },
+  {
+   "name": "plugins/module_utils/io.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "2c57077cc8c488f2fc2877ea1cbe92f8aaaeb9b80f26c1048809757050c5c5d4",
+   "format": 1
+  },
+  {
+   "name": "plugins/module_utils/serial.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "9522ee939e30eeeb2d7ac565bdba286e26312ed2306b2e799315fc4e4332b562",
+   "format": 1
+  },
+  {
+   "name": "plugins/module_utils/time.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "ca5a053d9fe351365f5763996a2e957492f0a2a2f2b3eca8199efb45d4e0a469",
+   "format": 1
+  },
+  {
+   "name": "plugins/module_utils/version.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "7f44079e8805886625ea369dbc723c828bf3d1a5ce8aa1523b3dd6a546dc5ea9",
    "format": 1
   },
   {
@@ -900,280 +921,280 @@
    "name": "plugins/modules/acme_account.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "112ad14d48eabcd0f8c29017ff446a062477ef473315f0c47d3c1d47d1ac9d3e",
+   "chksum_sha256": "c11034495efd3b1713b660a051660903ea0b307aaa6de8fa8c9a7471b9b8bb16",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_account_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "cc17511385502caccee873b84ba928a324a1d81e60dae6f0669e8ac5152f4f7f",
+   "chksum_sha256": "3b4d66108bb8f725f055bc3e4e7b85120fdbf34843c9d40991ccb0eaf9bffa44",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_ari_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "805f18896f1fe60fb02c6f5e77b3654364d35bb11fd98e7f9bc5774cf020fd9b",
+   "chksum_sha256": "b25f963e1355084fe848eb2a16ae459d2525961f91eca283e2a5f7020ecdf46f",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_certificate.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "79bf080a519f16f541622b69ede790d25642613c6be8defe1364bf1de1123488",
+   "chksum_sha256": "1ab760ddf2d3f0a460314f356833567a5f4b7b32b19d90d21681850cd1bd4d32",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_certificate_deactivate_authz.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c256d7c26134a40dfde78d00f17c6fdde344b70b3bf101d2745df8690a627c6d",
+   "chksum_sha256": "ad93f09094634cc46bff3c2b5a85d276e06587491a0342637025072f4f029037",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_certificate_order_create.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "efd8dfec3d4754e7c7221b16c1e4a5d0f68ca01a585451fb8877cf8dc87fca45",
+   "chksum_sha256": "8cf2c6391739ea77e44db007eec26a0b18356a3c20fccbf6cfc49fa1642d0fde",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_certificate_order_finalize.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "47e6f49fc79c6140a08b37b9537e242f6f873648b7b217833f3032d110cd0287",
+   "chksum_sha256": "8cdfeb4bac6302032caeab835351b50d29b7d857de6c09697e399d586761b7bf",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_certificate_order_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "e6daa9eb231ad6066bd9f394ae4862280e83ee144720b4ea4703f0c3629d727c",
+   "chksum_sha256": "7cd191c6461c57f0c1ad46663c70ced442579581afe3f788ec5ff93dbb2178cb",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_certificate_order_validate.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "38f9f57c8ebc434a0c42d743a81c02dd4d174b070cfd9cd5c97132d7867ee5a3",
+   "chksum_sha256": "e0b99f174c56adb3431619b022ed9054708607f93e455091bf42df5109faa0e3",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_certificate_renewal_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "13552a1b939cbb15802cfa746fc646e20e653c20f489c0d833775806f04f4e8c",
+   "chksum_sha256": "e40d0498510c0692cc1e4c8f818a8e4b18bd2543dc21ef00aa0e33d0209bc86c",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_certificate_revoke.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a7ad5d8910d58e40b4bc5945b4595b6438adc9cddd9b73f3142d5ba88fc0d4ca",
+   "chksum_sha256": "24d92eca9736ea08266ca383f628c57e4bedd5e26655101fcd267228639b5ad1",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_challenge_cert_helper.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d35628f61f7c00f0ef9e874c451f0f2e2245579e86f03905e5d1bad405897d83",
+   "chksum_sha256": "094740310ae389ea91447cae264cd9aeeaa623fb507bca0c854d92973564aed7",
    "format": 1
   },
   {
    "name": "plugins/modules/acme_inspect.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "bfd849876ea545c9cc566e67d4e2f784ca317f08aa8610a99ec5358e8fbb92e7",
+   "chksum_sha256": "bd365c1ed72982d70b0b02477c440f7b991d3a14a366b562f4b2649da4bb950a",
    "format": 1
   },
   {
    "name": "plugins/modules/certificate_complete_chain.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "ddb02daa3ee64ee97bfec71d3ac9d8ff69e407539ae275ec074537aaaab26eda",
+   "chksum_sha256": "0071050bff3d58d2e15d04d88026bb7db86a249a795ef3a86d83cd71571022e1",
    "format": 1
   },
   {
    "name": "plugins/modules/crypto_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d3f74bc219d10fe37bd836b65f341ed83e3d62ee4d461bf2a9734407a1dc8af5",
+   "chksum_sha256": "8f26a23000cd9fd50919ebb5fdd21d6812cb3fff90d80a1f027207838eab0f4f",
+   "format": 1
+  },
+  {
+   "name": "plugins/modules/ecs_certificate.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "69fde78959fc5dd1fa1fc35ac2dfbcbce84b095ed1107ef8eb398cacde801d3a",
+   "format": 1
+  },
+  {
+   "name": "plugins/modules/ecs_domain.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "ad39b54315a2e0172e66ee9e44a0b4011a07965369e44039e14122662a24f716",
    "format": 1
   },
   {
    "name": "plugins/modules/get_certificate.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "e846bc3ed772ff0cb8583ec893aec4fd6954d5185ab36bea9ec7f3af4839a705",
+   "chksum_sha256": "2175c7b9fbca1d3c223d70feee8c583b6633dca5cf355d76cdbc8e9b3a3a1149",
    "format": 1
   },
   {
    "name": "plugins/modules/luks_device.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "038f5ca35dc6d9c1973209f724ff9ece7e1d0cce5d61d32eec34b1fc0e934a4d",
+   "chksum_sha256": "d86fd9ecd816d7a6ba4207785aec52285cbf46811cbd9cfb509a660665395f11",
    "format": 1
   },
   {
    "name": "plugins/modules/openssh_cert.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1ac80701b47d8db1e9b037a3a37d32ac077103fcedcd934ea10e349974647830",
+   "chksum_sha256": "1e7fe5320b2ef6358f36b74078b6123ff346f3dd030fdbb04491c58b7afb600a",
    "format": 1
   },
   {
    "name": "plugins/modules/openssh_keypair.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "48536831647a426b651cd812db56dfed18fa281b30f916d8e132a87fcf4e6ac8",
+   "chksum_sha256": "fdc671c4a37033879bf8168e3a3579a677d6ef51816b99a4c5998e2c720e2969",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_csr.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d0c3aed06e03ae8b68cc6041cc0265d1e672b1db23411a972203685813e34261",
+   "chksum_sha256": "4ec7fc566dfdff4517cbab93dad0c1f3790973ed2741b385479432f622f22b11",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_csr_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a607edb03dd060aa1abe8131c4d7e11b35dd0f6cb5edd10a25e2a6eed1f3862d",
+   "chksum_sha256": "a9b8b4b806c7750b74d419b64674137b9efa0dfc40d6678d56673fe10880106e",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_csr_pipe.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1c22ed59a94859bafae8f7aa1622caa13e80ed5a8dc2c2e79909b891cb8897c8",
+   "chksum_sha256": "6645f4a8f3c3ec106269f8e7f6e848d6678d1af010507b03d9161241e7d25baa",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_dhparam.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "f0f7b7d9da693839cc09134320f9c1f57fadca33be77de4d3772889f08ebe7cc",
+   "chksum_sha256": "f530e7f8f01d8ffa4a631c745a835e8c48cd12ef435e1d88c1332cfebdbea228",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_pkcs12.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "175fbf51e0cd2fca894ceca6d6799d84a5813ae4e09f16df5c8650520cc283ea",
-   "format": 1
-  },
-  {
-   "name": "plugins/modules/openssl_pkcs12_extract.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "c35e013a42da9ad94dc14fc6e24962df0150256776dddd4ce533d6592ee03d5f",
-   "format": 1
-  },
-  {
-   "name": "plugins/modules/openssl_pkcs12_info.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "fa618029f4182807440e369623634cb9b2d7a8da4ed00071dccd723479b4e9c4",
+   "chksum_sha256": "5e07648463325ff3851234fa107c23065f0f2b9f8242ef3a2711e003253583c1",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_privatekey.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "7be938e968dd7c58c93879ba24e68214c5309eb6d44a171b5642cd594c0109f2",
+   "chksum_sha256": "0d1d874c70d55af7d7164631ac465174189d15c6d2ff4799742cb5d12490738e",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_privatekey_convert.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "68e9a701d8864747cb2ef0342331dae72a34e4f3f0a7cdc10c325c3cbb0b5061",
+   "chksum_sha256": "9c7c2158d6f14f927d0ef3f163bb4393f0f8a85618c9062fa3216d6ac3d72138",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_privatekey_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "39709d2cc99f9a5c17ad40b372d6e0a19d03b785a4e21a202f105893ab6139dd",
+   "chksum_sha256": "8295eb61355c2e4f57f5922c0caf724cb7702265b9f55898b8355c0b3ee430ac",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_privatekey_pipe.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "fd33a7eddacc21699d0b0f82ee46c981ba7aaad578c63ebdc70d45defe5fbb78",
+   "chksum_sha256": "09cbb9dea282c6d5c60128f039b5dbb97cda44c5be70b1094fce024e88398fce",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_publickey.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0d3f6758a1009cd5c8c84e09ae4124931c552b691578239a45eafdadfc8667b3",
+   "chksum_sha256": "b4d723027533962ed7e2017b854bd8dde4e6d0e7c78fc9ec06f24ab83580b731",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_publickey_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "892bd4d94ae08293e526a7019e4dd2d77e2824e5fee379e25893d9d825acb9f3",
+   "chksum_sha256": "f6f8d39c013117fbd460161b74153c7d42e5a44187317487872238bbc3b4ffb9",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_signature.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5f5a35b0b217f420149b17fe0fb7f83242084dd27d104a8067f2380a9709b0e1",
+   "chksum_sha256": "3927e10035385a1f634c57a30bb70c0d59c36d1e32e3f9a8821a888c507caf5e",
    "format": 1
   },
   {
    "name": "plugins/modules/openssl_signature_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "32be039aaabfa8a59d74486c85263e30bd4800ac78ff6cf6fdde322dadb5ea0c",
+   "chksum_sha256": "f2ae90dd2f517ee63aeaf8fa126dcc549fbd1683a8f3ab6d6f3453b1a221be0a",
    "format": 1
   },
   {
    "name": "plugins/modules/x509_certificate.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0cf492dd0e05a526717c8001c828101aa218a177adb1a82fdc2985a2d5510c29",
+   "chksum_sha256": "3d5533ee1f29704b69bda879481d63c7eb0635ebe535ed05de419a6b220994f0",
    "format": 1
   },
   {
    "name": "plugins/modules/x509_certificate_convert.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "aa95125e57066f53fc0b3268f3c1ebf02970597c8198956ca709a1c85e92474f",
+   "chksum_sha256": "3df46c93affcc1b1c01634b9aaaf2feb7ffacf82b3c6ce39d052973fc159468e",
    "format": 1
   },
   {
    "name": "plugins/modules/x509_certificate_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6c0e655bdf62539ac0cdf238431e6bcecf0a1ea2a5709066c10ff39820b549b5",
+   "chksum_sha256": "6bfc79c8b7cefeb7fd924906deae3e28a617d82fee11a228db65900fc4dafdd4",
    "format": 1
   },
   {
    "name": "plugins/modules/x509_certificate_pipe.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5e149267a5a094470aaed1df88bce230cdd365dc356b82e855e88e10e6f8d984",
+   "chksum_sha256": "ed5b3a05af9ace83e84a87bc0fea6e9de7c0e755c3aa0c27e5b4481e7e0a9f47",
    "format": 1
   },
   {
    "name": "plugins/modules/x509_crl.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "14cc431fb0a445fb1ee3f340d1706a70e472c118b242f1d2983b6df6e0a70c86",
+   "chksum_sha256": "d545efb6ec6024aa75f88aff72bdefb3c2fecdb7399036124abe22eca6dbce91",
    "format": 1
   },
   {
    "name": "plugins/modules/x509_crl_info.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "57a2618a0360aee0105d690516b128c2d59e79f6e7c60e4570c07b5e3ef28dd3",
+   "chksum_sha256": "2a6382310ea7e54e791e948fe93992766bbf3b69786ca0e034b98e7aff804708",
    "format": 1
   },
   {
@@ -1184,24 +1205,24 @@
    "format": 1
   },
   {
-   "name": "plugins/plugin_utils/_action_module.py",
+   "name": "plugins/plugin_utils/action_module.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "b2c57b98fe9af2510794a12bfac7d181c874b4255c65e1124d8944d121f15122",
+   "chksum_sha256": "9add07e0e9c23e06ca64dd12a16ceac64826289afc3fe26019b5930198383936",
    "format": 1
   },
   {
-   "name": "plugins/plugin_utils/_filter_module.py",
+   "name": "plugins/plugin_utils/filter_module.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5c02e3bfb92beb7936b9315d657d36babe1af6a61edb08ca6456222f6f9ea509",
+   "chksum_sha256": "bd9ccaadc1966ecb02642150be9cf0fbb4c05d198bbdbdb562f79a8110bc509e",
    "format": 1
   },
   {
-   "name": "plugins/plugin_utils/_gnupg.py",
+   "name": "plugins/plugin_utils/gnupg.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c8d4b85333eea1273aa29be1ba0830df3c5fe7c23bdafda4d51abf6a6ebbdd6c",
+   "chksum_sha256": "c5b7eaa59c57b91b7a7ca2859e9d1ecc32aec4a043f343bddea83b80d11eb804",
    "format": 1
   },
   {
@@ -1306,7 +1327,7 @@
    "name": "tests/ee/roles/openssl_pkcs12/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "ee9ad97ddcc0e420534e141c1b257aa1ff3b481116405fc84010c81d91123284",
+   "chksum_sha256": "2edf83ead1f5d5f2b5ed8c7d9ba6fc2e0c109bdeddd177d30fe3626f4e1e4748",
    "format": 1
   },
   {
@@ -1397,7 +1418,7 @@
    "name": "tests/ee/all.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "3a4752e855e18c9981d6ca2b4eab3a50adb9b5042f55e503f41b3cd95440e365",
+   "chksum_sha256": "e0c04739314e21bf32e4350790664551a52050d76b20211ae8a4429e0b292aef",
    "format": 1
   },
   {
@@ -1446,14 +1467,14 @@
    "name": "tests/integration/targets/acme_account/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "2a719439de709fb45450207d752d2a717d9f9f531c01c49c1fd57f96338edc21",
+   "chksum_sha256": "b41a5763cefbac4febb3bb49dc0127bae99b06c591356d10884b2676afd19f02",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_account/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c6fe88926a9f4e9c5dde8bf0320a9f913aa5da136b025a28e36f91ebf28abd0e",
+   "chksum_sha256": "568247233f79edf805c4e474596a40359c25e70e31152ac7e24d6a2b62c243f4",
    "format": 1
   },
   {
@@ -1474,7 +1495,7 @@
    "name": "tests/integration/targets/acme_account/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5a922bb48751eff611de0e23eff59981543affcc092892df51cbea1b2290938d",
+   "chksum_sha256": "1846e9b081766a9ad0f4c13f42d014e82cd235f0cf8b1fd8d7eb41287c6a165f",
    "format": 1
   },
   {
@@ -1509,14 +1530,14 @@
    "name": "tests/integration/targets/acme_account_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "cc5604ba7ee7e30de8d8508e0ec3b7855ed045835f26d57ed77c4a0eab5b9777",
+   "chksum_sha256": "83ca0abd703ba6bc1bcd3835d1ffc46832d6de9fd8f33c3264e6ce346a1546d8",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_account_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c6fe88926a9f4e9c5dde8bf0320a9f913aa5da136b025a28e36f91ebf28abd0e",
+   "chksum_sha256": "568247233f79edf805c4e474596a40359c25e70e31152ac7e24d6a2b62c243f4",
    "format": 1
   },
   {
@@ -1537,7 +1558,7 @@
    "name": "tests/integration/targets/acme_account_info/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5a922bb48751eff611de0e23eff59981543affcc092892df51cbea1b2290938d",
+   "chksum_sha256": "1846e9b081766a9ad0f4c13f42d014e82cd235f0cf8b1fd8d7eb41287c6a165f",
    "format": 1
   },
   {
@@ -1572,21 +1593,21 @@
    "name": "tests/integration/targets/acme_ari_info/tasks/obtain-cert.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c821ca3fdd85effff51e0b5d1357e16c50af8e1a8a2f3bfae3a07f04a8a0ffae",
+   "chksum_sha256": "49ceac2a211799d6a9292ee5b20afb5c45d61d9e2c398a8fda67592c491a1ccb",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_ari_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "f350832f8bf986f4b97b685af2f063b17b0b0bf6612d6693b01c84146154d1f1",
+   "chksum_sha256": "b845395a283c7f71aceee1138acb6ae0f6e66ec76d88112f4ec0f8206a5a1044",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_ari_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a2e1e3ed21f4d8d643f1faec8a46b4d1666fa6d813eaf083d79928debd3526cf",
+   "chksum_sha256": "55c109cec140ec16f197950ad2e5e7edfba62abefa78e81354e79d9518a6b055",
    "format": 1
   },
   {
@@ -1607,7 +1628,7 @@
    "name": "tests/integration/targets/acme_ari_info/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5a922bb48751eff611de0e23eff59981543affcc092892df51cbea1b2290938d",
+   "chksum_sha256": "1846e9b081766a9ad0f4c13f42d014e82cd235f0cf8b1fd8d7eb41287c6a165f",
    "format": 1
   },
   {
@@ -1628,7 +1649,7 @@
    "name": "tests/integration/targets/acme_certificate/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6f5821968427f3784e3f2ed2bf186dd0b0c198dabb3129c58aa1a5b5d487065d",
+   "chksum_sha256": "933a27a2f645a3ade66cf95034893a8ec058cc68d9c971619937b84923e82c8c",
    "format": 1
   },
   {
@@ -1642,21 +1663,21 @@
    "name": "tests/integration/targets/acme_certificate/tasks/obtain-cert.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c821ca3fdd85effff51e0b5d1357e16c50af8e1a8a2f3bfae3a07f04a8a0ffae",
+   "chksum_sha256": "49ceac2a211799d6a9292ee5b20afb5c45d61d9e2c398a8fda67592c491a1ccb",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_certificate/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5b61b7394992849aaeb718ea7554aadf944159ea9dac4db6abbc4edfb0120703",
+   "chksum_sha256": "ec98fcefa3597f511cd5fb3c9cccb18320bd25f45697d4965df9f77c424fc208",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_certificate/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6680730bd2871ab91936aacba435331f3187eac607207b12e90f1dd4b1d59a44",
+   "chksum_sha256": "ac580385bd23636711edd276637e369af89f04d945ed08a2766c46b6f0d59b3e",
    "format": 1
   },
   {
@@ -1670,14 +1691,14 @@
    "name": "tests/integration/targets/acme_certificate/tests/validate.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "04c3eb537f4c8a89693f09d05d27460a49cd715ededdc25e51e2970fa1334b3b",
+   "chksum_sha256": "e9b3b6a165e901b38cc51bd8b8eff70ac35607b25060840e35e26131e3369950",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_certificate/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5a922bb48751eff611de0e23eff59981543affcc092892df51cbea1b2290938d",
+   "chksum_sha256": "1846e9b081766a9ad0f4c13f42d014e82cd235f0cf8b1fd8d7eb41287c6a165f",
    "format": 1
   },
   {
@@ -1712,14 +1733,14 @@
    "name": "tests/integration/targets/acme_certificate_deactivate_authz/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1280b71f977f4558fdb7eb41326acae1f61a9f481219e4cf0f32706de32ff9d7",
+   "chksum_sha256": "063171d51ef3b04cc117e6d9743d224e75ba3849189de8ded35c3f6b6b3bfe36",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_certificate_deactivate_authz/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c6fe88926a9f4e9c5dde8bf0320a9f913aa5da136b025a28e36f91ebf28abd0e",
+   "chksum_sha256": "568247233f79edf805c4e474596a40359c25e70e31152ac7e24d6a2b62c243f4",
    "format": 1
   },
   {
@@ -1740,7 +1761,7 @@
    "name": "tests/integration/targets/acme_certificate_deactivate_authz/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5a922bb48751eff611de0e23eff59981543affcc092892df51cbea1b2290938d",
+   "chksum_sha256": "1846e9b081766a9ad0f4c13f42d014e82cd235f0cf8b1fd8d7eb41287c6a165f",
    "format": 1
   },
   {
@@ -1761,7 +1782,7 @@
    "name": "tests/integration/targets/acme_certificate_order/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6f5821968427f3784e3f2ed2bf186dd0b0c198dabb3129c58aa1a5b5d487065d",
+   "chksum_sha256": "7786e51a30b0d7c8a927db7338c4d3471199f385bb2a4d480019f2e3d6eb6ff7",
    "format": 1
   },
   {
@@ -1775,21 +1796,21 @@
    "name": "tests/integration/targets/acme_certificate_order/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "bda27fad150c6d5d41807c69cdefba9da2928b0fa93fa5f38a3e9743cf715d8b",
+   "chksum_sha256": "6ab6b0542395869eb0235aa2ec54c8329255ef4c11ba5dcdccae6d0e9e745571",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_certificate_order/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d39910309721349fc43d89828d47dbaed1e6cb3886f02e3bcbc01bd8b253f52a",
+   "chksum_sha256": "cbc12ec3b242c2bd71634d99d69fe3fdfcf85b0a31b812cff698bfba46d465bd",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_certificate_order/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "3f7025d2a32f4fcdce623dc8deb27917d09707ac9bfe57814fce657196f3a22f",
+   "chksum_sha256": "a4c60907652d6a007a3fa0ae485671dc412bb31a90e453833ea23077b4adf52f",
    "format": 1
   },
   {
@@ -1824,21 +1845,21 @@
    "name": "tests/integration/targets/acme_certificate_renewal_info/tasks/obtain-cert.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c821ca3fdd85effff51e0b5d1357e16c50af8e1a8a2f3bfae3a07f04a8a0ffae",
+   "chksum_sha256": "49ceac2a211799d6a9292ee5b20afb5c45d61d9e2c398a8fda67592c491a1ccb",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_certificate_renewal_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "62b0c0f9077f89e6afd41080d554130dd55b8d9da4f43781645c7bf604e3a363",
+   "chksum_sha256": "f3789e0ef9850f3aad87e8f8b4f83690ddd439b7f99ba4c12e52fa4672e8840e",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_certificate_renewal_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "4a28d38398034324e1bdc3a2e35e18980f47737a6bcbe39f625101036994f809",
+   "chksum_sha256": "4597f71a3627ee45397766cf15e2e1e9df519ceb3b7341e8f50a3450aaf82d97",
    "format": 1
   },
   {
@@ -1859,7 +1880,7 @@
    "name": "tests/integration/targets/acme_certificate_renewal_info/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5a922bb48751eff611de0e23eff59981543affcc092892df51cbea1b2290938d",
+   "chksum_sha256": "1846e9b081766a9ad0f4c13f42d014e82cd235f0cf8b1fd8d7eb41287c6a165f",
    "format": 1
   },
   {
@@ -1894,21 +1915,21 @@
    "name": "tests/integration/targets/acme_certificate_revoke/tasks/obtain-cert.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c821ca3fdd85effff51e0b5d1357e16c50af8e1a8a2f3bfae3a07f04a8a0ffae",
+   "chksum_sha256": "49ceac2a211799d6a9292ee5b20afb5c45d61d9e2c398a8fda67592c491a1ccb",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_certificate_revoke/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c15e9bb7be71028891ca6a94880a97e65c2d8b4957aaed48aa5c10673ccf9b4f",
+   "chksum_sha256": "4a022236525f4c9cfcafb9dca58e9f72e9a4358166e958202de1bde94f4cb68a",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_certificate_revoke/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c6fe88926a9f4e9c5dde8bf0320a9f913aa5da136b025a28e36f91ebf28abd0e",
+   "chksum_sha256": "568247233f79edf805c4e474596a40359c25e70e31152ac7e24d6a2b62c243f4",
    "format": 1
   },
   {
@@ -1929,7 +1950,7 @@
    "name": "tests/integration/targets/acme_certificate_revoke/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5a922bb48751eff611de0e23eff59981543affcc092892df51cbea1b2290938d",
+   "chksum_sha256": "1846e9b081766a9ad0f4c13f42d014e82cd235f0cf8b1fd8d7eb41287c6a165f",
    "format": 1
   },
   {
@@ -1964,21 +1985,21 @@
    "name": "tests/integration/targets/acme_challenge_cert_helper/tasks/obtain-cert.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c821ca3fdd85effff51e0b5d1357e16c50af8e1a8a2f3bfae3a07f04a8a0ffae",
+   "chksum_sha256": "49ceac2a211799d6a9292ee5b20afb5c45d61d9e2c398a8fda67592c491a1ccb",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_challenge_cert_helper/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "535d2c5d6ad4cbeac92b3d47af42d954bb87d4265d8b03c14df69e2ca2964bf1",
+   "chksum_sha256": "ed1613c39bd02a43072f44a97894a2526bd3b72613745d458de4aa03363a9145",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_challenge_cert_helper/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5a922bb48751eff611de0e23eff59981543affcc092892df51cbea1b2290938d",
+   "chksum_sha256": "1846e9b081766a9ad0f4c13f42d014e82cd235f0cf8b1fd8d7eb41287c6a165f",
    "format": 1
   },
   {
@@ -1999,7 +2020,7 @@
    "name": "tests/integration/targets/acme_inspect/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6f5821968427f3784e3f2ed2bf186dd0b0c198dabb3129c58aa1a5b5d487065d",
+   "chksum_sha256": "7786e51a30b0d7c8a927db7338c4d3471199f385bb2a4d480019f2e3d6eb6ff7",
    "format": 1
   },
   {
@@ -2013,14 +2034,14 @@
    "name": "tests/integration/targets/acme_inspect/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d545c15d132239c0d9c279d3ddec8a91cd16b4941d36a4c5da6c4713caf0f3d9",
+   "chksum_sha256": "52125c8da1680b7de6446e31358fe0649e3e95ef9025f1951adc0092a53eb822",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_inspect/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c6fe88926a9f4e9c5dde8bf0320a9f913aa5da136b025a28e36f91ebf28abd0e",
+   "chksum_sha256": "568247233f79edf805c4e474596a40359c25e70e31152ac7e24d6a2b62c243f4",
    "format": 1
   },
   {
@@ -2034,14 +2055,14 @@
    "name": "tests/integration/targets/acme_inspect/tests/validate.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0df1fb4d3a32e41860cd6f42c86949654b13de1787aded220cf4b5953c91b2b1",
+   "chksum_sha256": "61bc1e58c6c70b764284819c684bb1f3bd03bebf785a358c877647c05675812e",
    "format": 1
   },
   {
    "name": "tests/integration/targets/acme_inspect/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5a922bb48751eff611de0e23eff59981543affcc092892df51cbea1b2290938d",
+   "chksum_sha256": "1846e9b081766a9ad0f4c13f42d014e82cd235f0cf8b1fd8d7eb41287c6a165f",
    "format": 1
   },
   {
@@ -2300,7 +2321,7 @@
    "name": "tests/integration/targets/certificate_complete_chain/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "2d24f42729d7a600072fbc925970d9ea30708df6a973cb10b1247ce2435af852",
    "format": 1
   },
   {
@@ -2342,14 +2363,14 @@
    "name": "tests/integration/targets/certificate_complete_chain/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9667fc37e837ced949e6eb5bda2a822cba72af61cffb69d16a4618d79c27020b",
+   "chksum_sha256": "220390a20e9aff8348afded1ab56ffd68cae507b666ee9f540644600dd45d51b",
    "format": 1
   },
   {
    "name": "tests/integration/targets/certificate_complete_chain/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "efd331a62ed0b05469a451ee76dfab1231fee154835999a0cda0473e9bfe30f8",
+   "chksum_sha256": "9ac45ba2c69c8b401fcc628d5fcf85c39539bfa659c78c386e8876e681352eb6",
    "format": 1
   },
   {
@@ -2384,7 +2405,7 @@
    "name": "tests/integration/targets/crypto_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "782c915f2fe3317c9667056a31772f3226744065f48176246243e46ca50a4b17",
+   "chksum_sha256": "558b02584c07cbf36af596456daa1cdb019ac160dda67aca59b4bc8002665f8a",
    "format": 1
   },
   {
@@ -2395,59 +2416,143 @@
    "format": 1
   },
   {
-   "name": "tests/integration/targets/filter_acme_dns_persist_record",
+   "name": "tests/integration/targets/ecs_certificate",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "tests/integration/targets/filter_acme_dns_persist_record/tasks",
+   "name": "tests/integration/targets/ecs_certificate/defaults",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "tests/integration/targets/filter_acme_dns_persist_record/tasks/main.yml",
+   "name": "tests/integration/targets/ecs_certificate/defaults/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d81e219f1fd3241c694a904f4707c2f999331d16975b498b5ca7d64e0e898ad6",
+   "chksum_sha256": "277e6949241d3d2080f02d7796025eac4f32db7b309fc9e0e485ac2b36b3ca00",
    "format": 1
   },
   {
-   "name": "tests/integration/targets/filter_acme_dns_persist_record/aliases",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "0deccd0a3fe22d549e266db71260810d3d19b43fb5d7f2ca2afbbec1d35a3de7",
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/filter_acme_dns_persist_record_parse",
+   "name": "tests/integration/targets/ecs_certificate/meta",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "tests/integration/targets/filter_acme_dns_persist_record_parse/tasks",
+   "name": "tests/integration/targets/ecs_certificate/meta/main.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "e59ccf1b107774a3da158a6103de9695312dcf81ac29c86c69eb2f2841358791",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_certificate/tasks",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "tests/integration/targets/filter_acme_dns_persist_record_parse/tasks/main.yml",
+   "name": "tests/integration/targets/ecs_certificate/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a6b7517572b52bea987878aee7f6ca2b638fd5d66c9247ba67c5f02d4ab89094",
+   "chksum_sha256": "abf2e954ae9be7c270b8e243944e2ee3a78d85805c1cbc1293e16092fb0328fc",
    "format": 1
   },
   {
-   "name": "tests/integration/targets/filter_acme_dns_persist_record_parse/aliases",
+   "name": "tests/integration/targets/ecs_certificate/vars",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_certificate/vars/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0deccd0a3fe22d549e266db71260810d3d19b43fb5d7f2ca2afbbec1d35a3de7",
+   "chksum_sha256": "60b1aaf9b53cf7eca15b7944ad29d3e8191608f9d08437470ebd34a019914d1b",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_certificate/aliases",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "9c006980ff06117f9172c933b5f21f3377e4d790cde5f2f21c9728b2eb5534f5",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_domain",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_domain/defaults",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_domain/defaults/main.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "287d789bb91a040dfbaff2fab347458241380ee22b16311fab1b50cd7c6f52d1",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_domain/meta",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_domain/meta/main.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "71992e570b4236969b2e2ede235f21cafda10f6784e545e7243cd10957f4c855",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_domain/tasks",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_domain/tasks/main.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "17207c229add0a8cf84a36dca69d7cda3272a5d41320862eda132cd6971b01cf",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_domain/vars",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_domain/vars/main.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "ed047836ec694bd5c8352395d574054934d9a491dd3919f0e7920eef3e915372",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/ecs_domain/aliases",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "9c006980ff06117f9172c933b5f21f3377e4d790cde5f2f21c9728b2eb5534f5",
    "format": 1
   },
   {
@@ -2468,7 +2573,7 @@
    "name": "tests/integration/targets/filter_gpg_fingerprint/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "494526e10ecdea5fa381452169e82c9cf3fc1ff12de3ce25c490e662ce440106",
+   "chksum_sha256": "e338f97b9e492736b5369c3462dce7c2242ad0e93d07898ee9e827828797dd54",
    "format": 1
   },
   {
@@ -2510,7 +2615,7 @@
    "name": "tests/integration/targets/filter_openssl_csr_info/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "e550791b9b9cf709c4dbec99b2fd8603263883e7eab8c8d99805c2aa4bcaa8a2",
    "format": 1
   },
   {
@@ -2524,14 +2629,14 @@
    "name": "tests/integration/targets/filter_openssl_csr_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "13387e7bbc38912bc1d7007dcf8e90b9a96b9c1faf4fb9a228cd7b95f9258057",
+   "chksum_sha256": "077ce56ac4e18100f8fa39257f242a16a003fe6d3631196fca4b8bc7551237dc",
    "format": 1
   },
   {
    "name": "tests/integration/targets/filter_openssl_csr_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d21c18ef1812dbbcae2e5e4c7b5de9ee6c449f77025f5e741699106b8a7e4d65",
+   "chksum_sha256": "17a14e4cbda7c39e5f0cc286d06e0ffb9020850905be381175acddf122c4165d",
    "format": 1
   },
   {
@@ -2580,7 +2685,7 @@
    "name": "tests/integration/targets/filter_openssl_privatekey_info/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "e550791b9b9cf709c4dbec99b2fd8603263883e7eab8c8d99805c2aa4bcaa8a2",
    "format": 1
   },
   {
@@ -2594,14 +2699,14 @@
    "name": "tests/integration/targets/filter_openssl_privatekey_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "e2608e515e0309e9cff89ea2051f835c05466b4975b94aa2c2fde62a1370d9f9",
+   "chksum_sha256": "e3faf62619e07fd5ed7e674243d88dc8032116f942a66dfaf04b726e347994b6",
    "format": 1
   },
   {
    "name": "tests/integration/targets/filter_openssl_privatekey_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d6f50edab905b04a3f7a80cfa326081fa1e9aa4d4ed5545959fbbbe5374bf41d",
+   "chksum_sha256": "cea4dda322c18d4257612b0b5dec0122bc303ee1c9fd270075b253cda39adce1",
    "format": 1
   },
   {
@@ -2650,7 +2755,7 @@
    "name": "tests/integration/targets/filter_openssl_publickey_info/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "e550791b9b9cf709c4dbec99b2fd8603263883e7eab8c8d99805c2aa4bcaa8a2",
    "format": 1
   },
   {
@@ -2664,14 +2769,14 @@
    "name": "tests/integration/targets/filter_openssl_publickey_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "48d8f73fae841b4cdc2c5e5115ae5ef87069afda4e0ef700df4a4bac8c2c6eda",
+   "chksum_sha256": "f9d94dfc20a98c4a0964ab324d9c5af76205aa3d40bb9291d8d205e686d62b62",
    "format": 1
   },
   {
    "name": "tests/integration/targets/filter_openssl_publickey_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "4b65395dceb8f948b14fd5cdf6e409783e19888fc3fba99d02bc1a9b515616fe",
+   "chksum_sha256": "77f26177f03e161a6b6c1e8fe3fd3357151f95ded42f7762e632cd9496821e38",
    "format": 1
   },
   {
@@ -2727,7 +2832,7 @@
    "name": "tests/integration/targets/filter_parse_serial/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9ac45ba2c69c8b401fcc628d5fcf85c39539bfa659c78c386e8876e681352eb6",
+   "chksum_sha256": "96646c5ab7118c53b8b722f6abe91a7ed4d3eed9be401faefb399d6a8f427c2e",
    "format": 1
   },
   {
@@ -2783,7 +2888,7 @@
    "name": "tests/integration/targets/filter_to_serial/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9ac45ba2c69c8b401fcc628d5fcf85c39539bfa659c78c386e8876e681352eb6",
+   "chksum_sha256": "96646c5ab7118c53b8b722f6abe91a7ed4d3eed9be401faefb399d6a8f427c2e",
    "format": 1
   },
   {
@@ -2804,7 +2909,7 @@
    "name": "tests/integration/targets/filter_x509_certificate_info/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "e550791b9b9cf709c4dbec99b2fd8603263883e7eab8c8d99805c2aa4bcaa8a2",
    "format": 1
   },
   {
@@ -2818,14 +2923,14 @@
    "name": "tests/integration/targets/filter_x509_certificate_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "eee17fffb54199186b3da0e4f853f89622bdcbec7c6a981404a0b970051ff1b2",
+   "chksum_sha256": "d61f7efa1baed9894bcf65e0d026dfa3d5230f4688acaf8249212b688a89812c",
    "format": 1
   },
   {
    "name": "tests/integration/targets/filter_x509_certificate_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a6a8baca506acdbb83bb3adc0efc301cfc45e4a5594c5f1bded503a40c23ee6c",
+   "chksum_sha256": "87ad3c92603e6ca093446ef4cd76bb41bcaa22a389f5b6905dd1284e8a5c1118",
    "format": 1
   },
   {
@@ -2888,14 +2993,14 @@
    "name": "tests/integration/targets/filter_x509_crl_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "be1ef5a2133fbe99849fb06b0312dca66c0bebc43688412b0a74b14e30ec4bd9",
+   "chksum_sha256": "8c97e92e475db2e5f6db40a84a8100a1990d640a190793278329acf644fc6b76",
    "format": 1
   },
   {
    "name": "tests/integration/targets/filter_x509_crl_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "24cf212da3d43d277705ac1705f8a3f6a0c6d1ea7705aadcde34731a507accac",
+   "chksum_sha256": "14d5ecaa96c253efdc614ebdbe90644f3319966b032e655461ef24389e88d3fc",
    "format": 1
   },
   {
@@ -2944,7 +3049,7 @@
    "name": "tests/integration/targets/get_certificate/files/process_certs.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "2ade36a387211b89954f5a83ea7a28c1feb7a7c40d4154a13a00e5eab375fb74",
+   "chksum_sha256": "c89f526dac4b6508f52bb4dff634b9d0f96ba4c2c92d2a6818bc60a38e770979",
    "format": 1
   },
   {
@@ -2972,7 +3077,7 @@
    "name": "tests/integration/targets/get_certificate/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "fd1be3fb5d4956fe33e43dae853cd597728262286c5f06d67cb6bf837012b18e",
+   "chksum_sha256": "201b9ef25b4a110e925a908a4baf9a559560743de595c5ed2b23daa92797a45d",
    "format": 1
   },
   {
@@ -3014,7 +3119,7 @@
    "name": "tests/integration/targets/lookup_gpg_fingerprint/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "494526e10ecdea5fa381452169e82c9cf3fc1ff12de3ce25c490e662ce440106",
+   "chksum_sha256": "e338f97b9e492736b5369c3462dce7c2242ad0e93d07898ee9e827828797dd54",
    "format": 1
   },
   {
@@ -3210,7 +3315,7 @@
    "name": "tests/integration/targets/luks_device/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0458cebd411de04908802ab6f89abd0c6f2ed87f9c1a4bcd07026da21412a1f8",
+   "chksum_sha256": "dbb33b9ca7038e84c844eb2d6c9bb78677f507fb2e981b5ec454587a83f7005b",
    "format": 1
   },
   {
@@ -3392,7 +3497,7 @@
    "name": "tests/integration/targets/openssh_keypair/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a829f0abfbb7b9626705a604dd767add4f1444cca5d6e49a00f6cfac38d4571a",
+   "chksum_sha256": "79890a084939c94ce5713e151b04a32e3c248126e7f72c65bba526d5a362a71f",
    "format": 1
   },
   {
@@ -3406,7 +3511,7 @@
    "name": "tests/integration/targets/openssh_keypair/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0975d567c6072dad712f88edd03e257eb6894928d1af418d79f9d0d7f8e71fee",
+   "chksum_sha256": "667b181ba7ff5a0b517cefbebdc9aaba2cfb1759ffbace24c7590bd47726d3e3",
    "format": 1
   },
   {
@@ -3427,7 +3532,7 @@
    "name": "tests/integration/targets/openssh_keypair/tests/cryptography_backend.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0874fac0791b139dd4a2c47368a45f9ee69d123b4624c230f91c635ff3ece364",
+   "chksum_sha256": "c85336ae8d59e7122a07c8820b53e7fc96067e54f71bda3804060df2e9810bb7",
    "format": 1
   },
   {
@@ -3441,7 +3546,7 @@
    "name": "tests/integration/targets/openssh_keypair/tests/options.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "53af9275223dc978289bd04e0b26698274a66d5f0ddffefb7989fb79da42990e",
+   "chksum_sha256": "329103fc5e90abf4535dab7565b742f140e46ff718258c7092025a8a647a5fce",
    "format": 1
   },
   {
@@ -3511,14 +3616,14 @@
    "name": "tests/integration/targets/openssl_csr/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "f25a485574d6cfd089197cf0dac5c91ea57b8224b6b62b3b10c323545f036d1b",
+   "chksum_sha256": "37aa4a8083e8c80a395454f3b1d9c6c8ba788a35ba271785720869464c4dc2a3",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_csr/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "063893970799a4677c44f3e2130df45d8207cf2487033000c946fc00dff50af1",
+   "chksum_sha256": "68bc5731f474a7f55722eb3e4e53efd830e96353c7c2e54ecc4cd424797b275e",
    "format": 1
   },
   {
@@ -3532,7 +3637,7 @@
    "name": "tests/integration/targets/openssl_csr/tests/validate.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9046c92fd1eff1d6d615b42f1e533b8a4f077e0583683d43f02a4b4a5e86d2be",
+   "chksum_sha256": "19e76ee9e99cbc0d2a14c2b84a49fa5c47277db4a4a81943768812f14a276edc",
    "format": 1
   },
   {
@@ -3560,7 +3665,7 @@
    "name": "tests/integration/targets/openssl_csr_info/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "e550791b9b9cf709c4dbec99b2fd8603263883e7eab8c8d99805c2aa4bcaa8a2",
    "format": 1
   },
   {
@@ -3574,14 +3679,14 @@
    "name": "tests/integration/targets/openssl_csr_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "bc127f6c5210289c3d9fd5fb80fe18329eb1c3358e8c62fc67317bf9de86f181",
+   "chksum_sha256": "b0f028b727be7f7a0e61e7d04b2e9e27ed2a8d0de9a7652fe686e2985f10dc7b",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_csr_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "de47b900eab344edcaa2c8f169f307991d596994da759c5f96e5c5b268726ce6",
+   "chksum_sha256": "4123db8a697ade525e0b161d7ce37f85d389cd208cd0d1e57753d288b3660888",
    "format": 1
   },
   {
@@ -3623,14 +3728,14 @@
    "name": "tests/integration/targets/openssl_csr_pipe/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "eed093c0dabdd59d4b120d5b3baed239afd2fa98da0dd382d470b8faa2b36285",
+   "chksum_sha256": "1f7e6e6d42add1717059d8a40f1c25a8c90fd77c69c77494422249b614db344b",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_csr_pipe/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "300e5784fa3633bba3bb82caeb82d1c00472097a83cfafbba568d80dc1e6d7c4",
+   "chksum_sha256": "1d61b5232696d77898b58c90ecb5eb1a9fd12f38ef2d99b9c735c6bc326b7f9e",
    "format": 1
   },
   {
@@ -3679,7 +3784,7 @@
    "name": "tests/integration/targets/openssl_dhparam/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "86a8f4493813613532c4f2fa2929de59bcac6fbe1524c530748c2a394a03c1d8",
+   "chksum_sha256": "9c6939e091a417672bde85ebff009e032b9a8a5add1781cb1c180d370e2a6e62",
    "format": 1
   },
   {
@@ -3693,7 +3798,7 @@
    "name": "tests/integration/targets/openssl_dhparam/tests/validate.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "264e98d62f828e1a90406a70339561a52f2fb19d9a6ee306df9c163ac7ec7d8e",
+   "chksum_sha256": "426b7a556b41f3a9097375cd385c7f9183a29bd22430dd1490ebb0c476271319",
    "format": 1
   },
   {
@@ -3721,7 +3826,7 @@
    "name": "tests/integration/targets/openssl_pkcs12/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "ed4a6e57cd5701ee4043bf84327b3d0b3215936dfbe2bdb405b5564926398619",
    "format": 1
   },
   {
@@ -3735,14 +3840,14 @@
    "name": "tests/integration/targets/openssl_pkcs12/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "545798afd28f510549676d6e0e27a94d28462e90cd6b8c4c1d748f4b44d37d59",
+   "chksum_sha256": "d12eeb72f19570f624f54d68502b43fab61fcb60c932459ab68a6dc8c8780073",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_pkcs12/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "cf32de52bc201a131496b68baa97ca41a3569c26b5ccbc84faf416af0151426b",
+   "chksum_sha256": "721313077854d813bb192e203c976ec4425031e9970953696999ed77c9fcfe09",
    "format": 1
   },
   {
@@ -3756,95 +3861,11 @@
    "name": "tests/integration/targets/openssl_pkcs12/tests/validate.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "bfcfbdb5ba54a09ebbf4cc255073f1be849a5ffe6ba54bf361787799b43f701e",
+   "chksum_sha256": "84e02d1c75434a1cfe3330c737873d3bd214c86cc08dbfead22b857eeaa681ed",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_pkcs12/aliases",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "efd331a62ed0b05469a451ee76dfab1231fee154835999a0cda0473e9bfe30f8",
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_extract",
-   "ftype": "dir",
-   "chksum_type": null,
-   "chksum_sha256": null,
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_extract/meta",
-   "ftype": "dir",
-   "chksum_type": null,
-   "chksum_sha256": null,
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_extract/meta/main.yml",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_extract/tasks",
-   "ftype": "dir",
-   "chksum_type": null,
-   "chksum_sha256": null,
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_extract/tasks/main.yml",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "d98996d96f0adf87da86b1003c982c8bd011139e831cdac388428ea28fe05ec2",
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_extract/aliases",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "efd331a62ed0b05469a451ee76dfab1231fee154835999a0cda0473e9bfe30f8",
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_info",
-   "ftype": "dir",
-   "chksum_type": null,
-   "chksum_sha256": null,
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_info/meta",
-   "ftype": "dir",
-   "chksum_type": null,
-   "chksum_sha256": null,
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_info/meta/main.yml",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_info/tasks",
-   "ftype": "dir",
-   "chksum_type": null,
-   "chksum_sha256": null,
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_info/tasks/main.yml",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "80c299d33ea2647f5d35cf4c7d1d803238cb941fffce9e04c12570ef900d1d57",
-   "format": 1
-  },
-  {
-   "name": "tests/integration/targets/openssl_pkcs12_info/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "efd331a62ed0b05469a451ee76dfab1231fee154835999a0cda0473e9bfe30f8",
@@ -3882,14 +3903,14 @@
    "name": "tests/integration/targets/openssl_privatekey/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6734de55673246e56f65332978b558826d4512c55bb688ac5a7f528007db4d85",
+   "chksum_sha256": "d77cebf1cda14d37ec33cb214caf1302f0153a0afe03251170110c3f9ac1b98b",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_privatekey/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "b79fd19fa97bb1d932983c32e8ea0a4b24d956b983c00449fb0a261195c99c80",
+   "chksum_sha256": "cf39f225f7255f55907264b4c7724ca25281cb6309512e33b8efb6f39b1c61cf",
    "format": 1
   },
   {
@@ -3903,7 +3924,7 @@
    "name": "tests/integration/targets/openssl_privatekey/tests/validate.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "7a06c8117b2cc4050a644bfad0cba6315f116b72970597ffa2c044bd98aebb18",
+   "chksum_sha256": "2884a1a23110b98884d89fb6605ce93ee55291226cd7ab274d583961e76e3741",
    "format": 1
   },
   {
@@ -3959,14 +3980,14 @@
    "name": "tests/integration/targets/openssl_privatekey_convert/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "2c8f595fb2f1adb56a67507303d59af6dfad8439b5667fcaf23d87e6527a21aa",
+   "chksum_sha256": "6b2fe30616a2120183baeeb9dae4beb6b83ca8b277edfc45a6311544baab64bb",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_privatekey_convert/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "42243875a94ed261c66667cfff99654b26da6698ae84f72ce4b5c76e3405de9a",
+   "chksum_sha256": "ac60c3942a1144db9ee24c1f1f51a9c726b122e2742cca6706da6d3732b0581e",
    "format": 1
   },
   {
@@ -3994,7 +4015,7 @@
    "name": "tests/integration/targets/openssl_privatekey_info/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "e550791b9b9cf709c4dbec99b2fd8603263883e7eab8c8d99805c2aa4bcaa8a2",
    "format": 1
   },
   {
@@ -4008,14 +4029,14 @@
    "name": "tests/integration/targets/openssl_privatekey_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "54c8c80ba20f1e063991cce35f0fac7d318b5e94c4261ebdea55b1ae9af4d4fc",
+   "chksum_sha256": "a22e34711614ed5aaa389fe894f2f77442a9549a838ea2bdefd9eeb27f91850d",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_privatekey_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "3b0d3dc45d958afdb07c1ab6782832da2873b24a379a2c334a3eefe9e6a852a4",
+   "chksum_sha256": "3527fbea527c286082787c441597aa37cc498fb245e0a1d11ce6c4557cbf22ab",
    "format": 1
   },
   {
@@ -4057,14 +4078,14 @@
    "name": "tests/integration/targets/openssl_privatekey_pipe/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "8cc6e873ec4c9c133a2c1a6ff7d9a407887cb2f9b3a1b44a7099859a129c7385",
+   "chksum_sha256": "efb6f784725c242b92d2fa350419c1a474f5775a64633c29359e5b0811ac68f4",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_privatekey_pipe/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "8097c20dbd586f59300cf40dd22e12172fea96bccdad9b0a9ee50af9136c3919",
+   "chksum_sha256": "b63cb0a2a3da1d537204c4fd80891f3aac58627f770356ae41de3eee84c0646b",
    "format": 1
   },
   {
@@ -4106,14 +4127,14 @@
    "name": "tests/integration/targets/openssl_publickey/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "fb141d556e42bbaad2b8e03fba0343db28f5681e4e15871c6f7d8bde24c41b12",
+   "chksum_sha256": "8ff50e741a31c5d6e599b4c7545fe6dea6d48a576e989928d24d7b2a0fc40bc0",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_publickey/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "84a06b9665635bb4effd589e8ff5d96cd12881de9a5db2765b020d2f2fb2f090",
+   "chksum_sha256": "9f987d4257b83357b2455cd902b0b634a6c0742b5d76d8f49015db2a4ba2ec1c",
    "format": 1
   },
   {
@@ -4127,7 +4148,7 @@
    "name": "tests/integration/targets/openssl_publickey/tests/validate.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6124c6472cc3f2d9c1b01d902ff08f9007131cf0a8b2d9c82934804d8451cf7a",
+   "chksum_sha256": "7ca994761da206665ccc63dd728ae84907a73a6ffb164e6daa34e555e781faca",
    "format": 1
   },
   {
@@ -4155,7 +4176,7 @@
    "name": "tests/integration/targets/openssl_publickey_info/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "e550791b9b9cf709c4dbec99b2fd8603263883e7eab8c8d99805c2aa4bcaa8a2",
    "format": 1
   },
   {
@@ -4169,14 +4190,14 @@
    "name": "tests/integration/targets/openssl_publickey_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "f2052c5e1ea6870309c624cd38cf834296762d48418712e511bc5c159931eccd",
+   "chksum_sha256": "d2df244f89843fea354a1ae933f5f5aaf2cca86b94cbc85c04937b82318fe5fc",
    "format": 1
   },
   {
    "name": "tests/integration/targets/openssl_publickey_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "2108efe795468abc1f6a6650ab777fd502a92a53475743bc93491d2cfe79bea8",
+   "chksum_sha256": "2f13cdc2d9b26908f0e71f7d210ee2a004b4ae21cdcb800396083b47a6465763",
    "format": 1
   },
   {
@@ -4204,7 +4225,7 @@
    "name": "tests/integration/targets/openssl_signature/filter_plugins/helper.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "330c38ccd72cb4d6ad386d9684578831306b6cc540b61e8c0276078785e70d84",
+   "chksum_sha256": "af9690cefd9e5c5a88ed6f1fd124f667275360d8772f842bf2c5e29099ce19dc",
    "format": 1
   },
   {
@@ -4218,7 +4239,7 @@
    "name": "tests/integration/targets/openssl_signature/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "e550791b9b9cf709c4dbec99b2fd8603263883e7eab8c8d99805c2aa4bcaa8a2",
    "format": 1
   },
   {
@@ -4239,7 +4260,7 @@
    "name": "tests/integration/targets/openssl_signature/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "297e48c9b52782cb2f23415b7a5ccbc7205f2a873b6a1922199f050b360975d6",
+   "chksum_sha256": "85feb5fec2ebd4d4f4084c4be8b44baf7cb20693fec70684ed3651981ab7c976",
    "format": 1
   },
   {
@@ -4295,14 +4316,14 @@
    "name": "tests/integration/targets/prepare_http_tests/tasks/default.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1039127bceb100252b06255c027933add6382f285e202ccc11442143443a368d",
+   "chksum_sha256": "90c539d5472b3ff2ff189e8b628ff1535f6071e7e6d9ef8017bd08dbefb41525",
    "format": 1
   },
   {
    "name": "tests/integration/targets/prepare_http_tests/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c974a772727d38889c1732ba8151470f0208d8e67cb9c006a27796e398c02e2a",
+   "chksum_sha256": "4e6825655ebda990e0c22e47f75586f50ccd46d893ded8442a3d91fc372af73d",
    "format": 1
   },
   {
@@ -4317,6 +4338,62 @@
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "ff8395ab05e0d79ba203789ae0993f7ba53f26d544cdf96a407afb58f35e3c2b",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/prepare_jinja2_compat",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/prepare_jinja2_compat/filter_plugins",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/prepare_jinja2_compat/filter_plugins/ansible_compatibility.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "86994c6072fb9111abea280a48690aba324d60ab2640676f83b1f0c8148076b0",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/prepare_jinja2_compat/filter_plugins/jinja_compatibility.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "4b25affe6bade943e4eaeb38e50567d402c37bcb677acc5baff3d3d84959b11b",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/prepare_jinja2_compat/tasks",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/prepare_jinja2_compat/tasks/main.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "63a1b79555c097c3c1d8b0bdb2b84b86b91873c6d3d55b7534067c8fea6d41fb",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/prepare_jinja2_compat/test_plugins",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/prepare_jinja2_compat/test_plugins/jinja_compatibility.py",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "fb6b297710bb3a83b00c9d87c4007500a02d8c3b656a5a3fd70812dc1351833e",
    "format": 1
   },
   {
@@ -4372,14 +4449,14 @@
    "name": "tests/integration/targets/setup_acme/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "ba80522ecc8a0f6d5a9dbc352b015587ee3fb87d1a83f195a27b73758dba93a4",
+   "chksum_sha256": "f54dbbf19a579cd672dc2e329ecdcae7b2e86dcd5269b8e9dc6d791d2902ae8b",
    "format": 1
   },
   {
    "name": "tests/integration/targets/setup_acme/tasks/obtain-cert.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c821ca3fdd85effff51e0b5d1357e16c50af8e1a8a2f3bfae3a07f04a8a0ffae",
+   "chksum_sha256": "49ceac2a211799d6a9292ee5b20afb5c45d61d9e2c398a8fda67592c491a1ccb",
    "format": 1
   },
   {
@@ -4414,7 +4491,7 @@
    "name": "tests/integration/targets/setup_bcrypt/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "b87cea3075f45929db97ca73d417fb8b2ace4a491aadd921352d8bf654616c5f",
+   "chksum_sha256": "69f2ba1b8a42273f3127256f7a480f3aed4b6e914756e9e07cee03e201c2814a",
    "format": 1
   },
   {
@@ -4526,7 +4603,7 @@
    "name": "tests/integration/targets/setup_openssl/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "43e2d09d36efcacad450b341d8802edde58b25ef79c5714b8f278ac2a615235a",
+   "chksum_sha256": "27480acbaad3dc18103d095669d8a2d3013307637dda57569ef3b86fcec189de",
    "format": 1
   },
   {
@@ -4561,7 +4638,7 @@
    "name": "tests/integration/targets/setup_openssl/vars/FreeBSD.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "ce9ac043ef51691d854c3a24a5c5e59a0e6846b98f4c6bc53c2cd494947abb77",
+   "chksum_sha256": "9ed2d263b898271ea2912a52004524ef021342db9245655328d06f5366371773",
    "format": 1
   },
   {
@@ -4603,7 +4680,112 @@
    "name": "tests/integration/targets/setup_pkg_mgr/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9add017e778047210587514cc22c7563838cd8c691359637970af46e2b8d2d31",
+   "chksum_sha256": "8c92f897d6821796d86f8db6241ff53ed524b114e5047d22e0053068d7fa7318",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/defaults",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/defaults/main.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "a82b1b8b1102ddbd47eb8b9b40a381c8e17ee64d09ec676f3da6505ff1f40fe3",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/meta",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/meta/main.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "ce9310b583ddb7444b5d5c1ed279a7e0ced769bdb32bb3839f74a8beed9804d7",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/tasks",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/tasks/main.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "a3abae4afca60ed7b2e9833cf108147dff5ae17a8c99aa405b6b8e1c156ca77a",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/vars",
+   "ftype": "dir",
+   "chksum_type": null,
+   "chksum_sha256": null,
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/vars/Alpine.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "15c974fbfa6e91148b6b991133e464ed5021643aee4e6f8d65a6d0c6e9ab5135",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/vars/Archlinux.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "bfd22b490265a8ebb7e7321503a2002d5bdf764aa06f10a53540670d0b8cb37f",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/vars/Debian.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "d6b45a3de6991da9377f9177890b4c442c9981ee4bae27a47a3bb61733e77d63",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/vars/FreeBSD.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "dd1141ab38968be9ef891f9b158b65773dbf28ad2c92bb9d3d444ab42b3f0c9e",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/vars/RedHat-9.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "053f69bfc45da2725cdbee06f5f8f67c4aec2d136c94e85a2285f5bd4f0adf38",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/vars/RedHat.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "4fae8f23afa5273b7558a3cab7ddb920eceffd52e3411db7da59eea858951399",
+   "format": 1
+  },
+  {
+   "name": "tests/integration/targets/setup_pyopenssl/vars/Suse.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "f4ecaf1b35ca533787e54dabc5c8380d1d4f0a201f97c78a948affe582edb15a",
    "format": 1
   },
   {
@@ -4624,7 +4806,7 @@
    "name": "tests/integration/targets/setup_python_info/filter_plugins/version_filter.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0063e50e44cf6f513bbbe936ccd18f0895a009e4eb9ee66c3e3e315571542443",
+   "chksum_sha256": "ad79ba02378296f895d999ae5d3a97eb3de1044c49bc48792ef47e15eb149781",
    "format": 1
   },
   {
@@ -4652,7 +4834,7 @@
    "name": "tests/integration/targets/setup_python_info/vars/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5628456be0ca89e651be507256beb07caa8378a5f440faa85e6ff45defd2e5fe",
+   "chksum_sha256": "fecb237f43605415af55ae0bad700ba576922475a0b560a9271730844365be83",
    "format": 1
   },
   {
@@ -4729,7 +4911,7 @@
    "name": "tests/integration/targets/setup_remote_tmp_dir/tasks/default-cleanup.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d32fd74fec9c8c471cff869bbe7e7a346b175e6c56ac89a1421d6282cd4ed4de",
+   "chksum_sha256": "af3e3a85a3cf7174e71ab3b9da35c228bc70f41cbebefcafbea38bec1cb5521e",
    "format": 1
   },
   {
@@ -4743,7 +4925,7 @@
    "name": "tests/integration/targets/setup_remote_tmp_dir/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "18647a3e85dbbfbd3a95e407c795cf2a61229f25650613dca53d7a59d39de434",
+   "chksum_sha256": "0e2d9e7293308b946ad6dfc1b223c2942b23c0239e610e7dc7810817f9f31dc0",
    "format": 1
   },
   {
@@ -4764,7 +4946,7 @@
    "name": "tests/integration/targets/setup_ssh_agent/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "3fe03cc537b02f22493263e6465836f5ccac760d0c39ccfadd22d7cc478d1eae",
+   "chksum_sha256": "19f5a9eb64b2fd1cd8d244d5c50c9525e890866b18943be3df7694c7c5b58bf0",
    "format": 1
   },
   {
@@ -4813,7 +4995,7 @@
    "name": "tests/integration/targets/setup_ssh_keygen/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "27650e8c49030f1c5b1703a606e8f2b16d0eb61ba7216120adc5deea0b476c06",
+   "chksum_sha256": "67109e486d5504eace9a025c8aab5fb7435b779b9460002b5607a0b411edc5ea",
    "format": 1
   },
   {
@@ -4876,7 +5058,7 @@
    "name": "tests/integration/targets/x509_certificate-acme/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6f5821968427f3784e3f2ed2bf186dd0b0c198dabb3129c58aa1a5b5d487065d",
+   "chksum_sha256": "933a27a2f645a3ade66cf95034893a8ec058cc68d9c971619937b84923e82c8c",
    "format": 1
   },
   {
@@ -4897,14 +5079,14 @@
    "name": "tests/integration/targets/x509_certificate-acme/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "79bc65fa6f44a495524e0cb29b93884c1c2941ef0909d26382b19f4154576b93",
+   "chksum_sha256": "0a1a32db4d117108476ac3113de697891b01bb133e24fad030821c768c1e4dec",
    "format": 1
   },
   {
    "name": "tests/integration/targets/x509_certificate-acme/aliases",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "adae6a1a0ef0df0911ecb101bef11803e0691a778bd54a6d08f30540615bd29a",
+   "chksum_sha256": "7332bc60f3a3ac1c9b65b0ae4239443ed0b090be94d93bac1542f55550f6ed63",
    "format": 1
   },
   {
@@ -4946,14 +5128,14 @@
    "name": "tests/integration/targets/x509_certificate/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "182bce1df5ebffa8693baa1a2668ace68f5c0ebd1c9124146540de0c0d5c87cb",
+   "chksum_sha256": "a32a0c791556c1914fe05053fbca3a1226f0bf549254afab581e8bbdefde0292",
    "format": 1
   },
   {
    "name": "tests/integration/targets/x509_certificate/tasks/ownca.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0a9d0726f1a5e5e925a930ff736da5a1fac3e45091980183c5d476f738d072ca",
+   "chksum_sha256": "c81227b23469e017ea640c8bc6185d799b0f4c5d023b2d309328c47a7e04e522",
    "format": 1
   },
   {
@@ -4967,7 +5149,7 @@
    "name": "tests/integration/targets/x509_certificate/tasks/selfsigned.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "7871578fe05e6d8bf39ecf70d403ce2d2fa6437f1cb00b89a4505726c6912e55",
+   "chksum_sha256": "f426a0aa038ddc08b573b2be2f3751f2661bd514b8e624e99a5ff422de33faff",
    "format": 1
   },
   {
@@ -4981,14 +5163,14 @@
    "name": "tests/integration/targets/x509_certificate/tests/validate_ownca.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1bd136218fcbf5a37c939db50c801e0ec0c0f0e6cddd9e9aa2124cc828810ff7",
+   "chksum_sha256": "c570498c6399bde33c2209a6cce152d06788536c58f2e2d135637cf9308f9aec",
    "format": 1
   },
   {
    "name": "tests/integration/targets/x509_certificate/tests/validate_selfsigned.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "d1c0c141f8fe35123ffc3bf345db7f96f2fd1df74fc7d69b58c5dc4b97b6f484",
+   "chksum_sha256": "3d85e1d637e4b0cccdaf297a6a1d6d9231ff696e576381c1216a6d3442450fe7",
    "format": 1
   },
   {
@@ -5016,7 +5198,7 @@
    "name": "tests/integration/targets/x509_certificate_convert/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "e550791b9b9cf709c4dbec99b2fd8603263883e7eab8c8d99805c2aa4bcaa8a2",
    "format": 1
   },
   {
@@ -5037,7 +5219,7 @@
    "name": "tests/integration/targets/x509_certificate_convert/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "e6f8c22d7d0d2c722483495993869d6206a3781c14b21a43fda0d14348edc970",
+   "chksum_sha256": "3aa3d01cd4a6876483642e1e3cb8c36ec2131702c88e50d5f9cf2472d11feee8",
    "format": 1
   },
   {
@@ -5086,7 +5268,7 @@
    "name": "tests/integration/targets/x509_certificate_info/meta/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1b0dcde99cac9ee9ec8bf29c4a4e4f4bc9e16ebcf0a5834ab22481de66a3e042",
+   "chksum_sha256": "e550791b9b9cf709c4dbec99b2fd8603263883e7eab8c8d99805c2aa4bcaa8a2",
    "format": 1
   },
   {
@@ -5100,14 +5282,14 @@
    "name": "tests/integration/targets/x509_certificate_info/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "036ccf7b832b13ae5d2047860bacdb6ebc3ba364d33ae32cc0221035c75eeb2d",
+   "chksum_sha256": "a839fd5c81c3c6ab1cf000bd73962fa72c779e5bec84051b995fc5a2e0162ee4",
    "format": 1
   },
   {
    "name": "tests/integration/targets/x509_certificate_info/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "557d2c47bf5b8f026d4476264fc4b8f8d24ec0192f375511fac516f6543369e1",
+   "chksum_sha256": "13d5cb4ff641695f63f604e9d08a520ac439808c0543a60e8c680641c83ebb4f",
    "format": 1
   },
   {
@@ -5149,14 +5331,14 @@
    "name": "tests/integration/targets/x509_certificate_pipe/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "bcbfd1712354f7db98aa44d2ebae77c31bfde5d064910c9fa896530428a76267",
+   "chksum_sha256": "c790db7a1d02c8dfac8d01acc35590af8d82d11fdf13967b8488aaf7519f7038",
    "format": 1
   },
   {
    "name": "tests/integration/targets/x509_certificate_pipe/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "24894b934376169a1a1bd4bf157c4a24a3eeae4e93691f39db6928992696fb0f",
+   "chksum_sha256": "77cec3c2b8b06473d38fc039714df4d19baae0c82ba626a374e9d42b61bcbe3a",
    "format": 1
   },
   {
@@ -5198,14 +5380,14 @@
    "name": "tests/integration/targets/x509_crl/tasks/impl.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "b56ab420653d61e39ab1efe6ee5bc676ab838a82879f71b2c282170d525493ae",
+   "chksum_sha256": "b252c82f7c566c5d2ca82f9b94f1860c9c7c8c1bdbdea42b05d895256a67a5e3",
    "format": 1
   },
   {
    "name": "tests/integration/targets/x509_crl/tasks/main.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5f9199726879d8a6c5a9a851eeb023bda658925861a382781f540804d3a7e4b6",
+   "chksum_sha256": "e65b911a2efdcd2ca649aa2902dc784683c1c00212b0fd24e650b9fd2c74da1b",
    "format": 1
   },
   {
@@ -5219,7 +5401,7 @@
    "name": "tests/integration/targets/x509_crl/tests/validate.yml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "8b5d057ccb0c87d578850796892f4b8065cc0fe63c690643c73a68d09c4e10a0",
+   "chksum_sha256": "af1ad5d229bd9d47a3a5abf0112bd395dcf29cfa141963448c40edf4c358b8c9",
    "format": 1
   },
   {
@@ -5244,10 +5426,108 @@
    "format": 1
   },
   {
+   "name": "tests/sanity/ignore-2.10.txt",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "d9613c48a1bcb1dcc569eca1078ac1981d6166d6049a45bfa2d506108b27acf7",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.10.txt.license",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.11.txt",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "fb9f1a81017c7f651ae6a89149c4542fd551ef5175e917f237c495a020f6db40",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.11.txt.license",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.12.txt",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "42a259467e3a87a26d57a05e5ae5e04cf2fd2a94f44d3fb5cde1e3142031e526",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.12.txt.license",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.13.txt",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "dbb935080ca2894dc0e8f75c4ef44d4525ef5bfeedd1cbf2f1a73882239affa2",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.13.txt.license",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.14.txt",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "dbb935080ca2894dc0e8f75c4ef44d4525ef5bfeedd1cbf2f1a73882239affa2",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.14.txt.license",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.15.txt",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "f760f0bf811b1358bb3fa26f319433bb85c0a364fe6e9f48af776b457801a386",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.15.txt.license",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.16.txt",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "95cfe1fff4181332de011326bea1c49f0a2a22df80f37d66d26972b106efdc59",
+   "format": 1
+  },
+  {
+   "name": "tests/sanity/ignore-2.16.txt.license",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "format": 1
+  },
+  {
    "name": "tests/sanity/ignore-2.17.txt",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "1f4b4746dc9ba2a2c25d7b1d8ed803fea8873b12a1a2ff352b9e241e05f9be76",
+   "chksum_sha256": "88f167104e425a472b8fd111b8b2e9d7b2e1135ace2d5130cef81ca38aeba161",
    "format": 1
   },
   {
@@ -5261,7 +5541,7 @@
    "name": "tests/sanity/ignore-2.18.txt",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "4e0205f2d3e9c21fd01a835931d80b320fb160a0719b2011ba3d65343dcaeddf",
+   "chksum_sha256": "88f167104e425a472b8fd111b8b2e9d7b2e1135ace2d5130cef81ca38aeba161",
    "format": 1
   },
   {
@@ -5275,7 +5555,7 @@
    "name": "tests/sanity/ignore-2.19.txt",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9255067d908cce4caeb2285e1dfba6195c8cabf54d1edde7a95f434e205d39cc",
+   "chksum_sha256": "88f167104e425a472b8fd111b8b2e9d7b2e1135ace2d5130cef81ca38aeba161",
    "format": 1
   },
   {
@@ -5286,56 +5566,14 @@
    "format": 1
   },
   {
-   "name": "tests/sanity/ignore-2.20.txt",
+   "name": "tests/sanity/ignore-2.9.txt",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9255067d908cce4caeb2285e1dfba6195c8cabf54d1edde7a95f434e205d39cc",
+   "chksum_sha256": "fbeb81c9dfeefc71ff3da07cb7d7090afeb2f092a358cbf27296629fefc382f6",
    "format": 1
   },
   {
-   "name": "tests/sanity/ignore-2.20.txt.license",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
-   "format": 1
-  },
-  {
-   "name": "tests/sanity/ignore-2.21.txt",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "0d932fc124b1ec53be9adb8f908e9564b86faa51fb6ecfe1d1d93eec5ca18bfa",
-   "format": 1
-  },
-  {
-   "name": "tests/sanity/ignore-2.21.txt.license",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
-   "format": 1
-  },
-  {
-   "name": "tests/sanity/ignore-2.22.txt",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "0d932fc124b1ec53be9adb8f908e9564b86faa51fb6ecfe1d1d93eec5ca18bfa",
-   "format": 1
-  },
-  {
-   "name": "tests/sanity/ignore-2.22.txt.license",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
-   "format": 1
-  },
-  {
-   "name": "tests/sanity/ignore-2.23.txt",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "d55c6b84fe71d43270702a79c9123046322a4db18dbdbde9e6a74224cc8a1cbe",
-   "format": 1
-  },
-  {
-   "name": "tests/sanity/ignore-2.23.txt.license",
+   "name": "tests/sanity/ignore-2.9.txt.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
@@ -5363,360 +5601,311 @@
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme",
+   "name": "tests/unit/plugins/module_utils/acme",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/cert_1.pem",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/cert_1.pem",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "97d36de524ffebd29969c7a1d07353b799f71bbf75fa370c30f37650b1fd2a64",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/cert_1.pem.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/cert_1.pem.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/cert_1.txt",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/cert_1.txt",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "a14802e2b54e6c33073b0fcc8a208b1e4b0c9e0da26c39e3771430327e1c32b7",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/cert_1.txt.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/cert_1.txt.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/cert_2-b.txt",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/cert_2-b.txt",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "aa565ba566a86a6c4fdfe3c12d2e816a5e7dd929d03e43025e02cd79c11fd373",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/cert_2-b.txt.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/cert_2-b.txt.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/cert_2.pem",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/cert_2.pem",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "eced04a43a5c76e168a808dd0739d36ff38973b7d94c210df622302efc5d003e",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/cert_2.pem.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/cert_2.pem.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/cert_2.txt",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/cert_2.txt",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "15452d352f015272474d30ba1e1f2c3043d658cfc2628873833a1abe940153dc",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/cert_2.txt.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/cert_2.txt.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/csr_1.pem",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/csr_1.pem",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "10c425130b2b882fc97f47f647fe0c0f22cb236671ef3728e5184a9f006763ce",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/csr_1.pem.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/csr_1.pem.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/csr_1.pem.old",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/csr_1.pem.old",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "74cfafa46eebe2c36b1d5be784265111787ddae6690c231f4ec8d4e047f435b6",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/csr_1.pem.old.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/csr_1.pem.old.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/csr_1.txt",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/csr_1.txt",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "4444cf7d12202eeffd5b6cc04574b24f61dc302c8ce6c5f81537872d30db233a",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/csr_1.txt.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/csr_1.txt.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/csr_2.pem",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/csr_2.pem",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "981c99ecb74a45f86f2c6cd2f81a558da472c611b162f86c26638678cec515c4",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/csr_2.pem.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/csr_2.pem.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/csr_2.txt",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/csr_2.txt",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "fb040b8c9d50143e6fb3540bda21d14defeeb0d2ab3354a7d9483a5e025d4b42",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/csr_2.txt.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/csr_2.txt.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/privatekey_1.pem",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/privatekey_1.pem",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "1d49d28cca5b377cd5e2fa4495455e7c4b616ed5a672bd88bbfef6df573b45a6",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/privatekey_1.pem.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/privatekey_1.pem.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/privatekey_1.txt",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/privatekey_1.txt",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "671b19bfc3a726ca1ff99873ac38a9369a36a10b5732322d8626e9ecd94ea2b0",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/privatekey_1.txt.license",
+   "name": "tests/unit/plugins/module_utils/acme/fixtures/privatekey_1.txt.license",
    "ftype": "file",
    "chksum_type": "sha256",
    "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/privatekey_2-3.6.2.txt",
+   "name": "tests/unit/plugins/module_utils/acme/backend_data.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "e6bf78048f6276fc3465fad5579031f1cee707cc14c6c204c71f80f85bb3c3bc",
+   "chksum_sha256": "b6150c9178971263ee4fd7871c8ea15fc730d85259d4db078e048547336758c3",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/privatekey_2-3.6.2.txt.license",
+   "name": "tests/unit/plugins/module_utils/acme/test_backend_cryptography.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "chksum_sha256": "a9d185b27eed97bda08d9e10cf89bb89fe4f08ccd363e5b5996d65ac3db52513",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/privatekey_2-4.0.0.txt",
+   "name": "tests/unit/plugins/module_utils/acme/test_backend_openssl_cli.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "0a992a81ae0cc6a4dabc43fa064b4041f487800b9ba91800590f0c2d271af8c2",
+   "chksum_sha256": "94ff3083e4f7125eb74f48b86714e0a3de1f810b4f07116e60c4687900aacaa4",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/privatekey_2-4.0.0.txt.license",
+   "name": "tests/unit/plugins/module_utils/acme/test_challenges.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "chksum_sha256": "d955e246ee07f63734022cd78fec876d84d3d8b0b1b856e5a0b4d0bd867eaad9",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/privatekey_2.pem",
+   "name": "tests/unit/plugins/module_utils/acme/test_errors.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "8cac4ff9df0121f51acb6ed96e9d8b7f853e5d9957c31d8a25991614a5a51601",
+   "chksum_sha256": "323576161b9438c7fe944af19a46f903c64faca24b95e99c0b9e2e54be00cf8a",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/fixtures/privatekey_2.pem.license",
+   "name": "tests/unit/plugins/module_utils/acme/test_io.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "chksum_sha256": "9bd65b03126cf3a5c3a735af922b846b60b4c0e195aabe14788045e24ee26202",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/backend_data.py",
+   "name": "tests/unit/plugins/module_utils/acme/test_orders.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "7e344910ffa465621c72418e92a65c2fe80cadd70e87cd44e9a94cd4c6de807e",
+   "chksum_sha256": "935b09c6c75c24a7352249fcdb879713c4bad7eea9d0f8933a4bd34c60ba8dd2",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/test_backend_cryptography.py",
+   "name": "tests/unit/plugins/module_utils/acme/test_utils.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "58437efbb8d973ad750fdf82eacd53be6d11cb383bade3f689171022f93d83c6",
+   "chksum_sha256": "433810e8cbb89fc2d4304f731d77c87bd7a52805778e763385a30349eea3c86a",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_acme/test_backend_openssl_cli.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "8d2f9c973a0cd25586629d9940257083cf371ede1b4abed075165b6677555538",
-   "format": 1
-  },
-  {
-   "name": "tests/unit/plugins/module_utils/_acme/test_challenges.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "ccec15e606a8a2c6058705f66cea59abcc455adeb5d2c8437a0aacaae3b2760d",
-   "format": 1
-  },
-  {
-   "name": "tests/unit/plugins/module_utils/_acme/test_errors.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "db7a8ba66751719828b486abdf97b07caab988caad29d79e07cc4d68b3bd73ed",
-   "format": 1
-  },
-  {
-   "name": "tests/unit/plugins/module_utils/_acme/test_io.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "64dd8df8e521175096282d3d898107981deeec98cc0d84d29b65d570a2743bf5",
-   "format": 1
-  },
-  {
-   "name": "tests/unit/plugins/module_utils/_acme/test_orders.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "d424e04f6b0ce97c5eb273bca6fdcbac6d9efc9849456af09bf7b8538be06780",
-   "format": 1
-  },
-  {
-   "name": "tests/unit/plugins/module_utils/_acme/test_utils.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "7b696188ebbdee217062beecd9b145a4338d282f5d23db8f5d83e4c126abffac",
-   "format": 1
-  },
-  {
-   "name": "tests/unit/plugins/module_utils/_crypto",
+   "name": "tests/unit/plugins/module_utils/crypto",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_crypto/test_asn1.py",
+   "name": "tests/unit/plugins/module_utils/crypto/test_asn1.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6429e085bddf5b4fdbe11a5f27f3a5c1a9aad3193096c47cbb6f1bb44c3da659",
+   "chksum_sha256": "27162cd7d19838c4d2bf17a42ab123a9750690e0d8f820ef07dc69cf96ca4679",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_crypto/test_cryptography_support.py",
+   "name": "tests/unit/plugins/module_utils/crypto/test_cryptography_support.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "af669d6f48c67c5f39f09162df85ea9886339c0b7d764e66935be9a762042564",
+   "chksum_sha256": "7289fb488e599c7e513a0c2afcaf8088de45ae9ef71e635aac928dc052beca66",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_crypto/test_math.py",
+   "name": "tests/unit/plugins/module_utils/crypto/test_math.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "fa96341d5de4a71c2b4c432382145d2c2f996e7b0dad22483b41278ae04013cc",
+   "chksum_sha256": "08f8b50788fe4c235df99f9032fed1f7edadf62618972141411a96f14c45fe85",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_crypto/test_pem.py",
+   "name": "tests/unit/plugins/module_utils/crypto/test_pem.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "6a3301e25b1a91cb40b9d6d2f2e30e11d1cc78a8987ed3754f46a9edc6fe77c3",
+   "chksum_sha256": "07c81db1d7abb427efe8e5295bc90c7722f7f716b6b2ac77c9a2e765a42737b8",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_openssh",
+   "name": "tests/unit/plugins/module_utils/openssh",
    "ftype": "dir",
    "chksum_type": null,
    "chksum_sha256": null,
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_openssh/test_certificate.py",
+   "name": "tests/unit/plugins/module_utils/openssh/test_certificate.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "fb188bb1e0b0c2d83797795fe2628ed4033363f04f866b444139244b0dd41f3b",
+   "chksum_sha256": "7c93110095f0fd17dfb038274be8f36f3f1c3eee35440ec9e78ec11ada6d94d6",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_openssh/test_cryptography.py",
+   "name": "tests/unit/plugins/module_utils/openssh/test_cryptography.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "f38a033c8c5c9cea42b1715aaa6d59ed3d3b51ebb777eda175efb8393f898e85",
+   "chksum_sha256": "de6f8197d2e8b80fce384fa87caad4d2a75747cfc5945138bfb3eff24eb2820f",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/_openssh/test_utils.py",
+   "name": "tests/unit/plugins/module_utils/openssh/test_utils.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5101d44308377d760132f7b0050e6544d010306fdf55fb71aa91af42575ecaca",
+   "chksum_sha256": "5b49d0b30a0f9c939d65c7911e52f454bf0fb94b96e5847a069521d35b0fa26e",
    "format": 1
   },
   {
-   "name": "tests/unit/plugins/module_utils/test__caa.py",
+   "name": "tests/unit/plugins/module_utils/test_time.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "df703dec5f7dc02c8c5dc5cfdb3fecd82e4356dfd7bf3beee2397127528043d7",
-   "format": 1
-  },
-  {
-   "name": "tests/unit/plugins/module_utils/test__time.py",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "34f44a122f19869f0e0ea1d814bd1655a215870e0df31b3a608850ad0432bfd0",
+   "chksum_sha256": "0a2218dc77e022ca1e6743b8180a245bf4351ddc8113d1d2260ac332a6e41835",
    "format": 1
   },
   {
@@ -5730,14 +5919,21 @@
    "name": "tests/unit/plugins/modules/test_luks_device.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "7c3fda2aedc381933524a2647385c574131884491087bd24df07cf3ef2a032a7",
+   "chksum_sha256": "d4a378962ef18a48cdc78488a7ef17c88beaf20298c1bf044c572618dc505ce1",
    "format": 1
   },
   {
    "name": "tests/unit/requirements.txt",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "a0073bb6421c8afbc486afda31424c63a7ba1c81c0bd163f4b631ef80e80bd3d",
+   "chksum_sha256": "6a24be0b59003fe194080b32577d50b40b6099e238ff43fcacf98450dc7e28e9",
+   "format": 1
+  },
+  {
+   "name": "tests/unit/requirements.yml",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "8215462f19d64158eda54059f4c93db5bf8502dde2dbf6d995c7bd3b9023419d",
    "format": 1
   },
   {
@@ -5755,24 +5951,115 @@
    "format": 1
   },
   {
-   "name": "tests/utils/shippable/nox-prepare.sh",
+   "name": "tests/utils/shippable/alpine.sh",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "5b459e72fbea1b83e0fe5d266dc31c016531be6af8deb6e0a2913fc116c5cc9a",
+   "chksum_sha256": "3ae2b6c29dc4ed807ad0389b1b55f11c59ce6015d22c4eec2823c3bb908ed984",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/fedora.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "3ae2b6c29dc4ed807ad0389b1b55f11c59ce6015d22c4eec2823c3bb908ed984",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/freebsd.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "3ae2b6c29dc4ed807ad0389b1b55f11c59ce6015d22c4eec2823c3bb908ed984",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/macos.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "3ae2b6c29dc4ed807ad0389b1b55f11c59ce6015d22c4eec2823c3bb908ed984",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/osx.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "3ae2b6c29dc4ed807ad0389b1b55f11c59ce6015d22c4eec2823c3bb908ed984",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/rhel.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "3ae2b6c29dc4ed807ad0389b1b55f11c59ce6015d22c4eec2823c3bb908ed984",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/ubuntu.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "3ae2b6c29dc4ed807ad0389b1b55f11c59ce6015d22c4eec2823c3bb908ed984",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/generic.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "2dae415e9b5a6135b2f6b82a647f65f54d44fcae90363e58cb1b01796a327d01",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/linux-community.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "a94ce1b7e6ceae1382a8e786545fc0378f0c8eb0c09204da18b1d8e319446850",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/linux.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "73ac21c284e9957f631402b0465e409033a2f68086764b278e3289b0f03ecf48",
    "format": 1
   },
   {
    "name": "tests/utils/shippable/nox.sh",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "7b9a61a15bda3200d572e6a75a26d9f84803fab8d6d01281bf096e75f5c77eca",
+   "chksum_sha256": "c4c963a9b1ee3da82babb96bbc54789646a604a881399e921b6c4e31d5eab1e3",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/remote.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "3ae2b6c29dc4ed807ad0389b1b55f11c59ce6015d22c4eec2823c3bb908ed984",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/sanity.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "f5a62e7956e0bac511e0937c87eb6f5e71c645e0c1715e866102c175eb501e1b",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/shippable.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "a92cbfc148654631170f4cd394a4efa42539af811c75a7be194861ef8ebcbedd",
+   "format": 1
+  },
+  {
+   "name": "tests/utils/shippable/units.sh",
+   "ftype": "file",
+   "chksum_type": "sha256",
+   "chksum_sha256": "1bf7f0efe3a1d682ea2aeb0828444324d4a718834210ef8c4cacd0ffe7a681fb",
    "format": 1
   },
   {
    "name": "tests/utils/constraints.txt",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "9886ecafed815f53fa46f82b8b0df41e1a6300dcca3be4e1ee13536d3c051558",
+   "chksum_sha256": "c201bcb88a212328341ad4d913c8acb61ad6fbb710c17547fa3f6e0868053a82",
    "format": 1
   },
   {
@@ -5797,38 +6084,24 @@
    "format": 1
   },
   {
-   "name": ".ansible-lint",
+   "name": "tests/nox-config-flake8.ini",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "eeed12a729324fda411d1c76b877e9586618b324145bce6dba90e04eea3809ab",
+   "chksum_sha256": "fe712099d5cf414a8434ad00fb2c5f4d097107512aba240c818583d2dcab71df",
    "format": 1
   },
   {
-   "name": ".flake8",
+   "name": "tests/nox-config-isort.cfg",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "90ad90d07ab5ab54b7a56710bba5ef10762eec6156559228e231c3f951b2ef1d",
+   "chksum_sha256": "cc8ed708c29fc32307541663354f45ab4fac68ec6ddb6e2c8b5b9598fdf0f195",
    "format": 1
   },
   {
    "name": ".git-blame-ignore-revs",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "34d2f6c4d2ac98da8386222e86ec3a95c0d12ebd4665d2739166c156e5765245",
-   "format": 1
-  },
-  {
-   "name": ".mypy.ini",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "b09210d58897b8d6df600f73247570885a4da9255972117698636ddfe8f34a78",
-   "format": 1
-  },
-  {
-   "name": ".pylintrc",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "810169e038861fcf83cef2be1080d50c93ef0074c131d9434e3f04457632aeb5",
+   "chksum_sha256": "74cf609839b09a37ac071754e5404ff527eaeaee942624cbc573fb2149760353",
    "format": 1
   },
   {
@@ -5863,7 +6136,7 @@
    "name": "CHANGELOG.md",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "57fd0a0ac634cd919f9a925f017d2e3fb1e87a4b869d3883aa98630cf31b1af6",
+   "chksum_sha256": "1498a510549c6222e91bf3a02fd20fd1fb1d623b57bbaf0e4c5ffedf00e7b846",
    "format": 1
   },
   {
@@ -5877,7 +6150,7 @@
    "name": "CHANGELOG.rst",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "e27b01ceab93e64ef6511de42715ee6d20abb525a95d9cea48507aebb9b46c3d",
+   "chksum_sha256": "379834842a77a127133171bb48caa496ae30d8c21afa8c112aa4fab3633d2d5c",
    "format": 1
   },
   {
@@ -5898,14 +6171,7 @@
    "name": "README.md",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "8e4142c9d229d127a448e49cb9b3fcc1547565e2de2f7cb618db35f75c36f330",
-   "format": 1
-  },
-  {
-   "name": "README.md.license",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "6eb915239f9f35407fa68fdc41ed6522f1fdcce11badbdcd6057548023179ac1",
+   "chksum_sha256": "245eb93149ce1b4d81367905ddedc2c06f303ae4b95145d0b341c6b1171a9ab7",
    "format": 1
   },
   {
@@ -5919,21 +6185,14 @@
    "name": "antsibull-nox.toml",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "c4d5bc45fc573cee2f913fe54949f57f5371448444edeb12bea468b09e26abf6",
+   "chksum_sha256": "91897bcd080aa54c438fe999ad823459385dae934c90b63cd10d19946270adfa",
    "format": 1
   },
   {
    "name": "noxfile.py",
    "ftype": "file",
    "chksum_type": "sha256",
-   "chksum_sha256": "81c14ac10374098216fad99f5e29c7a475f473545aab919fb3ec68689be4a616",
-   "format": 1
-  },
-  {
-   "name": "ruff.toml",
-   "ftype": "file",
-   "chksum_type": "sha256",
-   "chksum_sha256": "573caed11272fa1130830d7720d06b087660134c91380285da5599c6b91ce3e0",
+   "chksum_sha256": "997239a99626659901a7088f21ed31b62a41d60996ed46796ca3ed14163d2a82",
    "format": 1
   }
  ],

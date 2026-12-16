@@ -9,10 +9,14 @@ Resolution follows Ansible's own group merge order, so a credential or
 gateway set on groups wins the same way a group variable would:
 
     groups sorted by (depth, priority, name), later wins; the host itself wins last.
+
+A host that gets no gateway that way gets the inventory's. Gateway groups never reach
+the worker: the API names the member it picked for the job.
 """
 
 from __future__ import annotations
 
+import base64
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -179,6 +183,11 @@ class Registry:
     username: str
     password: str
 
+    def auth(self) -> dict:
+        """The login as an entry of a container auth file's "auths" (podman's --authfile, a Kubernetes pull
+        secret)."""
+        return {self.host: {"auth": base64.b64encode(f"{self.username}:{self.password}".encode()).decode()}}
+
 
 @dataclass(frozen=True)
 class Vault:
@@ -204,6 +213,8 @@ class JobSpec:
     groups: dict[str, Group]
     # The inventory's own variables, for "all" (inventory sources' group_vars/all).
     inventory_vars: dict = field(default_factory=dict)
+    # For hosts that get no gateway from their host or groups.
+    inventory_gateway: str | None = None
     delegate_hosts: list[str] = field(default_factory=list)
     extra_vars: dict = field(default_factory=dict)
     # Secret survey answers: extra variables too, and masked in the output like credentials' secrets.
@@ -1071,6 +1082,7 @@ def parse(data: dict) -> JobSpec:
                 raise SpecError(f"group {g.name}: unknown child group {child!r}")
     _group_depths(groups)  # rejects cycles
     inventory_vars = _vars(inv, "inventory", "inventory")
+    inventory_gateway = gw_ref(inv.get("gateway"), "inventory")
 
     project_dir = _optional_str(data, "project_dir", "spec")
     project_id = _optional_str(data, "project_id", "spec")
@@ -1135,6 +1147,7 @@ def parse(data: dict) -> JobSpec:
         hosts=hosts,
         groups=groups,
         inventory_vars=inventory_vars,
+        inventory_gateway=inventory_gateway,
         delegate_hosts=delegate_hosts,
         extra_vars=extra_vars,
         secret_vars=secret_vars,
@@ -1293,14 +1306,15 @@ def group_order(spec: JobSpec) -> dict[str, tuple[int, int, str]]:
 
 def resolve(spec: JobSpec, host: str) -> tuple[Credential | None, Gateway | None]:
     """The credential and gateway that apply to a host: its own, else its groups' (the last in Ansible's
-    merge order wins), else the job's default credential (the template's or a default; gateways have none)."""
+    merge order wins), else the job's default credential (the template's or a default) and the inventory's
+    gateway."""
     cred = gw = None
     for g in host_groups(spec, host):
         cred = g.credential or cred
         gw = g.gateway or gw
     h = spec.hosts[host]
     cred = h.credential or cred or spec.default_credential
-    gw = h.gateway or gw
+    gw = h.gateway or gw or spec.inventory_gateway
     return (spec.credentials[cred] if cred else None, spec.gateways[gw] if gw else None)
 
 

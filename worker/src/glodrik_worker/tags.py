@@ -19,7 +19,8 @@ import re
 import subprocess
 from pathlib import Path
 
-from .containers import OWN_IMAGE_PULL
+from . import containers
+from .containers import Container, Mount
 from .jobdir import CONTENT_DIR, DEFAULT_COLLECTIONS, DEFAULT_ROLES
 
 BATCH_TIMEOUT = 180
@@ -78,9 +79,7 @@ def parse_one_by_one(output: str) -> dict[str, dict]:
     return out
 
 
-def command(
-    cache: Path, ee_uid: int, image: str, podman: str, installed: bool, name: str, args: list[str]
-) -> list[str]:
+def command(cache: Path, ee_uid: int, image: str, installed: bool, name: str, args: list[str]) -> Container:
     from .projects import CACHE_MOUNT  # the project's cache, mounted as the sync mounts it
 
     install = f"{CACHE_MOUNT}/.install/{CONTENT_DIR}"
@@ -96,26 +95,18 @@ def command(
         "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False",
         "ANSIBLE_DEPRECATION_WARNINGS": "False",
     }
-    return [
-        podman,
-        "run",
-        "--rm",
-        "-i",
-        "--name",
-        name,
-        "--network",
-        "none",
-        OWN_IMAGE_PULL,
-        "--userns",
-        f"keep-id:uid={ee_uid},gid={ee_uid}",
-        "-v",
-        f"{cache}:{CACHE_MOUNT}:ro,z",
-        "-w",
-        f"{CACHE_MOUNT}/repo",
-        *[x for k, v in env.items() for x in ("--env", f"{k}={v}")],
+    return Container(
         image,
-        *args,
-    ]
+        tuple(args),
+        name=name,
+        uid=ee_uid,
+        stdin=True,
+        network=containers.NO_NETWORK,
+        own_image=True,
+        mounts=(Mount(cache, CACHE_MOUNT, read_only=True, shared=True),),
+        workdir=f"{CACHE_MOUNT}/repo",
+        env=tuple(env.items()),
+    )
 
 
 PARALLEL = 4  # playbooks listed at once in the one-by-one pass
@@ -131,22 +122,23 @@ ONE_BY_ONE = (
 )
 
 
-def _run(cmd: list[str], podman: str, name: str, timeout: int) -> tuple[int | None, str, str]:
+def _run(c: Container, timeout: int) -> tuple[int | None, str, str]:
     """rc (None: timed out, the container removed), stdout and stderr."""
-    proc = subprocess.Popen(
-        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace"
-    )
-    try:
-        out, err = proc.communicate(timeout=timeout)
-        return proc.returncode, out, err
-    except subprocess.TimeoutExpired:
-        subprocess.run([podman, "rm", "-f", name], capture_output=True)
-        proc.kill()
-        out, err = proc.communicate()
-        return None, out, err
+    with containers.session(c) as cmd:
+        proc = subprocess.Popen(
+            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace"
+        )
+        try:
+            out, err = proc.communicate(timeout=timeout)
+            return proc.returncode, out, err
+        except subprocess.TimeoutExpired:
+            containers.remove(c.name or "")
+            proc.kill()
+            out, err = proc.communicate()
+            return None, out, err
 
 
-def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, podman: str, installed: bool, job_id: str) -> None:
+def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, installed: bool, job_id: str) -> None:
     """Sets each catalog playbook's "tags" ([{"play", "tags"}]) or "tags_error"; neither for those the budget
     didn't reach. Never fails the sync."""
     paths = [pb["path"] for pb in playbooks]
@@ -159,13 +151,10 @@ def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, podman: str
                 cache,
                 ee_uid,
                 image,
-                podman,
                 installed,
                 name,
                 ["ansible-playbook", "--list-tags", "-i", "localhost,", "--", *paths],
             ),
-            podman,
-            name,
             BATCH_TIMEOUT,
         )
         if rc == 0:
@@ -173,9 +162,7 @@ def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, podman: str
             results = {p: {"tags": found.get(p, [])} for p in paths}
         else:
             rc, out, err = _run(
-                command(cache, ee_uid, image, podman, installed, name, ["sh", "-c", ONE_BY_ONE, "sh", *paths]),
-                podman,
-                name,
+                command(cache, ee_uid, image, installed, name, ["sh", "-c", ONE_BY_ONE, "sh", *paths]),
                 ONE_BY_ONE_BUDGET + 60,
             )
             results = parse_one_by_one(out)

@@ -90,6 +90,27 @@
   when: glodrik_trusted_certificates | length == 0
   register: _glodrik_no_trusted
 
+- name: Give the API the CA certificates for the Library's S3 server
+  ansible.builtin.copy:
+    src: "{{ glodrik_library_s3_ca }}"
+    remote_src: true
+    dest: "{{ glodrik_home }}/.config/glodrik/library-s3-ca.pem"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  when: glodrik_library_s3_ca | length > 0
+  register: _glodrik_library_s3_ca
+
+- name: Configure the API without CA certificates for the Library's S3 server
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ glodrik_home }}/.config/glodrik/library-s3-ca.pem"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+  when: glodrik_library_s3_ca | length == 0
+  register: _glodrik_no_library_s3_ca
+
 - name: Check for container registry credentials
   ansible.builtin.stat:
     path: "{{ glodrik_registry_logins[glodrik_container_engine] }}"
@@ -142,6 +163,8 @@
       - "{{ _glodrik_registry_auth is changed }}"
       - "{{ _glodrik_trusted is changed }}"
       - "{{ _glodrik_no_trusted is changed }}"
+      - "{{ _glodrik_library_s3_ca is changed }}"
+      - "{{ _glodrik_no_library_s3_ca is changed }}"
       - "{{ _glodrik_no_registry_auth is changed }}"
       - "{{ _glodrik_proxy_settings is changed }}"
       - "{{ _glodrik_proxy_upstream is changed }}"

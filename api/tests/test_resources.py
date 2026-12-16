@@ -257,7 +257,9 @@ def test_gateway_in_use_not_deleted(api, setup):
     """A gateway hosts, groups or other gateways connect through stays, saying why; an unused one goes."""
     for gw in (setup["outer"], setup["dmz"]):
         r = api.delete(f"/gateways/{gw['id']}", expect=409)
-        assert r["detail"] == "hosts, groups or other gateways connect through it"
+        assert (
+            r["detail"] == "hosts, groups, inventories or other gateways connect through it, or it's in a gateway group"
+        )
     spare = api.post("/gateways", {"name": f"spare-{uid()}", "address": "10.9.0.1"})
     api.delete(f"/gateways/{spare['id']}")
     api.get(f"/gateways/{spare['id']}", expect=404)

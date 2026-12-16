@@ -11,7 +11,7 @@ import subprocess
 import pytest
 from test_spec_and_jobdir import spec
 
-from glodrik_worker import preview
+from glodrik_worker import containers, preview
 from glodrik_worker.mask import MASK, Masker
 from glodrik_worker.spec import resolve
 from test_vault import ANSIBLE_PYTHON, ENCRYPT, in_ansible
@@ -44,6 +44,20 @@ def test_connection_falls_back_to_the_jobs_default():
     }
 
 
+def test_connection_falls_back_to_the_inventorys_gateway():
+    """A host that gets no gateway from itself or its groups gets the inventory's, in the job and the preview."""
+
+    def mutate(d):
+        d["inventory"]["groups"] = {}
+        d["inventory"]["hosts"]["a"].pop("gateway", None)
+        d["inventory"]["gateway"] = "inner"
+
+    s = spec(mutate)
+    assert resolve(s, "a")[1].name == "inner" and resolve(s, "b")[1].name == "outer"
+    assert preview.connection(s, "a")["gateway"] == {"id": "inner", "from": "inventory"}
+    assert preview.connection(s, "b")["gateway"] == {"id": "outer", "from": "host"}
+
+
 def test_mask_by_name_and_secret():
     out = {
         "plays": [
@@ -69,8 +83,9 @@ def test_mask_by_name_and_secret():
 
 
 def test_preview_cmd_uses_ansibles_python():
-    cmd = preview.preview_cmd(["podman", "run", "-i", "ee"])
-    assert cmd[:4] == ["podman", "run", "-i", "ee"] and cmd[-1].endswith("/runner/bin/glodrik-vars-preview")
+    cmd = containers.run_args(preview.preview_cmd(containers.Container("ee", stdin=True)))
+    assert "-i" in cmd and cmd[cmd.index("ee") + 1 : -1] == ["sh", "-c"]
+    assert cmd[-1].endswith("/runner/bin/glodrik-vars-preview")
     assert "ansible-playbook" in cmd[-1]
 
 

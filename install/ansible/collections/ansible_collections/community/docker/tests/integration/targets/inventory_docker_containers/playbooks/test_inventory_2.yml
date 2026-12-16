@@ -8,12 +8,12 @@
   gather_facts: false
   tasks:
     - name: Show all groups
-      ansible.builtin.debug:
+      debug:
         var: groups
     - name: Load variables
-      ansible.builtin.include_vars: ../../setup_docker/vars/main.yml
+      include_vars: ../../setup_docker/vars/main.yml
     - name: Make sure that the expected groups are there
-      ansible.builtin.assert:
+      assert:
         that:
           - groups.all | length >= 2
           - groups.ungrouped | length >= 0
@@ -36,10 +36,10 @@
   gather_facts: false
   tasks:
     - name: Show all variables
-      ansible.builtin.debug:
+      debug:
         var: hostvars[inventory_hostname]
     - name: Make sure SSH is set up
-      ansible.builtin.assert:
+      assert:
         that:
           - ansible_ssh_host == '1.2.3.4'
           - ansible_ssh_port == docker_networksettings.Ports['22/tcp'][0].HostPort
@@ -48,7 +48,7 @@
         # will be other containers.
         - inventory_hostname.startswith('ansible-docker-test-docker-inventory-container-')
     - name: Write labels into file
-      ansible.builtin.copy:
+      copy:
         dest: "/tmp/{{ inventory_hostname }}-labels.txt"
         content: |-
           {{ docker_config.Labels }}

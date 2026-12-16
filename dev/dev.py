@@ -383,6 +383,27 @@ def wait_for(url: str, what: str, seconds: float = 60) -> None:
     sys.exit(f"dev: {what} didn't answer within {seconds:.0f} s, see {LOGS}")
 
 
+def refresh_install(repo: str) -> None:
+    """Reinstalls the repo's editable package if its installed version isn't its pyproject.toml's (after a release
+    or a switch of branches): the API gives work only to workers of its own version."""
+    cwd = REPOS / repo
+    wanted = re.search(r'(?m)^version = "([^"]+)"$', (cwd / "pyproject.toml").read_text())
+    r = subprocess.run(
+        [".venv/bin/python", "-c", f"from importlib import metadata; print(metadata.version('glodrik-{repo}'))"],
+        cwd=cwd,
+        text=True,
+        capture_output=True,
+    )
+    if wanted is None or r.stdout.strip() == wanted[1]:
+        return
+    log(f"reinstalling {repo} as version {wanted[1]}")
+    r = subprocess.run(
+        [".venv/bin/pip", "install", "-q", "--no-deps", "-e", "."], cwd=cwd, text=True, capture_output=True
+    )
+    if r.returncode != 0:
+        sys.exit(f"dev: reinstalling {repo} failed:\n{r.stdout}{r.stderr}")
+
+
 def start_app() -> None:
     missing = [c for c in CONTAINERS if not running(c)]
     if missing:
@@ -403,6 +424,8 @@ def start_app() -> None:
             log(f"{name} is running already (pid {', '.join(map(str, pids))})")
             continue
         cwd = REPOS / repo
+        if name in ("api", "worker"):
+            refresh_install(repo)
         if name == "api":
             log("migrating the database")
             for step in (

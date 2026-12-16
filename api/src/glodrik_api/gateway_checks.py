@@ -10,12 +10,17 @@ the results (record). Only each worker's latest check is kept; the figures over 
 A gateway's state comes from the checks of the workers online now, down or disabled ones too (states): ok when
 they all reach it, warning when some can't, down when none can, off when none checked it lately. A gateway reached
 through another isn't checked on its own: it has the state of the one it's reached through (down when that one
-is). Jobs prefer workers that reach their inventory's gateways (dispatch.py), and a job doesn't start on a worker
-that can't reach a gateway its hosts use (the worker checks those again at the job's start).
+is). A gateway group isn't checked either: it's reachable while one of its members is (ok when all are, warning
+when some aren't). Jobs prefer workers that reach their inventory's gateways (dispatch.py), and a job doesn't start on
+a worker that can't reach a gateway its hosts use (the worker checks those again at the job's start).
+
+A job gets one member of each gateway group its inventory uses (pick), when its worker fetches its spec: one the
+worker's latest checks don't find down, of those the one with the fewest running jobs.
 """
 
 from __future__ import annotations
 
+import random
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -34,7 +39,9 @@ def targets(session) -> list[s.GatewayTarget]:
     """The gateways workers check: those connected to directly."""
     return [
         s.GatewayTarget(id=g.id, address=g.address, port=g.port)
-        for g in session.scalars(select(m.Gateway).where(m.Gateway.via_id.is_(None)).order_by(m.Gateway.name))
+        for g in session.scalars(
+            select(m.Gateway).where(m.Gateway.kind == "gateway", m.Gateway.via_id.is_(None)).order_by(m.Gateway.name)
+        )
     ]
 
 
@@ -93,7 +100,15 @@ def states(session, gateways: list[m.Gateway], workers: list[m.Worker], now: dat
     def state(g: m.Gateway, seen: frozenset = frozenset()) -> State:
         if g.id in out:
             return out[g.id]
-        if g.via_id is None:
+        if g.kind == "group":
+            members = [state(x, seen | {g.id}).status for x in g.members if x.id not in seen]
+            known = [x for x in members if x != "off"]
+            up = sum(x != "down" for x in known)
+            status = (
+                "off" if not known else "down" if not up else "ok" if known.count("ok") == len(known) else "warning"
+            )
+            result = State(status)
+        elif g.via_id is None:
             result = State(_status(fresh.get(g.id, [])), fresh.get(g.id, []))
         else:
             outer = by_id.get(g.via_id) or g.via
@@ -107,26 +122,67 @@ def states(session, gateways: list[m.Gateway], workers: list[m.Worker], now: dat
     return out
 
 
-def unreachable(session, worker: m.Worker, gateway_ids: set[uuid.UUID], now: datetime) -> bool:
-    """Did the worker's latest check find one of these gateways (or the one it's reached through) down?"""
-    ids, todo = set(), list(gateway_ids)
-    while todo:
-        g = session.get(m.Gateway, todo.pop())
-        if g is None or g.id in ids:
-            continue
-        ids.add(g.id)
-        if g.via_id is not None:
-            todo.append(g.via_id)
-    if not ids:
-        return False
-    return (
-        session.scalars(
-            select(m.GatewayCheck.gateway_id).where(
+def _failed(session, worker: m.Worker | None, now: datetime) -> dict[uuid.UUID, str]:
+    """The gateways the worker's latest checks found down, with the error."""
+    if worker is None:
+        return {}
+    return {
+        c.gateway_id: c.error or "not reachable"
+        for c in session.scalars(
+            select(m.GatewayCheck).where(
                 m.GatewayCheck.worker_id == worker.id,
-                m.GatewayCheck.gateway_id.in_(ids),
                 m.GatewayCheck.checked_at >= now - FRESH,
                 m.GatewayCheck.ok.is_(False),
             )
-        ).first()
-        is not None
-    )
+        )
+    }
+
+
+def _why_down(g: m.Gateway, failed: dict[uuid.UUID, str], seen: frozenset = frozenset()) -> str | None:
+    """Why the worker can't reach the gateway, or None: its check failed, the one it's reached through is down,
+    all of a group's members are. Not checked yet counts as reachable."""
+    if g.id in seen:
+        return None
+    seen = seen | {g.id}
+    if g.kind == "group":
+        why = [_why_down(x, failed, seen) for x in g.members]
+        return "all its members are down" if why and all(why) else None
+    if g.id in failed:
+        return failed[g.id]
+    if g.via is not None and _why_down(g.via, failed, seen) is not None:
+        return f"{g.via.name}, which it's reached through, is down"
+    return None
+
+
+def unreachable(session, worker: m.Worker, gateway_ids: set[uuid.UUID], now: datetime) -> bool:
+    """Did the worker's latest checks find one of these gateways (or one it's reached through) down? A gateway
+    group is down when all its members are."""
+    if not gateway_ids:
+        return False
+    failed = _failed(session, worker, now)
+    if not failed:
+        return False
+    gateways = session.scalars(select(m.Gateway).where(m.Gateway.id.in_(gateway_ids)))
+    return any(_why_down(g, failed) is not None for g in gateways)
+
+
+def pick(session, group: m.Gateway, worker: m.Worker | None, job_id: uuid.UUID | None, now: datetime) -> m.Gateway:
+    """A member of the gateway group for a job on the worker: of those the worker's latest checks don't find down,
+    the one other running jobs use least (ties at random). ValueError, naming each member and why, if none is up."""
+    failed = _failed(session, worker, now)
+    up = [g for g in group.members if _why_down(g, failed) is None]
+    if not up:
+        why = "; ".join(f"{g.name}: {_why_down(g, failed)}" for g in group.members) or "it has no members"
+        raise ValueError(
+            f"gateway group {group.name}: no member is reachable from worker {worker.name if worker else '-'} ({why})"
+        )
+    load = dict.fromkeys((g.id for g in up), 0)
+    others = select(m.Job.gateway_picks).where(m.Job.status == "running", m.Job.gateway_picks.is_not(None))
+    if job_id is not None:
+        others = others.where(m.Job.id != job_id)
+    for picks in session.scalars(others):
+        for gid in picks.values():
+            if (key := uuid.UUID(gid)) in load:
+                load[key] += 1
+    least = min(load.values())
+    return random.choice([g for g in up if load[g.id] == least])  # noqa: S311 (spreading load, not security)

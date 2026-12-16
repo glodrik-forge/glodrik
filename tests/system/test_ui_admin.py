@@ -1173,7 +1173,7 @@ def test_error_pages(page, ui, api):
 
 def test_topology(page, ui, ui_name, api, resources):
     """Every component in the diagram, a box opening its tab; workers, brokers and gateways as lists; a gateway
-    created, edited and deleted there."""
+    created, edited and deleted there, and a gateway group of two."""
     gw = api.call(
         "POST",
         "/gateways",
@@ -1259,6 +1259,38 @@ def test_topology(page, ui, ui_name, api, resources):
         page.get_by_role("button", name="Save changes").click()
         page.get_by_label("Find a gateway").fill(inner)
         expect(row(page, inner)).to_contain_text("192.0.2.78:2200")
+
+        # A gateway group of both: no address of its own; a member can't go while it's in the group.
+        pool = f"pool-{resources['n']}"
+        page.get_by_role("button", name="New gateway").click()
+        page.locator("#gw-name").fill(pool)
+        choose(page, "gw-kind", "Gateway group")
+        choose(page, "gw-owner", resources["team"])
+        expect(page.locator("#gw-address")).to_have_count(0)
+        expect(page.get_by_role("button", name="Create gateway")).to_be_disabled()
+        for member in (f"zone-{resources['n']}", inner):
+            page.locator("#gw-members").click()
+            page.get_by_role("option", name=re.compile(rf"^{re.escape(member)}: ")).click()
+        expect(page.locator('table[aria-label="Gateways"]')).to_contain_text("192.0.2.78:2200")
+        page.get_by_role("button", name="Create gateway").click()
+        expect(page).to_have_url(re.compile(r"/topology\?tab=gateways&component=gateway"))
+        page.get_by_label("Find a gateway").fill(pool)
+        expect(row(page, pool)).to_contain_text("group of 2 gateways")
+        expect(row(page, pool)).to_contain_text(inner)
+        row(page, pool).get_by_text(re.compile(r"^(unreachable|not checked)$")).hover()
+        expect(page.get_by_role("tooltip")).to_contain_text(f"{inner}: ")
+        page.get_by_label("Find a gateway").fill(inner)
+        row_action(page, inner, "Delete")
+        dialog = page.get_by_role("dialog", name="Delete gateway?")
+        expect(dialog).to_contain_text(f"while it's in gateway group {pool}")
+        expect(dialog.get_by_role("button", name="Delete gateway")).to_be_disabled()
+        dialog.get_by_role("button", name="Cancel").click()
+        page.get_by_label("Find a gateway").fill(pool)
+        row_action(page, pool, "Delete")
+        page.get_by_role("dialog", name="Delete gateway group?").get_by_role(
+            "button", name="Delete gateway group"
+        ).click()
+        expect(page.get_by_text("No gateway matches")).to_be_visible()
         page.get_by_label("Find a gateway").fill(f"zone-{resources['n']}")
         row_action(page, f"zone-{resources['n']}", "Delete")
         dialog = page.get_by_role("dialog", name="Delete gateway?")
@@ -1270,9 +1302,10 @@ def test_topology(page, ui, ui_name, api, resources):
         page.get_by_role("dialog", name="Delete gateway?").get_by_role("button", name="Delete gateway").click()
         expect(page.get_by_text("No gateway matches")).to_be_visible()
     finally:
-        for g in api.call("GET", "/gateways"):
-            if g["name"] == f"inner-{resources['n']}":
-                api.call("DELETE", f"/gateways/{g['id']}")
+        for name in (f"pool-{resources['n']}", f"inner-{resources['n']}"):
+            for g in api.call("GET", "/gateways"):
+                if g["name"] == name:
+                    api.call("DELETE", f"/gateways/{g['id']}")
         api.call("DELETE", f"/gateways/{gw['id']}")
 
 

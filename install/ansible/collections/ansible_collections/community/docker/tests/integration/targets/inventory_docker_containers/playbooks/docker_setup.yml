@@ -10,15 +10,15 @@
 
   tasks:
     - name: Setup docker
-      ansible.builtin.import_role:
-        name: setup_docker  # noqa: syntax-check[specific]
+      import_role:
+        name: setup_docker
 
     - name: Setup Docker Python deps
-      ansible.builtin.import_role:
-        name: setup_docker_python_deps  # noqa: syntax-check[specific]
+      import_role:
+        name: setup_docker_python_deps
 
     - name: Start containers
-      community.docker.docker_container:
+      docker_container:
         name: "{{ item.name }}"
         image: "{{ docker_test_image_alpine }}"
         state: started

@@ -7,10 +7,12 @@ The services run as rootless containers, and systemd starts them at boot.
 
 ## :clipboard: Prerequisites
 
-- A Linux machine (x86_64) with systemd. Tested on AlmaLinux 10.3 and Red Hat Enterprise Linux 10.3, with podman 6.1.
-- Podman, which the playbook installs, or [Docker](#docker), which has to be installed already.
+- A Linux machine (x86_64) with systemd. Tested on AlmaLinux 10.3 and Red Hat Enterprise Linux 10.3 with podman 6.1,
+  Debian 13 with podman 5.4 and Ubuntu 26.04 LTS with podman 5.7.
+- Podman, which the playbook installs, or [Docker](#docker), which the playbook installs on Debian and Ubuntu and which
+  has to be installed already elsewhere.
 - At least 3 GB of memory and 20 GB of free disk space, plus room for the Library's collections (volume `glodrik-library`).
-- A machine to run the installer from, which can be the same one, with `ansible-core` 2.17 or newer. It signs in to the
+- A machine to run the installer from, which can be the same one, with `ansible-core` 2.16 or newer. It signs in to the
   Glodrik machine over SSH as a user who can use `sudo`, or as root.
 
 ## :wrench: Install
@@ -41,7 +43,7 @@ ansible-playbook playbook.yml
 Then open Glodrik by that name on port 8443, such as `https://glodrik.example.com:8443`.
 
 The playbook installs podman, creates the user `glodrik` with its services running at boot, opens port 8443 if
-firewalld runs, and starts Glodrik as that user. Use the user for nothing else. Settings, keys and the certificate are
+firewalld or ufw is active, and starts Glodrik as that user. Use the user for nothing else. Settings, keys and the certificate are
 in its `~/.config/glodrik`.
 
 | Variable | Default | Meaning |
@@ -59,10 +61,11 @@ The playbook gives this login to the worker too, which pulls the images it runs 
 
 ## Docker
 
-Glodrik runs with rootless Podman unless you choose Docker. The playbook doesn't install Docker: install Docker Engine
-with the Compose plugin and the rootless extras (`docker-ce`, `docker-compose-plugin` and `docker-ce-rootless-extras`)
-from [Docker's repository](https://docs.docker.com/engine/install/) or your own mirror of it first. Without them, the
-playbook stops before it changes anything. Then set the engine in `inventory.yml`:
+Glodrik runs with rootless Podman unless you choose Docker. On Debian and Ubuntu, the playbook installs Docker from
+their own repositories (`docker.io`, their Compose plugin and `rootlesskit`). Elsewhere it doesn't install Docker:
+install Docker Engine with the Compose plugin and the rootless extras (`docker-ce`, `docker-compose-plugin` and
+`docker-ce-rootless-extras`) from [Docker's repository](https://docs.docker.com/engine/install/) or your own mirror of
+it first. Without them, the playbook stops before it changes anything. Then set the engine in `inventory.yml`:
 
 ```yaml
 glodrik_container_engine: docker
@@ -70,12 +73,15 @@ glodrik_gateway_container_engine: docker   # for gateways, independent of Glodri
 ```
 
 Glodrik runs with rootless Docker too: the user `glodrik` gets its own Docker daemon, so the system-wide one can stay
-off. The containers are the Compose project `~/.config/glodrik/compose.yml`. Tested on AlmaLinux 10.3 with Docker 29.10
-and Compose 5.8.
+off (`sudo systemctl disable --now docker.service docker.socket`; Debian's and Ubuntu's packages start it). The
+containers are the Compose project `~/.config/glodrik/compose.yml`. Tested on AlmaLinux 10.3 with Docker 29.10 and
+Compose 5.8, Debian 13 with Docker 26.1 and Compose 2.26, and Ubuntu 26.04 LTS with Docker 29.1 and Compose 2.40.
 
 - The secrets are files in `~/.config/glodrik/secrets`, which only the containers' users and root can read.
 - SELinux doesn't separate the containers from each other, as it does with Podman.
 - The playbook loads the kernel modules `nf_tables` and `br_netfilter` at boot, which rootless Docker needs.
+- Before Docker 29 (Debian 13), rootless Docker publishes ports only through its userland proxy, so the audit log shows
+  the container network's address instead of the users'.
 - If GHCR requires authentication, use `docker login ghcr.io` instead of `podman login`.
 
 To switch an existing installation to the other engine, [make a backup, remove it](#floppy_disk-backup-and-restore) and
@@ -88,6 +94,45 @@ chain) and `tls.key` in `~/.config/glodrik/tls`, run `chmod 644` on both, then `
 (Docker: `docker restart glodrik-proxy`).
 Run the playbook again afterwards: the worker gets a copy of the certificate, which jobs trust when they install
 collections and roles from the Library.
+
+## Behind a load balancer
+
+A load balancer in front of Glodrik (nginx, HAProxy, Traefik, NetScaler, …) holds Glodrik's address and forwards to
+`glodrik_port` over HTTPS. Set `glodrik_url` to the address users open. So that the audit log shows the users'
+addresses instead of the load balancer's, list the load balancers' addresses or networks in `glodrik_proxy_trusted`:
+the proxy then takes the client's address from their `X-Forwarded-For` header, and from nobody else. If they pass the
+connection on as TCP with the PROXY protocol instead, also set `glodrik_proxy_protocol: true`; Glodrik's port then
+accepts only connections that start with it.
+
+```yaml
+glodrik_url: https://glodrik.example.com
+glodrik_proxy_trusted: [192.0.2.10, 192.0.2.11]
+```
+
+## The Library in an S3 bucket
+
+The Library keeps its collections in the volume `glodrik-library`. To keep them in an S3-compatible bucket instead
+(AWS S3, Ceph, Garage, SeaweedFS, …), name the bucket:
+
+```yaml
+glodrik_library_s3_bucket: glodrik-library
+glodrik_library_s3_endpoint: https://s3.example.com
+glodrik_library_s3_region: eu-central-1
+glodrik_library_s3_access_key: glodrik
+glodrik_library_s3_secret_key: "{{ vault_glodrik_library_s3_secret_key }}"
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `glodrik_library_s3_bucket` | empty | The bucket; empty for the volume |
+| `glodrik_library_s3_endpoint`, `glodrik_library_s3_region` | empty | The S3 server's address (empty for AWS S3) and the bucket's region |
+| `glodrik_library_s3_prefix` | empty | A prefix for the Library's files in the bucket |
+| `glodrik_library_s3_access_key`, `glodrik_library_s3_secret_key` | empty | The bucket's keys, kept as the secret `glodrik-library-s3-credentials`; empty for the machine's own, such as an AWS instance role |
+| `glodrik_library_s3_ca` | empty | A PEM file on the machine with the CA of the S3 server, if it's not publicly trusted |
+
+The bucket must exist. Files already in the volume move with any S3 client before the playbook runs, such as
+`podman volume mount glodrik-library` (in `podman unshare`) and `aws s3 sync <that directory> s3://<bucket>/<prefix>`,
+leaving out the directory `.incoming`.
 
 ## The first job
 
@@ -188,8 +233,8 @@ Uncomment `glodrik_gateways` in `inventory.yml`, replace `gateway.example.com` w
 playbook again.
 
 The playbook creates the user `glodrik` there too, copies the public key of Glodrik's user CA to it (never the private
-key), and starts the gateway on port 2222. If firewalld runs, only Glodrik's machine may reach that port. Then it
-registers the gateway in Glodrik, owned by the organization `Default`, so the inventories can use it right away.
+key), and starts the gateway on port 2222. If firewalld or ufw is active, only Glodrik's machine may reach that port.
+Then it registers the gateway in Glodrik, owned by the organization `Default`, so the inventories can use it right away.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -209,26 +254,26 @@ registers the gateway in Glodrik, owned by the organization `Default`, so the in
 user `glodrik`:
 
 ```sh
-sudo glodrikctl status
-sudo glodrikctl stop
-sudo glodrikctl start
-sudo glodrikctl restart
-sudo glodrikctl stop --all
+glodrikctl status
+glodrikctl stop
+glodrikctl start
+glodrikctl restart
+glodrikctl stop --all
 ```
 
-`status` shows one line per container, network, volume and socket, and whether the maintenance page is shown. Its exit
-status is 3 if one of them isn't running or is missing, or while the maintenance page is shown. Stopping lets a
-running job finish, for at most 5 minutes. `stop` leaves the proxy running: it shows a maintenance page in browsers
-(and answers 503 to the API's clients) until `start`. `stop --all` stops the proxy too. A stopped Glodrik starts
-again when the machine boots. On a gateway's machine, `glodrikctl` does the same for the gateway.
+`status` shows one line per container, network, volume and socket, and `maintenance-mode`, which is `on` while the proxy
+shows the maintenance page. Its exit status is 3 if one of them isn't running or is missing, or while `maintenance-mode`
+is `on`. Stopping lets a running job finish, for at most 5 minutes. `stop` leaves the proxy running: it shows a
+maintenance page in browsers (and answers 503 to the API's clients) until `start`. `stop --all` stops the proxy too. A
+stopped Glodrik starts again when the machine boots. On a gateway's machine, `glodrikctl` does the same for the gateway.
 
 Glodrik's images have no shell or tools. To look into a running container, start a
 [troubleshooting container](../../debug/README.md) beside it, with `ps`, `ss`, `curl`, `psql`, `strace`, `tcpdump` and
 more. The shell starts in the container's files (`/proc/1/root`); `exit` removes it again:
 
 ```sh
-sudo glodrikctl debug glodrik-api
-sudo glodrikctl debug glodrik-worker ps -ef
+glodrikctl debug glodrik-api
+glodrikctl debug glodrik-worker ps -ef
 ```
 
 The logs, as `glodrik`, after `sudo -iu glodrik` and `export XDG_RUNTIME_DIR=/run/user/$(id -u)`:
@@ -298,7 +343,8 @@ the new one: take the database out with the old version, start with an empty one
 
 ## :floppy_disk: Backup and restore
 
-A backup is the database, the Library's volume `glodrik-library` (its collection tarballs), the directory
+A backup is the database, the Library's volume `glodrik-library` (its collection tarballs; with a bucket, the
+bucket instead), the directory
 `~/.config/glodrik` and the installation's secrets. **Without the key in the secret `glodrik-secret-key`, the
 credentials stored in the database can't be read.** Keep them together somewhere safe.
 

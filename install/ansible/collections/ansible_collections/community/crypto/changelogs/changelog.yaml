@@ -1643,205 +1643,43 @@ releases:
       - 867-passphrase-encoding-nolog.yml
       - 868-luks-remove-keyslot.yml
     release_date: '2025-04-28'
-  3.0.0-a1:
+  2.26.2:
     changes:
-      breaking_changes:
-        - All doc_fragments are now private to the collection and must not be used
-          from other collections or unrelated plugins/modules. Breaking changes in
-          these can happen at any time, even in bugfix releases (https://github.com/ansible-collections/community.crypto/pull/898).
-        - All module_utils and plugin_utils are now private to the collection and
-          must not be used from other collections or unrelated plugins/modules. Breaking
-          changes in these can happen at any time, even in bugfix releases (https://github.com/ansible-collections/community.crypto/pull/887).
-        - Ignore value of ``select_crypto_backend`` for all modules except acme_*
-          and ..., and always assume the value ``auto``. This ensures that the ``cryptography``
-          version is always checked (https://github.com/ansible-collections/community.crypto/pull/883).
-        - The validation for relative timestamps is now more strict. A string starting
-          with ``+`` or ``-`` must be valid, otherwise validation will fail. In the
-          past such strings were often silently ignored, and in many cases the code
-          which triggered the validation was not able to handle no result (https://github.com/ansible-collections/community.crypto/pull/885).
-        - acme.certificates module utils - the ``retrieve_acme_v1_certificate()``
-          helper function has been removed (https://github.com/ansible-collections/community.crypto/pull/873).
-        - get_certificate - the default for ``asn1_base64`` changed from ``false``
-          to ``true`` (https://github.com/ansible-collections/community.crypto/pull/873).
-        - x509_crl - the ``mode`` parameter no longer denotes the update mode, but
-          the CRL file mode. Use ``crl_mode`` instead for the update mode (https://github.com/ansible-collections/community.crypto/pull/873).
       deprecated_features:
-        - acme_certificate - deprecate the ``agreement`` option which has no more
-          effect. It will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/891).
-        - openssl_pkcs12 - deprecate the ``maciter_size`` option which has no more
-          effect. It will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/891).
-      minor_changes:
-        - No longer provide cryptography's ``backend`` parameter. This will break
-          with cryptography < 3.1 (https://github.com/ansible-collections/community.crypto/pull/878).
-        - On cryptography 36.0.0+, always use ``public_bytes()`` for X.509 extension
-          objects instead of using cryptography internals to obtain DER value of extension
-          (https://github.com/ansible-collections/community.crypto/pull/878).
-        - 'Python code modernization: add type hints and type checking (https://github.com/ansible-collections/community.crypto/pull/885).'
-        - 'Python code modernization: avoid unnecessary string conversion (https://github.com/ansible-collections/community.crypto/pull/880).'
-        - 'Python code modernization: avoid using ``six`` (https://github.com/ansible-collections/community.crypto/pull/884).'
-        - 'Python code modernization: remove Python 3 specific code (https://github.com/ansible-collections/community.crypto/pull/877).'
-        - 'Python code modernization: update ``__future__`` imports, remove Python
-          2 specific boilerplates (https://github.com/ansible-collections/community.crypto/pull/876).'
-        - 'Python code modernization: use ``unittest.mock`` instead of ``ansible_collections.community.internal_test_tools.tests.unit.compat.mock``
-          (https://github.com/ansible-collections/community.crypto/pull/881).'
-        - 'Python code modernization: use f-strings instead of ``%`` and ``str.format()``
-          (https://github.com/ansible-collections/community.crypto/pull/875).'
-        - Remove ``backend`` parameter from internal code whenever possible (https://github.com/ansible-collections/community.crypto/pull/883).
-        - Remove various compatibility code for cryptography < 3.3 (https://github.com/ansible-collections/community.crypto/pull/878).
-        - Remove vendored copy of ``distutils.version`` in favor of vendored copy
-          included with ansible-core 2.12+ (https://github.com/ansible-collections/community.crypto/pull/371).
-        - acme_* modules - improve parsing of ``Retry-After`` reply headers in regular
-          ACME requests (https://github.com/ansible-collections/community.crypto/pull/890).
-        - action_module plugin utils - remove compatibility with older ansible-core/ansible-base/Ansible
-          versions (https://github.com/ansible-collections/community.crypto/pull/872).
-        - x509_certificate, x509_certificate_pipe - the ``ownca_version`` and ``selfsigned_version``
-          parameters explicitly only allow the value ``3``. The module already failed
-          for other values in the past, now this is validated as part of the module
-          argument spec (https://github.com/ansible-collections/community.crypto/pull/890).
-      release_summary: 'First pre-release for community.crypto 3.0.0.
-
-        This release drops compatibility for ansible-core before 2.17, for Python
-        before 3.7, and for cryptography before 3.3.
-
-        '
-      removed_features:
-        - The collection no longer supports cryptography < 3.3 (https://github.com/ansible-collections/community.crypto/pull/878,
-          https://github.com/ansible-collections/community.crypto/pull/882).
-        - acme.acme module utils - the ``get_default_argspec()`` function has been
-          removed. Use ``create_default_argspec()`` instead (https://github.com/ansible-collections/community.crypto/pull/873).
-        - acme.backends module utils - the methods ``get_ordered_csr_identifiers()``
-          and ``get_cert_information()`` of ``CryptoBackend`` now must be implemented
-          (https://github.com/ansible-collections/community.crypto/pull/873).
-        - acme.documentation docs fragment - the ``documentation`` docs fragment has
-          been removed. Use both the ``basic`` and ``account`` docs fragments in ``acme``
-          instead (https://github.com/ansible-collections/community.crypto/pull/873).
-        - acme_* modules - support for ACME v1 has been removed (https://github.com/ansible-collections/community.crypto/pull/873).
-        - community.crypto no longer supports Ansible 2.9, ansible-base 2.10, and
-          ansible-core versions 2.11, 2.12, 2.13, 2.14, 2.15, and 2.16. While content
-          from this collection might still work with some older versions of ansible-core,
-          it will not work with any Python version before 3.7 (https://github.com/ansible-collections/community.crypto/pull/870).
-        - crypto.basic module utils - remove ``CRYPTOGRAPHY_HAS_*`` flags. All tested
-          features are supported since cryptography 3.0 (https://github.com/ansible-collections/community.crypto/pull/878).
-        - crypto.cryptography_support module utils - remove ``cryptography_serial_number_of_cert()``
-          helper function (https://github.com/ansible-collections/community.crypto/pull/878).
-        - crypto.module_backends.common module utils - this module utils has been
-          removed. Use the ``argspec`` module utils instead (https://github.com/ansible-collections/community.crypto/pull/873).
-        - crypto.support module utils - remove ``pyopenssl`` backend (https://github.com/ansible-collections/community.crypto/pull/874).
-        - execution environment dependencies - remove PyOpenSSL dependency (https://github.com/ansible-collections/community.crypto/pull/874).
-        - openssl_csr_pipe - the module now ignores check mode and will always behave
-          as if check mode is not active (https://github.com/ansible-collections/community.crypto/pull/873).
-        - openssl_pkcs12 - support for the ``pyopenssl`` backend has been removed
-          (https://github.com/ansible-collections/community.crypto/pull/873).
-        - openssl_privatekey_pipe - the module now ignores check mode and will always
-          behave as if check mode is not active (https://github.com/ansible-collections/community.crypto/pull/873).
-        - time module utils - remove ``pyopenssl`` backend (https://github.com/ansible-collections/community.crypto/pull/874).
-        - x509_certificate_pipe - the module now ignores check mode and will always
-          behave as if check mode is not active (https://github.com/ansible-collections/community.crypto/pull/873).
-    fragments:
-      - 3.0.0-a1.yml
-      - 371-distutils-vendor-removed.yml
-      - 870-ansible-core.yml
-      - 872-action-module.yml
-      - 873-deprecation-removals.yml
-      - 874-pyopenssl.yml
-      - 878-backend.yml
-      - 883-backend.yml
-      - 887-module_utils-plugin_utils.yml
-      - 890-refactoring.yml
-      - 891-deprecation.yml
-      - 898-doc_fragments.yml
-      - refactoring.yml
-      - relative-timestamps.yml
-    release_date: '2025-05-18'
-  3.0.0-a2:
-    changes:
-      release_summary: 'Second pre-release for community.crypto 3.0.0.
-
-
-        This release removes all Entrust content.
-
-        '
-      removed_features:
-        - All Entrust content is being removed since the Entrust service in currently
-          being sunsetted after the sale of Entrust's Public Certificates Business
-          to Sectigo; see `the announcement with key dates <https://www.entrust.com/tls-certificate-information-center>`__
-          and `the migration brief for customers <https://www.sectigo.com/uploads/resources/EOL_Migration-Brief-End-Customer.pdf>`__
-          for details. Since this process will be completed in 2025, we decided to
-          remove all Entrust content from community.general 3.0.0 (https://github.com/ansible-collections/community.crypto/issues/895,
+        - The Entrust service in currently being sunsetted after the sale of Entrust's
+          Public Certificates Business to Sectigo; see `the announcement with key
+          dates <https://www.entrust.com/tls-certificate-information-center>`__ and
+          `the migration brief for customers <https://www.sectigo.com/uploads/resources/EOL_Migration-Brief-End-Customer.pdf>`__
+          for details (https://github.com/ansible-collections/community.crypto/issues/895,
           https://github.com/ansible-collections/community.crypto/pull/901).
-        - ecs_certificate - the module has been removed. Please use community.crypto
-          2.x.y if you need this module (https://github.com/ansible-collections/community.crypto/pull/900).
-        - ecs_domain - the module has been removed. Please use community.crypto 2.x.y
-          if you need this module (https://github.com/ansible-collections/community.crypto/pull/900).
-        - x509_certificate - the ``entrust`` provider has been removed. Please use
-          community.crypto 2.x.y if you need this provider (https://github.com/ansible-collections/community.crypto/pull/900).
-        - x509_certificate_pipe - the ``entrust`` provider has been removed. Please
-          use community.crypto 2.x.y if you need this provider (https://github.com/ansible-collections/community.crypto/pull/900).
+        - ecs_certificate - the module will be removed from community.crypto 3.0.0
+          (https://github.com/ansible-collections/community.crypto/issues/895, https://github.com/ansible-collections/community.crypto/pull/901).
+        - ecs_domain - the module will be removed from community.crypto 3.0.0 (https://github.com/ansible-collections/community.crypto/issues/895,
+          https://github.com/ansible-collections/community.crypto/pull/901).
+        - x509_certificate - the ``entrust`` provider will be removed from community.crypto
+          3.0.0 (https://github.com/ansible-collections/community.crypto/issues/895,
+          https://github.com/ansible-collections/community.crypto/pull/901).
+        - x509_certificate_pipe - the ``entrust`` provider will be removed from community.crypto
+          3.0.0 (https://github.com/ansible-collections/community.crypto/issues/895,
+          https://github.com/ansible-collections/community.crypto/pull/901).
+      release_summary: Maintenance release announcing removal of the Entrust content
+        from community.crypto 3.0.0.
     fragments:
-      - 3.0.0-a2.yml
-      - 900-remove-entrust.yml
+      - 2.26.2.yml
+      - 901-remove-entrust.yml
     release_date: '2025-05-22'
-  3.0.0-rc1:
+  2.26.3:
     changes:
       bugfixes:
         - acme_account - make work with CAs that do not accept any account request
           without External Account Binding data (https://github.com/ansible-collections/community.crypto/issues/918,
           https://github.com/ansible-collections/community.crypto/pull/919).
-        - openssl_csr, openssl_csr_pipe - avoid accessing internal members of cryptography's
-          ``KeyUsage`` extension object (https://github.com/ansible-collections/community.crypto/pull/910).
-      minor_changes:
-        - Remove various no longer needed abstraction layers for multiple backends
-          (https://github.com/ansible-collections/community.crypto/pull/912).
-        - Various code refactorings (https://github.com/ansible-collections/community.crypto/pull/905,
-          https://github.com/ansible-collections/community.crypto/pull/909, https://github.com/ansible-collections/community.crypto/pull/911,
-          https://github.com/ansible-collections/community.crypto/pull/913, https://github.com/ansible-collections/community.crypto/pull/914,
-          https://github.com/ansible-collections/community.crypto/pull/917).
-      release_summary: First release candidate for new major 3.0.0 release. Contains
-        two bugfixes and some refactorings.
-    fragments:
-      - 3.0.0-rc1.yml
-      - 910-csr.yml
-      - 919-acme_account-ear.yml
-      - refactoring.yml
-    release_date: '2025-06-14'
-  3.0.0:
-    changes:
-      deprecated_features:
-        - acme_certificate - the option ``modify_account``'s default value ``true``
-          has been deprecated. It will change to ``false`` in community.crypto 4.0.0.
-          We recommend to set the option to an explicit value to avoid deprecation
-          warnings, and to prefer setting it to ``false`` already now. Better use
-          the ``community.crypto.acme_account`` module instead (https://github.com/ansible-collections/community.crypto/issues/924).
-      release_summary: 'New major release of community.crypto with a lot of code modernization.
-
-        This release drops compatibility for ansible-core before 2.17, for Python
-
-        before 3.7, and for cryptography before 3.3.
-
-        It also removes all Entrust modules, and the Entrust provider for the
-
-        ``community.crypto.x509_certificate*`` modules.
-
-
-        See below for a more detailled list of changes.
-
-        '
-    fragments:
-      - 3.0.0.yml
-      - 924-acme_certificate-modify_account.yml
-    release_date: '2025-07-02'
-  3.0.1:
-    changes:
-      bugfixes:
-        - openssl_csr and openssl_csr_pipe - the idempotency check for ``key_usage``
-          resulted in a crash if ``Key Agreement``/``keyAgreement`` was not set (https://github.com/ansible-collections/community.crypto/issues/934,
-          https://github.com/ansible-collections/community.crypto/pull/935).
       release_summary: Bugfix release.
     fragments:
-      - 3.0.1.yml
-      - 395-csr-key_usage.yml
-    release_date: '2025-07-17'
-  3.0.2:
+      - 2.26.3.yml
+      - 919-acme_account-ear.yml
+    release_date: '2025-06-14'
+  2.26.4:
     changes:
       bugfixes:
         - Improve error message when loading a private key fails due to correct private
@@ -1850,10 +1688,10 @@ releases:
           https://github.com/ansible-collections/community.crypto/pull/939).
       release_summary: Bugfix release.
     fragments:
-      - 3.0.2.yml
+      - 2.26.4.yml
       - 939-private-key-errors.yml
     release_date: '2025-07-26'
-  3.0.3:
+  2.26.5:
     changes:
       bugfixes:
         - acme_* modules - also retry on HTTP responses 502 Bad Gateway and 504 Gateway
@@ -1864,215 +1702,44 @@ releases:
           accomodate ZeroSSL's buggy implementation (https://github.com/ansible-collections/community.crypto/pull/949).
       release_summary: Bugfix release.
     fragments:
-      - 3.0.3.yml
+      - 2.26.5.yml
       - 947-acme-retry.yml
       - 949-acme-retry.yml
     release_date: '2025-08-04'
-  3.0.4:
+  2.26.6:
     changes:
-      bugfixes:
-        - Avoid deprecated functionality in ansible-core 2.20 (https://github.com/ansible-collections/community.crypto/pull/953).
       release_summary: Maintenance release.
     fragments:
-      - 3.0.4.yml
-      - 953-deprecations.yml
-    release_date: '2025-10-01'
-  3.0.5:
-    changes:
-      bugfixes:
-        - Smaller code cleanup (https://github.com/ansible-collections/community.crypto/pull/963).
-      release_summary: Maintenance release.
-    fragments:
-      - 3.0.5.yml
-      - 963-ruff.yml
+      - 2.26.6.yml
     release_date: '2025-10-29'
-  3.1.0:
-    changes:
-      minor_changes:
-        - luks_device - add support for TPM2 enrollment using ``systemd-cryptsetup``
-          (https://github.com/ansible-collections/community.crypto/issues/850, https://github.com/ansible-collections/community.crypto/pull/972).
-        - luks_device - add support for keyslot priority (https://github.com/ansible-collections/community.crypto/issues/850,
-          https://github.com/ansible-collections/community.crypto/pull/972).
-      release_summary: Feature release.
-    fragments:
-      - 3.1.0.yml
-      - 964-luks-device-tpm2-priority.yml
-    release_date: '2025-12-29'
-  3.1.1:
+  2.26.7:
     changes:
       bugfixes:
         - crypto_info, openssl_privatekey, openssl_privatekey_pipe - fix detection
           of EC support for cryptography 46.0.5+ (https://github.com/ansible-collections/community.crypto/pull/981).
       release_summary: Bugfix release.
     fragments:
-      - 3.1.1.yml
+      - 2.26.7.yml
       - 981-ec.yml
     release_date: '2026-02-12'
-  3.2.0:
-    changes:
-      bugfixes:
-        - acme_* modules - improve handling of authz deactivation, and improve error
-          message in case of bad authz states (https://github.com/ansible-collections/community.crypto/pull/998).
-      minor_changes:
-        - acme_* modules - experimentally support ``dns-account-01`` challenge type
-          according to `acme-dns-account-label draft 02 <https://datatracker.ietf.org/doc/html/draft-ietf-acme-dns-account-label-02>`__.
-          Note that breaking changes to this challenge type can also happen in minor
-          releases until the acme-dns-account-label draft has been finalized as an
-          RFC (https://github.com/ansible-collections/community.crypto/pull/996).
-        - acme_* modules - experimentally support ``dns-persist-01`` challenge type
-          according to `acme-dns-persist draft 01 <https://www.ietf.org/archive/id/draft-ietf-acme-dns-persist-01.html>`__.
-          Note that breaking changes to this challenge type can also happen in minor
-          releases until the acme-dns-persist draft has been finalized as an RFC (https://github.com/ansible-collections/community.crypto/pull/997).
-      release_summary: 'Bugfix and feature release.
-
-
-        This release is dedicated to the memory of `Michael O. Rabin <https://en.wikipedia.org/wiki/Michael_O._Rabin>`__,
-        who passed away a few days before this release.'
-    fragments:
-      - 3.2.0.yml
-      - 996-acme-dns-account-01.yml
-      - 997-acme-dns-persist-01.yml
-      - 998-acme.yml
-    plugins:
-      filter:
-        - description: Craft a DNS record for ACME :literal:`dns\-persist\-01` challenges.
-          name: acme_dns_persist_record
-          namespace: null
-        - description: Parse a DNS record for ACME :literal:`dns\-persist\-01` challenges.
-          name: acme_dns_persist_record_parse
-          namespace: null
-    release_date: '2026-04-19'
-  3.2.1:
+  2.26.8:
     changes:
       bugfixes:
         - acme_* modules - adjust OpenSSL RSA private key output parsing to OpenSSL
           4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1005).
-        - acme_challenge_cert_helper - adjust private key check for new private key
-          types in cryptography 47.0.0 (https://github.com/ansible-collections/community.crypto/pull/1007).
       release_summary: Bugfix release.
     fragments:
       - 1005-openssl-4.yml
-      - 1007-cryptography-47.yml
-      - 3.2.1.yml
+      - 2.26.8.yml
     release_date: '2026-05-14'
-  3.2.2:
+  2.26.9:
     changes:
       bugfixes:
         - gpg_fingerprint lookup plugin, gpg_fingerprint filter plugin - prevent GnuPG
           from unnecessarily starting gpg-agent (https://github.com/ansible-collections/community.crypto/issues/1026,
           https://github.com/ansible-collections/community.crypto/pull/1029).
-        - openssh_* modules - prevent use of currently unsupported MLDSA private keys
-          in the cryptography backend (https://github.com/ansible-collections/community.crypto/pull/1044).
-        - openssl_pkcs12 - prevent use of MLDSA private keys, which are not supported
-          by PKCS#12, or at least cryptography's implementation (https://github.com/ansible-collections/community.crypto/pull/1044).
       release_summary: Bugfix release.
     fragments:
       - 1029-gnupg.yml
-      - 1044-pqc.yml
-      - 3.2.2.yml
+      - 2.26.9.yml
     release_date: '2026-06-14'
-  3.3.0:
-    changes:
-      minor_changes:
-        - Update vendored list of OID names from OpenSSL (https://github.com/ansible-collections/community.crypto/pull/1057).
-        - openssl_privatekey\*, openssl_publickey\*, openssl_csr\*, x509_certificate\*
-          - support ML-DSA-{44,65,87} private keys (https://github.com/ansible-collections/community.crypto/issues/1056,
-          https://github.com/ansible-collections/community.crypto/pull/1058).
-      release_summary: Feature release.
-    fragments:
-      - 1057-openssl-names.yml
-      - 1058-privatekey-ml-dsa.yml
-      - 3.3.0.yml
-    release_date: '2026-07-13'
-  3.4.0:
-    changes:
-      deprecated_features:
-        - get_certificate - the ``select_crypto_backend`` option is deprecated and
-          will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_csr - the ``select_crypto_backend`` option is deprecated and will
-          be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_csr_info - the ``select_crypto_backend`` option is deprecated and
-          will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_csr_pipe - the ``select_crypto_backend`` option is deprecated and
-          will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_pkcs12 - the ``select_crypto_backend`` option is deprecated and
-          will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_privatekey - the ``select_crypto_backend`` option is deprecated
-          and will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_privatekey_info - the ``select_crypto_backend`` option is deprecated
-          and will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_privatekey_pipe - the ``select_crypto_backend`` option is deprecated
-          and will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_publickey - the ``select_crypto_backend`` option is deprecated and
-          will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_publickey_info - the ``select_crypto_backend`` option is deprecated
-          and will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_signature - the ``select_crypto_backend`` option is deprecated and
-          will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - openssl_signature_info - the ``select_crypto_backend`` option is deprecated
-          and will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - x509_certificate - the ``select_crypto_backend`` option is deprecated and
-          will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - x509_certificate_info - the ``select_crypto_backend`` option is deprecated
-          and will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-        - x509_certificate_pipe - the ``select_crypto_backend`` option is deprecated
-          and will be removed from community.crypto 4.0.0 (https://github.com/ansible-collections/community.crypto/pull/1072).
-      release_summary: Feature release with new PKCS#12 modules and some deprecations.
-    fragments:
-      - 3.4.0.yml
-      - backend-depr.yml
-    modules:
-      - description: Extract certificate and private key from PKCS#12 archive.
-        name: openssl_pkcs12_extract
-        namespace: ''
-      - description: Return certificates and (optionally) private key of a PKCS#12
-          file.
-        name: openssl_pkcs12_info
-        namespace: ''
-    release_date: '2026-09-06'
-  3.5.0:
-    changes:
-      bugfixes:
-        - openssl_privatekey_pipe - on ansible-core 2.22+, avoid deprecated function
-          (https://github.com/ansible-collections/community.crypto/pull/1082).
-      minor_changes:
-        - openssh_keypair - add support for the ``mldsa44`` key type using ``ssh-keygen``.
-          This is only supported for ``backend=opensshbin`` or ``backend=auto`` with
-          ``ssh-keygen`` installed (https://github.com/ansible-collections/community.crypto/pull/1081).
-        - openssl_pkcs12_info - if ``return_private_key=true``, the private key's
-          content returned is marked as sensitive on ansible-core 2.22+ (https://github.com/ansible-collections/community.crypto/pull/1076).
-        - openssl_privatekey - if ``return_content=true``, the private key's content
-          returned is marked as sensitive on ansible-core 2.22+ (https://github.com/ansible-collections/community.crypto/pull/1076).
-        - openssl_privatekey_info - if ``return_private_key_data=true``, the private
-          data returned is marked as sensitive on ansible-core 2.22+ (https://github.com/ansible-collections/community.crypto/pull/1076).
-        - openssl_privatekey_info filter plugin - if ``return_private_key_data=true``,
-          the private data returned is marked as sensitive on ansible-core 2.22+ (https://github.com/ansible-collections/community.crypto/pull/1076).
-        - openssl_privatekey_pipe - if ``return_content=true``, the private key's
-          content returned is marked as sensitive on ansible-core 2.22+ (https://github.com/ansible-collections/community.crypto/pull/1076).
-      release_summary: Feature release.
-    fragments:
-      - 1076-secrets.yml
-      - 1081-add-mldsa44-support-to-openssh-keypair.yml
-      - 1082-depr.yml
-      - 3.5.0.yml
-    release_date: '2026-10-04'
-  3.5.1:
-    changes:
-      bugfixes:
-        - openssh_keypair - change the value ``mldsa44`` for ``type`` to ``mldsa44-ed25519``
-          for OpenSSH ML-DSA-44 keys, since ``mldsa44`` is not a valid ``ssh-keygen``
-          key type (https://github.com/ansible-collections/community.crypto/pull/1083).
-      release_summary: Bugfix release.
-    fragments:
-      - 1083-openssh-keypair-mldsa44-ed25519.yml
-      - 3.5.1.yml
-    release_date: '2026-10-19'
-  3.6.0:
-    changes:
-      minor_changes:
-        - acme_* modules - add ``ca_path`` option (https://github.com/ansible-collections/community.crypto/pull/1092).
-      release_summary: Feature release.
-    fragments:
-      - 1092-acme-ca_path.yml
-      - 3.6.0.yml
-    release_date: '2026-11-22'

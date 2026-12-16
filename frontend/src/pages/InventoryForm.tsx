@@ -13,13 +13,14 @@ import {
 } from "@patternfly/react-core";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { api, type Inventory } from "../api";
+import { api, type Gateway, type Inventory } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
-import { FieldHelp, Section } from "../components/FormCard";
+import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
-import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
+import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
 import { useLoad } from "../components/useLoad";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
+import { choosableGateways, gatewayOption } from "../gateways";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 import { ErrorPage } from "../components/ErrorPage";
@@ -59,6 +60,20 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
   const vars = parseVars(varsInput, "inventory");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [gatewayId, setGatewayId] = useState(inventory?.gateway_id ?? "");
+  const organizationId = owner
+    ? owner.startsWith("org:")
+      ? owner.slice(4)
+      : owners.team(owner.slice(5))?.organization_id
+    : inventory?.organization_id;
+  const gateways = useLoad(
+    (s) =>
+      organizationId
+        ? api.get<Gateway[]>(`/gateways?organization=${organizationId}`, s)
+        : Promise.resolve([]),
+    [organizationId],
+  );
+  const gws = choosableGateways(gateways.data ?? [], ownerTeam(owner), inventory?.gateway_id);
   const valid = !!name.trim() && !!owner && vars !== null;
   const back = inventory ? `/inventories/${inventory.id}` : "/inventories";
   useBreadcrumb(
@@ -74,6 +89,7 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
       name: name.trim(),
       description: description.trim(),
       vars,
+      gateway_id: gatewayId || null,
       ...ownerFields(owner),
     };
     setBusy(true);
@@ -105,7 +121,9 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
         <Form id="inventory-form" onSubmit={save} className="glodrik-form-main glodrik-form-narrow">
-          {error && <Alert variant="danger" isInline title={error} />}
+          {(error || gateways.error) && (
+            <Alert variant="danger" isInline title={error ?? gateways.error} />
+          )}
           <Section title="General">
             <div className="glodrik-form-grid">
               <FormGroup label="Name" isRequired fieldId="i-name">
@@ -128,7 +146,15 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
                   </FieldHelp>
                 }
               >
-                <OwnerSelect id="i-owner" owners={owners} value={owner} onChange={setOwner} />
+                <OwnerSelect
+                  id="i-owner"
+                  owners={owners}
+                  value={owner}
+                  onChange={(v) => {
+                    setOwner(v);
+                    setGatewayId("");
+                  }}
+                />
               </FormGroup>
               <FormGroup label="Description" fieldId="i-description" className="glodrik-form-wide">
                 <TextArea
@@ -138,6 +164,32 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
                   maxLength={500}
                   resizeOrientation="vertical"
                   rows={2}
+                />
+              </FormGroup>
+            </div>
+          </Section>
+          <Section title="Connection">
+            <div className="glodrik-form-grid">
+              <FormGroup
+                label="Gateway"
+                fieldId="i-gateway"
+                labelHelp={
+                  <FieldHelp label="Gateway">
+                    For hosts that get none from themselves or their groups. A gateway group gives
+                    each job one of its reachable members.
+                  </FieldHelp>
+                }
+              >
+                <MenuSelect
+                  id="i-gateway"
+                  value={gatewayId}
+                  onChange={setGatewayId}
+                  isDisabled={!organizationId}
+                  filter={gws.length > 10}
+                  options={[
+                    { value: "", label: "None" },
+                    ...gws.map((g) => gatewayOption(g, owners.ownerLabel)),
+                  ]}
                 />
               </FormGroup>
             </div>

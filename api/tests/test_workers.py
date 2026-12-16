@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, select
 
-from conftest import sign_in
+from conftest import VERSION, sign_in
 from test_projects import C1, C2
 from test_resources import api, setup, uid  # noqa: F401 - fixtures
 
@@ -30,7 +30,9 @@ def _only_w_afterwards(api):  # noqa: F811
 
 
 def beat(client, worker, name, role="playbooks", **extra) -> dict:
-    r = client.post(f"/api/internal/workers/{name}/heartbeat", json={"role": role, **extra}, headers=worker)
+    r = client.post(
+        f"/api/internal/workers/{name}/heartbeat", json={"role": role, "version": VERSION, **extra}, headers=worker
+    )
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -57,7 +59,7 @@ def wait_for(api, job_id, check, timeout=10.0) -> dict:
 def copier(api, client, worker):
     """A worker taking only playbooks, removed afterwards; the worker "w" is enabled again afterwards."""
     name = f"copier-{uid()}"
-    beat(client, worker, name, version="0.1.0", running=0)
+    beat(client, worker, name, running=0)
     found = next(w for w in api.get("/workers") if w["name"] == name)
     yield found
     w = next(x for x in api.get("/workers") if x["name"] == "w")
@@ -104,11 +106,12 @@ def sync_from_source(api, client, worker, project_id, revision=C1, **extra) -> d
 
 
 def test_registration_and_admin_only(api, client, worker, copier):
-    assert (copier["role"], copier["state"], copier["online"], copier["version"]) == (
+    assert (copier["role"], copier["state"], copier["online"], copier["version"], copier["other_version"]) == (
         "playbooks",
         "online",
         True,
-        "0.1.0",
+        VERSION,
+        False,
     )
     assert (
         client.post("/api/internal/workers/bad name/heartbeat", json={"role": "all"}, headers=worker).status_code == 422
@@ -152,6 +155,29 @@ def test_jobs_go_to_workers_with_the_commit(api, client, worker, copier, git_pro
     assert sync2["assigned_worker"] is None and sync2["pending_reason"] == "no online worker takes syncs"
     api.patch(f"/workers/{w['id']}", {"enabled": True})
     assert wait_for(api, sync2["id"], lambda j: j["assigned_worker"])["assigned_worker"] == "w"
+
+
+def test_only_workers_of_the_apis_version_get_work(api, client, worker, git_project):
+    """A worker of another version (during an update) gets no jobs, syncs or inspections; jobs wait, saying why,
+    and the heartbeat's answer tells it the API's version."""
+    p = git_project["project"]
+    w = next(x for x in api.get("/workers") if x["name"] == "w")
+    old = f"old-{uid()}"
+    assert beat(client, worker, old, role="all", version="0.0.1")["version"] == VERSION
+    listed = next(x for x in api.get("/workers") if x["name"] == old)
+    assert (listed["online"], listed["other_version"]) == (True, True)
+    api.patch(f"/workers/{w['id']}", {"enabled": False})
+    try:
+        sync = api.post(f"/projects/{p['id']}/sync", {})
+        assert sync["assigned_worker"] is None
+        assert sync["pending_reason"] == (
+            f"the online workers that take syncs run another version (0.0.1) than Glodrik {VERSION}"
+        )
+        # Updated, it takes the waiting sync.
+        beat(client, worker, old, role="all", version=VERSION)
+        assert wait_for(api, sync["id"], lambda j: j["assigned_worker"])["assigned_worker"] == old
+    finally:
+        api.patch(f"/workers/{w['id']}", {"enabled": True})
 
 
 def test_failed_copy_down_resync_self_heal(api, client, worker, copier, git_project):

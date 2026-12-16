@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2020, Felix Fontein <felix@fontein.de>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: x509_crl_info
@@ -11,14 +17,15 @@ version_added: '1.0.0'
 short_description: Retrieve information on Certificate Revocation Lists (CRLs)
 description:
   - This module allows one to retrieve information on Certificate Revocation Lists (CRLs).
+requirements:
+  - cryptography >= 1.2
 author:
   - Felix Fontein (@felixfontein)
 extends_documentation_fragment:
-  - community.crypto._attributes
-  - community.crypto._attributes.info_module
-  - community.crypto._attributes.idempotent_not_modify_state
-  - community.crypto._cryptography_dep.minimum
-  - community.crypto._name_encoding
+  - community.crypto.attributes
+  - community.crypto.attributes.info_module
+  - community.crypto.attributes.idempotent_not_modify_state
+  - community.crypto.name_encoding
 options:
   path:
     description:
@@ -99,9 +106,7 @@ last_update:
   type: str
   sample: '20190413202428Z'
 next_update:
-  description:
-    - The point in time from which a new CRL will be issued and the client has to check for it as ASN.1 TIME.
-    - Will be C(none) if no such timestamp is present.
+  description: The point in time from which a new CRL will be issued and the client has to check for it as ASN.1 TIME.
   returned: success
   type: str
   sample: '20190413202428Z'
@@ -173,66 +178,62 @@ revoked_certificates:
 
 import base64
 import binascii
-import typing as t
 
 from ansible.module_utils.basic import AnsibleModule
-
-from ansible_collections.community.crypto.plugins.module_utils._crypto.basic import (
+from ansible.module_utils.common.text.converters import to_native
+from ansible_collections.community.crypto.plugins.module_utils.crypto.basic import (
     OpenSSLObjectError,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.module_backends.crl_info import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.module_backends.crl_info import (
     get_crl_info,
 )
-from ansible_collections.community.crypto.plugins.module_utils._crypto.pem import (
+from ansible_collections.community.crypto.plugins.module_utils.crypto.pem import (
     identify_pem_format,
 )
 
 
-def main() -> t.NoReturn:
+def main():
     module = AnsibleModule(
-        argument_spec={
-            "path": {"type": "path"},
-            "content": {"type": "str"},
-            "list_revoked_certificates": {"type": "bool", "default": True},
-            "name_encoding": {
-                "type": "str",
-                "default": "ignore",
-                "choices": ["ignore", "idna", "unicode"],
-            },
-        },
+        argument_spec=dict(
+            path=dict(type="path"),
+            content=dict(type="str"),
+            list_revoked_certificates=dict(type="bool", default=True),
+            name_encoding=dict(
+                type="str", default="ignore", choices=["ignore", "idna", "unicode"]
+            ),
+        ),
         required_one_of=(["path", "content"],),
         mutually_exclusive=(["path", "content"],),
         supports_check_mode=True,
     )
 
-    content: str | None = module.params["content"]
-    path: str | None = module.params["path"]
-    if content is None:
-        if path is None:
-            module.fail_json(msg="One of content and path must be provided")
+    if module.params["content"] is None:
         try:
-            with open(path, "rb") as f:
+            with open(module.params["path"], "rb") as f:
                 data = f.read()
         except (IOError, OSError) as e:
-            module.fail_json(msg=f"Error while reading CRL file from disk: {e}")
+            module.fail_json(
+                msg="Error while reading CRL file from disk: {0}".format(e)
+            )
     else:
-        data = content.encode("utf-8")
+        data = module.params["content"].encode("utf-8")
         if not identify_pem_format(data):
             try:
-                data = base64.b64decode(content)
+                data = base64.b64decode(module.params["content"])
             except (binascii.Error, TypeError) as e:
-                module.fail_json(msg=f"Error while Base64 decoding content: {e}")
+                module.fail_json(
+                    msg="Error while Base64 decoding content: {0}".format(e)
+                )
 
-    list_revoked_certificates: bool = module.params["list_revoked_certificates"]
     try:
         result = get_crl_info(
-            module=module,
-            content=data,
-            list_revoked_certificates=list_revoked_certificates,
+            module,
+            data,
+            list_revoked_certificates=module.params["list_revoked_certificates"],
         )
         module.exit_json(**result)
     except OpenSSLObjectError as e:
-        module.fail_json(msg=str(e))
+        module.fail_json(msg=to_native(e))
 
 
 if __name__ == "__main__":

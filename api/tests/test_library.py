@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 from conftest import sign_in
 from glodrik_api import models as m
-from glodrik_api.library_store import Store
+from glodrik_api.library_jobs import configured_store
 from test_resources import api, uid  # noqa: F401 - fixtures
 from test_users import PASSWORD, db, make_user  # noqa: F401 - fixtures
 
@@ -304,7 +304,7 @@ def test_upload_import_install(api, client, admin, worker, settings):
     # Deleting the last version deletes its file, not the collection: ansible-galaxy doesn't find it any more,
     # and the namespace still holds it.
     api.delete(f"/collection-versions/{v['id']}")
-    assert not Store(settings.library_dir).exists(v["sha256"])
+    assert not configured_store(settings).exists(v["sha256"])
     left = api.get(f"/collections/{c['id']}")
     assert (left["versions"], left["latest_version"], left["version_count"]) == ([], None, 0)
     galaxy(client, token, f"v3/collections/{ns['name']}/tools/", expect=404)
@@ -317,7 +317,7 @@ def test_upload_import_install(api, client, admin, worker, settings):
     run_import(client, worker, again["import_job_id"], IMPORTED)
     api.delete(f"/collections/{c['id']}")
     api.get(f"/collections/{c['id']}", expect=404)
-    assert not Store(settings.library_dir).exists(again["sha256"])
+    assert not configured_store(settings).exists(again["sha256"])
     assert api.get(f"/namespaces/{ns['id']}/history")["items"][0]["action"] == "collection.deleted"
     api.delete(f"/collections/{dep['collection_id']}")
     api.delete(f"/namespaces/{ns['id']}")
@@ -583,7 +583,7 @@ def test_remote_sources(api, client, admin, worker, settings):
         f"/api/internal/jobs/{job['id']}/finish", json={"status": "failed", "rc": 2, "library": gone}, headers=worker
     )
     assert r.status_code == 200 and api.get(f"/collections/{general['id']}")["versions"]
-    assert Store(settings.library_dir).exists(sha(data))
+    assert configured_store(settings).exists(sha(data))
     job = api.post(f"/remote-sources/{src['id']}/sync", {})
     client.post(f"/api/internal/jobs/{job['id']}/start", json={"worker": "w"}, headers=worker)
     # The namespace's icon comes with it, unless one was uploaded.
@@ -600,7 +600,7 @@ def test_remote_sources(api, client, admin, worker, settings):
     ns = api.get(f"/namespaces/{community['id']}")
     assert (ns["avatar_sha256"], ns["avatar_source"]) == (sha(icon), "sync")
     assert client.get(f"/api/namespaces/{community['id']}/avatar", headers=admin).content == icon
-    assert not Store(settings.library_dir).exists(sha(icon))
+    assert not configured_store(settings).exists(sha(icon))
     mine_icon = PNG + b"mine"
     client.put(f"/api/namespaces/{community['id']}/avatar", content=mine_icon, headers=admin)
     job = api.post(f"/remote-sources/{src['id']}/sync", {})
@@ -617,7 +617,7 @@ def test_remote_sources(api, client, admin, worker, settings):
     assert api.get(f"/namespaces/{community['id']}")["avatar_sha256"] == sha(mine_icon)
     client.delete(f"/api/namespaces/{community['id']}/avatar", headers=admin)
     api.get(f"/collections/{general['id']}", expect=404)  # its last version went
-    assert not Store(settings.library_dir).exists(sha(data))
+    assert not configured_store(settings).exists(sha(data))
     assert api.get(f"/collections/{mine['collection_id']}")["versions"]
     deleted = api.get(f"/namespaces/{community['id']}/history")["items"]
     assert any(e["action"] == "collection.version_deleted" and e["changes"].get("how") == "sync" for e in deleted)

@@ -3,25 +3,25 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-- ansible.builtin.set_fact:
+- set_fact:
     image_names:
       - "{{ docker_test_image_hello_world }}"
       - "{{ docker_test_image_simple_1 }}"
       - "{{ docker_test_image_simple_2 }}"
 
 - name: Make sure images are there
-  community.docker.docker_image_pull:
+  docker_image_pull:
     name: "{{ item }}"
   register: images
   loop: "{{ image_names }}"
 
 - name: Compile list of all image names and IDs
-  ansible.builtin.set_fact:
+  set_fact:
     image_ids: "{{ images.results | map(attribute='image') | map(attribute='Id') | list }}"
     all_images: "{{ image_names + (images.results | map(attribute='image') | map(attribute='Id') | list) }}"
 
 - name: Create archives
-  community.docker.docker_image_export:
+  docker_image_export:
     names: "{{ item.images }}"
     path: "{{ remote_tmp_dir }}/{{ item.file }}"
   loop:
@@ -44,7 +44,7 @@
 # All images by IDs
 
 - name: Remove all images
-  community.docker.docker_image_remove:
+  docker_image_remove:
     name: "{{ item }}"
     force: true
   loop: "{{ all_images }}"
@@ -52,22 +52,22 @@
   register: remove_all_images
 
 - name: Prune all containers (if removing failed)
-  community.docker.docker_prune:
+  docker_prune:
     containers: true
   when: remove_all_images is failed
 
 - name: Obtain all docker containers and images (if removing failed)
-  ansible.builtin.shell: docker ps -a ; docker images -a
+  shell: docker ps -a ; docker images -a
   when: remove_all_images is failed
   register: docker_container_image_list
 
 - name: Show all docker containers and images (if removing failed)
-  ansible.builtin.debug:
+  debug:
     var: docker_container_image_list.stdout_lines
   when: remove_all_images is failed
 
 - name: Remove all images (after pruning)
-  community.docker.docker_image_remove:
+  docker_image_remove:
     name: "{{ item }}"
     force: true
   loop: "{{ all_images }}"
@@ -77,7 +77,7 @@
   ansible.builtin.command: docker image ls
 
 - name: Load all images (IDs)
-  community.docker.docker_image_load:
+  docker_image_load:
     path: "{{ remote_tmp_dir }}/archive-2.tar"
   register: result
 
@@ -85,25 +85,25 @@
   ansible.builtin.command: docker image ls
 
 - name: Print loaded image names
-  ansible.builtin.debug:
+  debug:
     var: result.image_names
 
-- ansible.builtin.assert:
+- assert:
     that:
       - result is changed
       - result.image_names | sort == image_ids | sort
       - result.image_names | length == result.images | length
 
 - name: Load all images (IDs, should be same result)
-  community.docker.docker_image_load:
+  docker_image_load:
     path: "{{ remote_tmp_dir }}/archive-2.tar"
   register: result_2
 
 - name: Print loaded image names
-  ansible.builtin.debug:
+  debug:
     var: result_2.image_names
 
-- ansible.builtin.assert:
+- assert:
     that:
       - result_2 is changed
       - result_2.image_names | sort == image_ids | sort
@@ -112,7 +112,7 @@
 # Mixed images and IDs
 
 - name: Remove all images
-  community.docker.docker_image_remove:
+  docker_image_remove:
     name: "{{ item }}"
   loop: "{{ all_images }}"
 
@@ -120,7 +120,7 @@
   ansible.builtin.command: docker image ls
 
 - name: Load all images (mixed images and IDs)
-  community.docker.docker_image_load:
+  docker_image_load:
     path: "{{ remote_tmp_dir }}/archive-3.tar"
   register: result
 
@@ -128,14 +128,14 @@
   ansible.builtin.command: docker image ls
 
 - name: Print loading log
-  ansible.builtin.debug:
+  debug:
     var: result.stdout_lines
 
 - name: Print loaded image names
-  ansible.builtin.debug:
+  debug:
     var: result.image_names
 
-- ansible.builtin.assert:
+- assert:
     that:
       - result is changed
       # For some reason, *sometimes* only the named image is found; in fact, in that case, the log only mentions that image and nothing else
@@ -151,7 +151,7 @@
 # Same image twice
 
 - name: Remove all images
-  community.docker.docker_image_remove:
+  docker_image_remove:
     name: "{{ item }}"
   loop: "{{ all_images }}"
 
@@ -159,7 +159,7 @@
   ansible.builtin.command: docker image ls
 
 - name: Load all images (same image twice)
-  community.docker.docker_image_load:
+  docker_image_load:
     path: "{{ remote_tmp_dir }}/archive-4.tar"
   register: result
 
@@ -167,10 +167,10 @@
   ansible.builtin.command: docker image ls
 
 - name: Print loaded image names
-  ansible.builtin.debug:
+  debug:
     var: result.image_names
 
-- ansible.builtin.assert:
+- assert:
     that:
       - result is changed
       - result.image_names | length in [1, 2]
@@ -182,7 +182,7 @@
 # Single image by ID
 
 - name: Remove all images
-  community.docker.docker_image_remove:
+  docker_image_remove:
     name: "{{ item }}"
   loop: "{{ all_images }}"
 
@@ -190,7 +190,7 @@
   ansible.builtin.command: docker image ls
 
 - name: Load all images (single image by ID)
-  community.docker.docker_image_load:
+  docker_image_load:
     path: "{{ remote_tmp_dir }}/archive-5.tar"
   register: result
 
@@ -198,10 +198,10 @@
   ansible.builtin.command: docker image ls
 
 - name: Print loaded image names
-  ansible.builtin.debug:
+  debug:
     var: result.image_names
 
-- ansible.builtin.assert:
+- assert:
     that:
       - result is changed
       - result.image_names | length == 1
@@ -210,19 +210,19 @@
       - result.images[0].Id == image_ids[0]
 
 - name: Try to get image info by name
-  community.docker.docker_image_info:
+  docker_image_info:
     name: "{{ image_names[0] }}"
   register: result
 
 - name: Make sure that image does not exist by name
-  ansible.builtin.assert:
+  assert:
     that:
       - result.images | length == 0
 
 # All images by names
 
 - name: Remove all images
-  community.docker.docker_image_remove:
+  docker_image_remove:
     name: "{{ item }}"
   loop: "{{ all_images }}"
 
@@ -230,7 +230,7 @@
   ansible.builtin.command: docker image ls
 
 - name: Load all images (names)
-  community.docker.docker_image_load:
+  docker_image_load:
     path: "{{ remote_tmp_dir }}/archive-1.tar"
   register: result
 
@@ -238,10 +238,10 @@
   ansible.builtin.command: docker image ls
 
 - name: Print loaded image names
-  ansible.builtin.debug:
+  debug:
     var: result.image_names
 
-- ansible.builtin.assert:
+- assert:
     that:
       - result.image_names | sort == image_names | sort
       - result.image_names | length == result.images | length

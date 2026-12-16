@@ -18,6 +18,9 @@ Playbook jobs prefer workers whose latest checks reach the gateways their invent
 none does, they still get one: their limit may not need that gateway, and the worker checks the gateways the job's
 hosts use when it starts.
 
+Only workers of the API's own version get work: the job spec and the internal API may change with any release.
+During an update, jobs wait for an updated worker (jobs already running on an older one finish there).
+
 Without an eligible worker, the job keeps waiting with a reason; every run looks at all waiting jobs, in
 batches, so jobs no worker can take don't hold up newer ones. dispatch() runs right after launches,
 finished syncs and copy reports, and every few seconds in a thread; several API instances may run it,
@@ -34,7 +37,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, func, or_, select, true, tuple_
 
-from . import gateway_checks, lifecycle, queue
+from . import gateway_checks, lifecycle, queue, topology
 from . import models as m
 
 log = logging.getLogger("glodrik.dispatch")
@@ -80,6 +83,17 @@ def has_commit(session, worker: m.Worker, project_id, revision: str, cache: dict
     )
 
 
+def _other_version(others: list[m.Worker], roles: tuple[str, ...], what: str) -> str | None:
+    """Why no worker takes it, if only workers of another version would."""
+    versions = sorted({w.version or "unknown" for w in others if w.role in roles})
+    if not versions:
+        return None
+    return (
+        f"the online workers that take {what} run another version ({', '.join(versions)}) "
+        f"than Glodrik {topology.version()}"
+    )
+
+
 # Pending jobs per batch: each batch is locked, assigned and committed on its own, so locks stay short.
 BATCH = 200
 
@@ -96,7 +110,7 @@ def dispatch(
     limit = timedelta(seconds=no_worker_seconds) if no_worker_seconds > 0 else None
     with sessions() as session:
         live = live_workers(session, offline_seconds, now)
-        names = [w.name for w in live]
+        names = [w.name for w in live if topology.current(w)]  # a job waiting for another version's worker gets another
         stale = or_(m.Job.assigned_worker.is_(None), m.Job.assigned_worker.not_in(names) if names else true())
         load: dict[str, int] = defaultdict(int)
         for name, count in session.execute(
@@ -149,6 +163,8 @@ def _assign(
     now: datetime,
 ) -> list[tuple[str, str]]:
     """Assigns the jobs of one batch to the least loaded eligible worker; the others get their reason."""
+    others = [w for w in live if not topology.current(w)]
+    usable = [w for w in live if topology.current(w)]
     assigned: list[tuple[str, str]] = []
     templates: dict[uuid.UUID, str] = {}  # per batch: its locks go with its commit
     for job in jobs:
@@ -161,7 +177,8 @@ def _assign(
                 job.pending_reason, job.no_worker_since = TEMPLATE_BUSY, None
                 continue
         if job.kind == "project_sync":
-            candidates = [w for w in live if w.role in SYNCS]
+            roles, what = SYNCS, "syncs"
+            candidates = [w for w in usable if w.role in SYNCS]
             reason = "no online worker takes syncs"
             if job.project_id not in last_sync_worker:
                 last_sync_worker[job.project_id] = session.scalars(
@@ -175,10 +192,12 @@ def _assign(
             preferred = [w for w in candidates if w.name == last_sync_worker[job.project_id]]
             candidates = preferred or candidates
         elif job.kind in ("library_import", "library_sync"):  # the Library's work, as syncs (library.py)
-            candidates = [w for w in live if w.role in SYNCS]
+            roles, what = SYNCS, "syncs"
+            candidates = [w for w in usable if w.role in SYNCS]
             reason = "no online worker takes syncs"
         else:
-            candidates = [w for w in live if w.role in PLAYBOOKS]
+            roles, what = PLAYBOOKS, "playbooks"
+            candidates = [w for w in usable if w.role in PLAYBOOKS]
             reason = "no online worker takes playbooks"
             if candidates and job.project_revision is not None:
                 candidates = [
@@ -190,6 +209,8 @@ def _assign(
                 reaching = [w for w in candidates if not gateway_checks.unreachable(session, w, gws, now)]
                 candidates = reaching or candidates
         if not candidates:
+            if not any(w.role in roles for w in usable):
+                reason = _other_version(others, roles, what) or reason
             job.pending_reason = reason
             job.no_worker_since = job.no_worker_since or now
             continue
@@ -235,12 +256,13 @@ def _template_state(session, template_id: uuid.UUID, live: list[m.Worker]) -> st
 
 
 def _inventory_gateways(session, inventory_id, cache: dict) -> set:
-    """The gateways an inventory's hosts and groups are set to (cached per dispatch run)."""
+    """The gateways (or gateway groups) an inventory, its hosts and groups are set to (cached per dispatch run)."""
     key = ("gateways", inventory_id)
     if key not in cache:
         hosts = select(m.Host.gateway_id).where(m.Host.inventory_id == inventory_id, m.Host.gateway_id.is_not(None))
         groups = select(m.Group.gateway_id).where(m.Group.inventory_id == inventory_id, m.Group.gateway_id.is_not(None))
-        cache[key] = set(session.scalars(hosts.union(groups)))
+        own = select(m.Inventory.gateway_id).where(m.Inventory.id == inventory_id, m.Inventory.gateway_id.is_not(None))
+        cache[key] = set(session.scalars(hosts.union(groups, own)))
     return cache[key]
 
 
@@ -302,8 +324,11 @@ def assign_preview(
     """Puts a variable preview on the queue of the least loaded online worker that takes playbooks and has its
     commit (as a playbook job's); without one it fails at once, saying why. The caller commits first."""
     now = now or datetime.now(UTC)
-    candidates = [w for w in live_workers(session, offline_seconds, now) if w.role in PLAYBOOKS]
+    live = live_workers(session, offline_seconds, now)
+    candidates = [w for w in live if w.role in PLAYBOOKS and topology.current(w)]
     reason = "no online worker takes playbooks"
+    if not candidates:
+        reason = _other_version([w for w in live if not topology.current(w)], PLAYBOOKS, "playbooks") or reason
     if candidates and preview.project_revision is not None:
         cache: dict = {}
         candidates = [w for w in candidates if has_commit(session, w, project_id, preview.project_revision, cache)]

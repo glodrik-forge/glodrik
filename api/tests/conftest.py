@@ -21,8 +21,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+from glodrik_api import topology
 from glodrik_api.app import create_app
 from glodrik_api.settings import Settings
+
+# What real workers report with their heartbeat: only workers of the API's version get work.
+VERSION = topology.version()
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV_ENV = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "glodrik-dev" / "env"
@@ -181,7 +185,7 @@ def admin(client, admin_user) -> dict:
 def worker(settings, client) -> dict:
     """The worker token, with the worker "w" (all jobs) registered: jobs are dispatched to it."""
     headers = {"Authorization": f"Bearer {settings.worker_token}"}
-    r = client.post("/api/internal/workers/w/heartbeat", json={"role": "all"}, headers=headers)
+    r = client.post("/api/internal/workers/w/heartbeat", json={"role": "all", "version": VERSION}, headers=headers)
     assert r.status_code == 200, r.text
     return headers
 

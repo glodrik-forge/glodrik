@@ -8,10 +8,10 @@
   gather_facts: false
   tasks:
     - name: Show all groups
-      ansible.builtin.debug:
+      debug:
         var: groups
     - name: Make sure that the default groups are there, but no others
-      ansible.builtin.assert:
+      assert:
         that:
           - groups.all | length >= 2
           - groups.ungrouped | length >= 2
@@ -26,11 +26,11 @@
         - inventory_hostname.startswith('ansible-docker-test-docker-inventory-container-')
       block:
         - name: Run raw command
-          ansible.builtin.raw: ls /
+          raw: ls /
           register: output
 
         - name: Check whether we have some directories we expect in the output
-          ansible.builtin.assert:
+          assert:
             that:
               - "'bin' in output.stdout_lines"
               - "'dev' in output.stdout_lines"

@@ -13,12 +13,15 @@ import subprocess
 import pytest
 from test_spec_and_jobdir import project, spec
 
-from glodrik_worker import jobdir, runner, vault
+from glodrik_worker import containers, jobdir, runner, vault
 from glodrik_worker.mask import Masker
 from glodrik_worker.spec import SpecError
 
 VAULTS = [{"id": "prod", "password": "pw-prod-123"}, {"id": "default", "password": "pw-default-456"}]
 BLOB = "$ANSIBLE_VAULT;1.1;AES256\n6162636465\n3031323334\n"
+
+
+EE = containers.Container("ee", stdin=True)
 
 
 def with_vaults(tmp_path, vaults=VAULTS):
@@ -57,7 +60,7 @@ def test_vault_passwords_in_the_ee_directory(tmp_path):
     assert stat.S_IMODE((out / "vault").stat().st_mode) == 0o700
     # ansible-runner passes env/cmdline to ansible-playbook; the scope's --list-hosts gets them too.
     assert (out / "env/cmdline").read_text() == "--vault-id prod@/runner/vault/0 --vault-id default@/runner/vault/1"
-    cmd = runner.list_hosts_cmd(s, out)
+    cmd = containers.run_args(runner.list_hosts_cmd(s, out))
     assert cmd[cmd.index("--vault-id") + 1] == "prod@/runner/vault/0"
     assert "pw-prod-123" not in json.dumps(cmd)
 
@@ -67,7 +70,7 @@ def test_no_vaults_no_files(tmp_path):
     out = tmp_path / "ee"
     jobdir.render_ee(s, out)
     assert not (out / "vault").exists() and not (out / "env/cmdline").exists()
-    assert "--vault-id" not in runner.list_hosts_cmd(s, out)
+    assert "--vault-id" not in containers.run_args(runner.list_hosts_cmd(s, out))
 
 
 def test_vaulted_files(tmp_path):
@@ -146,7 +149,7 @@ def test_scan(tmp_path, monkeypatch):
     assert found.values == ["s3cr3t-db-pass", "tok-abcdef"]  # 5432: too short to mask
     assert (found.failed, found.files, found.unopened) == (2, 1, {"secrets.yml": 2})
     cmd, request = calls[0]
-    assert cmd[:4] == [runner.podman(), "run", "--rm", "-i"] and "--network" in cmd and cmd[-3:-1] == ["sh", "-c"]
+    assert cmd[:4] == [containers.podman(), "run", "--rm", "-i"] and "--network" in cmd and cmd[-3:-1] == ["sh", "-c"]
     assert "ansible-playbook" in cmd[-1] and cmd[-1].endswith("/runner/bin/glodrik-vault-scan")
     assert request == {"ids": [["prod", "/runner/vault/0"], ["default", "/runner/vault/1"]], "files": ["secrets.yml"]}
     assert (out / "bin/glodrik-vault-scan").read_bytes() == vault.SCAN.read_bytes()
@@ -160,11 +163,11 @@ def test_scan_reads_the_inventory(tmp_path, monkeypatch):
     out = tmp_path / "ee"
     jobdir.render_ee(s, out)
     calls = fake_scan(monkeypatch, '{"values": ["s3cr3t-db-pass"], "failed": 0}\n')
-    assert vault.scan(s, out, ["ee"]) == vault.Scan() and calls == []  # nothing encrypted in it
+    assert vault.scan(s, out, EE) == vault.Scan() and calls == []  # nothing encrypted in it
     inv = json.loads((out / "inventory/hosts.json").read_text())
     inv["all"]["vars"]["db_password"] = {"__ansible_vault": BLOB}
     (out / "inventory/hosts.json").write_text(json.dumps(inv, indent=2))
-    assert vault.scan(s, out, ["ee"]).values == ["s3cr3t-db-pass"]
+    assert vault.scan(s, out, EE).values == ["s3cr3t-db-pass"]
     assert calls[0][1]["files"] == ["../inventory/hosts.json"]
 
 
@@ -173,7 +176,7 @@ def test_scan_without_vaulted_content(tmp_path, monkeypatch):
     out = tmp_path / "ee"
     jobdir.render_ee(s, out)
     calls = fake_scan(monkeypatch)
-    assert vault.scan(s, out, ["ee"]) == vault.Scan() and calls == []
+    assert vault.scan(s, out, EE) == vault.Scan() and calls == []
 
 
 def test_scan_that_fails(tmp_path, monkeypatch):
@@ -183,7 +186,7 @@ def test_scan_that_fails(tmp_path, monkeypatch):
     (out / "project/secrets.yml").write_text(BLOB)
     fake_scan(monkeypatch, "", rc=1, stderr="Traceback\nModuleNotFoundError: No module named 'ansible'")
     with pytest.raises(vault.VaultScanError, match="No module named 'ansible'"):
-        vault.scan(s, out, ["ee"])
+        vault.scan(s, out, EE)
 
 
 def test_scan_script_compiles():
@@ -237,11 +240,11 @@ def test_seal_request(tmp_path, monkeypatch):
     (eedir / "bin").mkdir(parents=True)
     (eedir / "project").mkdir()
     calls = fake_scan(monkeypatch, '{"values": [], "failed": 0, "sealed": 3}\n')
-    assert vault.seal(s, eedir, ["ee"], inventory.OUTPUT) == 0 and calls == []  # no vaulted content: no container
+    assert vault.seal(s, eedir, EE, inventory.OUTPUT) == 0 and calls == []  # no vaulted content: no container
     (eedir / "project/vault.yml").write_text(BLOB)
-    cmd = inventory.ee_cmd(s, eedir, 1000)
+    cmd = containers.run_args(inventory.ee_cmd(s, eedir, 1000))
     assert "--network" in cmd and cmd[cmd.index("--network") + 1] == "none"
-    assert vault.seal(s, eedir, cmd, inventory.OUTPUT) == 3
+    assert vault.seal(s, eedir, inventory.ee_cmd(s, eedir, 1000), inventory.OUTPUT) == 3
     assert calls[0][1] == {
         "ids": [["prod", "/runner/vault/0"], ["default", "/runner/vault/1"]],
         "files": ["vault.yml"],

@@ -369,9 +369,7 @@ async def receive(request: Request, limit: int) -> tuple[Path, str, int]:
     st = store(request.app.state.settings)
     if int(request.headers.get("content-length") or 0) > limit:
         raise GalaxyProblem(status.HTTP_413_CONTENT_TOO_LARGE, f"larger than {limit // 1024 // 1024} MB")
-    incoming = st.root / ".incoming"
-    incoming.mkdir(parents=True, exist_ok=True)
-    tmp = incoming / f"{uuid.uuid4()}.part"
+    tmp = st.new_incoming(".part")
     digest, size = hashlib.sha256(), 0
     try:
         with tmp.open("xb") as f:

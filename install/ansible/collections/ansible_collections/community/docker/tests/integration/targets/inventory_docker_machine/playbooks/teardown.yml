@@ -7,4 +7,4 @@
   connection: local
   tasks:
     - name: Request Docker Machine to remove this machine as a generic VM
-      ansible.builtin.command: "docker-machine rm vm -f"
+      command: "docker-machine rm vm -f"

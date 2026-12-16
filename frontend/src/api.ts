@@ -946,6 +946,8 @@ export interface Inventory extends Owned {
   source_vars?:
     | { id: string; name: string; position: number; vars: Record<string, unknown> }[]
     | null;
+  /** For hosts that get no gateway from themselves or their groups. */
+  gateway_id: string | null;
 }
 
 /** An inventory source in the inventories list; sync_started_at: when its latest sync started. */
@@ -960,12 +962,16 @@ export interface SourceSummary {
 }
 
 /** A jump host jobs reach hosts through (docs: design/credentials-and-jump-hosts.md). */
+/** A gateway, or a gateway group (kind "group"): members instead of an address, port and via; a job gets one
+ * reachable member (docs: design/credentials-and-jump-hosts.md, "Gateway groups"). */
 export interface Gateway extends Owned {
   id: string;
   name: string;
-  address: string;
-  port: number;
+  kind: "gateway" | "group";
+  address: string | null;
+  port: number | null;
   via_id: string | null;
+  member_ids: string[];
 }
 
 /** A group of an inventory. hosts and children: from every claim; sourced_*: those a source put there, which

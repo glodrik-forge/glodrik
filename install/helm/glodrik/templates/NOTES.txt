@@ -1,0 +1,23 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 René Koch
+SPDX-License-Identifier: AGPL-3.0-or-later
+*/ -}}
+Glodrik: {{ .Values.url }}
+
+{{- if not .Values.admin.password }}
+
+The first admin is "{{ .Values.admin.username }}", with the password in the Secret glodrik:
+
+  kubectl -n {{ .Release.Namespace }} get secret glodrik -o jsonpath='{.data.admin-password}' | base64 -d
+{{- end }}
+
+Gateways trust the key that this prints (their user_ca.pub):
+
+  kubectl -n {{ .Release.Namespace }} exec deploy/glodrik-api -- python3.15 -m glodrik_api ca-public-key
+
+{{ if .Values.library.s3.bucket -}}
+The Secret glodrik stays when the release is removed: the database needs it. Keep a copy with your backups.
+{{- else -}}
+The Secret glodrik and the Library's volume stay when the release is removed: the database needs the one, and the
+other has the collections. Keep a copy of the Secret with your backups.
+{{- end }}

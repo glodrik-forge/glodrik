@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from glodrik_worker import inventory
+from glodrik_worker import containers, inventory
 from glodrik_worker.spec import InventorySyncSpec, SpecError, parse_any
 
 REV = "a" * 40
@@ -113,7 +113,7 @@ def test_render_keeps_secrets_to_the_task(tmp_path, monkeypatch):
     }
     assert (eedir / "bin" / inventory.ADDRESSES_NAME).read_text() == inventory.ADDRESSES.read_text()
     assert oct(os.stat(eedir / "secrets" / "environment.json").st_mode & 0o777) == "0o600"
-    cmd = inventory.command(s, eedir, 1000)
+    cmd = containers.run_args(inventory.command(s, eedir, 1000))
     assert "tok3n" not in " ".join(cmd) and cmd[-1] == f"/runner/bin/{inventory.PLAYBOOK_NAME}"
 
 

@@ -1,0 +1,72 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 René Koch
+SPDX-License-Identifier: AGPL-3.0-or-later
+*/ -}}
+{{- if .Values.valkey.enabled }}
+{{- $ctx := dict "name" "glodrik-valkey" "root" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: glodrik-valkey
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "glodrik.selector" $ctx | nindent 4 }}
+  ports:
+    - name: valkey
+      port: 6379
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: glodrik-valkey
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  serviceName: glodrik-valkey
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "glodrik.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "glodrik.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "glodrik.podSecurity" . | nindent 8 }}
+      containers:
+        - name: valkey
+          image: {{ .Values.images.valkey }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          args: [/etc/glodrik/valkey.conf, --dir, /data, --appendonly, "yes"]
+          ports:
+            - {name: valkey, containerPort: 6379}
+          readinessProbe:
+            tcpSocket: {port: valkey}
+            periodSeconds: 5
+          securityContext:
+            {{- include "glodrik.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: auth, mountPath: /etc/glodrik, readOnly: true}
+      volumes:
+        - name: auth
+          secret:
+            secretName: glodrik
+            defaultMode: 0440
+            items:
+              - {key: valkey.conf, path: valkey.conf}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- include "glodrik.storageClass" .Values.valkey.storageClass | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.valkey.size }}
+{{- end }}

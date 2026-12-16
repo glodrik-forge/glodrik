@@ -1013,11 +1013,19 @@ class CredentialUsage(BaseModel):
 # --- gateways ------------------------------------------------------------------
 
 
+GatewayMembers = Annotated[list[uuid.UUID], Field(max_length=100)]
+
+
 class GatewayIn(OwnerIn, In):
+    """kind gateway: an address and port, maybe reached through another (via_id); kind group: its gateways
+    (member_ids), each job going through one it reaches."""
+
     name: Name
-    address: Address
-    port: Port = 2222
+    kind: Literal["gateway", "group"] = "gateway"
+    address: Address | None = None
+    port: Port | None = None
     via_id: uuid.UUID | None = None
+    member_ids: GatewayMembers = []
 
 
 class GatewayPatch(OwnerPatch, Patch):
@@ -1025,14 +1033,17 @@ class GatewayPatch(OwnerPatch, Patch):
     address: Address | None = None
     port: Port | None = None
     via_id: uuid.UUID | None = None
+    member_ids: GatewayMembers | None = None
 
 
 class GatewayOut(OwnerOut):
     id: uuid.UUID
     name: str
-    address: str
-    port: int
+    kind: str
+    address: str | None
+    port: int | None
     via_id: uuid.UUID | None
+    member_ids: list[uuid.UUID] = []
 
 
 # --- execution environments ------------------------------------------------------
@@ -1185,12 +1196,14 @@ class InventoryIn(OwnerIn, In):
     name: Name
     description: str = ""
     vars: InventoryVars = {}  # the hand-made layer for "all"
+    gateway_id: uuid.UUID | None = None  # for hosts that get none from themselves or their groups
 
 
 class InventoryPatch(OwnerPatch, Patch):
     name: Name | None = None
     description: str | None = None
     vars: InventoryVars | None = None
+    gateway_id: uuid.UUID | None = None
 
 
 class SourceSummary(BaseModel):
@@ -1228,6 +1241,7 @@ class InventoryOut(OwnerOut):
     manual_host_count: int = 0
     sources: list[SourceSummary] = []
     vars: dict[str, Any] = {}  # its own, hand-made
+    gateway_id: uuid.UUID | None = None
     vars_in_effect: dict[str, Any] | None = None  # with the sources' layers; only for one inventory
     source_vars: list[SourceVars] | None = None  # the sources' layers that set any, in order; only for one inventory
 
@@ -2354,6 +2368,8 @@ class HeartbeatOut(Out):
     telemetry: dict[str, str | None] = {}
     # The gateways to check before the next heartbeat (workers that take playbooks).
     gateways: list[GatewayTarget] = []
+    # The API's version: a worker of another gets no work.
+    version: str | None = None
 
 
 class CopyTarget(Out):
@@ -2618,6 +2634,7 @@ class WorkerOut(Out):
     running: int
     state: str
     online: bool = False  # a recent heartbeat
+    other_version: bool = False  # not the API's: it gets no work
     down_reason: str | None
     self_heal: bool
     self_heal_minutes: int
@@ -2674,13 +2691,16 @@ class GatewayCheckOut(Out):
 class GatewayStateOut(Out):
     """A gateway, its state from the workers' checks (status: ok, warning: some workers can't reach it, down: none
     can, off: no worker checked it lately; a gateway reached through another is down when that one is, else as it
-    is), and the brokers' connections through it in the last day (reached, unreachable)."""
+    is; a gateway group is ok when all its members are, down when none is reachable, else warning), and the
+    brokers' connections through it in the last day (reached, unreachable)."""
 
     id: uuid.UUID
     name: str
-    address: str
-    port: int
+    kind: str = "gateway"
+    address: str | None
+    port: int | None
     via_id: uuid.UUID | None
+    member_ids: list[uuid.UUID] = []
     owner: str
     hosts: int
     reached: int

@@ -9,7 +9,7 @@
 ####################################################################
 
 - name: Create random names
-  ansible.builtin.set_fact:
+  set_fact:
     cname: "{{ 'ansible-container-%0x' % ((2**32) | random) }}"
     nname: "{{ 'ansible-network-%0x' % ((2**32) | random) }}"
     vname: "{{ 'ansible-volume-%0x' % ((2**32) | random) }}"
@@ -17,31 +17,31 @@
 - block:
     # Create objects to be pruned
     - name: Create container (without volume)
-      community.docker.docker_container:
+      docker_container:
         name: "{{ cname }}"
         image: "{{ docker_test_image_hello_world }}"
         state: present
       register: container
     - name: Create network
-      community.docker.docker_network:
+      docker_network:
         name: "{{ nname }}"
         state: present
       register: network
     - name: Create named volume
-      community.docker.docker_volume:
+      docker_volume:
         name: "{{ vname }}"
         state: present
       register: volume
     - name: Create anonymous volume
-      ansible.builtin.command: docker volume create
+      command: docker volume create
       register: volume_anon
 
     - name: List volumes
-      ansible.builtin.command: docker volume list
+      command: docker volume list
 
     # Prune objects
     - name: Prune everything
-      community.docker.docker_prune:
+      docker_prune:
         containers: true
         images: true
         networks: true
@@ -51,10 +51,10 @@
 
     # Analyze result
     - name: Show results
-      ansible.builtin.debug:
+      debug:
         var: result
     - name: General checks
-      ansible.builtin.assert:
+      assert:
         that:
           - result is changed
           # containers
@@ -70,13 +70,13 @@
           # builder_cache
           - "'builder_cache_space_reclaimed' in result"
     - name: API-version specific volumes check (API version before 1.42)
-      ansible.builtin.assert:
+      assert:
         that:
           # For API version 1.41 and before, pruning always considers all volumes
           - volume.volume.Name in result.volumes
       when: docker_api_version is version('1.42', '<')
     - name: API-version specific volumes check (API version 1.42+)
-      ansible.builtin.assert:
+      assert:
         that:
           # For API version 1.41 and before, pruning considers only anonymous volumes,
           # so our named container is not removed
@@ -85,7 +85,7 @@
 
     # Prune objects again
     - name: Prune everything again (should have no change)
-      community.docker.docker_prune:
+      docker_prune:
         containers: true
         images: true
         networks: true
@@ -95,10 +95,10 @@
 
     # Analyze result
     - name: Show results
-      ansible.builtin.debug:
+      debug:
         var: result
     - name: General checks
-      ansible.builtin.assert:
+      assert:
         that:
           - result is not changed
           # containers
@@ -116,21 +116,21 @@
 
     # Test with filters
     - name: Prune with filters
-      community.docker.docker_prune:
+      docker_prune:
         images: true
         images_filters:
           dangling: true
       register: result
 
     - name: Show results
-      ansible.builtin.debug:
+      debug:
         var: result
 
     - name: Prune build cache (API version 1.39+)
       when: docker_api_version is version('1.39', '>=')
       block:
         - name: Prune build cache with option
-          community.docker.docker_prune:
+          docker_prune:
             builder_cache: true
             builder_cache_all: true
             builder_cache_filters:
@@ -139,11 +139,11 @@
           register: result
 
         - name: Show results
-          ansible.builtin.debug:
+          debug:
             var: result
 
         - name: Check results
-          ansible.builtin.assert:
+          assert:
             that:
               - "'builder_cache_space_reclaimed' in result"
               - "'builder_cache_caches_deleted' in result"
@@ -152,18 +152,18 @@
       when: docker_api_version is version('1.42', '>=')
       block:
         - name: Prune with filters
-          community.docker.docker_prune:
+          docker_prune:
             volumes: true
             volumes_filters:
               all: true
           register: result
 
         - name: Show results
-          ansible.builtin.debug:
+          debug:
             var: result
 
         - name: Check results
-          ansible.builtin.assert:
+          assert:
             that:
               - result is changed
               - volume.volume.Name in result.volumes
@@ -171,5 +171,5 @@
 
   when: docker_api_version is version('1.25', '>=')
 
-- ansible.builtin.fail: msg="Too old docker / docker-py version to run docker_prune tests!"
-  when: not(docker_api_version is version('1.25', '>=')) and (ansible_facts.distribution != 'CentOS' or ansible_facts.distribution_major_version|int > 6)
+- fail: msg="Too old docker / docker-py version to run docker_prune tests!"
+  when: not(docker_api_version is version('1.25', '>=')) and (ansible_distribution != 'CentOS' or ansible_distribution_major_version|int > 6)

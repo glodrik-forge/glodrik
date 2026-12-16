@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2018 Felix Fontein <felix@fontein.de>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: acme_ari_info
@@ -15,11 +21,11 @@ description:
   - This module only works with the ACME v2 protocol, and requires the ACME server to support the ARI extension
     (L(RFC 9773, https://www.rfc-editor.org/rfc/rfc9773.html)).
 extends_documentation_fragment:
-  - community.crypto._acme.basic
-  - community.crypto._acme.no_account
-  - community.crypto._attributes
-  - community.crypto._attributes.info_module
-  - community.crypto._attributes.idempotent_not_modify_state
+  - community.crypto.acme.basic
+  - community.crypto.acme.no_account
+  - community.crypto.attributes
+  - community.crypto.attributes.info_module
+  - community.crypto.attributes.idempotent_not_modify_state
 options:
   certificate_path:
     description:
@@ -92,33 +98,31 @@ renewal_info:
       sample: '2024-04-29T01:17:10.236921+00:00'
 """
 
-import typing as t
-
-from ansible_collections.community.crypto.plugins.module_utils._acme.acme import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.acme import (
     ACMEClient,
     create_backend,
     create_default_argspec,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.errors import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.errors import (
     ModuleFailException,
 )
 
 
-def main() -> t.NoReturn:
+def main():
     argument_spec = create_default_argspec(with_account=False)
     argument_spec.update_argspec(
-        certificate_path={"type": "path"},
-        certificate_content={"type": "str"},
+        certificate_path=dict(type="path"),
+        certificate_content=dict(type="str"),
     )
     argument_spec.update(
-        required_one_of=[("certificate_path", "certificate_content")],
-        mutually_exclusive=[("certificate_path", "certificate_content")],
+        required_one_of=(["certificate_path", "certificate_content"],),
+        mutually_exclusive=(["certificate_path", "certificate_content"],),
     )
     module = argument_spec.create_ansible_module(supports_check_mode=True)
-    backend = create_backend(module, needs_acme_v2=True)
+    backend = create_backend(module, True)
 
     try:
-        client = ACMEClient(module=module, backend=backend)
+        client = ACMEClient(module, backend)
         if not client.directory.has_renewal_info_endpoint():
             module.fail_json(
                 msg="The ACME endpoint does not support ACME Renewal Information retrieval"
@@ -130,7 +134,7 @@ def main() -> t.NoReturn:
         )
         module.exit_json(renewal_info=renewal_info)
     except ModuleFailException as e:
-        e.do_fail(module=module)
+        e.do_fail(module)
 
 
 if __name__ == "__main__":

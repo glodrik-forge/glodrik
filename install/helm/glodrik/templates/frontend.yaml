@@ -1,0 +1,55 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 René Koch
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+The web UI. Its nginx finds the API by the Service's name (glodrik-api), as with podman.
+*/ -}}
+{{- $ctx := dict "name" "glodrik-frontend" "root" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: glodrik-frontend
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "glodrik.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: glodrik-frontend
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.frontend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "glodrik.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "glodrik.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "glodrik.podSecurity" . | nindent 8 }}
+      containers:
+        - name: frontend
+          image: {{ include "glodrik.image" (dict "name" "frontend" "root" .) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 10
+          {{- with .Values.frontend.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- include "glodrik.containerSecurity" . | nindent 12 }}

@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2024 Felix Fontein <felix@fontein.de>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = """
 module: acme_certificate_order_info
@@ -20,14 +26,6 @@ description:
     M(community.crypto.acme_certificate_order_create),
     M(community.crypto.acme_certificate_order_validate), and
     M(community.crypto.acme_certificate_order_finalize) modules.
-  - The module supports the V(dns-account-01) challenge type according to
-    L(acme-dns-account-label draft 02, https://datatracker.ietf.org/doc/html/draft-ietf-acme-dns-account-label-02).
-    Note that the supported draft version can change at any time,
-    and changes will only be considered breaking once the draft reached RFC status.
-  - The module supports the V(dns-persist-01) challenge type according to
-    L(acme-dns-persist draft 01, https://www.ietf.org/archive/id/draft-ietf-acme-dns-persist-01.html).
-    Note that the supported draft version can change at any time,
-    and changes will only be considered breaking once the draft reached RFC status.
 seealso:
   - module: community.crypto.acme_certificate_order_create
     description: Create an ACME order.
@@ -46,12 +44,12 @@ seealso:
   - module: community.crypto.acme_certificate_deactivate_authz
     description: Allows to deactivate (invalidate) ACME v2 orders.
 extends_documentation_fragment:
-  - community.crypto._acme.basic
-  - community.crypto._acme.account
-  - community.crypto._attributes
-  - community.crypto._attributes.actiongroup_acme
-  - community.crypto._attributes.idempotent_not_modify_state
-  - community.crypto._attributes.info_module
+  - community.crypto.acme.basic
+  - community.crypto.acme.account
+  - community.crypto.attributes
+  - community.crypto.attributes.actiongroup_acme
+  - community.crypto.attributes.idempotent_not_modify_state
+  - community.crypto.attributes.info_module
 options:
   order_uri:
     description:
@@ -264,14 +262,11 @@ authorizations_by_identifier:
             type:
               description:
                 - The type of challenge encoded in the object.
-                - Support for V(dns-account-01) and V(dns-persist-01) has been added in community.crypto 3.2.0.
               type: str
               returned: always
               choices:
                 - http-01
                 - dns-01
-                - dns-account-01
-                - dns-persist-01
                 - tls-alpn-01
             url:
               description:
@@ -366,34 +361,34 @@ authorizations_by_status:
       returned: always
 """
 
-import typing as t
-
-from ansible_collections.community.crypto.plugins.module_utils._acme.acme import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.acme import (
     create_backend,
     create_default_argspec,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.certificate import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.certificate import (
     ACMECertificateClient,
 )
-from ansible_collections.community.crypto.plugins.module_utils._acme.errors import (
+from ansible_collections.community.crypto.plugins.module_utils.acme.errors import (
     ModuleFailException,
 )
 
 
-def main() -> t.NoReturn:
+def main():
     argument_spec = create_default_argspec(with_certificate=False)
     argument_spec.update_argspec(
-        order_uri={"type": "str", "required": True},
+        order_uri=dict(type="str", required=True),
     )
     module = argument_spec.create_ansible_module(supports_check_mode=True)
+    if module.params["acme_version"] == 1:
+        module.fail_json("The module does not support acme_version=1")
 
-    backend = create_backend(module, needs_acme_v2=False)
+    backend = create_backend(module, False)
 
     try:
-        client = ACMECertificateClient(module=module, backend=backend)
+        client = ACMECertificateClient(module, backend)
         order = client.load_order()
-        authorizations_by_identifier: dict[str, dict[str, t.Any]] = {}
-        authorizations_by_status: dict[str, list[str]] = {
+        authorizations_by_identifier = dict()
+        authorizations_by_status = {
             "pending": [],
             "invalid": [],
             "valid": [],
@@ -403,8 +398,7 @@ def main() -> t.NoReturn:
         }
         for identifier, authz in order.authorizations.items():
             authorizations_by_identifier[identifier] = authz.to_json()
-            if authz.status is not None:
-                authorizations_by_status[authz.status].append(identifier)
+            authorizations_by_status[authz.status].append(identifier)
         module.exit_json(
             changed=False,
             account_uri=client.client.account_uri,
@@ -414,7 +408,7 @@ def main() -> t.NoReturn:
             authorizations_by_status=authorizations_by_status,
         )
     except ModuleFailException as e:
-        e.do_fail(module=module)
+        e.do_fail(module)
 
 
 if __name__ == "__main__":

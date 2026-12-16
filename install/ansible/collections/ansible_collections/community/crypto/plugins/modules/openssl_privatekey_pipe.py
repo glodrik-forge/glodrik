@@ -1,9 +1,15 @@
 #!/usr/bin/python
+# -*- coding: utf-8 -*-
+
 # Copyright (c) 2020, Felix Fontein <felix@fontein.de>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from __future__ import annotations
+from __future__ import absolute_import, division, print_function
+
+
+__metaclass__ = type
+
 
 DOCUMENTATION = r"""
 module: openssl_privatekey_pipe
@@ -20,9 +26,9 @@ author:
   - Yanis Guenane (@Spredzy)
   - Felix Fontein (@felixfontein)
 extends_documentation_fragment:
-  - community.crypto._attributes
-  - community.crypto._attributes.flow
-  - community.crypto._module_privatekey
+  - community.crypto.attributes
+  - community.crypto.attributes.flow
+  - community.crypto.module_privatekey
 attributes:
   action:
     support: full
@@ -33,7 +39,10 @@ attributes:
   check_mode:
     support: full
     details:
-      - Since community.crypto 3.0.0, the module ignores check mode and always behaves as if check mode is not active.
+      - Currently in check mode, private keys will not be (re-)generated, only the changed status is set. This will change
+        in community.crypto 3.0.0.
+      - From community.crypto 3.0.0 on, the module will ignore check mode and always behave as if check mode is not active.
+        If you think this breaks your use-case of this module, please create an issue in the community.crypto repository.
 options:
   content:
     description:
@@ -50,7 +59,7 @@ options:
     description:
       - Set to V(true) to return the current private key when the module did not generate a new one.
       - Note that in case of check mode, when this option is not set to V(true), the module always returns the current key
-        (if it was provided). On ansible-core before 2.22, ansible-core will replace it by C(VALUE_SPECIFIED_IN_NO_LOG_PARAMETER).
+        (if it was provided) and Ansible will replace it by C(VALUE_SPECIFIED_IN_NO_LOG_PARAMETER).
     type: bool
     default: false
   regenerate:
@@ -58,7 +67,8 @@ options:
       - Allows to configure in which situations the module is allowed to regenerate private keys. The module will always generate
         a new key if the destination file does not exist.
       - By default, the key will be regenerated when it does not match the module's options, except when the key cannot be
-        read or the passphrase does not match.
+        read or the passphrase does not match. Please note that this B(changed) for Ansible 2.10. For Ansible 2.9, the behavior
+        was as if V(full_idempotence) is specified.
       - If set to V(never), the module will fail if the key cannot be read or the passphrase is not matching, and will never
         regenerate an existing key.
       - If set to V(fail), the module will fail if the key does not correspond to the module's options.
@@ -147,8 +157,6 @@ privatekey:
     - Please note that if the result is not changed, the current private key will only be returned if the O(return_current_key)
       option is set to V(true).
     - Will be Base64-encoded if the key is in raw format.
-    - B(Note) on ansible-core 2.22+, this will be registered as a secret.
-      See R(Masking secrets in Ansible output, secret_masking) for more information.
   returned: changed, or O(return_current_key) is V(true)
   type: str
 """
