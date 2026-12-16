@@ -419,6 +419,19 @@ def test_heartbeat_resync_and_self_heal(monkeypatch):
     assert copier.all_requested.is_set()
 
 
+def test_heartbeat_warns_of_another_api_version(caplog):
+    from glodrik_worker.serve import Heartbeat, Worker, version
+
+    api = FakeApi({"state": "online", "version": version()})
+    hb = Heartbeat(Worker(api, None, "p", "w2", "playbooks"), None)
+    hb.beat()
+    assert "gets no jobs" not in caplog.text
+    api.answer = {"state": "online", "version": "0.0.1"}
+    hb.beat()
+    hb.beat()
+    assert caplog.text.count("Glodrik is 0.0.1") == 1
+
+
 def test_copier_reports(monkeypatch, tmp_path):
     from glodrik_worker.serve import Copier, Worker
 

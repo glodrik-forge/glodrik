@@ -2354,6 +2354,8 @@ class HeartbeatOut(Out):
     telemetry: dict[str, str | None] = {}
     # The gateways to check before the next heartbeat (workers that take playbooks).
     gateways: list[GatewayTarget] = []
+    # The API's version: a worker of another gets no work.
+    version: str | None = None
 
 
 class CopyTarget(Out):
@@ -2618,6 +2620,7 @@ class WorkerOut(Out):
     running: int
     state: str
     online: bool = False  # a recent heartbeat
+    other_version: bool = False  # not the API's: it gets no work
     down_reason: str | None
     self_heal: bool
     self_heal_minutes: int

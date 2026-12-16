@@ -685,6 +685,7 @@ class Heartbeat(threading.Thread):
         self.checker = checker if checker is not None else gatecheck.Checker()
         self.stopping = threading.Event()
         self.state: str | None = None
+        self.api_version: str | None = None
         self.last_heal = time.monotonic()
 
     def beat(self) -> dict:
@@ -730,6 +731,15 @@ class Heartbeat(threading.Thread):
         if answer.get("state") != self.state:
             log.info("worker %s is %s", w.name, answer.get("state"))
             self.state = answer.get("state")
+        if answer.get("version") != self.api_version:
+            self.api_version = answer.get("version")
+            if self.api_version and self.api_version != version():
+                # The API gives work only to workers of its own version: an update of one of them is under way.
+                log.warning(
+                    "Glodrik is %s, this worker %s: it gets no jobs until both are the same version",
+                    self.api_version,
+                    version(),
+                )
         if self.copier is not None:
             if answer.get("resync"):
                 log.info("resync requested")

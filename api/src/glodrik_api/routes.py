@@ -6361,6 +6361,7 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
         inspect=inspect,
         telemetry={"endpoint": settings.otlp_endpoint, "headers": settings.otlp_headers},
         gateways=gateway_checks.targets(session) if body.role in dispatch.PLAYBOOKS else [],
+        version=topology.version(),
     )
 
 

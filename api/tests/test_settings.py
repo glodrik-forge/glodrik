@@ -8,7 +8,7 @@ import os
 import pytest
 from sqlalchemy import delete
 
-from conftest import sign_in
+from conftest import VERSION, sign_in
 from glodrik_api import models as m
 from glodrik_api import settings_store
 from glodrik_api.settings import Settings, SettingsError, env_values
@@ -161,10 +161,14 @@ def test_otlp_endpoint(api, client, settings, clean):
     assert got["otlp_endpoint"]["value"] == "http://collector:4318"
     assert got["otlp_headers"]["value"] is None and got["otlp_headers"]["set"] is True
     worker = {"Authorization": f"Bearer {settings.worker_token}"}
-    answer = client.post("/api/internal/workers/w/heartbeat", json={"role": "all"}, headers=worker).json()
+    answer = client.post(
+        "/api/internal/workers/w/heartbeat", json={"role": "all", "version": VERSION}, headers=worker
+    ).json()
     assert answer["telemetry"] == {"endpoint": "http://collector:4318", "headers": "Authorization=Bearer%20t0ken"}
     api.patch("/settings", {"otlp_endpoint": "", "otlp_headers": ""})
-    answer = client.post("/api/internal/workers/w/heartbeat", json={"role": "all"}, headers=worker).json()
+    answer = client.post(
+        "/api/internal/workers/w/heartbeat", json={"role": "all", "version": VERSION}, headers=worker
+    ).json()
     assert answer["telemetry"] == {"endpoint": None, "headers": None}
 
 
