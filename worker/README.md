@@ -104,6 +104,51 @@ podman run -d --name glodrik-worker --env-file worker.env --network host \
 - `--network host` reaches a backend on the host's loopback, as in development. On the backend's container network,
   use that network instead.
 
+## :cloud: Run on Kubernetes or OpenShift
+
+With `GLODRIK_RUNTIME=kubernetes` the worker (the same image) starts no containers itself: each job, sync and
+inspection becomes a pod, created, run and removed with `kubectl`. A playbook job is one pod: the broker and the EE
+side by side, sharing the pod's network and the broker's connections; the steps before the playbook (reading the
+vaulted content, the hosts in scope) run in its EE too. Each container of a pod sleeps until the worker runs its command
+with `kubectl exec`; the worker's directories go in and out through `exec` as well (secret variables as a file, never
+in the pod's definition), and ansible-runner's events come back while it writes them. The node pulls the images: an
+EE with its pull policy (`Always`, `IfNotPresent`, `Never`) and its registry login as a pull secret that goes with the
+pod; Glodrik's own images when missing.
+
+Run the workers as a StatefulSet in a namespace of their own, apart from the API, PostgreSQL and Valkey: their pods
+start there, and the project clones are on a volume of each worker that the pods mount.
+
+| Setting | Meaning |
+|---|---|
+| `GLODRIK_RUNTIME` | `kubernetes`; default `podman` |
+| `GLODRIK_KUBE_NAMESPACE` | The namespace of the pods: the worker's own (from `metadata.namespace`) |
+| `GLODRIK_WORKER_NAME` | The worker's pod name (`metadata.name`): its pods carry it (`glodrik.com/worker`), and a worker removes those it left behind when it starts again |
+| `GLODRIK_KUBE_CACHE_CLAIM` | The worker's ReadWriteOnce volume claim, mounted at `GLODRIK_PROJECT_CACHE`: the pods mount the clones from it. Without one, they are copied into each pod and back |
+| `GLODRIK_KUBE_NODE` | The worker's node (`spec.nodeName`): with a claim, the pods run there |
+| `GLODRIK_KUBE_UID` | Plain Kubernetes: the user the pods run as. OpenShift picks one from the namespace's range |
+| `GLODRIK_KUBECTL` | The client, default `kubectl` (`oc` works too) |
+| `GLODRIK_JOB_ROOT` | A memory volume (`emptyDir` with `medium: Memory`): the job directories hold secrets |
+| `/var/lib/glodrik` | The image's home is its own user's only (its rootless podman needs that): mount an `emptyDir` there for the user Kubernetes or OpenShift picks, and the claim at `/var/lib/glodrik/projects` |
+
+The worker's service account needs, in its namespace:
+
+```yaml
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, get, list, delete]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create, get]
+  - apiGroups: [""]
+    resources: [secrets]               # the EEs' pull secrets
+    verbs: [create, patch, list, delete]
+```
+
+The pods run without a service account token, as a non-root user without capabilities, with the default seccomp
+profile. Pods that need no network carry the label
+`glodrik.com/network=none`: a NetworkPolicy without rules for them takes their network away.
+
 ## Git projects
 
 [`projects.py`](src/glodrik_worker/projects.py) handles Git syncs. A spec of kind `project_sync` runs Glodrik's own sync playbook ([`src/glodrik_worker/playbooks/sync.yml`](src/glodrik_worker/playbooks/sync.yml), `ansible.builtin.git`, clean under ansible-lint's production profile) in `GLODRIK_MANAGEMENT_EE` with only that project's clone mounted; nothing from the repository runs.

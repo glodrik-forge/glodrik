@@ -43,8 +43,9 @@ def test_run_raises_with_podmans_message(podman_fails):
         containers.run([str(podman_fails), "run", "x"], "starting x")
 
 
-def test_failure_is_podmans_masked_message_only(podman_fails, tmp_path):
-    proc = containers.start([str(podman_fails), "run", "x"], tmp_path, None)
+def test_failure_is_podmans_masked_message_only(podman_fails, tmp_path, monkeypatch):
+    monkeypatch.setenv("GLODRIK_PODMAN", str(podman_fails))
+    proc = containers.start(containers.Container("x"), tmp_path, None)
     assert proc.wait() == 125
     masked = Masker(["t0ken"])
     assert containers.failure(tmp_path, 125, masked) == (
@@ -90,8 +91,8 @@ def test_own_images_come_back_when_missing_execution_environments_keep_their_pol
             "project": {"id": PID, "url": "https://git.example.com/infra.git", "branch": "main"},
         }
     )
-    assert "--pull=missing" in projects.sync_command(spec, tmp_path, tmp_path, 1000)
-    assert "--pull=missing" in projects.ee_command(tmp_path, 1000, ["git", "status"])
+    assert "--pull=missing" in containers.run_args(projects.sync_command(spec, tmp_path, tmp_path, 1000))
+    assert "--pull=missing" in containers.run_args(projects.ee_command(tmp_path, 1000, ["git", "status"]))
 
     class Source:
         ee_image: str | None = None
@@ -99,4 +100,6 @@ def test_own_images_come_back_when_missing_execution_environments_keep_their_pol
     assert inventory.own_image(Source())  # type: ignore[arg-type]
     Source.ee_image = "quay.io/example/ee:1"
     assert not inventory.own_image(Source())  # type: ignore[arg-type]
-    assert "--pull=never" in runner._in_ee(type("J", (), {"ee_image": "ee"})(), tmp_path)  # type: ignore[arg-type]
+    assert "--pull=never" in containers.run_args(
+        runner._in_ee(type("J", (), {"ee_image": "ee", "ee_pull": "never", "ee_registry": None})(), tmp_path)
+    )  # type: ignore[arg-type]

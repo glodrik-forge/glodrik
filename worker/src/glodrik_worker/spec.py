@@ -13,6 +13,7 @@ gateway set on groups wins the same way a group variable would:
 
 from __future__ import annotations
 
+import base64
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -178,6 +179,11 @@ class Registry:
     host: str
     username: str
     password: str
+
+    def auth(self) -> dict:
+        """The login as an entry of a container auth file's "auths" (podman's --authfile, a Kubernetes pull
+        secret)."""
+        return {self.host: {"auth": base64.b64encode(f"{self.username}:{self.password}".encode()).decode()}}
 
 
 @dataclass(frozen=True)

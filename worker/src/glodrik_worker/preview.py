@@ -20,6 +20,8 @@ from typing import Callable
 
 from . import containers, runner
 from . import images as images_mod
+from . import vault as vault_mod
+from .containers import Container
 from .jobdir import EE_ROOT, render_ee
 from .mask import MASK, NOT_SECRET, SECRET_NAME, Masker
 from .spec import JobSpec, host_groups
@@ -33,10 +35,9 @@ class PreviewError(Exception):
     pass
 
 
-def preview_cmd(ee: list[str]) -> list[str]:
-    """The script in the EE (ee: podman run -i … image), with ansible-playbook's interpreter, as the vault scan."""
-    script = f"{EE_ROOT}/bin/glodrik-vars-preview"
-    return [*ee, "sh", "-c", f'exec $(sed -n "1s/^#!//p" "$(command -v ansible-playbook)") {script}']
+def preview_cmd(ee: Container) -> Container:
+    """The script in the EE (ee: with stdin), with ansible-playbook's interpreter, as the vault scan."""
+    return vault_mod.with_ansible_python(ee, f"{EE_ROOT}/bin/glodrik-vars-preview")
 
 
 def _masked(v, masker: Masker, secret: bool):
@@ -116,13 +117,8 @@ def run_preview(spec: JobSpec, host: str, on_copy: Callable[..., None] | None = 
             "ids": [[v.id, f"{EE_ROOT}/vault/{i}"] for i, v in enumerate(spec.vaults)],
         }
         try:
-            r = subprocess.run(
-                preview_cmd(runner._in_ee(spec, eedir, stdin=True)),
-                input=json.dumps(request),
-                capture_output=True,
-                text=True,
-                timeout=TIMEOUT,
-            )
+            with containers.session(preview_cmd(runner._in_ee(spec, eedir, stdin=True))) as cmd:
+                r = subprocess.run(cmd, input=json.dumps(request), capture_output=True, text=True, timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             raise PreviewError(f"Ansible took longer than {TIMEOUT} seconds") from None
         masker = Masker(spec.secrets(), spec.mask_patterns)

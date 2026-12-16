@@ -19,11 +19,12 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
 
 from . import containers
+from .containers import Container
 from .jobdir import CONTENT_DIR, EE_ROOT
 from .spec import InventorySyncSpec, JobSpec
 
@@ -94,24 +95,30 @@ def vaulted_files(project: Path) -> list[str]:
     return sorted(out)
 
 
-def scan_cmd(ee: list[str]) -> list[str]:
-    """The scan in the EE (ee: podman run -i … image, without a command), with Ansible's Python
-    (ansible-playbook's interpreter: an EE's python3 may be another one)."""
-    script = f"{EE_ROOT}/bin/glodrik-vault-scan"
-    return [*ee, "sh", "-c", f'exec $(sed -n "1s/^#!//p" "$(command -v ansible-playbook)") {script}']
+def with_ansible_python(ee: Container, script: str) -> Container:
+    """script in the EE (ee: with stdin, without a command), with Ansible's Python (ansible-playbook's
+    interpreter: an EE's python3 may be another one)."""
+    return replace(ee, command=("sh", "-c", f'exec $(sed -n "1s/^#!//p" "$(command -v ansible-playbook)") {script}'))
 
 
-def scan(spec: JobSpec | InventorySyncSpec, eedir: Path, ee: list[str]) -> Scan:
+def scan_cmd(ee: Container) -> Container:
+    """The scan in the EE."""
+    return with_ansible_python(ee, f"{EE_ROOT}/bin/glodrik-vault-scan")
+
+
+def scan(
+    spec: JobSpec | InventorySyncSpec, eedir: Path, ee: Container, session: containers.Session = containers.session
+) -> Scan:
     """What the vaulted content of the project and of a playbook job's inventory (inline values of inventory sources,
     encrypted again by their syncs) decrypts to; nothing (and no container) without any. ee: as for scan_cmd, with
-    the EE directory mounted at EE_ROOT and the project as the working directory."""
+    the EE directory mounted at EE_ROOT and the project as the working directory; session: where it runs."""
     files = vaulted_files(eedir / "project")
     inventory = eedir / "inventory" / "hosts.json"
     if inventory.is_file() and MARKER in inventory.read_bytes():
         files.append(INVENTORY)
     if not files:
         return Scan()
-    out = _run(spec, eedir, ee, {"files": files}, "the vaulted content couldn't be read in the EE to mask it")
+    out = _run(spec, eedir, ee, {"files": files}, "the vaulted content couldn't be read in the EE to mask it", session)
     values = [v for v in out["values"] if isinstance(v, str) and len(v) >= MIN_VALUE]
     unopened = out.get("unopened")
     if not isinstance(unopened, dict):
@@ -124,7 +131,7 @@ def scan(spec: JobSpec | InventorySyncSpec, eedir: Path, ee: list[str]) -> Scan:
     )
 
 
-def seal(spec: InventorySyncSpec, eedir: Path, ee: list[str], inventory: str) -> int:
+def seal(spec: InventorySyncSpec, eedir: Path, ee: Container, inventory: str) -> int:
     """Encrypts again the variables of the inventory ansible-inventory wrote (inventory: its path in the EE) that
     came from whole encrypted files (scripts/vault_scan.py); how many. Nothing without vaulted content."""
     files = vaulted_files(eedir / "project")
@@ -140,11 +147,19 @@ def seal(spec: InventorySyncSpec, eedir: Path, ee: list[str], inventory: str) ->
     return int(out.get("sealed") or 0)
 
 
-def _run(spec: JobSpec | InventorySyncSpec, eedir: Path, ee: list[str], request: dict, failure: str) -> dict:
+def _run(
+    spec: JobSpec | InventorySyncSpec,
+    eedir: Path,
+    ee: Container,
+    request: dict,
+    failure: str,
+    session: containers.Session = containers.session,
+) -> dict:
     (eedir / "bin" / "glodrik-vault-scan").write_bytes(SCAN.read_bytes())
     request = {"ids": [[v.id, f"{EE_ROOT}/vault/{i}"] for i, v in enumerate(spec.vaults)], **request}
     try:
-        r = subprocess.run(scan_cmd(ee), input=json.dumps(request), capture_output=True, text=True, timeout=TIMEOUT)
+        with session(scan_cmd(ee)) as cmd:
+            r = subprocess.run(cmd, input=json.dumps(request), capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         raise VaultScanError(f"reading the vaulted content took longer than {TIMEOUT} seconds") from None
     try:

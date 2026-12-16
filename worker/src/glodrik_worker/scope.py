@@ -21,6 +21,8 @@ from __future__ import annotations
 import re
 import subprocess
 
+from . import containers
+from .containers import Container
 from .spec import PATTERN_CHARS, JobSpec
 
 _HOSTS_HEADER = re.compile(r"^\s+hosts \(\d+\):\s*$")
@@ -53,23 +55,28 @@ def delegate_pattern(spec: JobSpec) -> str | None:
     return ",".join(spec.delegate_hosts)
 
 
-def _run(cmd: list[str], what: str) -> set[str]:
-    r = subprocess.run(cmd, capture_output=True, text=True)
+def _run(c: Container, what: str, session: containers.Session) -> set[str]:
+    with session(c) as cmd:
+        r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(f"could not list {what}:\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
     return parse_list_hosts(r.stdout)
 
 
 def compute(
-    spec: JobSpec, list_hosts_cmd: list[str], delegates_cmd: list[str] | None = None, warnings: list[str] | None = None
+    spec: JobSpec,
+    list_hosts_cmd: Container,
+    delegates_cmd: Container | None = None,
+    warnings: list[str] | None = None,
+    session: containers.Session = containers.session,
 ) -> set[str]:
-    """Run the list-hosts command (in the EE) and add the declared delegates: the command for their
-    pattern if delegate_pattern() gave one, otherwise their names."""
-    matched = _run(list_hosts_cmd, "the play's hosts")
+    """Run the list-hosts command (in the EE; session: where) and add the declared delegates: the command for
+    their pattern if delegate_pattern() gave one, otherwise their names."""
+    matched = _run(list_hosts_cmd, "the play's hosts", session)
     if delegates_cmd is None:
         delegates = set(spec.delegate_hosts)
     else:
-        delegates = _run(delegates_cmd, "the delegate hosts")
+        delegates = _run(delegates_cmd, "the delegate hosts", session)
         if not delegates and warnings is not None:
             warnings.append(f"The delegate hosts {', '.join(spec.delegate_hosts)} match no host of the inventory.")
     hosts = matched | delegates

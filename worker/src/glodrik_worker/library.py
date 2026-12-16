@@ -73,25 +73,24 @@ def render(eedir: Path, stage: str, extravars: dict) -> None:
     )
 
 
-def command(job_id: str, eedir: Path, ee_uid: int, name: str, network: bool, proxy_direct: bool = False) -> list[str]:
-    return containers.run_args(
-        Container(
-            projects.management_ee(),
-            ("ansible-runner", "run", EE_ROOT, "--ident", job_id, "--playbook", f"{EE_ROOT}/bin/{PLAYBOOK_NAME}"),
-            name=name,
-            uid=ee_uid,
-            own_image=True,
-            network=None if network else containers.NO_NETWORK,
-            proxy=network and not proxy_direct,
-            mounts=(Mount(eedir, EE_ROOT),),
-        )
+def command(job_id: str, eedir: Path, ee_uid: int, name: str, network: bool, proxy_direct: bool = False) -> Container:
+    return Container(
+        projects.management_ee(),
+        ("ansible-runner", "run", EE_ROOT, "--ident", job_id, "--playbook", f"{EE_ROOT}/bin/{PLAYBOOK_NAME}"),
+        name=name,
+        uid=ee_uid,
+        own_image=True,
+        network=None if network else containers.NO_NETWORK,
+        proxy=network and not proxy_direct,
+        mounts=(Mount(eedir, EE_ROOT),),
+        follow=(f"{EE_ROOT}/artifacts",),
     )
 
 
 def _run(
     job_id: str,
     eedir: Path,
-    cmd: list[str],
+    cmd: Container,
     name: str,
     timeout: int,
     on_event,

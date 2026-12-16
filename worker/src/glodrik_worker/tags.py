@@ -79,7 +79,7 @@ def parse_one_by_one(output: str) -> dict[str, dict]:
     return out
 
 
-def command(cache: Path, ee_uid: int, image: str, installed: bool, name: str, args: list[str]) -> list[str]:
+def command(cache: Path, ee_uid: int, image: str, installed: bool, name: str, args: list[str]) -> Container:
     from .projects import CACHE_MOUNT  # the project's cache, mounted as the sync mounts it
 
     install = f"{CACHE_MOUNT}/.install/{CONTENT_DIR}"
@@ -95,19 +95,17 @@ def command(cache: Path, ee_uid: int, image: str, installed: bool, name: str, ar
         "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False",
         "ANSIBLE_DEPRECATION_WARNINGS": "False",
     }
-    return containers.run_args(
-        Container(
-            image,
-            tuple(args),
-            name=name,
-            uid=ee_uid,
-            stdin=True,
-            network=containers.NO_NETWORK,
-            own_image=True,
-            mounts=(Mount(cache, CACHE_MOUNT, read_only=True, shared=True),),
-            workdir=f"{CACHE_MOUNT}/repo",
-            env=tuple(env.items()),
-        )
+    return Container(
+        image,
+        tuple(args),
+        name=name,
+        uid=ee_uid,
+        stdin=True,
+        network=containers.NO_NETWORK,
+        own_image=True,
+        mounts=(Mount(cache, CACHE_MOUNT, read_only=True, shared=True),),
+        workdir=f"{CACHE_MOUNT}/repo",
+        env=tuple(env.items()),
     )
 
 
@@ -124,19 +122,20 @@ ONE_BY_ONE = (
 )
 
 
-def _run(cmd: list[str], name: str, timeout: int) -> tuple[int | None, str, str]:
+def _run(c: Container, timeout: int) -> tuple[int | None, str, str]:
     """rc (None: timed out, the container removed), stdout and stderr."""
-    proc = subprocess.Popen(
-        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace"
-    )
-    try:
-        out, err = proc.communicate(timeout=timeout)
-        return proc.returncode, out, err
-    except subprocess.TimeoutExpired:
-        containers.remove(name)
-        proc.kill()
-        out, err = proc.communicate()
-        return None, out, err
+    with containers.session(c) as cmd:
+        proc = subprocess.Popen(
+            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace"
+        )
+        try:
+            out, err = proc.communicate(timeout=timeout)
+            return proc.returncode, out, err
+        except subprocess.TimeoutExpired:
+            containers.remove(c.name or "")
+            proc.kill()
+            out, err = proc.communicate()
+            return None, out, err
 
 
 def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, installed: bool, job_id: str) -> None:
@@ -156,7 +155,6 @@ def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, installed: 
                 name,
                 ["ansible-playbook", "--list-tags", "-i", "localhost,", "--", *paths],
             ),
-            name,
             BATCH_TIMEOUT,
         )
         if rc == 0:
@@ -165,7 +163,6 @@ def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, installed: 
         else:
             rc, out, err = _run(
                 command(cache, ee_uid, image, installed, name, ["sh", "-c", ONE_BY_ONE, "sh", *paths]),
-                name,
                 ONE_BY_ONE_BUDGET + 60,
             )
             results = parse_one_by_one(out)

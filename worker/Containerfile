@@ -3,7 +3,8 @@
 # Glodrik's worker. Built from the repository's root:
 #   podman build -f worker/Containerfile .
 #
-# It starts the jobs' containers with its own rootless podman, inside its container (README.md, "In a container").
+# It starts the jobs' containers with its own rootless podman, inside its container (README.md, "In a container"), or
+# as pods with kubectl (GLODRIK_RUNTIME=kubernetes).
 # Built like Hummingbird's own images: the builder installs into a copy of the runtime image's root, so the
 # result has no package manager or compiler. The Python packages' licenses are in their .dist-info directories.
 ARG BASE=quay.io/hummingbird/python:3.15
@@ -14,9 +15,9 @@ FROM ${BASE}-builder AS build
 USER 0
 COPY --from=runtime / /rootfs
 # podman with what rootless podman needs (newuidmap and newgidmap from shadow-utils, pasta from passt); ssh-keygen for
-# the jobs' gateway keys; ssh and rsync for copying other workers' clones.
+# the jobs' gateway keys; ssh and rsync for copying other workers' clones; kubectl for pods.
 RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 install \
-      podman crun conmon containers-common passt shadow-utils openssh openssh-clients rsync \
+      podman crun conmon containers-common passt shadow-utils openssh openssh-clients rsync kubernetes-client \
  && dnf --installroot=/rootfs clean all \
  && rm -rf /rootfs/var/cache/* /rootfs/var/log/dnf* \
  && (grep -q ':65532:' /rootfs/etc/passwd \

@@ -65,7 +65,7 @@ from typing import Any
 
 import valkey
 
-from . import gatecheck, images, metricpoints, preview, projects, runner, telemetry
+from . import containers, gatecheck, images, metricpoints, preview, projects, runner, telemetry
 from .mask import Masker
 from .spec import InventorySyncSpec, JobSpec, LibraryImportSpec, LibrarySyncSpec, Registry, SyncSpec, parse_any
 
@@ -1060,6 +1060,10 @@ def main() -> None:
         env.get("GLODRIK_WORKER_JOBS", "all"),
         env,
     )
+    if containers.kubernetes():
+        from . import kube
+
+        kube.remove_leftovers()
     # The worker's figures for the API's metrics store go through Valkey (metricpoints.py, the API's metrics_store.py).
     metrics_stream = f"{prefix}:metrics"
     telemetry.watch_disk(projects.cache_root())

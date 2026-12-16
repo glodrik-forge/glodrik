@@ -266,18 +266,17 @@ def proxy_url(proxy) -> str:
 PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
 
 
-def sync_command(spec: SyncSpec, eedir: Path, cache: Path, ee_uid: int) -> list[str]:
+def sync_command(spec: SyncSpec, eedir: Path, cache: Path, ee_uid: int) -> Container:
     # podman passes the worker's proxy variables into containers unless told not to; a direct sync doesn't take them.
-    return containers.run_args(
-        Container(
-            management_ee(),
-            ("ansible-runner", "run", "/runner", "--ident", spec.job_id, "--playbook", SYNC_PLAYBOOK),
-            name=f"glodrik-job-{spec.job_id}-sync",
-            uid=ee_uid,
-            own_image=True,
-            proxy=not spec.proxy_direct,
-            mounts=(Mount(eedir, "/runner"), Mount(cache, CACHE_MOUNT, shared=True)),
-        )
+    return Container(
+        management_ee(),
+        ("ansible-runner", "run", "/runner", "--ident", spec.job_id, "--playbook", SYNC_PLAYBOOK),
+        name=f"glodrik-job-{spec.job_id}-sync",
+        uid=ee_uid,
+        own_image=True,
+        proxy=not spec.proxy_direct,
+        mounts=(Mount(eedir, "/runner"), Mount(cache, CACHE_MOUNT, shared=True)),
+        follow=("/runner/artifacts",),
     )
 
 
@@ -579,37 +578,41 @@ def _archive(cache: Path, module: str, commit: str, dest: Path, ee_uid: int, wha
     gitdir = f"{CACHE_MOUNT}/repo/.git" + (f"/{module}" if module else "")
     # git archive runs filters: an EE with git-lfs installed would try to download LFS files (without
     # network, retrying for minutes). Pointer files pass through; fill_lfs puts the content in.
-    cmd = containers.run_args(
-        Container(
-            management_ee(),
-            ("git", "-c", "safe.directory=*", f"--git-dir={gitdir}", "archive", "--format=tar", f"{commit}^{{commit}}"),
-            uid=ee_uid,
-            stdin=True,
-            network=containers.NO_NETWORK,
-            own_image=True,
-            env=(("GIT_LFS_SKIP_SMUDGE", "1"),),
-            mounts=(Mount(cache, CACHE_MOUNT, read_only=True, shared=True),),
-        )
+    archive = Container(
+        management_ee(),
+        ("git", "-c", "safe.directory=*", f"--git-dir={gitdir}", "archive", "--format=tar", f"{commit}^{{commit}}"),
+        uid=ee_uid,
+        stdin=True,
+        network=containers.NO_NETWORK,
+        own_image=True,
+        env=(("GIT_LFS_SKIP_SMUDGE", "1"),),
+        mounts=(Mount(cache, CACHE_MOUNT, read_only=True, shared=True),),
     )
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    stderr = cast(IO[bytes], proc.stderr)
-    try:
-        with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
-            tar.extractall(dest, filter="data")
-    except tarfile.TarError as e:
-        proc.kill()
-        proc.wait()
+    with containers.session(archive) as cmd:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        stderr = cast(IO[bytes], proc.stderr)
+        try:
+            with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
+                tar.extractall(dest, filter="data")
+        except tarfile.TarError as e:
+            proc.kill()
+            proc.wait()
+            err = stderr.read().decode(errors="replace")
+            if (
+                "not a valid" in err
+                or "Not a valid" in err
+                or "unknown revision" in err
+                or "not a git repository" in err
+            ):
+                raise MissingCommit(
+                    f"{what}: commit {commit[:12]} is not in this worker's copy of the project. "
+                    "Sync the project; if the job relaunches an old job, its commit may have been "
+                    "removed after the retention period: launch with the latest commit"
+                ) from None
+            raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:] or e}") from None
         err = stderr.read().decode(errors="replace")
-        if "not a valid" in err or "Not a valid" in err or "unknown revision" in err or "not a git repository" in err:
-            raise MissingCommit(
-                f"{what}: commit {commit[:12]} is not in this worker's copy of the project. "
-                "Sync the project; if the job relaunches an old job, its commit may have been "
-                "removed after the retention period: launch with the latest commit"
-            ) from None
-        raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:] or e}") from None
-    err = stderr.read().decode(errors="replace")
-    if proc.wait() != 0:
-        raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:]}")
+        if proc.wait() != 0:
+            raise ProjectError(f"{what}: couldn't extract commit {commit[:12]}: {err.strip()[-500:]}")
 
 
 LFS_POINTER = re.compile(rb"^version https://git-lfs\.github\.com/spec/v1\n(?:[a-z0-9.-]+ [^\n]*\n)*$")
@@ -714,19 +717,17 @@ def glodrik_refs(gitdir: Path) -> set[str]:
     return refs
 
 
-def ee_command(cache: Path, ee_uid: int, argv: list[str]) -> list[str]:
+def ee_command(cache: Path, ee_uid: int, argv: list[str]) -> Container:
     """argv in the management EE without network, with the project's directory at /cache."""
-    return containers.run_args(
-        Container(
-            management_ee(),
-            tuple(argv),
-            uid=ee_uid,
-            stdin=True,
-            network=containers.NO_NETWORK,
-            own_image=True,
-            env=(("GIT_CONFIG_COUNT", "1"), ("GIT_CONFIG_KEY_0", "safe.directory"), ("GIT_CONFIG_VALUE_0", "*")),
-            mounts=(Mount(cache, CACHE_MOUNT, shared=True),),
-        )
+    return Container(
+        management_ee(),
+        tuple(argv),
+        uid=ee_uid,
+        stdin=True,
+        network=containers.NO_NETWORK,
+        own_image=True,
+        env=(("GIT_CONFIG_COUNT", "1"), ("GIT_CONFIG_KEY_0", "safe.directory"), ("GIT_CONFIG_VALUE_0", "*")),
+        mounts=(Mount(cache, CACHE_MOUNT, shared=True),),
     )
 
 
@@ -746,13 +747,10 @@ def prune(project_id: str, ask: Callable[[], set[str] | None], ee_uid: int, time
         if not drops:
             return result
         lines = "".join(f"{gd.relative_to(cache)} {c}\n" for gd, c in drops)
-        r = subprocess.run(
-            ee_command(cache, ee_uid, ["sh", "-c", PRUNE.read_text(), "glodrik-prune", CACHE_MOUNT]),
-            input=lines,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-        )
+        with containers.session(
+            ee_command(cache, ee_uid, ["sh", "-c", PRUNE.read_text(), "glodrik-prune", CACHE_MOUNT])
+        ) as cmd:
+            r = subprocess.run(cmd, input=lines, capture_output=True, text=True, timeout=timeout)
         if r.returncode != 0:
             raise ProjectError(f"cleanup failed: {(r.stderr or r.stdout).strip()[-500:]}")
         result.refs = len(drops)
@@ -764,12 +762,10 @@ def prune(project_id: str, ask: Callable[[], set[str] | None], ee_uid: int, time
             # Every LFS pointer in every commit any ref still reaches; objects of none of them go. The clone
             # is asked in its working tree, a submodule's clone by its git directory.
             where = ["-C", f"{CACHE_MOUNT}/repo"] if gd == top else [f"--git-dir={CACHE_MOUNT}/{gd.relative_to(cache)}"]
-            r = subprocess.run(
-                ee_command(cache, ee_uid, ["git", *where, "lfs", "ls-files", "--all", "--long"]),
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
+            with containers.session(
+                ee_command(cache, ee_uid, ["git", *where, "lfs", "ls-files", "--all", "--long"])
+            ) as cmd:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
             if r.returncode != 0:
                 result.lfs_error = f"{gd.relative_to(cache)}: {(r.stderr or r.stdout).strip()[-500:]}"
             else:

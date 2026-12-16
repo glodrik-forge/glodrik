@@ -215,31 +215,32 @@ def own_image(spec: InventorySyncSpec) -> bool:
     return not spec.ee_image
 
 
-def command(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> list[str]:
-    return containers.run_args(
-        Container(
-            ee_image(spec),
-            ("ansible-runner", "run", EE_ROOT, "--ident", spec.job_id, "--playbook", f"{EE_ROOT}/bin/{PLAYBOOK_NAME}"),
-            name=f"glodrik-job-{spec.job_id}-inventory",
-            uid=ee_uid,
-            own_image=own_image(spec),
-            mounts=(Mount(eedir, EE_ROOT),),
-        )
+def command(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> Container:
+    return Container(
+        ee_image(spec),
+        ("ansible-runner", "run", EE_ROOT, "--ident", spec.job_id, "--playbook", f"{EE_ROOT}/bin/{PLAYBOOK_NAME}"),
+        name=f"glodrik-job-{spec.job_id}-inventory",
+        uid=ee_uid,
+        own_image=own_image(spec),
+        pull=spec.ee_pull,
+        registry=spec.ee_registry,
+        mounts=(Mount(eedir, EE_ROOT),),
+        follow=(f"{EE_ROOT}/artifacts",),
     )
 
 
-def ee_cmd(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> list[str]:
+def ee_cmd(spec: InventorySyncSpec, eedir: Path, ee_uid: int) -> Container:
     """A short run in the source's EE, as vault.scan_cmd needs it: no network, the project as the working directory."""
-    return containers.run_args(
-        Container(
-            ee_image(spec),
-            uid=ee_uid,
-            stdin=True,
-            network=containers.NO_NETWORK,
-            own_image=own_image(spec),
-            mounts=(Mount(eedir, EE_ROOT),),
-            workdir=f"{EE_ROOT}/project",
-        )
+    return Container(
+        ee_image(spec),
+        uid=ee_uid,
+        stdin=True,
+        network=containers.NO_NETWORK,
+        own_image=own_image(spec),
+        pull=spec.ee_pull,
+        registry=spec.ee_registry,
+        mounts=(Mount(eedir, EE_ROOT),),
+        workdir=f"{EE_ROOT}/project",
     )
 
 
