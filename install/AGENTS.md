@@ -87,4 +87,5 @@ python3 .github/scripts/role_docs.py check
 cd install/ansible && ansible-playbook --syntax-check -i localhost, playbook.yml
 ```
 
-There are no automated tests of the installation; say which steps were tried and where.
+CI tests an upgrade from the last release with Podman (`tests/upgrade/`); nothing else of the installation is tested
+automatically: say which steps were tried and where.

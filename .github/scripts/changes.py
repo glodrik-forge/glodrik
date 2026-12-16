@@ -42,6 +42,12 @@ AREAS = {
     "workflows": (LINT,),  # and every change to .github, as everything
     "containerfiles": (r"Containerfile$", r"^\.hadolint\.yaml$"),
     "system": (r"^(api|worker|broker|cli|frontend|management-ee|dev)/", r"^tests/", r"^\.containerignore$"),
+    "upgrade": (
+        r"^(api|worker|broker|frontend|management-ee|debug|install)/",
+        r"^tests/upgrade/",
+        r"^tests/system/gitserver/",
+        r"^\.containerignore$",
+    ),
 }
 
 

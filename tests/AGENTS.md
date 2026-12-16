@@ -1,7 +1,12 @@
-# AGENTS.md: system tests
+# AGENTS.md: system and upgrade tests
 
 Adds to the [repository's rules](../AGENTS.md). How to run them, their settings and what each file covers are in
 [`system/README.md`](system/README.md).
+
+The upgrade test (`upgrade/`, [`upgrade/README.md`](upgrade/README.md)) installs the last release, makes data and
+upgrades to this checkout. Something new that an upgrade must keep (a kind of secret, a setting stored apart) gets
+its object in its `prepare` and its check in `check`; it uses the last release's API, so new fields wait until they
+are released.
 
 ## Rules
 

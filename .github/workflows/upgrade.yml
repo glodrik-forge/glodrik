@@ -1,0 +1,160 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The upgrade test, for ci.yml (tests/upgrade/README.md): the last release installed on GitHub's
+# machine, data made in it, then upgraded with the installer and the images of the commit. The images come from the
+# same cache as the system tests' (system.yml), by their files and the week, with `cache`.
+name: Upgrade test
+
+"on":
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit or tag to test. Empty - the one the caller runs for.
+        type: string
+        default: ""
+      cache:
+        description: Keep the built images in GitHub's cache, by their files and the week.
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  upgrade:
+    name: Upgrade from the last release
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: tests/system/requirements.txt
+      # The system tests' ansible-core runs both installers.
+      - name: Install
+        run: |
+          python -m venv tests/.venv
+          tests/.venv/bin/pip install --quiet --require-hashes -r tests/system/requirements.txt
+      - name: The week
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Cached management EE
+        id: management-ee
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/management-ee.tar.zst
+          key: >-
+            image-management-ee-${{ steps.week.outputs.week }}-${{ hashFiles('management-ee/**',
+            '!management-ee/*.md') }}
+      - name: Cached broker
+        id: broker
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/broker.tar.zst
+          key: image-broker-${{ steps.week.outputs.week }}-${{ hashFiles('broker/**', '!broker/*.md') }}
+      - name: Cached backend
+        id: api
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/api.tar.zst
+          key: >-
+            image-api-${{ steps.week.outputs.week }}-${{ hashFiles('api/Containerfile', 'api/requirements.txt',
+            'api/pyproject.toml', 'api/alembic.ini', 'api/src/**', 'api/migrations/**', 'cli/src/**', 'LICENSE',
+            '.containerignore') }}
+      - name: Cached worker
+        id: worker
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/worker.tar.zst
+          key: >-
+            image-worker-${{ steps.week.outputs.week }}-${{ hashFiles('worker/Containerfile',
+            'worker/requirements.txt', 'worker/pyproject.toml', 'worker/src/**', 'LICENSE', '.containerignore') }}
+      - name: Cached frontend
+        id: frontend
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/frontend.tar.zst
+          key: image-frontend-${{ steps.week.outputs.week }}-${{ hashFiles('frontend/**', '!frontend/*.md') }}
+      - name: Cached troubleshooting image
+        id: debug
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/debug.tar.zst
+          key: image-debug-${{ steps.week.outputs.week }}-${{ hashFiles('debug/**', '!debug/*.md') }}
+      - name: Build or load the images, all at once
+        run: .github/scripts/images.sh ~/images management-ee broker api worker frontend debug
+      # Saved only if no job had them; the same key from another job at once is a harmless warning.
+      - name: Keep the management EE
+        if: inputs.cache && steps.management-ee.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/management-ee.tar.zst
+          key: ${{ steps.management-ee.outputs.cache-primary-key }}
+      - name: Keep the broker
+        if: inputs.cache && steps.broker.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/broker.tar.zst
+          key: ${{ steps.broker.outputs.cache-primary-key }}
+      - name: Keep the backend
+        if: inputs.cache && steps.api.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/api.tar.zst
+          key: ${{ steps.api.outputs.cache-primary-key }}
+      - name: Keep the worker
+        if: inputs.cache && steps.worker.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/worker.tar.zst
+          key: ${{ steps.worker.outputs.cache-primary-key }}
+      - name: Keep the frontend
+        if: inputs.cache && steps.frontend.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/frontend.tar.zst
+          key: ${{ steps.frontend.outputs.cache-primary-key }}
+      - name: Keep the troubleshooting image
+        if: inputs.cache && steps.debug.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/images/debug.tar.zst
+          key: ${{ steps.debug.outputs.cache-primary-key }}
+      # The runner's /etc/environment points XDG_CONFIG_HOME and XDG_RUNTIME_DIR at the
+      # runner's own directories, and sudo passes them to the service account.
+      - name: Keep the runner's directories from the service account
+        run: sudo sed -i -e '/^XDG_CONFIG_HOME=/d' -e '/^XDG_RUNTIME_DIR=/d' /etc/environment
+      # The runner's /home hands its default ACL down, which makes the service account's
+      # private keys readable by others; ssh-keygen then refuses the CA key on the next install.
+      - name: Keep the runner's ACL from the service account's home
+        run: sudo setfacl -k /home
+      - name: Install the last release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: PATH=$PWD/tests/.venv/bin:$PATH tests/.venv/bin/python tests/upgrade/upgrade.py install-old ~/upgrade
+      - name: Make data, a sync and a job
+        run: tests/.venv/bin/python tests/upgrade/upgrade.py prepare ~/upgrade
+      - name: Upgrade with this commit's installer and images
+        run: PATH=$PWD/tests/.venv/bin:$PATH tests/.venv/bin/python tests/upgrade/upgrade.py install-new ~/upgrade
+      - name: Check the data, a sync and a job
+        run: tests/.venv/bin/python tests/upgrade/upgrade.py check ~/upgrade
+      - name: The containers' logs
+        if: failure()
+        run: tests/.venv/bin/python tests/upgrade/upgrade.py logs ~/upgrade
+...
