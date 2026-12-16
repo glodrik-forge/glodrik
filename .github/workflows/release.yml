@@ -3,8 +3,9 @@
 ---
 # Releases and their images.
 #   Run by hand with RELEASE_VERSION: waits for an approval (environment "release"), writes the version and the
-#   changelog, commits and tags them, builds and publishes the images as build 1, and makes the GitHub release
-#   with the installer's tarball (.github/scripts/installer.py). A final release closes its milestone, such as
+#   changelog, commits and tags them, builds and publishes the images as build 1 and the Helm chart
+#   (.github/scripts/chart.sh), and makes the GitHub release with the installer's tarball
+#   (.github/scripts/installer.py). A final release closes its milestone, such as
 #   "glodrik 0.1.0" (.github/scripts/close-milestone.sh).
 #   The release commit goes to main with the environment's deploy key (secret DEPLOY_KEY), which main's
 #   ruleset lets bypass the pull request and checks; the workflow's own token can't.
@@ -210,10 +211,42 @@ jobs:
           BUILD: ${{ steps.build.outputs.build }}
         run: .github/scripts/publish.sh move "$VERSION" "$BUILD"
 
-  github-release:
-    name: GitHub release
+  chart:
+    name: Helm chart
     needs: [version, images]
     if: ${{ !cancelled() && inputs.RELEASE_VERSION && needs.images.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # yamllint disable-line rule:line-length
+      HELM_IMAGE: quay.io/hummingbird/helm:4.3.3@sha256:c6ca38dfc93d2987659e40ae386e233b54d1a759a14a299a0db7b46c8a83a6d5
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ needs.version.outputs.version }}
+      - name: Sign in to the registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+      - name: Package and push the chart
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: .github/scripts/chart.sh "$VERSION" "$RUNNER_TEMP/chart" push
+
+  github-release:
+    name: GitHub release
+    needs: [version, images, chart]
+    if: >-
+      ${{ !cancelled() && inputs.RELEASE_VERSION && needs.images.result == 'success'
+      && needs.chart.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
