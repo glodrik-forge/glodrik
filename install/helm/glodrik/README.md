@@ -52,8 +52,9 @@ The notes at the end show how to get the first admin's generated password, unles
 | `expose.route.annotations` | The Route; by default with a timeout of 10 minutes |
 | `networkPolicies` | The network policies, default on |
 
-For high availability, run more than one of each and use an external PostgreSQL (such as CloudNativePG) and Valkey
-(with Sentinel). The chart's own are single instances.
+For high availability, run more than one of each and use an external PostgreSQL with failover (such as
+CloudNativePG); the chart's own is a single instance. Valkey is a single instance: the chart's own, which Kubernetes
+starts again if it fails, or an external one at one address.
 
 ## What it creates once
 
