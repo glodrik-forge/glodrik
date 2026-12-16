@@ -128,6 +128,7 @@ start there, and the project clones are on a volume of each worker that the pods
 | `GLODRIK_KUBE_UID` | Plain Kubernetes: the user the pods run as. OpenShift picks one from the namespace's range |
 | `GLODRIK_KUBECTL` | The client, default `kubectl` (`oc` works too) |
 | `GLODRIK_JOB_ROOT` | A memory volume (`emptyDir` with `medium: Memory`): the job directories hold secrets |
+| `/var/lib/glodrik` | The image's home is its own user's only (its rootless podman needs that): mount an `emptyDir` there for the user Kubernetes or OpenShift picks, and the claim at `/var/lib/glodrik/projects` |
 
 The worker's service account needs, in its namespace:
 

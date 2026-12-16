@@ -8,7 +8,6 @@ major_changes:
      also reads the vaulted content and the hosts in scope before the playbook. Secrets never go into a pod's
      definition. The node pulls the execution environment with its pull policy and registry login. With a volume
      claim per worker (``GLODRIK_KUBE_CACHE_CLAIM``), the pods mount the project clones from it; a worker removes the
-     pods it left behind when it starts again. The worker image has ``kubectl``, and its home belongs to group 0 too,
-     for OpenShift's random user IDs."
+     pods it left behind when it starts again. The worker image has ``kubectl``."
 
 ...

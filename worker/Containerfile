@@ -15,8 +15,7 @@ FROM ${BASE}-builder AS build
 USER 0
 COPY --from=runtime / /rootfs
 # podman with what rootless podman needs (newuidmap and newgidmap from shadow-utils, pasta from passt); ssh-keygen for
-# the jobs' gateway keys; ssh and rsync for copying other workers' clones; kubectl for pods. Group 0 has the worker's
-# home too: OpenShift runs the worker as a user of its own choice in group 0.
+# the jobs' gateway keys; ssh and rsync for copying other workers' clones; kubectl for pods.
 RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 install \
       podman crun conmon containers-common passt shadow-utils openssh openssh-clients rsync kubernetes-client \
  && dnf --installroot=/rootfs clean all \
@@ -26,10 +25,8 @@ RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 
  && (grep -q ':65532:' /rootfs/etc/group || echo 'glodrik:x:65532:' >> /rootfs/etc/group) \
  && printf 'glodrik:1:65531\nglodrik:65533:3\n' | tee /rootfs/etc/subuid > /rootfs/etc/subgid \
  && mkdir -p /rootfs/var/lib/glodrik /rootfs/run/user/65532 \
- && chown 65532:65532 /rootfs/run/user/65532 \
- && chmod 700 /rootfs/run/user/65532 \
- && chown 65532:0 /rootfs/var/lib/glodrik \
- && chmod 770 /rootfs/var/lib/glodrik
+ && chown 65532:65532 /rootfs/var/lib/glodrik /rootfs/run/user/65532 \
+ && chmod 700 /rootfs/var/lib/glodrik /rootfs/run/user/65532
 COPY worker/containers.conf /rootfs/etc/containers/
 COPY worker/storage.conf /rootfs/etc/containers/storage.conf.d/50-glodrik.conf
 COPY worker/requirements.txt /tmp/requirements.txt
