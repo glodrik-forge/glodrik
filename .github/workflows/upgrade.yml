@@ -169,5 +169,14 @@ jobs:
           echo "== sudo's PATH"; sudo sh -c 'echo "$PATH"; command -v ssh-keygen'
           which -a ssh-keygen || true; ssh -V
           sudo grep -rh "secure_path\|env_keep\|env_reset" /etc/sudoers /etc/sudoers.d || true
+          sudo getfacl -p /home /home/glodrik "$ca" "$ca/user_ca" || true
+          cd install/ansible
+          ansible=../../tests/.venv/bin/ansible
+          opts=(localhost -i "localhost," -c local -b --check -e ansible_python_interpreter=/usr/bin/python3)
+          args="path=$ca/user_ca type=ed25519 comment=glodrik-user-ca regenerate=never backend"
+          module=community.crypto.openssh_keypair
+          echo "== module, auto"; "$ansible" "${opts[@]}" -m "$module" -a "$args=auto" || true
+          echo "== module, opensshbin"; "$ansible" "${opts[@]}" -m "$module" -a "$args=opensshbin" || true
+          echo "== module, cryptography"; "$ansible" "${opts[@]}" -m "$module" -a "$args=cryptography" || true
 
 ...
