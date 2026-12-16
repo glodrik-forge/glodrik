@@ -1838,6 +1838,8 @@ Description of all tasks and used modules.
 | Name | Module | Has Conditions |
 | ---- | ------ | --------- |
 | Create Glodrik’s configuration directories | ansible.builtin.file | False |
+| Check for an existing signing key for gateway access | ansible.builtin.stat | False |
+| Keep the existing signing key private, as ssh-keygen requires | ansible.builtin.file | True |
 | Set up the signing key for gateway access | community.crypto.openssh_keypair | False |
 | Check for an existing HTTPS certificate | ansible.builtin.stat | False |
 | Create the HTTPS certificate key | community.crypto.openssl_privatekey | True |

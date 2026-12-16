@@ -140,10 +140,6 @@ jobs:
       # runner's own directories, and sudo passes them to the service account.
       - name: Keep the runner's directories from the service account
         run: sudo sed -i -e '/^XDG_CONFIG_HOME=/d' -e '/^XDG_RUNTIME_DIR=/d' /etc/environment
-      # The runner's /home hands its default ACL down, which makes the service account's
-      # private keys readable by others; ssh-keygen then refuses the CA key on the next install.
-      - name: Keep the runner's ACL from the service account's home
-        run: sudo setfacl -k /home
       - name: Install the last release
         env:
           GITHUB_TOKEN: ${{ github.token }}
