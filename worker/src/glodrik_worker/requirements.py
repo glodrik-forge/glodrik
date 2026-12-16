@@ -52,7 +52,7 @@ def find(project: Path) -> dict[str, str]:
 
 def install_cmd(
     spec: JobSpec, project: Path, kind: str, path: str, name: str, env: dict[str, str], trusted: bool = False
-) -> list[str]:
+) -> Container:
     """ansible-galaxy in the run's EE with the copy mounted as a job has it; the Galaxy settings by name only,
     their values from podman's environment (so tokens aren't on the command line). trusted: the copy has
     Glodrik's certificate (TRUSTED), which ansible-galaxy trusts besides the EE's CAs."""
@@ -60,19 +60,19 @@ def install_cmd(
 
     target = f"{EE_ROOT}/project/{CONTENT_DIR}/{kind}"
     galaxy = ("sh", "-c", WITH_TRUSTED, "ansible-galaxy") if trusted else ("ansible-galaxy",)
-    return containers.run_args(
-        Container(
-            spec.ee_image,
-            (*galaxy, kind[:-1], "install", "--force", "-r", path, "-p", target),
-            name=name,
-            uid=EE_UID,
-            mounts=(Mount(project, f"{EE_ROOT}/project"),),
-            workdir=f"{EE_ROOT}/project",
-            env=(
-                *((k, None) for k in sorted(env)),
-                *([("GLODRIK_TRUSTED", f"{EE_ROOT}/project/{CONTENT_DIR}/{TRUSTED}")] if trusted else []),
-            ),
-        )
+    return Container(
+        spec.ee_image,
+        (*galaxy, kind[:-1], "install", "--force", "-r", path, "-p", target),
+        name=name,
+        uid=EE_UID,
+        pull=spec.ee_pull,
+        registry=spec.ee_registry,
+        mounts=(Mount(project, f"{EE_ROOT}/project"),),
+        workdir=f"{EE_ROOT}/project",
+        env=(
+            *((k, None) for k in sorted(env)),
+            *([("GLODRIK_TRUSTED", f"{EE_ROOT}/project/{CONTENT_DIR}/{TRUSTED}")] if trusted else []),
+        ),
     )
 
 
@@ -98,14 +98,9 @@ def install(
     for kind, path in files.items():
         name = f"glodrik-job-{spec.job_id}-requirements"
         with tempfile.TemporaryFile("w+") as log:
-            proc = subprocess.Popen(
-                install_cmd(spec, project, kind, path, name, env, trusted is not None),
-                env={**os.environ, **env},
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-            stopped = _wait(proc, name, deadline, canceled)
+            with containers.session(install_cmd(spec, project, kind, path, name, env, trusted is not None), env) as cmd:
+                proc = subprocess.Popen(cmd, env={**os.environ, **env}, stdout=log, stderr=subprocess.STDOUT, text=True)
+                stopped = _wait(proc, name, deadline, canceled)
             log.seek(0)
             output = log.read()
         if stopped == "canceled":

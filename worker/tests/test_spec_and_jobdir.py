@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import stat
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from glodrik_worker import jobdir
+from glodrik_worker import containers, jobdir
 from glodrik_worker.spec import SpecError, parse, resolve
 
 KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"
@@ -188,7 +189,7 @@ def test_delegate_patterns():
     assert delegates_cmd(spec(), Path("/x")) is None
     s = spec(lambda d: d.update(delegate_hosts=["child", "b*", "~^a$", "!c", "all:&child"], limit="a"))
     assert scope.delegate_pattern(s) == "child,b*,~^a$,!c,all:&child"
-    cmd = delegates_cmd(s, Path("/x"))
+    cmd = containers.run_args(delegates_cmd(s, Path("/x")))  # type: ignore[arg-type]
     assert cmd[-3:] == ["--list-hosts", "--", "child,b*,~^a$,!c,all:&child"] and "--limit" not in cmd
 
 
@@ -199,10 +200,10 @@ def test_ee_commands_find_installed_content(tmp_path):
     from glodrik_worker.runner import list_hosts_cmd
 
     eedir = tmp_path / "ee"
-    assert "--env" not in list_hosts_cmd(spec(), eedir)
+    assert "--env" not in containers.run_args(list_hosts_cmd(spec(), eedir))
     (eedir / "project" / CONTENT_DIR / "collections").mkdir(parents=True)
     (eedir / "project" / CONTENT_DIR / "roles").mkdir()
-    cmd = list_hosts_cmd(spec(), eedir)
+    cmd = containers.run_args(list_hosts_cmd(spec(), eedir))
     envs = [cmd[i + 1] for i, a in enumerate(cmd) if a == "--env"]
     assert envs == [
         f"ANSIBLE_COLLECTIONS_PATH=/runner/project/{CONTENT_DIR}/collections:{DEFAULT_COLLECTIONS}",
@@ -214,6 +215,13 @@ def test_ee_commands_find_installed_content(tmp_path):
 def test_delegates_resolved_by_ansible(tmp_path):
     from glodrik_worker import scope
 
+    @contextlib.contextmanager
+    def here(c, secrets=None):
+        yield list(c.command)
+
+    def local(script):
+        return containers.Container("local", (str(script),))
+
     s = spec(lambda d: d.update(delegate_hosts=["b*"]))
     plays = tmp_path / "plays.sh"
     plays.write_text("#!/bin/sh\nprintf '  play #1 (a): x\\n    pattern: [a]\\n    hosts (1):\\n      a\\n'\n")
@@ -223,9 +231,9 @@ def test_delegates_resolved_by_ansible(tmp_path):
     none.write_text("#!/bin/sh\nprintf '  hosts (0):\\n'\n")
     for f in (plays, found, none):
         f.chmod(0o755)
-    assert scope.compute(s, [str(plays)], [str(found)]) == {"a", "b"}
+    assert scope.compute(s, local(plays), local(found), session=here) == {"a", "b"}
     warnings: list[str] = []
-    assert scope.compute(s, [str(plays)], [str(none)], warnings) == {"a"}
+    assert scope.compute(s, local(plays), local(none), warnings, here) == {"a"}
     assert "match no host" in warnings[0]
 
 

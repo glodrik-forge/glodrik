@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from glodrik_worker import tags
+from glodrik_worker import containers, tags
 
 OUTPUT = """
 playbook: site.yml
@@ -49,7 +49,8 @@ def test_add_sets_tags_or_errors(monkeypatch, tmp_path):
     """The batch first; when it fails, one by one: a broken playbook gets its error, the others their tags."""
     calls = []
 
-    def run(cmd, name, timeout):
+    def run(c, timeout):
+        cmd = containers.run_args(c)
         calls.append(cmd)
         if "--list-tags" in cmd:
             return 1, "", "[ERROR]: broken"

@@ -11,7 +11,7 @@ import subprocess
 import pytest
 from test_spec_and_jobdir import spec
 
-from glodrik_worker import preview
+from glodrik_worker import containers, preview
 from glodrik_worker.mask import MASK, Masker
 from glodrik_worker.spec import resolve
 from test_vault import ANSIBLE_PYTHON, ENCRYPT, in_ansible
@@ -69,8 +69,9 @@ def test_mask_by_name_and_secret():
 
 
 def test_preview_cmd_uses_ansibles_python():
-    cmd = preview.preview_cmd(["podman", "run", "-i", "ee"])
-    assert cmd[:4] == ["podman", "run", "-i", "ee"] and cmd[-1].endswith("/runner/bin/glodrik-vars-preview")
+    cmd = containers.run_args(preview.preview_cmd(containers.Container("ee", stdin=True)))
+    assert "-i" in cmd and cmd[cmd.index("ee") + 1 : -1] == ["sh", "-c"]
+    assert cmd[-1].endswith("/runner/bin/glodrik-vars-preview")
     assert "ansible-playbook" in cmd[-1]
 
 
