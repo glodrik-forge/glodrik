@@ -29,6 +29,7 @@ import {
 import { CredentialLink } from "../components/CredentialIcon";
 import { Card, Row } from "../components/DetailCard";
 import { GatewayLink } from "../components/GatewayLink";
+import { gatewayTarget } from "../gateways";
 import "./project-detail.css";
 import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
@@ -83,12 +84,15 @@ export function HostPage() {
   const newest = last.data?.[0];
   const error = inventory.error ?? host.error ?? groups.error;
   // The credential and gateway its jobs use, as the worker picks them (spec.resolve): its own, else the last of its
-  // groups' in Ansible's order; a credential then falls back to the job's (the template's or a default).
+  // groups' in Ansible's order; a credential then falls back to the job's (the template's or a default), a gateway
+  // to the inventory's.
   const group = (k: "credential_id" | "gateway_id") =>
     [...inGroups].reverse().find((g) => g.group[k])?.group;
   // A group's: which one, opening its page. The host's own needs no note.
+  const fromInventory = !h?.gateway_id && !group("gateway_id") && !!inventory.data?.gateway_id;
   const via = (k: "credential_id" | "gateway_id") => {
     const g = group(k);
+    if (!g && k === "gateway_id" && fromInventory) return "from the inventory";
     return (
       g && (
         <>
@@ -97,7 +101,8 @@ export function HostPage() {
       )
     );
   };
-  const pick = (k: "credential_id" | "gateway_id") => h?.[k] ?? group(k)?.[k] ?? null;
+  const pick = (k: "credential_id" | "gateway_id") =>
+    h?.[k] ?? group(k)?.[k] ?? (k === "gateway_id" ? inventory.data?.gateway_id : null) ?? null;
   const credId = pick("credential_id"),
     gwId = pick("gateway_id");
   const cred = useLoad(
@@ -251,7 +256,15 @@ export function HostPage() {
                       {gw.data ? (
                         <span>
                           <GatewayLink g={gw.data} />{" "}
-                          <span className="glodrik-mono glodrik-muted">{gw.data.address}</span>
+                          <span
+                            className={
+                              gw.data.kind === "group"
+                                ? "glodrik-muted"
+                                : "glodrik-mono glodrik-muted"
+                            }
+                          >
+                            {gw.data.kind === "group" ? gatewayTarget(gw.data) : gw.data.address}
+                          </span>
                           {from("gateway_id")}
                         </span>
                       ) : gw.data === null ? (

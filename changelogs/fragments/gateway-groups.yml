@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Gateway groups: a gateway group has gateways as members and can be used wherever a gateway can. Each job gets
+     one member its worker reaches, the one with the fewest running jobs. If no member is reachable, the job doesn't
+     start and its error names each member. A gateway that goes down during a run isn't replaced: launch the job
+     again."
+  - "Inventories have a gateway of their own for hosts that get none from themselves or their groups."
+
+...

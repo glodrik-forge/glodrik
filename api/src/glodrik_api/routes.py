@@ -2058,12 +2058,50 @@ def credential_history(
 
 
 def _check_gateway_chain(session, gw: m.Gateway) -> None:
-    seen, cur = {gw.id}, gw.via_id
-    while cur is not None:
-        if cur in seen:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "via_id: gateway chain loops")
-        seen.add(cur)
-        cur = session.get(m.Gateway, cur).via_id
+    """No way through gateways leads back to gw: a gateway goes on to the one it's reached through, a group to each
+    of its members."""
+
+    def onward(g: m.Gateway) -> list[m.Gateway]:
+        if g.kind == "group":
+            return list(g.members)
+        return [session.get(m.Gateway, g.via_id)] if g.via_id is not None else []
+
+    seen: set[uuid.UUID] = set()
+    todo = onward(gw)
+    while todo:
+        g = todo.pop()
+        if g.id == gw.id:
+            field = "member_ids" if gw.kind == "group" else "via_id"
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: the gateways lead back to {gw.name}")
+        if g.id not in seen:
+            seen.add(g.id)
+            todo += onward(g)
+
+
+def _gateway_members(session, acc, ids: list[uuid.UUID], organization_id: uuid.UUID) -> list[m.Gateway]:
+    """A group's members: gateways (groups don't nest) in the organization, with use on each."""
+    members = []
+    for gid in dict.fromkeys(ids):
+        g = use_ref(session, acc, "gateway", gid, "member_ids", organization_id)
+        if g.kind == "group":
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"member_ids: {g.name} is a group itself")
+        members.append(g)
+    return members
+
+
+def _check_gateway_kind(gw: m.Gateway) -> None:
+    """A gateway has an address and no members; a group members and no address, port or via."""
+    if gw.kind == "gateway":
+        if not gw.address or gw.port is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "address, port: a gateway needs both")
+        if gw.members:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "member_ids: only a group has members")
+    elif gw.address is not None or gw.port is not None or gw.via_id is not None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "a group has no address, port or via_id: its members do"
+        )
+    elif not gw.members:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "member_ids: a group needs at least one gateway")
 
 
 @admin.get("/gateways", response_model=list[s.GatewayOut])
@@ -2077,8 +2115,14 @@ def list_gateways(
 def create_gateway(body: s.GatewayIn, session: SessionDep, acc: AccessDep):
     owner = _owner(session, acc, body)
     use_ref(session, acc, "gateway", body.via_id, "via_id", owner["organization_id"])
-    gw = m.Gateway(id=uuid.uuid4(), **{**body.model_dump(), **owner})
+    fields = body.model_dump(exclude={"member_ids"})
+    if body.kind == "gateway" and body.port is None:
+        fields["port"] = 2222
+    gw = m.Gateway(id=uuid.uuid4(), **{**fields, **owner})
+    gw.members = _gateway_members(session, acc, body.member_ids, owner["organization_id"])
+    _check_gateway_kind(gw)
     session.add(gw)
+    _check_gateway_chain(session, gw)
     commit(session)
     return _done(acc, "gateway", gw)
 
@@ -2093,8 +2137,14 @@ def update_gateway(id: uuid.UUID, body: s.GatewayPatch, session: SessionDep, acc
     gw = _owned(session, acc, "gateway", id, EDIT)
     if "via_id" in body.model_fields_set:
         use_ref(session, acc, "gateway", body.via_id, "via_id", gw.organization_id, current=gw.via_id)
+    if body.member_ids is not None:
+        kept = {g.id: g for g in gw.members}
+        new = [i for i in body.member_ids if i not in kept]
+        added = {g.id: g for g in _gateway_members(session, acc, new, gw.organization_id)}
+        gw.members = [kept.get(i) or added[i] for i in dict.fromkeys(body.member_ids)]
     _move_owner(session, acc, gw, body)
-    apply(gw, body, skip=("team_id",))
+    apply(gw, body, skip=("team_id", "member_ids"))
+    _check_gateway_kind(gw)
     _check_gateway_chain(session, gw)
     commit(session)
     return _done(acc, "gateway", gw)
@@ -2103,7 +2153,9 @@ def update_gateway(id: uuid.UUID, body: s.GatewayPatch, session: SessionDep, acc
 @admin.delete("/gateways/{id}", status_code=204)
 def delete_gateway(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return delete(
-        session, _owned(session, acc, "gateway", id, EDIT), "hosts, groups or other gateways connect through it"
+        session,
+        _owned(session, acc, "gateway", id, EDIT),
+        "hosts, groups, inventories or other gateways connect through it, or it's in a gateway group",
     )
 
 
@@ -2216,7 +2268,9 @@ def inventories_sync_activity(
 
 @admin.post("/inventories", response_model=s.InventoryOut, status_code=201)
 def create_inventory(body: s.InventoryIn, session: SessionDep, acc: AccessDep):
-    inv = m.Inventory(**{**body.model_dump(), **_owner(session, acc, body)})
+    owner = _owner(session, acc, body)
+    use_ref(session, acc, "gateway", body.gateway_id, "gateway_id", owner["organization_id"])
+    inv = m.Inventory(**{**body.model_dump(), **owner})
     session.add(inv)
     commit(session)
     return _done(acc, "inventory", inv)
@@ -2237,6 +2291,8 @@ def get_inventory(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 @admin.patch("/inventories/{id}", response_model=s.InventoryOut)
 def update_inventory(id: uuid.UUID, body: s.InventoryPatch, session: SessionDep, acc: AccessDep):
     inv = _owned(session, acc, "inventory", id, EDIT)
+    if "gateway_id" in body.model_fields_set:
+        use_ref(session, acc, "gateway", body.gateway_id, "gateway_id", inv.organization_id, current=inv.gateway_id)
     _move_owner(session, acc, inv, body)
     apply(inv, body, skip=("team_id",))
     commit(session)
@@ -6470,8 +6526,11 @@ def finish_variable_preview(id: uuid.UUID, body: s.PreviewFinishIn, session: Ses
 @internal.get("/jobs/{id}/spec")
 def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
     """The job spec v1, with decrypted credentials. Only for the worker. The credentials it holds are recorded
-    as the job's (a credential's Jobs tab); a spec fetched again adds any it didn't hold before."""
-    job = get_or_404(session, m.Job, id)
+    as the job's (a credential's Jobs tab); a spec fetched again adds any it didn't hold before. The members picked
+    from gateway groups are kept: a spec fetched again has the same."""
+    job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).first()
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "job not found")
     used: set[uuid.UUID] = set()
     try:
         settings = request.app.state.settings
@@ -6485,7 +6544,7 @@ def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
             .values([{"job_id": job.id, "credential_id": c} for c in used])
             .on_conflict_do_nothing()
         )
-        commit(session)
+    commit(session)
     return spec
 
 

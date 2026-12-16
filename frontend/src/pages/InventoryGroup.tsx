@@ -44,6 +44,7 @@ import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { VarsBlock } from "../components/VarsBlock";
 import { type Entry, outcomeOf } from "../entryRuns";
+import { gatewayTarget } from "../gateways";
 import { groupAncestors, groupHosts, type HostGroup } from "../groups";
 import {
   AddMemberDialog,
@@ -257,7 +258,15 @@ export function InventoryGroupPage() {
                       {gw.data ? (
                         <span>
                           <GatewayLink g={gw.data} />{" "}
-                          <span className="glodrik-mono glodrik-muted">{gw.data.address}</span>
+                          <span
+                            className={
+                              gw.data.kind === "group"
+                                ? "glodrik-muted"
+                                : "glodrik-mono glodrik-muted"
+                            }
+                          >
+                            {gw.data.kind === "group" ? gatewayTarget(gw.data) : gw.data.address}
+                          </span>
                         </span>
                       ) : gw.data === null ? (
                         none("not visible to you")

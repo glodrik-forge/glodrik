@@ -256,12 +256,13 @@ def _template_state(session, template_id: uuid.UUID, live: list[m.Worker]) -> st
 
 
 def _inventory_gateways(session, inventory_id, cache: dict) -> set:
-    """The gateways an inventory's hosts and groups are set to (cached per dispatch run)."""
+    """The gateways (or gateway groups) an inventory, its hosts and groups are set to (cached per dispatch run)."""
     key = ("gateways", inventory_id)
     if key not in cache:
         hosts = select(m.Host.gateway_id).where(m.Host.inventory_id == inventory_id, m.Host.gateway_id.is_not(None))
         groups = select(m.Group.gateway_id).where(m.Group.inventory_id == inventory_id, m.Group.gateway_id.is_not(None))
-        cache[key] = set(session.scalars(hosts.union(groups)))
+        own = select(m.Inventory.gateway_id).where(m.Inventory.id == inventory_id, m.Inventory.gateway_id.is_not(None))
+        cache[key] = set(session.scalars(hosts.union(groups, own)))
     return cache[key]
 
 

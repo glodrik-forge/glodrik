@@ -44,6 +44,20 @@ def test_connection_falls_back_to_the_jobs_default():
     }
 
 
+def test_connection_falls_back_to_the_inventorys_gateway():
+    """A host that gets no gateway from itself or its groups gets the inventory's, in the job and the preview."""
+
+    def mutate(d):
+        d["inventory"]["groups"] = {}
+        d["inventory"]["hosts"]["a"].pop("gateway", None)
+        d["inventory"]["gateway"] = "inner"
+
+    s = spec(mutate)
+    assert resolve(s, "a")[1].name == "inner" and resolve(s, "b")[1].name == "outer"
+    assert preview.connection(s, "a")["gateway"] == {"id": "inner", "from": "inventory"}
+    assert preview.connection(s, "b")["gateway"] == {"id": "outer", "from": "host"}
+
+
 def test_mask_by_name_and_secret():
     out = {
         "plays": [

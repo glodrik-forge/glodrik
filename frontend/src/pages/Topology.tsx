@@ -57,6 +57,7 @@ import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
+import { gatewayDepth, gatewayTarget, groupMembers, groupsOf, reachedFrom } from "../gateways";
 import { KIND_ICONS } from "../kindIcons";
 import {
   jobCapacity,
@@ -118,9 +119,13 @@ interface Broker {
 interface Gateway {
   id: string;
   name: string;
-  address: string;
-  port: number;
+  /** Missing from an API older than the UI (during an upgrade). */
+  kind?: "gateway" | "group";
+  /** null for a gateway group: its members have them. */
+  address: string | null;
+  port: number | null;
   via_id: string | null;
+  member_ids?: string[];
   owner: string;
   hosts: number;
   reached: number;
@@ -378,20 +383,10 @@ function Diagram({
   svc: Service[];
   onOpen: (tab: TabKey) => void;
 }) {
-  const depth = (g: Gateway): number => {
-    let d = 0,
-      cur: Gateway | undefined = g;
-    const seen = new Set<string>();
-    while (cur?.via_id && !seen.has(cur.id)) {
-      seen.add(cur.id);
-      cur = t.gateways.find((x) => x.id === cur!.via_id);
-      d++;
-    }
-    return d;
-  };
+  // Gateway groups aren't boxes: the workers connect to their members.
   const gwCols: Gateway[][] = [];
-  for (const g of t.gateways) {
-    const d = depth(g);
+  for (const g of t.gateways.filter((x) => x.kind !== "group")) {
+    const d = gatewayDepth(g, t.gateways);
     gwCols[d] ??= [];
     gwCols[d].push(g);
   }
@@ -513,7 +508,8 @@ function Diagram({
       );
     }
   for (const g of t.gateways)
-    if (g.via_id) link(byId[`gateway:${g.via_id}`], byId[`gateway:${g.id}`]);
+    for (const from of reachedFrom(g, t.gateways))
+      link(byId[`gateway:${from}`], byId[`gateway:${g.id}`]);
   const sources = t.workers.filter((w) => w.source);
   for (const w of t.workers.filter((x) => x.role === "playbooks"))
     for (const src of sources) {
@@ -1355,8 +1351,24 @@ function BrokersTab({ brokers }: { brokers: Broker[] }) {
   );
 }
 
-/** The state badge's tooltip: each worker's latest check, or the gateway it's reached through. */
-function gatewayWhy(g: Gateway, via: string | undefined): React.ReactNode {
+/** The state badge's tooltip: each worker's latest check, the gateway it's reached through, or a group's members. */
+function gatewayWhy(g: Gateway, all: Gateway[]): React.ReactNode {
+  if (g.kind === "group") {
+    const { members, up, checked } = groupMembers(g, all);
+    return (
+      <>
+        {checked ? `${up} of ${members.length} members reachable` : "No member checked lately"}
+        <ul className="glodrik-plain-list">
+          {members.map((m) => (
+            <li key={m.id}>
+              {m.name}: {GATEWAY_WORDS[(m.status ?? "off") as GatewayHealth]}
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  }
+  const via = g.via_id ? all.find((x) => x.id === g.via_id)?.name : undefined;
   if (g.via_id) return `Has the state of ${via ?? "the gateway it's reached through"}`;
   if (!g.checks?.length) return "No worker taking playbooks checked it in the last 45 seconds";
   return (
@@ -1378,14 +1390,14 @@ function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: ()
   const q = search.trim().toLowerCase();
   const shown = gateways.filter(
     (g) =>
-      (!q || [g.name, g.address, g.owner].some((v) => v.toLowerCase().includes(q))) &&
+      (!q || [g.name, g.address ?? "", g.owner].some((v) => v.toLowerCase().includes(q))) &&
       (!states.length || states.includes(g.status)),
   );
   const { sorted, th } = useSort(
     shown,
     {
       name: (g) => g.name,
-      address: (g) => `${g.address}:${g.port}`,
+      address: (g) => gatewayTarget(gatewayFields(g)),
       hosts: (g) => g.hosts,
       day: (g) => g.reached + g.unreachable,
       last: (g) => (g.last_used_at ? -new Date(g.last_used_at).getTime() : null),
@@ -1459,9 +1471,20 @@ function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: ()
                   <Identity kind="gateway" name={g.name} sub={g.owner} />
                 </Td>
                 <Td dataLabel="Address">
-                  <div className="glodrik-mono glodrik-break">
-                    {g.address}:{g.port}
-                  </div>
+                  {g.kind === "group" ? (
+                    <>
+                      <div>{gatewayTarget(gatewayFields(g))}</div>
+                      <div className="glodrik-muted glodrik-small">
+                        {groupMembers(g, gateways)
+                          .members.map((m) => m.name)
+                          .join(", ")}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="glodrik-mono glodrik-break">
+                      {g.address}:{g.port}
+                    </div>
+                  )}
                   {g.via_id && (
                     <div className="glodrik-muted glodrik-small">
                       through {name(g.via_id) ?? "one you can't see"}
@@ -1496,7 +1519,7 @@ function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: ()
                   <HealthBadge
                     health={g.status}
                     word={GATEWAY_WORDS[g.status]}
-                    why={gatewayWhy(g, name(g.via_id))}
+                    why={gatewayWhy(g, gateways)}
                   />
                 </Td>
                 <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
@@ -1534,6 +1557,7 @@ function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: ()
         <DeleteGatewayModal
           gateway={deleting}
           behind={gateways.filter((g) => g.via_id === deleting.id)}
+          groups={groupsOf(deleting, gateways)}
           onClose={() => setDeleting(null)}
           onDone={onChange}
         />
@@ -1542,15 +1566,18 @@ function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: ()
   );
 }
 
-/** Delete a gateway, on the dialog blueprint: not while hosts or other gateways connect through it. */
+/** Delete a gateway, on the dialog blueprint: not while hosts or other gateways connect through it, or while it's in
+ * a gateway group. */
 function DeleteGatewayModal({
   gateway,
   behind,
+  groups,
   onClose,
   onDone,
 }: {
   gateway: Gateway;
   behind: Gateway[];
+  groups: Gateway[];
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -1561,10 +1588,10 @@ function DeleteGatewayModal({
   ].filter(Boolean);
   return (
     <ConfirmModal
-      title="Delete gateway?"
-      confirm="Delete gateway"
+      title={gateway.kind === "group" ? "Delete gateway group?" : "Delete gateway?"}
+      confirm={gateway.kind === "group" ? "Delete gateway group" : "Delete gateway"}
       icon={<TrashIcon />}
-      disabled={left.length > 0}
+      disabled={left.length > 0 || groups.length > 0}
       action={() => api.delete(`/gateways/${gateway.id}`)}
       onClose={onClose}
       onDone={() => {
@@ -1574,9 +1601,9 @@ function DeleteGatewayModal({
     >
       <DialogObject
         kind="gateway"
-        label="Gateway"
+        label={gateway.kind === "group" ? "Gateway group" : "Gateway"}
         name={gateway.name}
-        detail={`${gateway.address}:${gateway.port}`}
+        detail={gatewayTarget(gatewayFields(gateway))}
       />
       {left.length > 0 && (
         <p>
@@ -1584,6 +1611,18 @@ function DeleteGatewayModal({
           {gateway.hosts + behind.length === 1 ? "connects" : "connect"} through it.
         </p>
       )}
+      {groups.length > 0 && (
+        <p>
+          It can't be deleted while it's in{" "}
+          {groups.length === 1 ? "gateway group" : "gateway groups"}{" "}
+          {groups.map((g) => g.name).join(", ")}.
+        </p>
+      )}
     </ConfirmModal>
   );
+}
+
+/** A topology gateway as gatewayTarget takes it (kind and members are missing from an older API). */
+function gatewayFields(g: Gateway) {
+  return { ...g, kind: g.kind ?? "gateway", member_ids: g.member_ids ?? [] };
 }

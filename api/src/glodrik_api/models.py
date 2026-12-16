@@ -583,16 +583,47 @@ class LibraryRemoteSource(Owned, Base):
         return self.url
 
 
+gateway_group_members = Table(
+    "gateway_group_members",
+    Base.metadata,
+    Column("group_id", ForeignKey("gateways.id", ondelete="CASCADE"), primary_key=True),
+    Column("gateway_id", ForeignKey("gateways.id", ondelete="RESTRICT"), primary_key=True, index=True),
+)
+
+
 class Gateway(Owned, Base):
+    """A gateway (kind "gateway": an address, maybe reached through another) or a group of gateways (kind "group":
+    members, no address), whose jobs each go through one reachable member (jobspec.pick_gateway). Wherever a gateway
+    can be set, a group can."""
+
     __tablename__ = "gateways"
-    __table_args__ = (Owned._owner_unique(),)
+    __table_args__ = (
+        Owned._owner_unique(),
+        CheckConstraint(
+            "(kind = 'gateway' AND address IS NOT NULL AND port IS NOT NULL)"
+            " OR (kind = 'group' AND address IS NULL AND port IS NULL AND via_id IS NULL)",
+            name="gateways_kind_fields",
+        ),
+    )
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(127))
-    address: Mapped[str] = mapped_column(String(253))
-    port: Mapped[int] = mapped_column(Integer, default=2222)
+    kind: Mapped[str] = mapped_column(String(20), default="gateway", server_default="gateway")
+    address: Mapped[str | None] = mapped_column(String(253))
+    port: Mapped[int | None] = mapped_column(Integer)  # 2222 for a gateway when not given (routes.create_gateway)
     via_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
     via: Mapped[Gateway | None] = relationship(remote_side="Gateway.id")
+    # A group's gateways (kind "gateway" only: groups don't nest).
+    members: Mapped[list[Gateway]] = relationship(
+        secondary=gateway_group_members,
+        primaryjoin="Gateway.id == gateway_group_members.c.group_id",
+        secondaryjoin="Gateway.id == gateway_group_members.c.gateway_id",
+        order_by="Gateway.name",
+    )
     created_at: Mapped[datetime] = _created()
+
+    @property
+    def member_ids(self) -> list[uuid.UUID]:
+        return [g.id for g in self.members]
 
 
 class Inventory(Owned, Base):
@@ -611,6 +642,9 @@ class Inventory(Owned, Base):
     description: Mapped[str] = mapped_column(Text, default="")
     # Its own variables for "all": the hand-made layer, before the sources' group_vars/all.
     vars: Mapped[dict] = mapped_column(Json, default=dict)
+    # The gateway (or group) of hosts that get none from themselves or their groups.
+    gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
+    gateway: Mapped[Gateway | None] = relationship()
     hosts: Mapped[list[Host]] = relationship(
         back_populates="inventory", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -1127,6 +1161,8 @@ class Job(Base):
     certificate_issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # once per job
     # Certificates for hosts added at run time behind a gateway, one destination each (capped per job).
     runtime_certificates: Mapped[int] = mapped_column(default=0, server_default="0")
+    # The member each gateway group its hosts use went through, by the group's id (jobspec.pick_gateway).
+    gateway_picks: Mapped[dict | None] = mapped_column(Json)
     worker: Mapped[str | None] = mapped_column(String(127))
     # The worker the API dispatched the job to (dispatch.py), and why a pending job has none.
     assigned_worker: Mapped[str | None] = mapped_column(String(127), index=True)

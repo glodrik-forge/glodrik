@@ -16,12 +16,13 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import set_committed_value
 
-from . import crypto, environments, inventories, source_types
+from . import crypto, environments, gateway_checks, inventories, source_types
 from . import models as m
 from . import schemas as s
 from .schemas import plain_names
@@ -47,6 +48,51 @@ PORT_OVERRIDES = frozenset({"ansible_psrp_port", "ansible_winrm_port"})
 def _ports(variables: dict[str, Any]) -> set[int]:
     found = (str(s.bare(variables[k])) for k in (*s.PORT_VARS, *PORT_OVERRIDES) if k in variables)
     return {int(p) for p in found if p.isdecimal()}
+
+
+class Gateways:
+    """The gateways a playbook job uses, gateway groups replaced by the member picked for the job
+    (gateway_checks.pick; docs: design/credentials-and-jump-hosts.md, "Gateway groups"). Picks are kept in
+    job.gateway_picks: a spec fetched again, and the job's certificate, use the same. With pick=False, a group
+    without a pick yet is left out (the certificate: only what the spec gave the job)."""
+
+    def __init__(self, session, job: m.Job, pick: bool = True):
+        self.session, self.job, self.pick = session, job, pick
+        self.picks: dict[str, str] = dict(job.gateway_picks or {})
+        self.worker: m.Worker | None = None
+        if pick and (name := job.assigned_worker or job.worker):
+            self.worker = session.scalars(select(m.Worker).where(m.Worker.name == name)).first()
+
+    def concrete(self, g: m.Gateway | None) -> m.Gateway | None:
+        if g is None or g.kind != "group":
+            return g
+        key = str(g.id)
+        chosen = next((x for x in g.members if str(x.id) == self.picks.get(key)), None)
+        if chosen is None and self.pick:
+            try:
+                chosen = gateway_checks.pick(self.session, g, self.worker, self.job.id, datetime.now(UTC))
+            except ValueError as e:
+                raise SpecError(str(e)) from None
+            self.picks[key] = str(chosen.id)
+        return chosen
+
+    def chain(self, g: m.Gateway | None) -> list[m.Gateway]:
+        """The gateway (a group's pick) and each it's reached through, innermost first."""
+        out: list[m.Gateway] = []
+        g = self.concrete(g)
+        while g is not None and g not in out:
+            out.append(g)
+            g = self.concrete(g.via)
+        return out
+
+    def via(self, g: m.Gateway) -> str | None:
+        """The id of the gateway g is reached through (a group's pick)."""
+        outer = self.concrete(g.via)
+        return str(outer.id) if outer is not None else None
+
+    def save(self) -> None:
+        if self.picks != (self.job.gateway_picks or {}):
+            self.job.gateway_picks = self.picks
 
 
 def allowed_destinations(session, job: m.Job) -> set[str]:
@@ -77,14 +123,17 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
         for port in ({e.port} if e.port and not e.vars.keys() & PORT_OVERRIDES else ports | {e.port or 22})
         | _ports(e.vars)
     }
-    gateways = [gw for gw in [*(h.gateway for h in hosts), *(g.gateway for g in groups)] if gw is not None]
-    if gateways:
+    resolver = Gateways(session, job, pick=False)
+    chains = [
+        resolver.chain(gw)
+        for gw in {*(h.gateway for h in hosts), *(g.gateway for g in groups), planned.inventory.gateway}
+        if gw is not None
+    ]
+    if chains:
         controllers = {dc for c in creds if c is not None for dc in (c.connection or {}).get("domain_controllers", ())}
         allowed |= {f"{dc}:88" for dc in controllers}
-    for gw in gateways:
-        while gw.via is not None:
-            allowed.add(f"{gw.address}:{gw.port}")
-            gw = gw.via
+    for chain in chains:
+        allowed |= {f"{gw.address}:{gw.port}" for gw in chain[:-1]}
     return allowed
 
 
@@ -505,15 +554,13 @@ def build(
         creds[str(c.id)] = c
         return str(c.id)
 
+    resolver = Gateways(session, job)
+
     def use_gateway(g: m.Gateway | None) -> str | None:
-        if g is None:
-            return None
+        chain = resolver.chain(g)
         # By id, like credentials: names are free text and only unique per owner.
-        key = str(g.id)
-        while g is not None and str(g.id) not in gateways:
-            gateways[str(g.id)] = g
-            g = g.via
-        return key
+        gateways.update((str(x.id), x) for x in chain)
+        return str(chain[0].id) if chain else None
 
     # Variables, address, port and priority as in effect, from every layer (docs: design/inventory-sources.md).
     hosts_in_effect = inventories.effective_hosts(session, list(hosts))
@@ -539,6 +586,9 @@ def build(
         }
         for g in groups
     }
+
+    inventory_gateway = use_gateway(inv.gateway)
+    resolver.save()
 
     # The commit recorded at launch, from the project the job was launched with; a test run's uploaded copy.
     if job.trigger == "cli" and job.template_id is None:
@@ -607,10 +657,16 @@ def build(
         "scope": "strict" if job.strict_scope else "inventory",
         "default_credential_from": default_from,
         "gateways": {
-            name: {"address": g.address, "port": g.port, "gateway": str(g.via.id) if g.via else None, "label": g.name}
+            name: {"address": g.address, "port": g.port, "gateway": resolver.via(g), "label": g.name}
             for name, g in gateways.items()
         },
-        "inventory": {"hosts": spec_hosts, "groups": spec_groups, "vars": inventories.inventory_vars(session, inv.id)},
+        "inventory": {
+            "hosts": spec_hosts,
+            "groups": spec_groups,
+            "vars": inventories.inventory_vars(session, inv.id),
+            # For hosts that get no gateway from their host or groups.
+            "gateway": inventory_gateway,
+        },
     }
 
 
@@ -640,6 +696,7 @@ def build_preview(session, preview: m.VariablePreview, secret_key: bytes) -> dic
         ee_image=t.ee_image,
         execution_environment_id=t.effective_execution_environment_id,
         strict_scope=t.strict_scope,
+        worker=preview.worker,
     )
     set_committed_value(job, "template", t)
     try:

@@ -107,6 +107,8 @@ def ensure_gateway(name: str, address: str, port: int, organization: str, team: 
                     )
                 )
                 print(f"created gateway {name}")
+            elif gw.kind == "group":
+                sys.exit(f"ensure-gateway: {name} is a gateway group")
             elif (gw.address, gw.port) == (address, port):
                 print(f"gateway {name} is already set up")
                 return

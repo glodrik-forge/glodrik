@@ -1552,11 +1552,19 @@ def test_inventories(page, api, resources):
     page.get_by_role("button", name="Create inventory").click()
     expect(page.get_by_role("heading", name=name, level=1)).to_be_visible()
 
+    # A gateway, chosen below, for hosts that get none from themselves or their groups.
+    gw = api.call(
+        "POST",
+        "/gateways",
+        {"name": f"inv-gw-{resources['n']}", "address": "192.0.2.79", "organization_id": api.team["organization_id"]},
+    )
     page.get_by_role("link", name="Inventories").first.click()
     page.get_by_role("textbox", name="Find an inventory").fill(name)
     row_action(page, name, "Edit")  # the pencil opens the edit page at once
     expect(page).to_have_url(re.compile(r"/inventories/[0-9a-f-]+/edit$"))
     page.get_by_label("Description").fill("Made by the UI test")
+    page.locator("#i-gateway").click()
+    page.get_by_role("option", name=re.compile(rf"^inv-gw-{resources['n']}: 192\.0\.2\.79 ")).click()
     # Its direct variables for group_vars/all are part of the form; encrypted values as Ansible writes them.
     vault = "!vault |\n  $ANSIBLE_VAULT;1.1;AES256\n  6162636465\n"
     # Glodrik's connection variables are flagged while typed; ansible_connection only takes what Glodrik connects with.
@@ -1570,7 +1578,8 @@ def test_inventories(page, api, resources):
     expect(page.get_by_role("tab", name="Details")).to_have_attribute("aria-selected", "true")
     changes = page.get_by_role("region", name="Recent changes")
     expect(changes.get_by_role("columnheader", name="IP address")).to_be_visible()
-    expect(changes).to_contain_text("Changed vars, description")
+    expect(changes).to_contain_text(re.compile("Changed .*description"))
+    expect(page.get_by_role("region", name="Contents").get_by_role("link", name=gw["name"])).to_be_visible()
     page.get_by_role("region", name="Contents").get_by_role("link", name="0 hosts").click()
     expect(page).to_have_url(re.compile(r"tab=hosts"))
     page.get_by_role("tab", name="Variables").click()
@@ -1587,6 +1596,7 @@ def test_inventories(page, api, resources):
     )
     page.get_by_role("dialog").get_by_role("button", name="Delete inventory").click()
     expect(page.get_by_text("No inventory matches")).to_be_visible()
+    api.call("DELETE", f"/gateways/{gw['id']}")
 
 
 def test_settings(page, api):
