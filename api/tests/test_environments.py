@@ -12,7 +12,7 @@ from pathlib import Path
 
 from sqlalchemy import update
 
-from conftest import sign_in
+from conftest import VERSION, sign_in
 from glodrik_api import models as m
 from test_resources import api, setup, uid  # noqa: F401 - fixtures
 from test_users import PASSWORD, make_user  # noqa: F401 - a fixture
@@ -50,7 +50,9 @@ def registry(api, url="https://quay.io", expect=201, **kw):
 def claim(client, worker, ee_id, name="w", tries=500):
     """Heartbeats until the worker is given the inspection (other tests' pending ones come first)."""
     for _ in range(tries):
-        r = client.post(f"/api/internal/workers/{name}/heartbeat", json={"role": "all"}, headers=worker)
+        r = client.post(
+            f"/api/internal/workers/{name}/heartbeat", json={"role": "all", "version": VERSION}, headers=worker
+        )
         assert r.status_code == 200, r.text
         if ee_id in r.json()["inspect"]:
             return
@@ -255,13 +257,14 @@ def test_inspection(api, client, worker, settings):
 
 def test_stale_inspections_and_syncs_only_workers(api, client, worker, settings):
     e = ee(api)
-    # A worker that only syncs gets none (not registered: it would take the other tests' syncs).
+    # A worker that only syncs gets none, nor one of another version (not registered: they'd take other tests' jobs).
     from glodrik_api import environments
 
     with client.app.state.sessions() as db:
-        assert (
-            environments.claim(db, m.Worker(name="syncs-only", role="syncs", state="online"), datetime.now(UTC)) == []
-        )
+        now = datetime.now(UTC)
+        syncs_only = m.Worker(name="syncs-only", role="syncs", state="online", version=VERSION)
+        older = m.Worker(name="older", role="playbooks", state="online", version="0.0.1")
+        assert environments.claim(db, syncs_only, now) == [] and environments.claim(db, older, now) == []
     claim(client, worker, e["id"])
     # Its worker never answered: after 15 minutes another heartbeat gets it again.
     with client.app.state.sessions() as s:
@@ -281,6 +284,7 @@ def test_workers_with_the_image(api, client, worker):
         headers=worker,
         json={
             "role": "all",
+            "version": VERSION,
             "images": [
                 {"image": "quay.io/acme/present:1", "digest": "sha256:" + "b" * 64},
                 {"image": "other:1", "digest": None},

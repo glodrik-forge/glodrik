@@ -72,8 +72,9 @@ kubectl -n glodrik exec deploy/glodrik-api -- python3.15 -m glodrik_api ca-publi
 
 ## Upgrades
 
-`helm upgrade` with the new release's chart (`--version`). Each API pod brings the database up to date before it starts; the first one
-migrates, the others wait for it.
+`helm upgrade` with the new release's chart (`--version`). Each API pod brings the database up to date before it
+starts; the first one migrates, the others wait for it. Workers get jobs only from an API of their own version: while
+the old ones finish their running jobs, new jobs wait for an updated worker.
 
 ## Maintenance page
 

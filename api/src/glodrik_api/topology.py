@@ -10,6 +10,7 @@ connections through them in the last day.
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import os
@@ -35,11 +36,18 @@ HOST = os.environ.get("GLODRIK_API_NAME") or socket.gethostname()
 INSTANCE = f"{HOST}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
 
 
+@functools.cache
 def version() -> str:
     try:
         return metadata.version("glodrik-api")
     except metadata.PackageNotFoundError:
         return "unknown"
+
+
+def current(worker: m.Worker) -> bool:
+    """The worker runs the API's version. Only those get work (dispatch.py): the job spec and the internal API may
+    change with any release."""
+    return worker.version == version()
 
 
 class Heartbeat(threading.Thread):
@@ -160,6 +168,7 @@ def workers(session, offline_seconds: float, now: datetime | None = None) -> lis
     for w in session.scalars(select(m.Worker).order_by(m.Worker.name)):
         o = s.WorkerOut.model_validate(w)
         o.online = _seen(w, offline_seconds, now)
+        o.other_version = not current(w)
         copies = session.scalars(select(m.WorkerCopy).where(m.WorkerCopy.worker_id == w.id)).all()
         o.copies = sorted(
             (

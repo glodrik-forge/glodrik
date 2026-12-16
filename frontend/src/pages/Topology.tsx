@@ -66,6 +66,7 @@ import {
   type WorkerCapacity,
   type WorkerLibrary,
 } from "../library";
+import { workerHealth, workerWhy, workerWord } from "../workerState";
 import "./topology.css";
 import { useSort } from "../components/useSort";
 
@@ -92,6 +93,8 @@ interface Worker {
   running: number;
   state: "online" | "down" | "disabled";
   online: boolean;
+  /** Missing from an API older than the UI (during an upgrade). */
+  other_version?: boolean;
   down_reason: string | null;
   self_heal: boolean;
   self_heal_minutes: number;
@@ -205,13 +208,6 @@ function HealthBadge({
   );
   return why ? <Tooltip content={why}>{badge}</Tooltip> : badge;
 }
-
-function workerHealth(w: Worker): Health {
-  if (!w.online || w.state === "down") return "down";
-  if (w.state === "disabled") return "off";
-  return w.copies.some((c) => c.status === "copying" || c.status === "failed") ? "warning" : "ok";
-}
-const workerWord = (w: Worker) => (!w.online ? "offline" : w.state);
 
 function bytes(n: unknown): string {
   const v = Number(n);
@@ -948,11 +944,7 @@ function WorkersTab({
                   </Td>
                   <Td dataLabel="Takes">{ROLE[w.role]}</Td>
                   <Td dataLabel="State">
-                    <HealthBadge
-                      health={workerHealth(w)}
-                      word={workerWord(w)}
-                      why={w.state === "down" ? w.down_reason : null}
-                    />
+                    <HealthBadge health={workerHealth(w)} word={workerWord(w)} why={workerWhy(w)} />
                     {copying && (
                       <div className="glodrik-muted">
                         {w.copies.length} copies{failed ? `, ${failed} failed` : ""}

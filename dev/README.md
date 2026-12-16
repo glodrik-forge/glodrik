@@ -17,7 +17,9 @@ dev/dev.py app
 
 `up` starts the supporting services and creates development secrets on the first run; `up --no-sso` leaves
 Keycloak out, as CI does for jobs that don't sign in through it. `app` applies migrations,
-ensures the administrator account exists, builds the management execution environment, and starts the app.
+ensures the administrator account exists, builds the management execution environment, reinstalls the API or
+worker package if its installed version isn't its `pyproject.toml`'s (the API gives work only to workers of its own
+version), and starts the app.
 
 Open <http://127.0.0.1:5173/> and sign in as `admin` with `GLODRIK_ADMIN_PASSWORD` in
 `~/.local/state/glodrik-dev/env`. To test single sign-on, use Keycloak with `kim`, `lee`, or `noa` and

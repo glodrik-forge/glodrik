@@ -226,6 +226,9 @@ The JSON contract between the API and the worker.
 - **Connection settings** ([`connection.py`](src/glodrik_worker/connection.py)): a machine credential's `platform` (`unix`, `windows`) and `connection` (`connection` `ssh`, `psrp` or `winrm`, `port`, `protocol`, `auth`, `cert_validation`, `message_encryption`, `shell_type`, `domain_controllers`), and in inventory, group and host variables Ansible's own for them (`VARIABLES`, such as `ansible_connection`, `ansible_psrp_auth`, `ansible_winrm_transport`). The credential's come first, then the variables in Ansible's order, so the most specific wins. Windows without settings is `psrp` over HTTPS with Negotiate. With a gateway, its certificate also allows the domain controllers' port 88. They go to the broker; the EE's inventory points WinRM hosts at the broker's relay instead. A setting that can't be used, such as a template, fails only that host.
 - **Host keys aren't checked,** as in AAP. The spec carries none.
 - **Gateways can chain** through their own `gateway`.
+- **Version:** the heartbeat's answer has the API's `version`. The API gives work (jobs, syncs, inspections) only to
+  workers of its own version, since the job spec may change with any release; a worker of another logs a warning
+  once and shows **other version** in **Topology → Workers** until it's updated.
 - **Gateway checks:** a worker taking playbooks checks the gateways the API's heartbeat answer names (`gateways`: those connected to directly) with every heartbeat, and sends the results with the next one (`gateway_checks`: id, ok, error, seconds); the topology's gateway states and dispatch come from them.
 
 ## EE requirements
