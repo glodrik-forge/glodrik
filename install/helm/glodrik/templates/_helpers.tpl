@@ -85,11 +85,37 @@ storageClassName: {{ . }}
   valueFrom: {secretKeyRef: {name: glodrik, key: worker-token}}
 - name: GLODRIK_SECRET_KEY
   valueFrom: {secretKeyRef: {name: glodrik, key: secret-key}}
+{{- with .Values.library.s3 }}
+{{- if .bucket }}
+- {name: GLODRIK_LIBRARY_S3_BUCKET, value: {{ .bucket | quote }}}
+{{- with .endpoint }}
+- {name: GLODRIK_LIBRARY_S3_ENDPOINT, value: {{ . | quote }}}
+{{- end }}
+{{- with .region }}
+- {name: GLODRIK_LIBRARY_S3_REGION, value: {{ . | quote }}}
+{{- end }}
+{{- with .prefix }}
+- {name: GLODRIK_LIBRARY_S3_PREFIX, value: {{ . | quote }}}
+{{- end }}
+{{- with .existingSecret }}
+- name: GLODRIK_LIBRARY_S3_ACCESS_KEY
+  valueFrom: {secretKeyRef: {name: {{ . }}, key: AWS_ACCESS_KEY_ID}}
+- name: GLODRIK_LIBRARY_S3_SECRET_KEY
+  valueFrom: {secretKeyRef: {name: {{ . }}, key: AWS_SECRET_ACCESS_KEY}}
+{{- end }}
+{{- if .ca }}
+- {name: GLODRIK_LIBRARY_S3_CA_FILE, value: /etc/glodrik/library-ca/ca.crt}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end -}}
 
 {{- define "glodrik.apiMounts" -}}
 - {name: ca, mountPath: /etc/glodrik/ca, readOnly: true}
 - {name: library, mountPath: /var/lib/glodrik/library}
+{{- if and .Values.library.s3.bucket .Values.library.s3.ca }}
+- {name: library-ca, mountPath: /etc/glodrik/library-ca, readOnly: true}
+{{- end }}
 {{- end -}}
 
 {{- define "glodrik.apiVolumes" -}}
@@ -99,7 +125,18 @@ storageClassName: {{ . }}
     defaultMode: 0440
     items:
       - {key: ca-key, path: user_ca}
+{{- if .Values.library.s3.bucket }}
+# Only uploads in progress: the collections are in the bucket.
+- name: library
+  emptyDir: {}
+{{- if .Values.library.s3.ca }}
+- name: library-ca
+  configMap:
+    name: glodrik-library-ca
+{{- end }}
+{{- else }}
 - name: library
   persistentVolumeClaim:
     claimName: glodrik-library
+{{- end }}
 {{- end -}}

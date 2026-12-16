@@ -15,5 +15,9 @@ Gateways trust the key that this prints (their user_ca.pub):
 
   kubectl -n {{ .Release.Namespace }} exec deploy/glodrik-api -- python3.15 -m glodrik_api ca-public-key
 
+{{ if .Values.library.s3.bucket -}}
+The Secret glodrik stays when the release is removed: the database needs it. Keep a copy with your backups.
+{{- else -}}
 The Secret glodrik and the Library's volume stay when the release is removed: the database needs the one, and the
 other has the collections. Keep a copy of the Secret with your backups.
+{{- end }}

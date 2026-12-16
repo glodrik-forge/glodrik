@@ -39,6 +39,8 @@ The notes at the end show how to get the first admin's generated password, unles
 | `worker.projects.size`, `.storageClass` | Each worker's volume (ReadWriteOnce) for the project clones, which the jobs' pods mount on the worker's node |
 | `worker.trustedCA` | PEM: the certificate behind `url` or its CA, if it's not publicly trusted, for syncs and test runs that install from the Library |
 | `library.size`, `.accessMode`, `.storageClass` | The Library's collections. With more than one API, `ReadWriteMany` |
+| `library.s3.bucket`, `.endpoint`, `.region`, `.prefix` | The Library's collections in an S3-compatible bucket instead of a volume (no `ReadWriteMany` needed); without an endpoint, AWS S3 |
+| `library.s3.existingSecret`, `.ca` | A Secret with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, such as an ObjectBucketClaim's (without one, the pod's own identity), and the endpoint's CA (PEM) if it's not publicly trusted |
 | `postgresql.enabled`, `.existingSecret` | Glodrik's own PostgreSQL (one instance), or an external one: `enabled: false` and a Secret with the key `database-url` (`postgresql+psycopg://user:password@host:5432/glodrik?sslmode=verify-full`) |
 | `valkey.enabled`, `.existingSecret` | Glodrik's own Valkey, or an external one: a Secret with the key `valkey-url` (`rediss://...`), in both namespaces |
 | `admin.username`, `admin.password` | The first admin, created once at installation |
@@ -54,8 +56,8 @@ For high availability, run more than one of each and use an external PostgreSQL 
 
 At installation, the chart generates the passwords of PostgreSQL and Valkey, the workers' token, the key that
 encrypts the credentials and the SSH CA that signs the gateways' certificates. They are in the Secret `glodrik`.
-Upgrades keep them. The Secret and the Library's volume also stay when the release is removed: keep a copy of the
-Secret with your backups, since the database's credentials can't be read without it.
+Upgrades keep them. The Secret and the Library's volume (without a bucket) also stay when the release is removed:
+keep a copy of the Secret with your backups, since the database's credentials can't be read without it.
 
 ## Gateways
 

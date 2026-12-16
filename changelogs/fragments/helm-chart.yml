@@ -5,7 +5,8 @@
 major_changes:
   - "Kubernetes and OpenShift: a Helm chart (``install/helm/glodrik``) installs Glodrik into its namespace and the
      workers with their jobs' pods into a second one, with a Route or an Ingress, network policies, and PostgreSQL and
-     Valkey of its own or external ones. Several API, frontend, proxy and worker replicas can run at once."
+     Valkey of its own or external ones, and the Library on a volume or in an S3 bucket. Several API, frontend, proxy
+     and worker replicas can run at once."
 
 minor_changes:
   - "API: database migrations run one at a time when several API instances start together."
