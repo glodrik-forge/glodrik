@@ -1,6 +1,7 @@
 # AGENTS.md: installing
 
-Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md`](ansible/README.md).
+Adds to the [repository's rules](../AGENTS.md). The guides are [`ansible/README.md`](ansible/README.md) and
+[`helm/glodrik/README.md`](helm/glodrik/README.md).
 
 ## Rules
 
@@ -70,6 +71,11 @@ Adds to the [repository's rules](../AGENTS.md). The guide is [`ansible/README.md
   the role and run `python3 .github/scripts/role_docs.py write` (docsible is in `requirements-lint.txt`). CI fails if
   they aren't current; a release writes the version and `dt_prod` into `.docsible`.
 - Commands in the guide are run as written: test them on a clean machine (or VM) before changing them.
+- `helm/glodrik/` installs the same services on Kubernetes and OpenShift; what one installer changes (a container's
+  settings, a new secret or volume) needs a look at the other. Its pods run without root or capabilities, with
+  OpenShift's `restricted-v2` (the cluster's user, group 0). The workers and the jobs' pods are in a namespace of their
+  own, which the workers' Role is limited to. Check it with `helm lint` and `helm template`, and install it on
+  OpenShift Local (CRC).
 
 ## Checks
 

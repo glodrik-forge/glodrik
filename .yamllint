@@ -18,6 +18,7 @@ ignore:
   - node_modules/
   - .venv/
   - install/ansible/collections/  # as ansible-galaxy installs them
+  - install/helm/glodrik/templates/  # Go templates; helm lint checks them
   - install/ansible/roles/*/meta/argument_specs.yml  # written by docsible
 
 rules:

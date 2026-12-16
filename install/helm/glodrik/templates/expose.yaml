@@ -1,0 +1,61 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 René Koch
+SPDX-License-Identifier: AGPL-3.0-or-later
+*/ -}}
+{{- $type := .Values.expose.type | default (ternary "route" "ingress" (eq (include "glodrik.openshift" .) "true")) }}
+{{- $ctx := dict "name" "glodrik-proxy" "root" . }}
+{{- if eq $type "route" }}
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: glodrik
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+  {{- with .Values.expose.route.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  host: {{ include "glodrik.host" . }}
+  to:
+    kind: Service
+    name: glodrik-proxy
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+{{- else if eq $type "ingress" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: glodrik
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+  {{- with .Values.expose.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.expose.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  tls:
+    - hosts: [{{ include "glodrik.host" . }}]
+      {{- with .Values.expose.ingress.tlsSecret }}
+      secretName: {{ . }}
+      {{- end }}
+  rules:
+    - host: {{ include "glodrik.host" . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: glodrik-proxy
+                port:
+                  name: http
+{{- else if ne $type "none" }}
+{{- fail "expose.type: route, ingress or none" }}
+{{- end }}

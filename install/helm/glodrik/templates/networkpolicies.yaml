@@ -1,0 +1,88 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 René Koch
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+Who may connect to whom. Glodrik's namespace: PostgreSQL from the API (and the first admin's Job) only, Valkey
+from the API and the workers, the API from the frontends and the workers, the frontends from the proxies, the
+proxies from anywhere (the router or the Ingress controller). The jobs' namespace: nothing connects to the workers or
+the jobs' pods (the worker reaches them through the Kubernetes API), and pods labelled glodrik.com/network=none have
+no network at all. Connections out stay open: to the hosts the jobs manage, the git servers, registries and identity
+providers.
+*/ -}}
+{{- if .Values.networkPolicies }}
+{{- $jobs := include "glodrik.jobsNamespace" . }}
+{{- $workers := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" $jobs)) "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "glodrik-worker")) }}
+{{- $allow := list
+  (list "glodrik-postgres" 5432 (list "glodrik-api" "glodrik-admin"))
+  (list "glodrik-valkey" 6379 (list "glodrik-api" "workers"))
+  (list "glodrik-api" 8000 (list "glodrik-frontend" "workers"))
+  (list "glodrik-frontend" 8080 (list "glodrik-proxy"))
+}}
+{{- range $allow }}
+{{- $name := index . 0 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "glodrik.labels" (dict "name" $name "root" $) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "glodrik.selector" (dict "name" $name "root" $) | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: {{ index . 1 }}
+      from:
+        {{- range index . 2 }}
+        {{- if eq . "workers" }}
+        - {{ toJson $workers }}
+        {{- else }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ . }}
+        {{- end }}
+        {{- end }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glodrik-proxy
+  labels:
+    {{- include "glodrik.labels" (dict "name" "glodrik-proxy" "root" .) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "glodrik.selector" (dict "name" "glodrik-proxy" "root" .) | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glodrik-jobs
+  namespace: {{ $jobs }}
+  labels:
+    {{- include "glodrik.labels" (dict "name" "glodrik-jobs" "root" .) | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glodrik-no-network
+  namespace: {{ $jobs }}
+  labels:
+    {{- include "glodrik.labels" (dict "name" "glodrik-no-network" "root" .) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      glodrik.com/network: none
+  policyTypes: [Ingress, Egress]
+{{- end }}

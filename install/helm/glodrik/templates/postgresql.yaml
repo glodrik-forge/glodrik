@@ -1,0 +1,74 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 René Koch
+SPDX-License-Identifier: AGPL-3.0-or-later
+*/ -}}
+{{- if .Values.postgresql.enabled }}
+{{- $ctx := dict "name" "glodrik-postgres" "root" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: glodrik-postgres
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "glodrik.selector" $ctx | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: glodrik-postgres
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+spec:
+  serviceName: glodrik-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "glodrik.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "glodrik.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "glodrik.podSecurity" . | nindent 8 }}
+      containers:
+        - name: postgres
+          image: {{ .Values.images.postgresql }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          env:
+            - {name: POSTGRES_USER, value: glodrik}
+            - {name: POSTGRES_DB, value: glodrik}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: glodrik, key: postgres-password}}
+          ports:
+            - {name: postgres, containerPort: 5432}
+          readinessProbe:
+            exec:
+              command: [pg_isready, -q, -h, 127.0.0.1, -U, glodrik, -d, glodrik]
+            periodSeconds: 5
+          securityContext:
+            {{- include "glodrik.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: run, mountPath: /var/run/postgresql}
+      volumes:
+        - name: run
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- include "glodrik.storageClass" .Values.postgresql.storageClass | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.postgresql.size }}
+{{- end }}
