@@ -44,6 +44,14 @@ glodrik_port: 8443
 # required: false
 glodrik_url: "https://{{ glodrik_name }}:{{ glodrik_port }}"
 
+# title: Load balancers in front of Glodrik (addresses or networks) whose client addresses the proxy uses
+# required: false
+glodrik_proxy_trusted: []
+
+# title: The load balancers send the PROXY protocol instead of X-Forwarded-For
+# required: false
+glodrik_proxy_protocol: false
+
 # title: Names the worker's jobs reach on this machine
 # required: false
 # description: Mapped to this machine for the worker and its jobs, as rootless podman's containers can't reach

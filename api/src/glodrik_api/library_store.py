@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library's storage (docs: design/library.md#storage): collection tarballs in GLODRIK_LIBRARY_DIR, named by
-their SHA-256, so the same file is stored once. Everything else is in PostgreSQL.
+"""The Library's storage (docs: design/library.md#storage): collection tarballs in GLODRIK_LIBRARY_DIR or an
+S3-compatible bucket, named by their SHA-256, so the same file is stored once. Everything else is in PostgreSQL.
 
 Also what the API reads of a tarball itself, without running anything of it: MANIFEST.json, for the namespace,
 name and version a publication claims; of a role only that it is one (meta/main.yml). The import job (worker:
@@ -170,23 +170,27 @@ def drop_ansible_dirs(path: Path) -> tuple[str, int] | None:
 
 
 class Store:
-    def __init__(self, root: Path) -> None:
-        self.root = root
+    """Where the tarballs are kept: a directory (DirStore) or an S3 bucket (S3Store), under the same names
+    (ab/<sha256>.tar.gz), so a directory's files copied into a bucket work as they are. Files arrive in a local
+    incoming directory first, are checked there and then kept."""
 
-    def path(self, sha256: str) -> Path:
+    def __init__(self, incoming: Path) -> None:
+        self.incoming = incoming
+
+    @staticmethod
+    def name(sha256: str) -> str:
         if not re.fullmatch(r"[0-9a-f]{64}", sha256):
             raise ValueError("not a SHA-256")
-        return self.root / sha256[:2] / f"{sha256}.tar.gz"
+        return f"{sha256[:2]}/{sha256}.tar.gz"
 
-    def exists(self, sha256: str) -> bool:
-        return self.path(sha256).is_file()
+    def new_incoming(self, suffix: str = ".tar.gz") -> Path:
+        self.incoming.mkdir(parents=True, exist_ok=True)
+        return self.incoming / f"{uuid.uuid4()}{suffix}"
 
     def receive(self, chunks: Iterable[bytes], limit: int) -> tuple[Path, str, int]:
         """Writes the chunks to a new file in the incoming directory: (its path, SHA-256, size). Past limit bytes
         the file is removed and StoreError raised."""
-        incoming = self.root / ".incoming"
-        incoming.mkdir(parents=True, exist_ok=True)
-        tmp = incoming / f"{uuid.uuid4()}.tar.gz"
+        tmp = self.new_incoming()
         digest, size = hashlib.sha256(), 0
         try:
             with tmp.open("xb") as f:
@@ -201,8 +205,40 @@ class Store:
             raise
         return tmp, digest.hexdigest(), size
 
+    def exists(self, sha256: str) -> bool:
+        raise NotImplementedError
+
+    def size(self, sha256: str) -> int:
+        raise NotImplementedError
+
     def keep(self, tmp: Path, sha256: str) -> None:
         """Moves a received file to its place; a file already there stays (the same content)."""
+        raise NotImplementedError
+
+    def delete(self, sha256: str) -> None:
+        raise NotImplementedError
+
+    def chunks(self, sha256: str) -> Iterable[bytes]:
+        raise NotImplementedError
+
+
+class DirStore(Store):
+    """A directory: GLODRIK_LIBRARY_DIR, on a volume every API instance mounts."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__(root / ".incoming")
+        self.root = root
+
+    def path(self, sha256: str) -> Path:
+        return self.root / self.name(sha256)
+
+    def exists(self, sha256: str) -> bool:
+        return self.path(sha256).is_file()
+
+    def size(self, sha256: str) -> int:
+        return self.path(sha256).stat().st_size
+
+    def keep(self, tmp: Path, sha256: str) -> None:
         dest = self.path(sha256)
         dest.parent.mkdir(parents=True, exist_ok=True)
         if dest.exists():
@@ -217,6 +253,76 @@ class Store:
         with self.path(sha256).open("rb") as f:
             while chunk := f.read(CHUNK):
                 yield chunk
+
+
+class S3Store(Store):
+    """An S3-compatible bucket (GLODRIK_LIBRARY_S3_*): AWS S3, MinIO, Ceph RGW, OpenShift Data Foundation, …
+    Uploads past the multipart threshold go in parts, so files above 5 GB work too."""
+
+    def __init__(self, client, bucket: str, prefix: str, incoming: Path) -> None:
+        super().__init__(incoming)
+        self.client, self.bucket, self.prefix = client, bucket, prefix.strip("/")
+
+    def key(self, sha256: str) -> str:
+        return f"{self.prefix}/{self.name(sha256)}" if self.prefix else self.name(sha256)
+
+    def _head(self, sha256: str) -> dict | None:
+        from botocore.exceptions import ClientError
+
+        try:
+            return self.client.head_object(Bucket=self.bucket, Key=self.key(sha256))
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+                return None
+            raise
+
+    def exists(self, sha256: str) -> bool:
+        return self._head(sha256) is not None
+
+    def size(self, sha256: str) -> int:
+        head = self._head(sha256)
+        if head is None:
+            raise FileNotFoundError(self.key(sha256))
+        return int(head["ContentLength"])
+
+    def keep(self, tmp: Path, sha256: str) -> None:
+        try:
+            if not self.exists(sha256):
+                self.client.upload_file(str(tmp), self.bucket, self.key(sha256))
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def delete(self, sha256: str) -> None:
+        self.client.delete_object(Bucket=self.bucket, Key=self.key(sha256))
+
+    def chunks(self, sha256: str) -> Iterable[bytes]:
+        body = self.client.get_object(Bucket=self.bucket, Key=self.key(sha256))["Body"]
+        try:
+            yield from body.iter_chunks(CHUNK)
+        finally:
+            body.close()
+
+
+def s3_client(cfg):
+    """A boto3 client for settings.LibraryS3: path-style addressing with an endpoint of one's own (MinIO and Ceph
+    want it), its CA bundle if given; without keys boto3's own chain (AWS_* variables, an instance or pod role)."""
+    import boto3
+    from botocore.config import Config
+
+    return boto3.client(
+        "s3",
+        endpoint_url=cfg.endpoint,
+        region_name=cfg.region,
+        aws_access_key_id=cfg.access_key,
+        aws_secret_access_key=cfg.secret_key,
+        verify=cfg.ca or True,
+        config=Config(
+            s3={"addressing_style": "path" if cfg.endpoint else "auto"},
+            retries={"mode": "standard"},
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
+    )
 
 
 def meets(version: str, spec: str | None) -> bool:

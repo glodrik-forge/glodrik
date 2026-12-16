@@ -26,12 +26,15 @@ source's owner. finish_sync() deletes what the source brought that its filters n
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
+import tempfile
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
 
@@ -40,13 +43,16 @@ from . import models as m
 from .library_store import (
     ROLE_NAME_RE,
     ROLE_VERSION_RE,
+    DirStore,
     Manifest,
+    S3Store,
     Store,
     StoreError,
     check_role,
     drop_ansible_dirs,
     highest,
     read_manifest,
+    s3_client,
     semver_key,
     version_key,
 )
@@ -60,11 +66,30 @@ SOURCES = ("publish", "upload", "sync")
 
 
 def store(settings) -> Store:
-    if settings.library_dir is None:
+    st = configured_store(settings)
+    if st is None:
         raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "the Library has no storage configured (GLODRIK_LIBRARY_DIR)"
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "the Library has no storage configured (GLODRIK_LIBRARY_S3_BUCKET or GLODRIK_LIBRARY_DIR)",
         )
-    return Store(settings.library_dir)
+    return st
+
+
+def configured_store(settings) -> Store | None:
+    """The bucket if one is set, else the directory; None without either."""
+    if settings.library_s3 is not None:
+        incoming = (settings.library_dir or Path(tempfile.gettempdir()) / "glodrik-library") / ".incoming"
+        return S3Store(
+            _s3_client(settings.library_s3), settings.library_s3.bucket, settings.library_s3.prefix, incoming
+        )
+    if settings.library_dir is not None:
+        return DirStore(settings.library_dir)
+    return None
+
+
+@functools.cache
+def _s3_client(cfg):
+    return s3_client(cfg)
 
 
 def max_bytes(settings) -> int:
@@ -410,7 +435,7 @@ def delete_collection(session, c: m.LibraryCollection, ns: m.LibraryNamespace) -
     return [sha for sha in shas if not held(session, sha)]
 
 
-def delete_failed(sessions, days: int, library_dir: Path | None) -> int:
+def delete_failed(sessions, days: int, settings) -> int:
     """Failed imports older than the job output's retention (days; 0 keeps them), with their files if nothing
     else holds them."""
     from datetime import timedelta
@@ -427,16 +452,16 @@ def delete_failed(sessions, days: int, library_dir: Path | None) -> int:
         shas = [delete_version(session, None, v) for v in old]
         session.commit()
     for sha in shas:
-        if sha and library_dir is not None:
-            Store(library_dir).delete(sha)
+        remove_file(settings, sha)
     return len(old)
 
 
 def remove_file(settings, sha: str | None) -> None:
-    if sha and settings.library_dir is not None:
+    st = configured_store(settings) if settings is not None else None
+    if sha and st is not None:
         try:
-            Store(settings.library_dir).delete(sha)
-        except OSError as e:
+            st.delete(sha)
+        except (OSError, BotoCoreError, ClientError) as e:
             log.warning("couldn't remove %s from the Library's storage: %s", sha, e)
 
 
@@ -542,10 +567,9 @@ def _file_avatars(session, st: Store | None, src: m.LibraryRemoteSource, entries
         if st is None or not _valid_sha(sha) or not st.exists(sha):
             continue
         shas.append(sha)
-        path = st.path(sha)
-        if path.stat().st_size > MAX_BYTES:
+        if st.size(sha) > MAX_BYTES:
             continue
-        data = path.read_bytes()
+        data = b"".join(st.chunks(sha))
         ns = session.scalars(
             select(m.LibraryNamespace)
             .where(m.LibraryNamespace.organization_id == src.organization_id, m.LibraryNamespace.name == name)
@@ -668,7 +692,7 @@ def file_synced(session, settings, job: m.Job, entries: list) -> None:
     imported = failed = refused = 0
     names: list[str] = []
     roles: list[str] = []
-    st = Store(settings.library_dir) if settings is not None and settings.library_dir is not None else None
+    st = configured_store(settings) if settings is not None else None
     touched: dict[uuid.UUID, m.LibraryCollection] = {}
     warnings: list[str] = []
     for e in entries[:10000]:
@@ -758,7 +782,7 @@ def finish_sync(session, settings, job: m.Job, result: dict | None) -> list[str]
         if job.library_remote_source_id
         else None
     )
-    st = Store(settings.library_dir) if settings is not None and settings.library_dir is not None else None
+    st = configured_store(settings) if settings is not None else None
     shas: list[str] = []
     removed = 0
     if src is not None and job.status == "successful":
