@@ -125,6 +125,56 @@ def test_job_behind_an_unreachable_gateway(api, tmp_path):
     ]
 
 
+def test_job_on_a_gateway_group_none_reachable(api, tmp_path):
+    """A job on an inventory whose gateway is a group gets a member its worker reaches; with every member down (the
+    worker's checks), it doesn't start: an error naming each member and why."""
+    import subprocess
+    import time
+
+    n = uuid.uuid4().hex[:6]
+    key = tmp_path / "id"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    cred = api.call(
+        "POST", "/credentials", {"name": f"pool-{n}", "username": "deploy", "ssh_private_key": key.read_text()}
+    )
+    members = [
+        api.call("POST", "/gateways", {"name": f"pool-{i}-{n}", "address": "127.0.0.1", "port": i}) for i in (1, 2)
+    ]
+    pool = api.call(
+        "POST", "/gateways", {"name": f"pool-{n}", "kind": "group", "member_ids": [g["id"] for g in members]}
+    )
+    inv = api.call("POST", "/inventories", {"name": f"pool-{n}", "gateway_id": pool["id"]})
+    api.call(
+        "POST", f"/inventories/{inv['id']}/hosts", {"name": "far", "address": "192.0.2.5", "credential_id": cred["id"]}
+    )
+    proj = api.call("POST", "/projects", {"name": f"pool-{n}", "path": str(HERE / "project")})
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"pool-{n}",
+            "project_id": proj["id"],
+            "playbook": "reach.yml",
+            "limit": "all",
+            "prompts": ["extra_vars"],
+            "inventory_id": inv["id"],
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    deadline = time.monotonic() + 60
+    while (state := next(g for g in api.call("GET", "/topology")["gateways"] if g["id"] == pool["id"]))[
+        "status"
+    ] != "down":
+        assert time.monotonic() < deadline, state
+        time.sleep(2)
+    done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {"extra_vars": {"probe": []}})["id"])
+    assert done["status"] == "error", done
+    assert f"gateway group pool-{n}: no member is reachable from worker system-test" in done["error"]
+    for g in members:
+        assert f"{g['name']}: connection refused" in done["error"]
+    assert done["certificate_issued_at"] is None
+
+
 def test_application_credentials(api, template):
     """A template's application credentials reach the playbook's environment, a file by its path; the values
     are masked in the output."""

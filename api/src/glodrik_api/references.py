@@ -175,6 +175,8 @@ REFS = (
     Ref(m.Group, "inventory_group", "credential_id", "credential", _inventory),
     Ref(m.Group, "inventory_group", "gateway_id", "gateway", _inventory),
     Ref(m.Gateway, "gateway", "via_id", "gateway", _self),
+    Ref(m.Gateway, "gateway", "member_ids", "gateway", _self, ids=lambda g: [x.id for x in g.members]),
+    Ref(m.Inventory, "inventory", "gateway_id", "gateway", _self),
     Ref(m.ExecutionEnvironment, "execution_environment", "registry_credential_id", "credential", _self),
     Ref(m.Notifier, "notifier", "credential_id", "credential", _self),
     Ref(m.NotificationSubscription, "notification_subscription", "notifier_id", "notifier", _subscription),
@@ -236,6 +238,7 @@ def _attr(ref: Ref) -> str:
         "application_credential_ids": "application_credentials",
         "credential_ids": "credentials",
         "default_vault_credential_ids": "default_vault_credentials",
+        "member_ids": "members",
     }.get(ref.field, ref.field)
 
 
@@ -283,6 +286,7 @@ FIELD_LABELS = {
     "application_credential_ids": "credentials",
     "gateway_id": "gateway",
     "via_id": "gateway",
+    "member_ids": "members",
     "registry_credential_id": "registry credential",
     "notifier_id": "notifier",
     "default_credential_id": "default credential",

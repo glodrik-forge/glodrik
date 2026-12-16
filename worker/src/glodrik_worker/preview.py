@@ -74,7 +74,8 @@ def mask(out: dict, masker: Masker) -> dict:
 
 def connection(spec: JobSpec, host: str) -> dict:
     """The credential and gateway jobs give the host (spec.resolve), by id, and where they come from: "host",
-    "group <name>", or for a credential the job's default ("template", "team", "organization")."""
+    "group <name>", for a gateway the inventory's ("inventory"), for a credential the job's default ("template",
+    "team", "organization")."""
     out: dict = {"credential": None, "gateway": None}
     h = spec.hosts.get(host)
     if h is None:
@@ -87,6 +88,8 @@ def connection(spec: JobSpec, host: str) -> dict:
             if getattr(g, kind):
                 out[kind] = {"id": getattr(g, kind), "from": f"group {g.name}"}
                 break
+    if out["gateway"] is None and spec.inventory_gateway:
+        out["gateway"] = {"id": spec.inventory_gateway, "from": "inventory"}
     if out["credential"] is None and spec.default_credential:
         out["credential"] = {"id": spec.default_credential, "from": spec.default_credential_from or "template"}
     return out

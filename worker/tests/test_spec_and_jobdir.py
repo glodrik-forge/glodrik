@@ -157,6 +157,11 @@ def test_gateway_cycle_rejected():
         spec(lambda d: d["gateways"]["outer"].update(gateway="inner"))
 
 
+def test_unknown_inventory_gateway_rejected():
+    with pytest.raises(SpecError, match="inventory: unknown gateway"):
+        spec(lambda d: d["inventory"].update(gateway="nowhere"))
+
+
 def test_group_cycle_rejected():
     with pytest.raises(SpecError, match="cycle"):
         spec(lambda d: d["inventory"]["groups"]["child"].update(children=["parent"]))
