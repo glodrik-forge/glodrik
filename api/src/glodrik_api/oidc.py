@@ -173,8 +173,9 @@ class Provider:
             if self._meta and self._meta[1] > time.monotonic():
                 return self._meta[0]
         meta = self._request(f"{self.settings.issuer}/.well-known/openid-configuration")
-        if meta.get("issuer") != self.settings.issuer:
-            raise OidcError(f"the provider calls itself {meta.get('issuer')!r}, not the configured issuer")
+        issuer = meta.get("issuer")
+        if not isinstance(issuer, str) or issuer.rstrip("/") != self.settings.issuer.rstrip("/"):
+            raise OidcError(f"the provider calls itself {issuer!r}, not the configured issuer")
         for need in ("authorization_endpoint", "token_endpoint", "jwks_uri"):
             if not meta.get(need):
                 raise OidcError(f"the provider's configuration has no {need}")
@@ -227,7 +228,7 @@ class Provider:
             claims = verify_signature(id_token, self.keys())
         except OidcError:
             claims = verify_signature(id_token, self.keys(fresh=True))  # the provider rotated its keys
-        check_claims(claims, self.settings.issuer, self.settings.client_id, nonce)
+        check_claims(claims, self.metadata()["issuer"], self.settings.client_id, nonce)
         info_url = self.metadata().get("userinfo_endpoint")
         if info_url and tokens.get("access_token"):
             info = self._request(info_url, headers={"Authorization": f"Bearer {tokens['access_token']}"})

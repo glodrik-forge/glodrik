@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+bugfixes:
+  - "Single sign-on works with providers whose issuer ends in a slash, such as authentik and Auth0. Signing in
+     and the settings' check failed with \"the provider calls itself …, not the configured issuer\"
+     (https://github.com/glodrik-forge/glodrik/issues/81)."
+
+...
