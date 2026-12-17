@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Glodrik development services: PostgreSQL, Valkey and Keycloak as rootless containers.
+"""Glodrik development services: PostgreSQL, Valkey and Keycloak (or authentik) as rootless containers.
 
-    dev/dev.py up      start them (creates secrets on first run); --no-sso without Keycloak, for CI jobs
-                       that don't sign in through it
+    dev/dev.py up      start them (creates secrets on first run); --sso authentik with authentik instead of
+                       Keycloak, --sso keycloak back; --no-sso without either, for CI jobs that don't sign in
+                       through one; without these, the choice of the last `up` (Keycloak at first)
     dev/dev.py app     start the backend (after migrations and ensure-admin), the worker and the UI's
                        dev server (http://127.0.0.1:5173) in the background; --stop stops them
     dev/dev.py down    stop the app and remove the containers; --data also removes the volumes and secrets
@@ -30,6 +31,14 @@ groups glodrik-admins, linux-ops and developers, and the users kim (glodrik-admi
 noa (developers), all with GLODRIK_DEMO_PASSWORD. The env file turns signing in through it on
 (GLODRIK_OIDC_*). Keycloak keeps nothing: a new container imports the realm again, so `down` and `up`
 reset it. The realm is described in the docs' guides/keycloak.md.
+
+authentik (`up --sso authentik`, http://127.0.0.1:9180, its admin "akadmin" with
+GLODRIK_AUTHENTIK_ADMIN_PASSWORD) takes Keycloak's place: the application and provider "glodrik", set up at its
+start from authentik_blueprint() below, and users of the fictional company Acme in groups named like
+dev/showcase.py's, which maps its groups to them: eva.lang (glodrik-admins), max.haas (linux-operators),
+ida.wolf (web-admins) and ben.roth (security), all with GLODRIK_DEMO_PASSWORD. Its issuer ends in a slash, as
+authentik's do. Its database "authentik" in the dev PostgreSQL is created anew at its start, so `down` and `up`
+reset it too. `up` remembers the choice for the next `up`, `app`, `env` and `status`.
 
 State (secrets, env file, logs) lives in ~/.local/state/glodrik-dev.
 """
@@ -59,6 +68,27 @@ KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.8"  # the official image: there's
 KEYCLOAK_PORT = 8180
 KEYCLOAK_URL = f"http://127.0.0.1:{KEYCLOAK_PORT}"
 REALM = "glodrik"
+AUTHENTIK_IMAGE = "ghcr.io/goauthentik/server:2026.11"  # the official image: there's no Hummingbird one
+AUTHENTIK_PORT = 9180
+AUTHENTIK_URL = f"http://127.0.0.1:{AUTHENTIK_PORT}"
+# username -> (name, authentik group): Acme's people, in groups named like dev/showcase.py's
+AUTHENTIK_USERS = {
+    "eva.lang": ("Eva Lang", "glodrik-admins"),
+    "max.haas": ("Max Haas", "linux-operators"),
+    "ida.wolf": ("Ida Wolf", "web-admins"),
+    "ben.roth": ("Ben Roth", "security"),
+}
+AUTHENTIK_GROUPS = (
+    "glodrik-admins",
+    "linux-admins",
+    "linux-operators",
+    "windows-admins",
+    "windows-operators",
+    "web-admins",
+    "web-operators",
+    "dba",
+    "security",
+)
 # username -> (first name, last name, Keycloak group)
 KEYCLOAK_USERS = {
     "kim": ("Kim", "Admin", "glodrik-admins"),
@@ -69,7 +99,12 @@ PG_PORT = 55432
 VALKEY_PORT = 56379
 PG_VOLUME = "glodrik-dev-postgres"
 NETWORK = "glodrik-dev"
-CONTAINERS = ("glodrik-dev-postgres", "glodrik-dev-valkey", "glodrik-dev-keycloak")
+SERVICES = ("glodrik-dev-postgres", "glodrik-dev-valkey")
+SSO_CONTAINERS = {
+    "keycloak": ("glodrik-dev-keycloak",),
+    "authentik": ("glodrik-dev-authentik", "glodrik-dev-authentik-worker"),
+}
+CONTAINERS = SERVICES + tuple(c for cs in SSO_CONTAINERS.values() for c in cs)
 REPOS = Path(__file__).resolve().parents[1]
 LOGS = STATE / "logs"
 API_HEALTH = "http://127.0.0.1:8000/api/health"
@@ -108,6 +143,8 @@ def secrets_file() -> dict:
         "demo_password": lambda: secrets.token_urlsafe(12),
         "worker_token": lambda: secrets.token_urlsafe(32),
         "keycloak_admin_password": lambda: secrets.token_urlsafe(18),
+        "authentik_admin_password": lambda: secrets.token_urlsafe(18),
+        "authentik_secret_key": lambda: secrets.token_urlsafe(48),
         "oidc_client_secret": lambda: secrets.token_urlsafe(32),
         # 32 random bytes for AES-256-GCM credential encryption.
         "secret_key": lambda: base64.b64encode(secrets.token_bytes(32)).decode(),
@@ -127,10 +164,14 @@ def on_network(name: str) -> bool:
     return r.returncode == 0 and NETWORK in (json.loads(r.stdout or "null") or {})
 
 
-SSO_KEYS = ("GLODRIK_OIDC_", "GLODRIK_KEYCLOAK_")
+def sso_choice() -> str | None:
+    """The single sign-on provider of the last `up`: keycloak, authentik or None."""
+    path = STATE / "sso"
+    choice = path.read_text().strip() if path.exists() else "keycloak"
+    return choice if choice in SSO_CONTAINERS else None
 
 
-def env(s: dict, sso: bool = True) -> dict[str, str]:
+def env(s: dict, sso: str | None) -> dict[str, str]:
     out = {
         "GLODRIK_DATABASE_URL": f"postgresql+psycopg://glodrik:{s['postgres_password']}@127.0.0.1:{PG_PORT}/glodrik",
         "GLODRIK_VALKEY_URL": f"redis://:{s['valkey_password']}@127.0.0.1:{VALKEY_PORT}/0",
@@ -146,13 +187,6 @@ def env(s: dict, sso: bool = True) -> dict[str, str]:
         "GLODRIK_URL": UI_URL.rstrip("/"),
         # Project and inventory syncs: Glodrik's management EE, built from management-ee/ by `app`.
         "GLODRIK_MANAGEMENT_EE": os.environ.get("GLODRIK_MANAGEMENT_EE", MANAGEMENT_EE),
-        # Single sign-on through the dev Keycloak (docs: guides/keycloak.md).
-        "GLODRIK_OIDC_ISSUER": f"{KEYCLOAK_URL}/realms/{REALM}",
-        "GLODRIK_OIDC_CLIENT_ID": "glodrik",
-        "GLODRIK_OIDC_CLIENT_SECRET": s["oidc_client_secret"],
-        "GLODRIK_OIDC_NAME": "Keycloak",  # no spaces: the env file is sourced by shells too
-        "GLODRIK_OIDC_ADMIN_GROUPS": "glodrik-admins",
-        "GLODRIK_KEYCLOAK_ADMIN_PASSWORD": s["keycloak_admin_password"],
         # The Library's collection tarballs (docs: design/library.md#storage).
         "GLODRIK_LIBRARY_DIR": str(STATE / "library"),
     }
@@ -161,7 +195,25 @@ def env(s: dict, sso: bool = True) -> dict[str, str]:
         out["GLODRIK_CA_KEY"] = str(ca)
     if collection := collection_dir():
         out["GLODRIK_COLLECTION_DIR"] = str(collection)
-    return out if sso else {k: v for k, v in out.items() if not k.startswith(SSO_KEYS)}
+    if sso == "keycloak":  # docs: guides/keycloak.md
+        out |= {
+            "GLODRIK_OIDC_ISSUER": f"{KEYCLOAK_URL}/realms/{REALM}",
+            "GLODRIK_OIDC_NAME": "Keycloak",  # no spaces: the env file is sourced by shells too
+            "GLODRIK_KEYCLOAK_ADMIN_PASSWORD": s["keycloak_admin_password"],
+        }
+    elif sso == "authentik":
+        out |= {
+            "GLODRIK_OIDC_ISSUER": f"{AUTHENTIK_URL}/application/o/glodrik/",
+            "GLODRIK_OIDC_NAME": "authentik",
+            "GLODRIK_AUTHENTIK_ADMIN_PASSWORD": s["authentik_admin_password"],
+        }
+    if sso:
+        out |= {
+            "GLODRIK_OIDC_CLIENT_ID": "glodrik",
+            "GLODRIK_OIDC_CLIENT_SECRET": s["oidc_client_secret"],
+            "GLODRIK_OIDC_ADMIN_GROUPS": "glodrik-admins",
+        }
+    return out
 
 
 def collection_dir() -> Path | None:
@@ -280,7 +332,99 @@ def start_keycloak(s: dict) -> None:
     )
 
 
-def write_env_file(s: dict, sso: bool = True) -> Path:
+def authentik_blueprint(s: dict) -> str:
+    """The blueprint authentik applies at its start: groups, Acme's users, and the provider and application
+    "glodrik" as an administrator would set them up, with groups in the profile scope's claims."""
+    flow = "!Find [authentik_flows.flow, [slug, default-provider-{}]]"
+    scope = "!Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-{}]]"
+    lines = ["version: 1", "metadata:", "  name: Glodrik dev", "entries:"]
+    for g in AUTHENTIK_GROUPS:
+        lines += ["  - model: authentik_core.group", f"    id: group-{g}", f"    identifiers: {{name: {g}}}"]
+    for username, (name, group) in AUTHENTIK_USERS.items():
+        lines += [
+            "  - model: authentik_core.user",
+            f"    identifiers: {{username: {username}}}",
+            "    attrs:",
+            f"      name: {name}",
+            f"      email: {username}@acme.example",
+            f"      password: {json.dumps(s['demo_password'])}",
+            f"      groups: [!KeyOf group-{group}]",
+        ]
+    lines += [
+        "  - model: authentik_providers_oauth2.oauth2provider",
+        "    id: provider",
+        "    identifiers: {name: glodrik}",
+        "    attrs:",
+        f"      authorization_flow: {flow.format('authorization-implicit-consent')}",
+        f"      invalidation_flow: {flow.format('invalidation-flow')}",
+        "      client_type: confidential",
+        "      grant_types: [authorization_code]",  # empty allows none
+        "      client_id: glodrik",
+        f"      client_secret: {json.dumps(s['oidc_client_secret'])}",
+        "      redirect_uris:",  # the dev UI, and the system tests' UI on any port of 127.0.0.1
+        "        - {matching_mode: strict, url: '" + UI_URL + "api/oidc/callback'}",
+        "        - {matching_mode: regex, url: 'http://127\\.0\\.0\\.1:[0-9]+/api/oidc/callback'}",
+        "      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]",
+        "      property_mappings:",
+        *(f"        - {scope.format(x)}" for x in ("openid", "email", "profile")),
+        "      sub_mode: hashed_user_id",
+        "      issuer_mode: per_provider",
+        "  - model: authentik_core.application",
+        "    identifiers: {slug: glodrik}",
+        "    attrs: {name: Glodrik, provider: !KeyOf provider}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def start_authentik(s: dict) -> None:
+    names = SSO_CONTAINERS["authentik"]
+    if all(running(n) for n in names):
+        return
+    for n in names:
+        podman("rm", "-f", "-t", "5", n, check=False)
+    for sql in ("DROP DATABASE IF EXISTS authentik WITH (FORCE)", "CREATE DATABASE authentik"):
+        podman("exec", "glodrik-dev-postgres", "psql", "-q", "-U", "glodrik", "-d", "glodrik", "-c", sql)
+    blueprint = STATE / "authentik" / "glodrik-dev.yaml"
+    blueprint.parent.mkdir(parents=True, exist_ok=True)
+    blueprint.parent.chmod(0o700)
+    blueprint.write_text(authentik_blueprint(s))
+    blueprint.chmod(0o644)  # authentik runs as another user in the container; the directory keeps others out
+    log("starting authentik")
+    settings = {
+        "AUTHENTIK_SECRET_KEY": s["authentik_secret_key"],
+        "AUTHENTIK_WEB__BASE_URL": AUTHENTIK_URL,
+        "AUTHENTIK_POSTGRESQL__HOST": "glodrik-dev-postgres",
+        "AUTHENTIK_POSTGRESQL__USER": "glodrik",
+        "AUTHENTIK_POSTGRESQL__PASSWORD": s["postgres_password"],
+        "AUTHENTIK_POSTGRESQL__NAME": "authentik",
+        "AUTHENTIK_BOOTSTRAP_PASSWORD": s["authentik_admin_password"],
+        "AUTHENTIK_BOOTSTRAP_EMAIL": "akadmin@acme.example",
+        "AUTHENTIK_ERROR_REPORTING__ENABLED": "false",
+        "AUTHENTIK_DISABLE_UPDATE_CHECK": "true",
+        "AUTHENTIK_DISABLE_STARTUP_ANALYTICS": "true",
+    }
+    options = [x for k, v in settings.items() for x in ("-e", f"{k}={v}")]
+    mount = ["-v", f"{blueprint}:/blueprints/custom/glodrik-dev.yaml:ro,z"]  # shared by both containers
+    podman(
+        "run",
+        "-d",
+        "--name",
+        names[0],
+        "--network",
+        NETWORK,
+        "-p",
+        f"127.0.0.1:{AUTHENTIK_PORT}:9000",
+        *options,
+        *mount,
+        AUTHENTIK_IMAGE,
+        "server",
+    )
+    # The worker applies the blueprint; it starts once the server has migrated the database (they'd race).
+    wait_for(f"{AUTHENTIK_URL}/-/health/ready/", "authentik", 300)
+    podman("run", "-d", "--name", names[1], "--network", NETWORK, *options, *mount, AUTHENTIK_IMAGE, "worker")
+
+
+def write_env_file(s: dict, sso: str | None) -> Path:
     path = STATE / "env"
     path.write_text("".join(f"{k}={v}\n" for k, v in env(s, sso).items()))
     path.chmod(0o600)
@@ -288,6 +432,8 @@ def write_env_file(s: dict, sso: bool = True) -> Path:
 
 
 def cmd_up(args) -> None:
+    if args.sso == "last":
+        args.sso = sso_choice()
     s = secrets_file()
     if podman("network", "exists", NETWORK, check=False).returncode != 0:
         podman("network", "create", NETWORK)
@@ -331,11 +477,6 @@ def cmd_up(args) -> None:
             "--appendonly",
             "no",
         )
-    if args.sso:
-        start_keycloak(s)
-    else:  # one from an earlier `up` would keep running with settings the env file no longer has
-        podman("rm", "-f", "-t", "5", "glodrik-dev-keycloak", check=False)
-
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         r = podman("exec", "glodrik-dev-postgres", "pg_isready", "-U", "glodrik", "-d", "glodrik", check=False)
@@ -344,8 +485,17 @@ def cmd_up(args) -> None:
         time.sleep(0.5)
     else:
         sys.exit("dev: PostgreSQL did not become ready")
-    if args.sso:
+    for other, names in SSO_CONTAINERS.items():  # one from an earlier `up` would keep running with old settings
+        if other != args.sso:
+            for n in names:
+                podman("rm", "-f", "-t", "5", n, check=False)
+    if args.sso == "keycloak":
+        start_keycloak(s)
         wait_for(f"{KEYCLOAK_URL}/realms/{REALM}/.well-known/openid-configuration", "Keycloak", 180)
+    elif args.sso == "authentik":
+        start_authentik(s)  # its first start migrates its database; the application exists once it's ready
+        wait_for(f"{AUTHENTIK_URL}/application/o/glodrik/.well-known/openid-configuration", "authentik", 300)
+    (STATE / "sso").write_text(f"{args.sso or 'none'}\n")
     path = write_env_file(s, args.sso)
     log(f"up. Settings: {path}  (use: set -a; . {path}; set +a)")
 
@@ -405,12 +555,13 @@ def refresh_install(repo: str) -> None:
 
 
 def start_app() -> None:
-    missing = [c for c in CONTAINERS if not running(c)]
+    sso = sso_choice()
+    missing = [c for c in SERVICES + SSO_CONTAINERS.get(sso, ()) if not running(c)]
     if missing:
         sys.exit(f"dev: not running: {', '.join(missing)}; run dev/dev.py up first")
     s = secrets_file()
-    write_env_file(s)
-    environ = {**os.environ, **env(s)}
+    write_env_file(s, sso)
+    environ = {**os.environ, **env(s, sso)}
     LOGS.mkdir(parents=True, exist_ok=True)
     if environ["GLODRIK_MANAGEMENT_EE"] == MANAGEMENT_EE:
         log(f"building {MANAGEMENT_EE}")
@@ -489,23 +640,24 @@ def cmd_down(args) -> None:
 
 
 def cmd_env(_args) -> None:
-    for k, v in env(secrets_file()).items():
+    for k, v in env(secrets_file(), sso_choice()).items():
         print(f"export {k}='{v}'")
 
 
 def cmd_status(_args) -> None:
-    for name in CONTAINERS:
-        print(f"{name:22} {'running' if running(name) else 'stopped'}")
+    for name in SERVICES + SSO_CONTAINERS.get(sso_choice(), ()):
+        print(f"{name:28} {'running' if running(name) else 'stopped'}")
     for name, repo, _argv, marks in APP:
         pids = app_pids(repo, marks)
-        print(f"{name:22} {'running (pid ' + ', '.join(map(str, pids)) + ')' if pids else 'stopped'}")
+        print(f"{name:28} {'running (pid ' + ', '.join(map(str, pids)) + ')' if pids else 'stopped'}")
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(required=True)
     u = sub.add_parser("up")
-    u.add_argument("--no-sso", dest="sso", action="store_false", help="without Keycloak and single sign-on")
+    u.add_argument("--sso", choices=tuple(SSO_CONTAINERS), default="last", help="the single sign-on provider")
+    u.add_argument("--no-sso", dest="sso", action="store_const", const=None, help="without single sign-on")
     u.set_defaults(func=cmd_up)
     a = sub.add_parser("app")
     a.add_argument("--stop", action="store_true", help="stop the API, the worker and the UI's dev server")

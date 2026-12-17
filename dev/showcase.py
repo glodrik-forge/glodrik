@@ -626,10 +626,12 @@ class Showcase:
             self.mark()
 
     def heartbeat(self) -> None:
+        from glodrik_api import topology
+
         capacity = {"cpus": 8, "memory_mb": 32000, "jobs": 4}
         body = {
             "role": "all",
-            "version": "dev",
+            "version": topology.version(),  # only a worker of the API's version gets jobs
             "capacity": capacity,
             "library": {"cpus": 8, "memory_mb": 32000, "jobs": 2, "threads": 4},
         }
@@ -677,7 +679,10 @@ class Showcase:
             )
         for gname, (desc, members, team, role) in GROUPS.items():
             g = self.made(
-                "user_groups", admin.post("/groups", {"organization_id": oid, "name": gname, "description": desc})
+                "user_groups",
+                admin.post(  # the dev authentik's groups have these names (dev.py up --sso authentik)
+                    "/groups", {"organization_id": oid, "name": gname, "description": desc, "directory_groups": [gname]}
+                ),
             )
             for u in members:
                 admin.post(f"/groups/{g['id']}/members", {"username": u})
