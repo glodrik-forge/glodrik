@@ -43,6 +43,7 @@ def sso(client, fake):
     client.cookies.clear()
     fake.id_token = fake.sign
     fake.userinfo = None
+    fake.issuer_suffix = ""
 
 
 def start(client, next: str = "/") -> dict:
@@ -173,6 +174,22 @@ def test_bad_id_tokens(client, sso, fake, change, why):
     auth = start(client)
     claims = {**fake.claims(auth["nonce"], sub=str(uuid.uuid4()), preferred_username=new_name()), **change}
     assert why in failure(client, fake, auth, claims)
+
+
+def test_issuer_with_a_trailing_slash(client, sso, fake):
+    """authentik and Auth0 end their issuer in a slash, which the configured issuer loses when saved."""
+    fake.issuer_suffix = "/"
+    sso()
+    assert sso_sign_in(client, fake, sub=str(uuid.uuid4()), preferred_username=new_name())["user"]["sso"]
+    auth = start(client)
+    claims = fake.claims(auth["nonce"], sub=str(uuid.uuid4()), preferred_username=new_name(), iss=fake.base)
+    assert "another issuer" in failure(client, fake, auth, claims)
+
+
+def test_issuer_must_match(client, sso, fake):
+    fake.issuer_suffix = "/other"
+    with pytest.raises(oidc.OidcError, match="calls itself"):
+        sso().metadata()
 
 
 def test_unsigned_and_wrongly_signed_tokens(client, sso, fake):

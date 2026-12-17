@@ -40,6 +40,7 @@ class FakeOidc:
         self.userinfo: dict | None = None  # extra claims from the userinfo endpoint
         self.requests: list[str] = []
         self.id_token = self.sign
+        self.issuer_suffix = ""  # "/" for providers like authentik
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -53,7 +54,7 @@ class FakeOidc:
                     return self._answer(
                         200,
                         {
-                            "issuer": b,
+                            "issuer": outer.issuer,
                             "authorization_endpoint": f"{b}/auth",
                             "token_endpoint": f"{b}/token",
                             "jwks_uri": f"{b}/keys",
@@ -110,6 +111,10 @@ class FakeOidc:
     def base(self) -> str:
         return f"http://127.0.0.1:{self.server.server_address[1]}"
 
+    @property
+    def issuer(self) -> str:
+        return f"{self.base}{self.issuer_suffix}"
+
     def jwk(self) -> dict:
         n = self.key.public_key().public_numbers()
         return {
@@ -131,7 +136,7 @@ class FakeOidc:
     def claims(self, nonce: str, **extra) -> dict:
         now = int(time.time())
         return {
-            "iss": self.base,
+            "iss": self.issuer,
             "aud": CLIENT_ID,
             "azp": CLIENT_ID,
             "iat": now,
