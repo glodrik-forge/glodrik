@@ -1699,7 +1699,7 @@ def test_sign_out(page, ui):
 def keycloak() -> dict | None:
     """The dev env's single sign-on settings, if its Keycloak answers (deploy/dev/dev.py up)."""
     env = dev_env()
-    if not env.get("GLODRIK_OIDC_ISSUER"):
+    if env.get("GLODRIK_OIDC_NAME") != "Keycloak":  # none, or authentik (dev.py up --sso authentik)
         return None
     try:
         urllib.request.urlopen(f"{env['GLODRIK_OIDC_ISSUER']}/.well-known/openid-configuration", timeout=5)

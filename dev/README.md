@@ -15,8 +15,9 @@ dev/dev.py up
 dev/dev.py app
 ```
 
-`up` starts the supporting services and creates development secrets on the first run; `up --no-sso` leaves
-Keycloak out, as CI does for jobs that don't sign in through it. `app` applies migrations,
+`up` starts the supporting services and creates development secrets on the first run. `up --sso authentik`
+starts authentik instead of Keycloak, `up --sso keycloak` switches back, and `up --no-sso` leaves both out, as CI
+does for jobs that don't sign in through one. Later runs of `up` keep the last choice. `app` applies migrations,
 ensures the administrator account exists, builds the management execution environment, reinstalls the API or
 worker package if its installed version isn't its `pyproject.toml`'s (the API gives work only to workers of its own
 version), and starts the app.
@@ -24,6 +25,12 @@ version), and starts the app.
 Open <http://127.0.0.1:5173/> and sign in as `admin` with `GLODRIK_ADMIN_PASSWORD` in
 `~/.local/state/glodrik-dev/env`. To test single sign-on, use Keycloak with `kim`, `lee`, or `noa` and
 `GLODRIK_DEMO_PASSWORD`.
+
+With authentik, sign in as `eva.lang` (Glodrik administrator), `max.haas`, `ida.wolf`, or `ben.roth` with
+`GLODRIK_DEMO_PASSWORD`. They're in authentik groups named like the groups of `dev/showcase.py`'s Acme
+organization, which maps its groups to them, so run the showcase first for Acme. authentik's admin interface is
+<http://127.0.0.1:9180/> as `akadmin` with `GLODRIK_AUTHENTIK_ADMIN_PASSWORD`. Like a default authentik, it marks
+e-mail addresses as unverified, so Glodrik doesn't take them over.
 
 ## :gear: Manage the local stack
 
@@ -36,7 +43,7 @@ Open <http://127.0.0.1:5173/> and sign in as `admin` with `GLODRIK_ADMIN_PASSWOR
 
 `dev/dev.py down --data` also removes the development volumes and secrets. State and logs live under
 `~/.local/state/glodrik-dev` by default. The supporting services listen on loopback only: PostgreSQL on
-55432, Valkey on 56379, and Keycloak on 8180.
+55432, Valkey on 56379, Keycloak on 8180, and authentik on 9180.
 
 For individual services, see the [API](../api/README.md), [worker](../worker/README.md), and
 [frontend](../frontend/README.md) guides. The API serves a sibling checkout of
