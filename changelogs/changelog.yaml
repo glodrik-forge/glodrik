@@ -652,3 +652,74 @@ releases:
     - installer-first-start.yml
     - secrets-from-files.yml
     release_date: '2026-12-15'
+  0.2.2rc1:
+    changes:
+      bugfixes:
+      - 'Installer: the signing key for gateway access is always readable by its account
+        only. Where the home directory hands down a default ACL, it was readable by
+        others, and the next run of the installer failed with "Unable to read the
+        key".'
+      - "Single sign-on works with providers whose issuer ends in a slash, such as
+        authentik and Auth0. Signing in and the settings' check failed with \"the
+        provider calls itself \u2026, not the configured issuer\" (https://github.com/glodrik-forge/glodrik/issues/81)."
+      major_changes:
+      - 'Kubernetes and OpenShift: a Helm chart (``install/helm/glodrik``) installs
+        Glodrik into its namespace and the workers with their jobs'' pods into a second
+        one, with a Route or an Ingress, network policies, and PostgreSQL and Valkey
+        of its own or external ones, and the Library on a volume or in an S3 bucket.
+        Several API, frontend, proxy and worker replicas can run at once.'
+      - 'Worker: runs jobs, syncs and inspections as Kubernetes or OpenShift pods
+        with ``GLODRIK_RUNTIME=kubernetes``, through ``kubectl``. A playbook job is
+        one pod with the connection broker and the execution environment, which also
+        reads the vaulted content and the hosts in scope before the playbook. Secrets
+        never go into a pod''s definition. The node pulls the execution environment
+        with its pull policy and registry login. With a volume claim per worker (``GLODRIK_KUBE_CACHE_CLAIM``),
+        the pods mount the project clones from it; a worker removes the pods it left
+        behind when it starts again. The worker image has ``kubectl``.'
+      minor_changes:
+      - 'API: database migrations run one at a time when several API instances start
+        together.'
+      - 'API: the gateways'' SSH CA key may also be in PEM format; ``python -m glodrik_api
+        ca-public-key`` prints its public key.'
+      - 'Gateway groups: a gateway group has gateways as members and can be used wherever
+        a gateway can. Each job gets one member its worker reaches, the one with the
+        fewest running jobs. If no member is reachable, the job doesn''t start and
+        its error names each member. A gateway that goes down during a run isn''t
+        replaced: launch the job again.'
+      - 'Helm chart: each GitHub release also has the chart''s package (``glodrik-VERSION.tgz``)
+        and the list of the images it uses (``glodrik-helm-images-VERSION.txt``),
+        for installations without access to the internet.'
+      - 'Helm chart: each release publishes it as ``oci://ghcr.io/glodrik-forge/charts/glodrik``,
+        with the release''s version (pre-releases as SemVer, such as ``0.3.0-rc.1``).'
+      - 'Installer: behind a load balancer, ``glodrik_proxy_trusted`` lists the load
+        balancers whose ``X-Forwarded-For`` the proxy takes the users'' addresses
+        from, and ``glodrik_proxy_protocol`` takes them from the PROXY protocol.'
+      - 'Installer: the Library can keep its collections in an S3-compatible bucket
+        instead of the volume ``glodrik-library`` (``glodrik_library_s3_bucket`` and
+        the settings next to it), with Podman and Docker.'
+      - Inventories have a gateway of their own for hosts that get none from themselves
+        or their groups.
+      - 'Library: its collection tarballs can be stored in an S3-compatible bucket
+        (``GLODRIK_LIBRARY_S3_*``), which several API instances share without a shared
+        directory. The names in the bucket are those in the directory, so an installation''s
+        files can be copied over as they are.'
+      - 'Updated the backend''s Python packages: boto3 1.45.0 (new), botocore 1.45.0
+        (new), jmespath 1.1.0 (new), python-dateutil 4.0.0 (new), s3transfer 0.19.4
+        (new), tzdata 2026.6 (new).'
+      - Workers get jobs, syncs and inspections only from an API of their own version.
+        During an update, jobs wait for an updated worker and say why; **Topology**
+        shows a worker of another version as **other version**, and the worker logs
+        a warning.
+    fragments:
+    - ca-key-mode.yml
+    - dependencies.yml
+    - gateway-groups.yml
+    - helm-chart-offline.yml
+    - helm-chart-release.yml
+    - helm-chart.yml
+    - installer-library-s3.yml
+    - kubernetes-runtime.yml
+    - multi-instance.yml
+    - oidc-issuer-slash.yml
+    - worker-version-check.yml
+    release_date: '2026-12-20'

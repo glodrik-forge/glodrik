@@ -1,9 +1,0 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-
-minor_changes:
-  - "Helm chart: each release publishes it as ``oci://ghcr.io/glodrik-forge/charts/glodrik``, with the release's
-     version (pre-releases as SemVer, such as ``0.3.0-rc.1``)."
-
-...

@@ -1,9 +1,0 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-
-minor_changes:
-  - "Helm chart: each GitHub release also has the chart's package (``glodrik-VERSION.tgz``) and the list of the
-     images it uses (``glodrik-helm-images-VERSION.txt``), for installations without access to the internet."
-
-...

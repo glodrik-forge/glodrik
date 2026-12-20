@@ -1,9 +1,0 @@
-# SPDX-FileCopyrightText: 2026 René Koch
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-
-minor_changes:
-  - "Installer: the Library can keep its collections in an S3-compatible bucket instead of the volume
-     ``glodrik-library`` (``glodrik_library_s3_bucket`` and the settings next to it), with Podman and Docker."
-
-...
