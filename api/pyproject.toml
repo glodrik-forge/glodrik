@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 [project]
 name = "glodrik-api"
-version = "0.2.2rc1"
+version = "0.2.2"
 license = "AGPL-3.0-or-later"
 authors = [{ name = "René Koch" }]
 description = "Glodrik API"

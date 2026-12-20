@@ -2,7 +2,7 @@
 
 **Topics**
 
-- <a href="#v0-2-2rc1">v0\.2\.2rc1</a>
+- <a href="#v0-2-2">v0\.2\.2</a>
     - <a href="#major-changes">Major Changes</a>
     - <a href="#minor-changes">Minor Changes</a>
     - <a href="#bugfixes">Bugfixes</a>
@@ -24,8 +24,8 @@
     - <a href="#security-fixes-1">Security Fixes</a>
     - <a href="#bugfixes-3">Bugfixes</a>
 
-<a id="v0-2-2rc1"></a>
-## v0\.2\.2rc1
+<a id="v0-2-2"></a>
+## v0\.2\.2
 
 <a id="major-changes"></a>
 ### Major Changes
@@ -52,6 +52,7 @@
 ### Bugfixes
 
 * Installer\: the signing key for gateway access is always readable by its account only\. Where the home directory hands down a default ACL\, it was readable by others\, and the next run of the installer failed with \"Unable to read the key\"\.
+* Kubernetes\: project and Library syncs no longer fail with \"object is being deleted\: pods \"glodrik\-job\-…\" already exists\"\. Steps of one job reuse a pod name\, and the next step started while the last one\'s pod was still being deleted\; the worker now waits until a removed pod and its pull secret are gone\, as it does with Podman\.
 * Single sign\-on works with providers whose issuer ends in a slash\, such as authentik and Auth0\. Signing in and the settings\' check failed with \"the provider calls itself …\, not the configured issuer\" \([https\://github\.com/glodrik\-forge/glodrik/issues/81](https\://github\.com/glodrik\-forge/glodrik/issues/81)\)\.
 
 <a id="v0-2-1"></a>

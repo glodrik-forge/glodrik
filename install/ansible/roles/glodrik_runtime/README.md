@@ -15,7 +15,7 @@ Prepares a host for Glodrik's containers and runs them with rootless Podman or D
 | Last dev update      | 2026-12-15 |
 | Last release         | 2026-12-20 |
 | README update        | 2026-12-20 |
-| Version              | 0.2.2rc1 |
+| Version              | 0.2.2 |
 | Category             | Ansible |
 | Sub category         | Installation |
 | Git Repository       | https://github.com/glodrik-forge/glodrik |
