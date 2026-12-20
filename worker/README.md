@@ -107,7 +107,8 @@ podman run -d --name glodrik-worker --env-file worker.env --network host \
 ## :cloud: Run on Kubernetes or OpenShift
 
 With `GLODRIK_RUNTIME=kubernetes` the worker (the same image) starts no containers itself: each job, sync and
-inspection becomes a pod, created, run and removed with `kubectl`. A playbook job is one pod: the broker and the EE
+inspection becomes a pod, created, run and removed with `kubectl`. Removing waits until the pod is gone, as `podman rm`
+does, because a Library sync's steps reuse one pod name. A playbook job is one pod: the broker and the EE
 side by side, sharing the pod's network and the broker's connections; the steps before the playbook (reading the
 vaulted content, the hosts in scope) run in its EE too. Each container of a pod sleeps until the worker runs its command
 with `kubectl exec`; the worker's directories go in and out through `exec` as well (secret variables as a file, never

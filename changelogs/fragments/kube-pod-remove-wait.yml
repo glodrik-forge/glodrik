@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+bugfixes:
+  - "Kubernetes: Library syncs no longer fail with \"object is being deleted: pods \"glodrik-job-…-library\" already
+     exists\". A sync's steps use one pod name, and the next step started while the last one's pod was still being
+     deleted; the worker now waits until a removed pod is gone, as it does with Podman."
+
+...

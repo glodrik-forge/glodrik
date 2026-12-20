@@ -359,10 +359,12 @@ def wait_ready(name: str, timeout: float) -> None:
         time.sleep(0.5)
 
 
-def delete(*names: str, wait: bool = False) -> None:
+def delete(*names: str, wait: bool = False, grace: int | None = None) -> None:
+    """Deletes the pods; with wait, returns once they're gone, so their names are free again."""
     if names:
+        period = [] if grace is None else [f"--grace-period={grace}"]
         subprocess.run(
-            _kubectl("delete", "pod", *names, "--ignore-not-found", f"--wait={str(wait).lower()}"),
+            _kubectl("delete", "pod", *names, "--ignore-not-found", f"--wait={str(wait).lower()}", *period),
             capture_output=True,
         )
 
