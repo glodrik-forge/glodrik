@@ -137,7 +137,7 @@ def remove(*names: str, grace: int = 5) -> None:
     if kubernetes():
         from . import kube
 
-        kube.delete(*(kube.pod_name(n) for n in names), wait=True, grace=grace)
+        kube.delete(*(kube.pod_name(n) for n in names), grace=grace)
     elif names:
         subprocess.run([podman(), "rm", "-f", "-t", str(grace), *names], capture_output=True)
 

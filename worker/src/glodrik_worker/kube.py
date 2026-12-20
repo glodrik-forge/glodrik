@@ -359,14 +359,14 @@ def wait_ready(name: str, timeout: float) -> None:
         time.sleep(0.5)
 
 
-def delete(*names: str, wait: bool = False, grace: int | None = None) -> None:
-    """Deletes the pods; with wait, returns once they're gone, so their names are free again."""
+def delete(*names: str, grace: int | None = None) -> None:
+    """Deletes the pods and their pull secrets and returns once they're gone: one being deleted still holds its name,
+    and steps of one job reuse names (a sync's tag listing, a Library sync's steps). Kubernetes would remove the
+    secrets with their pods, but later."""
     if names:
         period = [] if grace is None else [f"--grace-period={grace}"]
-        subprocess.run(
-            _kubectl("delete", "pod", *names, "--ignore-not-found", f"--wait={str(wait).lower()}", *period),
-            capture_output=True,
-        )
+        objects = [f"pod/{n}" for n in names] + [f"secret/{pull_secret(n)}" for n in names]
+        subprocess.run(_kubectl("delete", *objects, "--ignore-not-found", "--wait=true", *period), capture_output=True)
 
 
 def exec_args(pod: str, container: str, command: Sequence[str], stdin: bool = False) -> list[str]:
