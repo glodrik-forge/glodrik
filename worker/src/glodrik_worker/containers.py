@@ -132,18 +132,19 @@ def _volume(m: Mount) -> str:
 
 
 def remove(*names: str, grace: int = 5) -> None:
-    """Removes the containers, stopping them first if they still run; missing ones are fine."""
+    """Removes the containers, stopping them first if they still run; missing ones are fine. It returns once they're
+    gone, so a step after it can use the same name (a pod being deleted still holds its name)."""
     if kubernetes():
         from . import kube
 
-        kube.delete(*(kube.pod_name(n) for n in names))
+        kube.delete(*(kube.pod_name(n) for n in names), grace=grace)
     elif names:
         subprocess.run([podman(), "rm", "-f", "-t", str(grace), *names], capture_output=True)
 
 
 def stop(name: str, grace: int) -> None:
     if kubernetes():
-        remove(name)
+        remove(name, grace=grace)
     else:
         subprocess.run([podman(), "stop", "-t", str(grace), name], capture_output=True)
 

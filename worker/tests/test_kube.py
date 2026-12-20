@@ -223,3 +223,32 @@ def test_clones_come_from_the_workers_volume_on_its_node(tmp_path, monkeypatch):
     kube.fetch("p", "main", c)
     assert uploads == ["/runner", "back /runner"]  # the clone stays where it is
     assert kube.claimed(Mount(tmp_path / "elsewhere", "/x", shared=True)) is None
+
+
+def test_removed_pods_are_gone_before_their_name_is_used_again(monkeypatch):
+    """Steps of one job reuse pod names (a sync's tag listing, a Library sync's steps): deleting waits until the pod
+    and its pull secret are gone, as podman rm does, or the next step's pod is refused ("object is being deleted")."""
+    from glodrik_worker import containers
+
+    monkeypatch.setenv("GLODRIK_RUNTIME", "kubernetes")
+    monkeypatch.setenv("GLODRIK_KUBE_NAMESPACE", "jobs")
+    ran: list[list[str]] = []
+    monkeypatch.setattr(kube.subprocess, "run", lambda argv, **k: ran.append(argv))
+    kube.delete("glodrik-job-1-tags")
+    containers.remove("glodrik-job-1-library")
+    containers.stop("glodrik-job-2", 10)
+    assert ran[0][-5:] == [
+        "delete",
+        "pod/glodrik-job-1-tags",
+        "secret/glodrik-job-1-tags-pull",
+        "--ignore-not-found",
+        "--wait=true",
+    ]
+    assert ran[1][-4:] == ["secret/glodrik-job-1-library-pull", "--ignore-not-found", "--wait=true", "--grace-period=5"]
+    assert ran[2][-5:] == [
+        "pod/glodrik-job-2",
+        "secret/glodrik-job-2-pull",
+        "--ignore-not-found",
+        "--wait=true",
+        "--grace-period=10",
+    ]
