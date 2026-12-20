@@ -20,7 +20,9 @@ Adds to the [repository's rules](../AGENTS.md). The guides are [`ansible/README.
   `collections/` (`ansible.posix`, `community.crypto`, `community.docker` with
   `community.library_inventory_filtering_v1`, `containers.podman`), which are in git so `ansible-core` is
   enough to run them. `collections/requirements.yml` pins their versions; an update is
-  `ansible-galaxy collection install -r collections/requirements.yml -p collections --force`, without `__pycache__`.
+  `ansible-galaxy collection install -r collections/requirements.yml -p collections --force`, without `__pycache__`
+  and without `containers/podman/playbooks/examples/` (sample apps with their own dependencies, which security
+  scanners report though the installer never runs them).
   The installer supports `ansible-core` 2.16 (Red Hat Enterprise Linux 10): `community.crypto` stays below 3 and
   `community.docker` below 5 (`renovate.json`), and `community.general` needs a newer `ansible-core`.
 - The playbook installs Docker only from Debian's and Ubuntu's own repositories (`glodrik_runtime_docker_packages`);
