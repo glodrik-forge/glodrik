@@ -23,6 +23,11 @@ helm install glodrik oci://ghcr.io/glodrik-forge/charts/glodrik -n glodrik --set
 That's the newest release; `--version` picks another. Pre-releases have SemVer versions, such as `0.3.0-rc.1` for
 Glodrik 0.3.0rc1, and `--devel` takes the newest of them.
 
+Without internet access, take the chart's package (`glodrik-<version>.tgz`) and the list of its images
+(`glodrik-helm-images-<version>.txt`) from the GitHub release. Mirror the images, install from the package
+(`helm install glodrik ./glodrik-<version>.tgz …`) and set `images.registry`, `images.postgresql` and `images.valkey`
+to your registry.
+
 On OpenShift, `oc new-project glodrik` and `oc new-project glodrik-jobs` create them. The chart detects OpenShift and
 lets it choose the pods' users (`restricted-v2`); elsewhere they run as user 65532 (`uid`).
 

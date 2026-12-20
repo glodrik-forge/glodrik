@@ -5,8 +5,8 @@
 #   Run by hand with RELEASE_VERSION: waits for an approval (environment "release"), writes the version and the
 #   changelog, commits and tags them, builds and publishes the images as build 1 and the Helm chart
 #   (.github/scripts/chart.sh), and makes the GitHub release with the installer's tarball
-#   (.github/scripts/installer.py). A final release closes its milestone, such as
-#   "glodrik 0.1.0" (.github/scripts/close-milestone.sh).
+#   (.github/scripts/installer.py), the chart's package and its list of images. A final release closes its
+#   milestone, such as "glodrik 0.1.0" (.github/scripts/close-milestone.sh).
 #   The release commit goes to main with the environment's deploy key (secret DEPLOY_KEY), which main's
 #   ruleset lets bypass the pull request and checks; the workflow's own token can't.
 #   Run by hand without it, or every Monday: the next build of the latest release, for security updates; no
@@ -240,6 +240,14 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: .github/scripts/chart.sh "$VERSION" "$RUNNER_TEMP/chart" push
+      - name: Keep the chart's package and images for the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: chart
+          path: |
+            ${{ runner.temp }}/chart/glodrik-*.tgz
+            ${{ runner.temp }}/chart/glodrik-helm-images-*.txt
+          if-no-files-found: error
 
   github-release:
     name: GitHub release
@@ -269,6 +277,11 @@ jobs:
           python -m venv "$RUNNER_TEMP/lint"
           "$RUNNER_TEMP/lint/bin/pip" install --quiet --require-hashes -r requirements-lint.txt
           "$RUNNER_TEMP/lint/bin/python" .github/scripts/installer.py "$VERSION" "$RUNNER_TEMP/installer"
+      - name: The chart's package and images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: chart
+          path: ${{ runner.temp }}/chart
       - name: Make the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -278,7 +291,7 @@ jobs:
           flag=--latest
           test "$(python3 .github/scripts/release.py kind "$VERSION")" = release || flag=--prerelease
           gh release create "$VERSION" --verify-tag "$flag" --title "Glodrik $VERSION" \
-          --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/installer/glodrik-installer-*
+          --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/installer/glodrik-installer-* "$RUNNER_TEMP"/chart/*
 
   milestone:
     name: Close the milestone

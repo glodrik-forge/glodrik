@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Packages the Helm chart (install/helm/glodrik) of the checked-out release and publishes it, for the release
 # workflow. In git the chart is 0.0.0 with the images' latest; its package gets the release's version (as SemVer,
-# release.py chart) and the release's images.
+# release.py chart) and the release's images. Beside the package, glodrik-helm-images-VERSION.txt lists every image
+# the packaged chart uses, to mirror them for offline installations.
 #   chart.sh VERSION DIR        lints and packages it into DIR, which must not exist
 #   chart.sh VERSION DIR push   and pushes it to oci://REGISTRY/charts
 # HELM_IMAGE: Helm's image. REGISTRY: such as ghcr.io/glodrik-forge; the push uses podman's login to it.
@@ -20,6 +21,12 @@ podman_helm() {
 
 podman_helm "$HELM_IMAGE" lint glodrik --strict --set url=https://glodrik.example.com
 podman_helm "$HELM_IMAGE" package glodrik --version "$chart" --app-version "$version"
+
+# The containers' images and the two the workers start pods with (the broker, the management EE).
+podman_helm "$HELM_IMAGE" template glodrik "glodrik-$chart.tgz" --set url=https://glodrik.example.com \
+  | sed -nE 's/^ *image: *([^ ]+)$/\1/p; s/.*name: GLODRIK_(BROKER_IMAGE|MANAGEMENT_EE), value: "?([^ "}]+).*/\2/p' \
+  | sort -u > "$dir/glodrik-helm-images-$version.txt"
+grep -q /glodrik-broker: "$dir/glodrik-helm-images-$version.txt"
 
 if [ "${3:-}" = push ]; then
   # podman's login (podman login ghcr.io) is in the format Helm reads.
