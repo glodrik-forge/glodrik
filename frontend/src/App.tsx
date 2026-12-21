@@ -120,7 +120,7 @@ import { SourceFormPage } from "./pages/SourceForm";
 import { TeamPage } from "./pages/Team";
 import { TemplatePage } from "./pages/Template";
 import { TemplateFormPage } from "./pages/TemplateForm";
-import { TemplateSurveyDraftPage, TemplateSurveyEditPage } from "./pages/TemplateSurvey";
+import { TemplateSurveyEditPage } from "./pages/TemplateSurvey";
 import { TemplatesPage } from "./pages/Templates";
 import { TopologyPage } from "./pages/Topology";
 import { ChangePasswordModal, UserFormPage, UsersPage } from "./pages/Users";
@@ -821,13 +821,9 @@ function Shell({ me }: { me: User }) {
             <Route path="/" element={<Navigate to="/overview" replace />} />
             <Route path="/overview" element={<OverviewPage />} />
             <Route path="/templates" element={<TemplatesPage />} />
-            <Route path="/templates/new" element={<TemplateFormPage />}>
-              <Route path="survey" element={<TemplateSurveyDraftPage />} />
-            </Route>
+            <Route path="/templates/new" element={<TemplateFormPage />} />
             <Route path="/templates/:id" element={<TemplatePage />} />
-            <Route path="/templates/:id/edit" element={<TemplateFormPage />}>
-              <Route path="survey" element={<TemplateSurveyDraftPage />} />
-            </Route>
+            <Route path="/templates/:id/edit" element={<TemplateFormPage />} />
             <Route path="/templates/:id/survey/edit" element={<TemplateSurveyEditPage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/jobs/compare" element={<ComparePage />} />

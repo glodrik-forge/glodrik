@@ -1112,14 +1112,63 @@ kbd {
   margin-top: var(--pf-t--global--spacer--sm);
 }
 
-/* A template form field's "Prompt on launch" (LaunchPrompts.tsx) is at the right of its label (labelInfo); a checkbox's
- * is on its row's right too, in line with the fields' above. */
+/* The template form's "Prompt on launch" (LaunchPrompts.tsx PromptToggle): a speech bubble beside the field, outlined
+ * while fixed, filled and in the accent colour while prompted. With the header's count selected
+ * (.glodrik-prompts-shown) the prompted fields are outlined too. */
+.glodrik-prompt-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.glodrik-prompt-field-main {
+  flex: 1;
+  min-width: 0;
+}
+.glodrik-prompt-toggle.pf-v6-c-button {
+  flex: none;
+  --glodrik-prompt-icon: var(--glodrik-muted);
+  --pf-v6-c-button--m-control__icon--Color: var(--glodrik-prompt-icon);
+  --pf-v6-c-button--m-control--hover__icon--Color: var(--glodrik-prompt-icon);
+  --pf-v6-c-button--m-control--m-clicked__icon--Color: var(--glodrik-prompt-icon);
+}
+.glodrik-check-prompt .glodrik-prompt-toggle.pf-v6-c-button {
+  padding: 0.25rem 0.5rem;
+}
+:root:not(.pf-v6-theme-dark) .glodrik-prompt-toggle.pf-v6-c-button,
+.glodrik-prompt-toggle.glodrik-prompt-on.pf-v6-c-button {
+  --glodrik-prompt-icon: var(--glodrik-form-kind);
+}
+.glodrik-prompt-toggle.glodrik-prompt-on.pf-v6-c-button {
+  --pf-v6-c-button--m-control--BorderColor: var(--glodrik-form-kind);
+  --pf-v6-c-button--m-control--hover--BorderColor: var(--glodrik-form-kind);
+}
 .glodrik-check-prompt {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
-  gap: 0.25rem 1rem;
+  gap: 0.5rem;
+}
+.glodrik-prompt-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+:root:not(.pf-v6-theme-dark) .glodrik-prompt-count .pf-v6-c-button__icon {
+  color: var(--glodrik-form-kind, var(--glodrik-kind-automation));
+}
+.glodrik-prompts-shown .glodrik-prompt-field:has(.glodrik-prompt-on),
+.glodrik-prompts-shown .glodrik-check-prompt:has(.glodrik-prompt-on) {
+  outline: 2px solid var(--glodrik-form-kind);
+  outline-offset: 4px;
+  border-radius: var(--pf-t--global--border--radius--small);
+}
+/* A form card's icon before its title (FormCard.tsx Section), in the colour of the form's kind (--glodrik-form-kind,
+ * the sidebar's: automation unless a form sets another). */
+.glodrik-form-main {
+  --glodrik-form-kind: var(--glodrik-kind-automation);
+}
+.glodrik-form-card-icon {
+  display: inline-flex;
+  color: var(--glodrik-form-kind);
 }
 
 /* The chevron ending a row that opens something (AGENTS.md, "Tables"). */

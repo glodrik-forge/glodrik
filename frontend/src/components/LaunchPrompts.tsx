@@ -4,7 +4,9 @@
  * for the template's prompts, starting from the template's settings. The API refuses anything a template doesn't
  * prompt for and an empty limit. */
 
-import { Checkbox, FormGroup, TextInput } from "@patternfly/react-core";
+import { Button, Checkbox, FormGroup, TextInput, Tooltip } from "@patternfly/react-core";
+import CommentIcon from "@patternfly/react-icons/dist/esm/icons/comment-icon";
+import OutlinedCommentIcon from "@patternfly/react-icons/dist/esm/icons/outlined-comment-icon";
 import {
   api,
   type Capability,
@@ -40,6 +42,7 @@ import { FieldHelp, Helper, MenuSelect, Seconds } from "./FormCard";
 import { formatSeconds } from "./format";
 import { MachineCredentialSelect } from "./MachineCredentialSelect";
 import { PickList } from "./PickList";
+import { TagInput } from "./TagInput";
 import { useLoad } from "./useLoad";
 import { parseVars, VarsField, VarsView, varsText } from "./VarsField";
 import { VaultCredentialsPick } from "./VaultCredentialsPick";
@@ -70,8 +73,9 @@ export const MAX_FORKS = 1000;
 /** Whether a typed timeout or forks count is a whole number the API takes. */
 export const validCount = (v: string, max: number) => /^\d+$/.test(v) && Number(v) <= max;
 
-/** The template form's checkbox at the right of a field's label: a launch may choose another value. */
-export function PromptCheckbox({
+/** The template form's "Prompt on launch" of a field: a button with a speech bubble beside the field, outlined while
+ * the template's value is fixed, filled while a launch may choose another (aria-pressed, so not by colour alone). */
+export function PromptToggle({
   prompt,
   prompts,
   onChange,
@@ -82,17 +86,69 @@ export function PromptCheckbox({
   onChange: (prompts: Prompt[]) => void;
   isDisabled?: boolean;
 }) {
+  const on = prompts.includes(prompt);
   return (
-    <Checkbox
-      id={`t-prompt-${prompt}`}
-      label="Prompt on launch"
-      aria-label={`${PROMPT_LABELS[prompt]}: prompt on launch`}
-      isChecked={prompts.includes(prompt)}
-      isDisabled={isDisabled}
-      onChange={(_e, on) =>
-        onChange(on ? [...prompts, prompt] : prompts.filter((p) => p !== prompt))
-      }
-    />
+    <Tooltip content={on ? "Prompt on launch: on" : "Prompt on launch: off"}>
+      <Button
+        id={`t-prompt-${prompt}`}
+        variant="control"
+        className={on ? "glodrik-prompt-toggle glodrik-prompt-on" : "glodrik-prompt-toggle"}
+        aria-label={`${PROMPT_LABELS[prompt]}: prompt on launch`}
+        aria-pressed={on}
+        isAriaDisabled={isDisabled}
+        icon={on ? <CommentIcon /> : <OutlinedCommentIcon />}
+        onClick={() => onChange(on ? prompts.filter((p) => p !== prompt) : [...prompts, prompt])}
+      />
+    </Tooltip>
+  );
+}
+
+/** A field with its PromptToggle at the right, at the height of the field (helper texts stay under the field). */
+export function PromptField({
+  children,
+  ...toggle
+}: {
+  children: React.ReactNode;
+  prompt: Prompt;
+  prompts: Prompt[];
+  onChange: (prompts: Prompt[]) => void;
+  isDisabled?: boolean;
+}) {
+  return (
+    <div className="glodrik-prompt-field">
+      <div className="glodrik-prompt-field-main">{children}</div>
+      <PromptToggle {...toggle} />
+    </div>
+  );
+}
+
+/** How many prompts a template has, with the filled speech bubble; selected, the form outlines the prompted fields. */
+export function PromptCount({
+  count,
+  shown,
+  onToggle,
+}: {
+  count: number;
+  shown: boolean;
+  onToggle: () => void;
+}) {
+  const text = `${count} ${count === 1 ? "prompt" : "prompts"} on launch`;
+  if (!count)
+    return (
+      <span className="glodrik-muted glodrik-prompt-count">
+        <OutlinedCommentIcon /> No prompts on launch
+      </span>
+    );
+  return (
+    <Button
+      variant="secondary"
+      className="glodrik-prompt-count"
+      icon={<CommentIcon />}
+      aria-pressed={shown}
+      onClick={onToggle}
+    >
+      {text}
+    </Button>
   );
 }
 
@@ -244,42 +300,6 @@ function useChoices(t: Template) {
   );
   const tags = playbookTags(content.data?.playbooks, t.playbook);
   return { owners, org, inventories, ees, creds, tags };
-}
-
-/** A PickList of tags: the playbook's, or typed. */
-export function TagsPick({
-  id,
-  label,
-  value,
-  suggestions,
-  onChange,
-  help,
-  labelInfo,
-}: {
-  id: string;
-  label: string;
-  value: string[];
-  suggestions: string[];
-  onChange: (tags: string[]) => void;
-  help: React.ReactNode;
-  labelInfo?: React.ReactNode;
-}) {
-  return (
-    <PickList
-      id={id}
-      label={label}
-      columns={["Tag"]}
-      items={value.map((tag) => ({ id: tag, label: tag }))}
-      options={suggestions
-        .filter((tag) => !value.includes(tag))
-        .map((tag) => ({ id: tag, label: tag }))}
-      custom={{ label: "Custom tag", check: checkTag }}
-      onAdd={(tag) => onChange([...value, tag])}
-      onRemove={(tag) => onChange(value.filter((x) => x !== tag))}
-      help={help}
-      labelInfo={labelInfo}
-    />
-  );
 }
 
 export function PromptFields({
@@ -468,28 +488,46 @@ export function PromptFields({
         </FormGroup>
       )}
       {has("job_tags") && (
-        <div className="glodrik-form-wide">
-          <TagsPick
+        <FormGroup
+          label={RUN_OPTION_LABELS.job_tags}
+          fieldId={id("tags")}
+          labelHelp={
+            <FieldHelp label={RUN_OPTION_LABELS.job_tags}>
+              Only tasks with one of these tags run. None: every task.
+            </FieldHelp>
+          }
+        >
+          <TagInput
             id={id("tags")}
             label={RUN_OPTION_LABELS.job_tags}
             value={v.job_tags}
             suggestions={tags}
             onChange={(x) => set("job_tags", x)}
-            help="Only tasks with one of these tags run. None: every task."
+            check={checkTag}
+            placeholder="Every task"
           />
-        </div>
+        </FormGroup>
       )}
       {has("skip_tags") && (
-        <div className="glodrik-form-wide">
-          <TagsPick
+        <FormGroup
+          label={RUN_OPTION_LABELS.skip_tags}
+          fieldId={id("skip-tags")}
+          labelHelp={
+            <FieldHelp label={RUN_OPTION_LABELS.skip_tags}>
+              Tasks with one of these tags don't run.
+            </FieldHelp>
+          }
+        >
+          <TagInput
             id={id("skip-tags")}
             label={RUN_OPTION_LABELS.skip_tags}
             value={v.skip_tags}
             suggestions={tags}
             onChange={(x) => set("skip_tags", x)}
-            help="Tasks with one of these tags don't run."
+            check={checkTag}
+            placeholder="None"
           />
-        </div>
+        </FormGroup>
       )}
       {has("verbosity") && (
         <FormGroup label={RUN_OPTION_LABELS.verbosity} fieldId={id("verbosity")}>

@@ -236,11 +236,14 @@ export function Helper({
 /** A form card: a titled section of the page. */
 export function Section({
   title,
+  icon,
   aside,
   actions,
   children,
 }: {
   title: string;
+  /** Before the title, in the accent colour. */
+  icon?: React.ReactNode;
   aside?: React.ReactNode;
   /** At the right of the title, such as the template form's "Prompt on launch". */
   actions?: React.ReactNode;
@@ -249,7 +252,12 @@ export function Section({
   return (
     <section className="glodrik-panel glodrik-form-card" aria-label={title}>
       <header className="glodrik-form-card-head">
-        <Title headingLevel="h2" size="xl">
+        <Title headingLevel="h2" size="xl" className="glodrik-form-card-title">
+          {icon && (
+            <span className="glodrik-form-card-icon" aria-hidden>
+              {icon}
+            </span>
+          )}
           {title}
         </Title>
         {aside && <span className="glodrik-muted glodrik-small">{aside}</span>}

@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Template form: sections Job configuration, Execution, Run options, Credentials and Extra variables with icons;
+     prompt on launch is a speech bubble beside each field, and the header counts the prompts and outlines their
+     fields; job and skip tags are one field each, typed tags added with Enter. The survey is edited on the
+     template's Survey tab only, no longer from the form."
+
+...
