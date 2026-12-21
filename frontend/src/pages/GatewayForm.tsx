@@ -220,7 +220,10 @@ function GatewayForm({ gw, owners }: { gw?: Gateway; owners: Owners }) {
                 }))}
                 options={memberChoices
                   .filter((g) => !members.includes(g.id))
-                  .map((g) => ({ id: g.id, label: gatewayOption(g, owners.ownerLabel).label }))}
+                  .map((g) => {
+                    const { value, ...o } = gatewayOption(g, owners.ownerTag);
+                    return { id: value, ...o };
+                  })}
                 onAdd={(id) => setMembers((xs) => [...xs, id])}
                 onRemove={(id) => setMembers((xs) => xs.filter((x) => x !== id))}
                 disabled={!organizationId}
@@ -297,7 +300,7 @@ function GatewayForm({ gw, owners }: { gw?: Gateway; owners: Owners }) {
                     filter={through.length > 10}
                     options={[
                       { value: "", label: "Directly" },
-                      ...through.map((g) => gatewayOption(g, owners.ownerLabel)),
+                      ...through.map((g) => gatewayOption(g, owners.ownerTag)),
                     ]}
                   />
                 </FormGroup>

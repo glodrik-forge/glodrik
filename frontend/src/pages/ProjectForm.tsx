@@ -183,11 +183,6 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
     setFlags((f) => ({ ...f, proxy_direct: v === "direct" }));
   };
   const caName = cas.find((c) => c.id === form.ca_credential_id)?.name;
-  const gitOptions = [
-    flags.allow_branch_override && "Branch override",
-    flags.track_submodules && "Track submodules",
-    flags.lfs && "Git LFS",
-  ].filter(Boolean);
   const noSecret = project && flags.sync_on_push && project.webhook_secret_count === 0;
 
   return (
@@ -297,7 +292,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                       options={[
                         { value: "", label: "None (public repository)" },
                         ...scm.map((c) =>
-                          credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`, whyNot(c)),
+                          credentialOption(c, c.name, whyNot(c), owners.ownerTag(c)),
                         ),
                       ]}
                     />
@@ -353,18 +348,11 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                 <div className="glodrik-form-wide glodrik-form-mores">
                   <MoreOptions
                     title="Connection settings"
-                    set={!!(proxyChoice || form.ca_credential_id || flags.skip_tls_verify)}
-                    summary={[
-                      proxyName
-                        ? `Proxy: ${proxyName}`
-                        : flags.proxy_direct
-                          ? "Proxy: none"
-                          : "Proxy",
-                      caName ? `Certificate authorities: ${caName}` : "Certificate authorities",
-                      flags.skip_tls_verify
-                        ? "Certificate validation: ignored"
-                        : "Certificate validation",
-                    ].join(" · ")}
+                    options={[
+                      { name: "Proxy", value: proxyName ?? (flags.proxy_direct && "none") },
+                      { name: "Certificate authorities", value: caName },
+                      { name: "Certificate validation", value: flags.skip_tls_verify && "ignored" },
+                    ]}
                   >
                     <div className="glodrik-form-grid">
                       <FormGroup
@@ -388,8 +376,9 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                             ...proxies.map((c) =>
                               credentialOption(
                                 c,
-                                `${c.name}: ${c.url} (${owners.ownerLabel(c)})`,
+                                `${c.name}: ${c.url}`,
                                 whyNot(c),
+                                owners.ownerTag(c),
                               ),
                             ),
                           ]}
@@ -412,11 +401,7 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                             options={[
                               { value: "", label: "None: the management EE's" },
                               ...cas.map((c) =>
-                                credentialOption(
-                                  c,
-                                  `${c.name} (${owners.ownerLabel(c)})`,
-                                  whyNot(c),
-                                ),
+                                credentialOption(c, c.name, whyNot(c), owners.ownerTag(c)),
                               ),
                             ]}
                           />
@@ -439,12 +424,11 @@ function ProjectForm({ project, owners }: { project?: Project; owners: Owners })
                   </MoreOptions>
                   <MoreOptions
                     title="Advanced Git options"
-                    set={gitOptions.length > 0}
-                    summary={
-                      gitOptions.length
-                        ? `On: ${gitOptions.join(" · ")}`
-                        : "Branch override · Submodules · Git LFS"
-                    }
+                    options={[
+                      { name: "Branch override", value: flags.allow_branch_override },
+                      { name: "Track submodules", value: flags.track_submodules },
+                      { name: "Git LFS", value: flags.lfs },
+                    ]}
                   >
                     <div
                       className="glodrik-form-checks glodrik-form-checks-row"

@@ -194,8 +194,8 @@ def test_template_credential(page, ui, api, resources):
     )
     page.goto(f"{ui}/templates/{t['id']}/edit")
     team = resources["team"]
-    choose(page, "t-credential", f"tpl-cred-{n} ({team})")
-    choose(page, "t-vault", f"tpl-vault-{n}: prod ({team})")  # vault credentials: a list, each vault ID once
+    choose(page, "t-credential", f"tpl-cred-{n} {team}")
+    choose(page, "t-vault", f"tpl-vault-{n}: prod {team}")  # vault credentials: a list, each vault ID once
     expect(page.get_by_role("grid", name="Vault credentials")).to_contain_text(f"tpl-vault-{n}")
     page.get_by_role("button", name="Save changes").click()
     page.wait_for_url(re.compile(rf"/templates/{t['id']}$"))
@@ -928,12 +928,12 @@ def test_default_credentials(page, ui, api, resources):
         expect(dialog).to_have_count(0)
         page.get_by_label("Find a team").fill(team)
         expect(table).to_have_count(1)
-        expect(row(page, team)).to_contain_text(f"org-vault-{n} (the organization's)")
+        expect(row(page, team)).to_contain_text(f"org-vault-{n} from ")
         row_action(page, team, "Edit")
         dialog = page.get_by_role("dialog", name="Defaults")
         dialog.locator("#default-credential").click()
         page.get_by_role("option", name=re.compile(f"default-{n}")).click()
-        choose(page, "default-vault", f"team-vault-{n}: prod ({team})")
+        choose(page, "default-vault", f"team-vault-{n}: prod {team}")
         dialog.get_by_role("button", name="Save").click()
         expect(dialog).to_have_count(0)
         expect(row(page, team)).to_contain_text(f"default-{n}")
@@ -942,8 +942,8 @@ def test_default_credentials(page, ui, api, resources):
 
         page.goto(f"{ui}/templates/{t['id']}")
         card = page.get_by_role("region", name="Credentials", exact=True)
-        expect(card).to_contain_text(f"team-vault-{n} (the team's)")
-        expect(card).to_contain_text(f"org-vault-{n} (the organization's)")
+        expect(card).to_contain_text(f"team-vault-{n} from {team}")
+        expect(card).to_contain_text(f"org-vault-{n} from ")
     finally:
         api.call("DELETE", f"/templates/{t['id']}")
         api.call(
@@ -971,8 +971,8 @@ def test_default_execution_environment(page, ui, api, resources):
         page.get_by_label("Find a team").fill(team)
         row_action(page, team, "Edit")
         dialog = page.get_by_role("dialog", name="Defaults")
-        expect(dialog.locator("#default-ee")).to_contain_text("None:")
-        choose(page, "default-ee", f"team-ee-{n} ({team})")
+        expect(dialog.locator("#default-ee")).to_contain_text(re.compile(r"(from .+|Built in)$"))
+        choose(page, "default-ee", f"team-ee-{n} {team}")
         dialog.get_by_role("button", name="Save").click()
         expect(dialog).to_have_count(0)
         expect(row(page, team)).to_contain_text(f"team-ee-{n}")
@@ -990,9 +990,9 @@ def test_default_execution_environment(page, ui, api, resources):
             },
         )
         page.goto(f"{ui}/templates/{template['id']}/edit")
-        expect(page.locator("#t-ee")).to_contain_text(f"Default: team-ee-{n} (the team's)")
+        expect(page.locator("#t-ee")).to_contain_text(f"team-ee-{n} from {team}")
         page.goto(f"{ui}/templates/{template['id']}")
-        expect(page.get_by_role("main")).to_contain_text(f"localhost/team-ee-{n}:1 (the team's)")
+        expect(page.get_by_role("main")).to_contain_text(f"localhost/team-ee-{n}:1 from {team}")
 
         page.goto(f"{ui}/environments/{ee['id']}")
         used = page.get_by_role("grid", name="Used by")
@@ -1027,7 +1027,7 @@ def test_source_vault_credentials(page, ui, api, resources):
     )
     try:
         page.goto(f"{ui}/inventories/{inv['id']}/sources/{src['id']}/edit")
-        choose(page, "s-vault", f"src-vault-{n}: prod ({team})")
+        choose(page, "s-vault", f"src-vault-{n}: prod {team}")
         expect(page.get_by_role("grid", name="Vault credentials")).to_contain_text(f"src-vault-{n}")
         page.locator("#s-sync-after").uncheck()
         page.get_by_role("button", name="Save changes").click()

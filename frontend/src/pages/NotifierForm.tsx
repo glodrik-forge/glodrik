@@ -12,7 +12,7 @@ import {
   TextArea,
   TextInput,
 } from "@patternfly/react-core";
-import { useState } from "react";
+import { createElement, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, type Credential, can, type Notifier, usableBy } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
@@ -283,6 +283,7 @@ function NotifierForm({ notifier, owners }: { notifier?: Notifier; owners: Owner
           </Section>
           <Section
             title={kind === "email" ? "Mail" : kind === "teams" ? "Teams channel" : "Slack channel"}
+            icon={createElement(notifierIcon(kind))}
           >
             <div className="glodrik-form-grid">
               {kind === "slack" &&

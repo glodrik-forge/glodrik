@@ -35,6 +35,16 @@ describe("makeOwners", () => {
     expect(o.teams.map((t) => t.name)).toEqual(["linux", "Windows"]);
     expect(o.teamLabel("b")).toBe("Windows");
     expect(o.ownerLabel({ organization_id: "o", team_id: null })).toBe("Default (organization)");
+    expect(o.ownedLabel("Production", { organization_id: "o", team_id: "b" })).toBe(
+      "Production · Windows",
+    );
+    expect(o.ownedLabel("Shared", { organization_id: "o", team_id: null })).toBe(
+      "Shared · Default",
+    );
+    expect(o.ownerTag({ organization_id: "o", team_id: "b" })).toBe("Windows");
+    expect(o.inheritedTag("team", "b", "o")).toBe("from Windows");
+    expect(o.inheritedTag("organization", "b", "o")).toBe("from Default");
+    expect(o.inheritedTag("built_in", null, "o")).toBe("Built in");
   });
   it("adds the organization once there are several, and sorts by it", () => {
     const o = makeOwners(

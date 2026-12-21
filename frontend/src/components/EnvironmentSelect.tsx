@@ -4,10 +4,10 @@
 // organization's, and how pages show one that's set or inherited.
 
 import { can, type ExecutionEnvironment, type Organization, type Team } from "../api";
-import { environmentDefault, environmentLabel, FROM_LABELS } from "../environments";
+import { environmentDefault, environmentOption } from "../environments";
 import type { Owners } from "../owners";
 import { KindLink } from "./DetailCard";
-import { MenuSelect } from "./FormCard";
+import { MenuSelect, type NoneChoice, noneOption, SmallTag } from "./FormCard";
 
 const none = (text: string) => <span className="glodrik-muted">{text}</span>;
 
@@ -30,7 +30,8 @@ export function EnvironmentSelect({
   owners: Owners;
   /** Whose default it is: a team's id, null: the organization's. */
   owner: string | null;
-  none: string;
+  /** What "none" means here (MachineCredentialSelect's none). */
+  none: NoneChoice;
 }) {
   const shown = (ees ?? []).filter((x) => can(x, "use") || x.id === current);
   return (
@@ -40,10 +41,9 @@ export function EnvironmentSelect({
       onChange={onChange}
       filter={shown.length > 10}
       options={[
-        { value: "", label: noneLabel },
+        noneOption(noneLabel),
         ...shown.map((x) => ({
-          value: x.id,
-          label: environmentLabel(x, owners),
+          ...environmentOption(x, owners),
           unavailable: x.id === current ? undefined : owners.whyNot(x, owner),
         })),
         ...(value && !shown.some((x) => x.id === value)
@@ -60,10 +60,12 @@ export function DefaultEnvironment({
   team,
   org,
   ees,
+  owners,
 }: {
-  team: Pick<Team, "default_execution_environment_id"> | null;
+  team: Pick<Team, "id" | "default_execution_environment_id"> | null;
   org: Pick<Organization, "id" | "default_execution_environment_id"> | null | undefined;
   ees?: ExecutionEnvironment[];
+  owners: Owners;
 }) {
   const found = environmentDefault(team, org, ees);
   if (!found) return none("None");
@@ -78,8 +80,11 @@ export function DefaultEnvironment({
       ) : (
         none("One you can't see")
       )}
-      {!own && found.from !== "built_in" && (
-        <span className="glodrik-muted"> ({FROM_LABELS[found.from]})</span>
+      {!own && (
+        <>
+          {" "}
+          <SmallTag>{owners.inheritedTag(found.from, team?.id, org?.id)}</SmallTag>
+        </>
       )}
     </span>
   );

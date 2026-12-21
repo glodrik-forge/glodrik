@@ -188,7 +188,7 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
                   filter={gws.length > 10}
                   options={[
                     { value: "", label: "None" },
-                    ...gws.map((g) => gatewayOption(g, owners.ownerLabel)),
+                    ...gws.map((g) => gatewayOption(g, owners.ownerTag)),
                   ]}
                 />
               </FormGroup>

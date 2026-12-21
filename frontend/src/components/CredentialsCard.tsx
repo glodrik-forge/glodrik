@@ -51,6 +51,7 @@ export function CredentialsCard({
             owners.team(t.team_id),
             owners.organizations.find((o) => o.id === organizationId),
           )}
+          fromTag={(from) => owners.inheritedTag(from, t.team_id, organizationId)}
         />
       </Row>
       <Row term="Application">{links(t.application_credential_ids)}</Row>

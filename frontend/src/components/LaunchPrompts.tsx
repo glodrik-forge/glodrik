@@ -22,8 +22,8 @@ import {
   type Template,
   usableBy,
 } from "../api";
-import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
-import { environmentLabel } from "../environments";
+import { credentialDefault, ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
+import { environmentLabel, environmentOption } from "../environments";
 import { useOwners } from "../owners";
 import {
   checkTag,
@@ -327,6 +327,14 @@ export function PromptFields({
   const appById = Object.fromEntries(apps.map((c) => [c.id, c]));
   const id = (name: string) => `${idPrefix}-${name}`;
   const limitEmpty = has("limit") && !v.limit.trim();
+  const fallback = credentialDefault(team, organization);
+  const fallbackCred = fallback && creds.data?.find((c) => c.id === fallback.id);
+  const credentialNone = fallback
+    ? {
+        label: fallbackCred?.name ?? "a credential not visible to you",
+        badge: owners.inheritedTag(fallback.from, team?.id, org ?? ""),
+      }
+    : "None";
   return (
     <>
       {has("inventory") && (
@@ -337,7 +345,8 @@ export function PromptFields({
             onChange={(x) => set("inventory_id", x)}
             options={usable(inventories.data ?? [], t.inventory_id).map((i) => ({
               value: i.id,
-              label: `${i.name} (${owners.ownerLabel(i)})`,
+              label: i.name,
+              badge: owners.ownerTag(i),
             }))}
             filter={(inventories.data?.length ?? 0) > 10}
           />
@@ -375,10 +384,9 @@ export function PromptFields({
             id={id("ee")}
             value={v.execution_environment_id}
             onChange={(x) => set("execution_environment_id", x)}
-            options={usable(ees.data ?? [], t.effective_execution_environment_id).map((x) => ({
-              value: x.id,
-              label: environmentLabel(x, owners),
-            }))}
+            options={usable(ees.data ?? [], t.effective_execution_environment_id).map((x) =>
+              environmentOption(x, owners),
+            )}
             filter={(ees.data?.length ?? 0) > 10}
           />
         </FormGroup>
@@ -393,7 +401,7 @@ export function PromptFields({
             onChange={(x) => set("credential_id", x)}
             owners={owners}
             owner={t.team_id}
-            none={t.credential_id ? undefined : "None: the team's or organization's default"}
+            none={t.credential_id ? undefined : credentialNone}
           />
         </FormGroup>
       )}
@@ -421,7 +429,8 @@ export function PromptFields({
               const c = appById[cid];
               return {
                 id: cid,
-                label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+                label: c ? c.name : "not visible to you",
+                badge: c && owners.ownerTag(c),
                 detail: c ? CREDENTIAL_KINDS[c.kind] : undefined,
                 icon: c && <CredentialIcon kind={c.kind} />,
               };
@@ -430,7 +439,8 @@ export function PromptFields({
               .filter((c) => !v.application_credential_ids.includes(c.id) && can(c, "use"))
               .map((c) => ({
                 id: c.id,
-                label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})`,
+                label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]}`,
+                badge: owners.ownerTag(c),
                 icon: <CredentialIcon kind={c.kind} />,
                 unavailable: owners.whyNot(c, t.team_id),
               }))}
@@ -608,7 +618,7 @@ export function PromptReview({
   const c = body.choices;
   const credName = (id: string) => {
     const x = creds.data?.find((y) => y.id === id);
-    return x ? `${x.name} (${owners.ownerLabel(x)})` : "a credential not visible to you";
+    return x ? owners.ownedLabel(x.name, x) : "a credential not visible to you";
   };
   const names = (ids: string[]) => (ids.length ? ids.map(credName).join(", ") : "None");
   const inventory = inventories.data?.find((i) => i.id === c.inventory_id);

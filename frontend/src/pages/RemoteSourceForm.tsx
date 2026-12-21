@@ -18,7 +18,7 @@ import {
   TextArea,
   TextInput,
 } from "@patternfly/react-core";
-import { useState } from "react";
+import { createElement, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api, type Credential, can, type Project, type RemoteSource } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
@@ -33,8 +33,9 @@ import {
 } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { OwnerSelect, ownerFields, ownerTeam, useOwner } from "../components/OwnerSelect";
+import { SECTION_ICONS } from "../components/sectionIcons";
 import { useLoad } from "../components/useLoad";
-import { KIND_ICONS } from "../kindIcons";
+import { CREDENTIAL_ICONS, KIND_ICONS } from "../kindIcons";
 import {
   collectionsText,
   gitRolesText,
@@ -376,7 +377,12 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
               </FormGroup>
             </div>
           </Section>
-          <Section title={REMOTE_KINDS[kind]}>
+          <Section
+            title={REMOTE_KINDS[kind]}
+            icon={createElement(
+              kind === "galaxy" ? CREDENTIAL_ICONS.galaxy : SECTION_ICONS["Source control"],
+            )}
+          >
             <div className="glodrik-form-grid">
               {git && (
                 <FormGroup
@@ -400,7 +406,8 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                       { value: "", label: "None: enter the repository" },
                       ...projectChoices.map((p) => ({
                         value: p.id,
-                        label: `${p.name} (${owners.ownerLabel(p)})`,
+                        label: p.name,
+                        badge: owners.ownerTag(p),
                         icon: <KIND_ICONS.project />,
                       })),
                     ]}
@@ -431,10 +438,9 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                       ...logins.map((c) =>
                         credentialOption(
                           c,
-                          git
-                            ? `${c.name} (${owners.ownerLabel(c)})`
-                            : `${c.name}: ${c.url} (${owners.ownerLabel(c)})`,
+                          git ? c.name : `${c.name}: ${c.url}`,
                           whyNot(c),
+                          owners.ownerTag(c),
                         ),
                       ),
                     ]}
@@ -446,18 +452,11 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                 <div className="glodrik-form-wide glodrik-form-mores">
                   <MoreOptions
                     title="Connection settings"
-                    set={!!(proxyChoice || form.ca_credential_id || flags.skip_tls_verify)}
-                    summary={[
-                      proxyName
-                        ? `Proxy: ${proxyName}`
-                        : flags.proxy_direct
-                          ? "Proxy: none"
-                          : "Proxy",
-                      caName ? `Certificate authorities: ${caName}` : "Certificate authorities",
-                      flags.skip_tls_verify
-                        ? "Certificate validation: ignored"
-                        : "Certificate validation",
-                    ].join(" · ")}
+                    options={[
+                      { name: "Proxy", value: proxyName ?? (flags.proxy_direct && "none") },
+                      { name: "Certificate authorities", value: caName },
+                      { name: "Certificate validation", value: flags.skip_tls_verify && "ignored" },
+                    ]}
                   >
                     <div className="glodrik-form-grid">
                       <FormGroup
@@ -480,8 +479,9 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                             ...proxies.map((c) =>
                               credentialOption(
                                 c,
-                                `${c.name}: ${c.url} (${owners.ownerLabel(c)})`,
+                                `${c.name}: ${c.url}`,
                                 whyNot(c),
+                                owners.ownerTag(c),
                               ),
                             ),
                           ]}
@@ -504,11 +504,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                             options={[
                               { value: "", label: "None: the management EE's" },
                               ...cas.map((c) =>
-                                credentialOption(
-                                  c,
-                                  `${c.name} (${owners.ownerLabel(c)})`,
-                                  whyNot(c),
-                                ),
+                                credentialOption(c, c.name, whyNot(c), owners.ownerTag(c)),
                               ),
                             ]}
                           />
@@ -676,15 +672,13 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
               <div className="glodrik-form-wide glodrik-form-mores">
                 <MoreOptions
                   title="Filters"
-                  set={filters.length > 0}
-                  summary={
-                    filters.length
-                      ? filters.join(" · ")
-                      : branch
-                        ? "Every version"
-                        : git
-                          ? "Every stable tag"
-                          : "Every stable version and its dependencies"
+                  options={filters.map((name) => ({ name, value: true }))}
+                  empty={
+                    branch
+                      ? "Every version"
+                      : git
+                        ? "Every stable tag"
+                        : "Every stable version and its dependencies"
                   }
                 >
                   <div className="glodrik-form-grid">

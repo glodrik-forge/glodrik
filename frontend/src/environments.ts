@@ -99,18 +99,20 @@ export function coreVersions(ees: ExecutionEnvironment[]): string[] {
   });
 }
 
-/** The label for an environment in a select: its name, ansible-core and owner. */
-export function environmentLabel(ee: ExecutionEnvironment, owners: Owners): string {
-  const core = ee.inspection?.ansible_core ? `ansible-core ${ee.inspection.ansible_core}, ` : "";
-  return `${ee.name} (${core}${owners.ownerLabel(ee)})`;
+/** An environment as a menu choice: its name and ansible-core, its owner as the tag. */
+export function environmentOption(ee: ExecutionEnvironment, owners: Owners) {
+  const core = ee.inspection?.ansible_core ? ` · ansible-core ${ee.inspection.ansible_core}` : "";
+  return { value: ee.id, label: `${ee.name}${core}`, badge: owners.ownerTag(ee) };
 }
 
-/** Whose default a template's execution environment is, as pages say it. */
-export const FROM_LABELS = {
-  team: "the team's",
-  organization: "the organization's",
-  built_in: "built in",
-} as const;
+/** An environment in running text: environmentOption's label and owner. */
+export function environmentLabel(ee: ExecutionEnvironment, owners: Owners): string {
+  const o = environmentOption(ee, owners);
+  return `${o.label} · ${o.badge}`;
+}
+
+/** Where a template's default execution environment comes from (Owners.inheritedTag names it). */
+export type DefaultFrom = "team" | "organization" | "built_in";
 
 /** What templates without an execution environment of their own run in, as the API works it out: the team's default,
  * else the organization's, else the built-in one. null: there's none (or they haven't loaded). */
@@ -118,7 +120,7 @@ export function environmentDefault(
   team: Pick<Team, "default_execution_environment_id"> | null | undefined,
   org: Pick<Organization, "id" | "default_execution_environment_id"> | null | undefined,
   ees: ExecutionEnvironment[] | undefined,
-): { id: string; from: keyof typeof FROM_LABELS } | null {
+): { id: string; from: DefaultFrom } | null {
   if (team?.default_execution_environment_id)
     return { id: team.default_execution_environment_id, from: "team" };
   if (org?.default_execution_environment_id)

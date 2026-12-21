@@ -61,7 +61,7 @@ import { KIND_ICONS, KIND_TONES, toneClass, tonedIcon } from "../kindIcons";
 import { MeContext } from "../me";
 import { useOrg } from "../org";
 import { countTiles, roleOf } from "../organization";
-import { useOwners } from "../owners";
+import { type Owners, useOwners } from "../owners";
 import { MembersTab } from "./OrganizationMembers";
 import "./project-detail.css";
 import { useSort } from "../components/useSort";
@@ -221,7 +221,11 @@ export function OrganizationPage() {
                 }
               />
             )}
-            <OrganizationDefaults org={org} onEdit={orgAdmin ? setTab : undefined} />
+            <OrganizationDefaults
+              org={org}
+              owners={owners}
+              onEdit={orgAdmin ? setTab : undefined}
+            />
             <History
               title="Recent changes"
               owner="organization"
@@ -315,9 +319,11 @@ export function OrganizationPage() {
  * environment, and the Galaxy servers in order. */
 function OrganizationDefaults({
   org,
+  owners,
   onEdit,
 }: {
   org: Organization;
+  owners: Owners;
   onEdit?: (t: TabKey) => void;
 }) {
   const creds = useLoad(
@@ -341,7 +347,7 @@ function OrganizationDefaults({
           <VaultCredentialList own={org.default_vault_credential_ids} creds={creds.data} />
         </Row>
         <Row term="Execution environment">
-          <DefaultEnvironment team={null} org={org} ees={ees.data} />
+          <DefaultEnvironment team={null} org={org} ees={ees.data} owners={owners} />
         </Row>
       </Card>
       <Card title="Galaxy servers" onEdit={onEdit && (() => onEdit("galaxy"))}>

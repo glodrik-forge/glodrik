@@ -28,6 +28,7 @@ export function credentialOption(
   c: Shown,
   label: string = c.name,
   unavailable?: string,
+  badge?: string,
 ): MenuOption {
-  return { value: c.id, label, icon: <CredentialIcon kind={c.kind} />, unavailable };
+  return { value: c.id, label, icon: <CredentialIcon kind={c.kind} />, unavailable, badge };
 }

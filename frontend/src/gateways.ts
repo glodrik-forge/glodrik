@@ -60,10 +60,10 @@ export function gatewayTarget(
   return `${g.address}:${g.port}`;
 }
 
-/** A gateway as a choice in a menu: name, address (a group: its size) and owner. */
-export function gatewayOption(g: Gateway, ownerLabel: (g: Gateway) => string) {
+/** A gateway as a choice in a menu: name and address (a group: its size), its owner as the tag. */
+export function gatewayOption(g: Gateway, ownerTag: (g: Gateway) => string) {
   const where = g.kind === "group" ? gatewayTarget(g) : g.address;
-  return { value: g.id, label: `${g.name}: ${where} (${ownerLabel(g)})` };
+  return { value: g.id, label: `${g.name}: ${where}`, badge: ownerTag(g) };
 }
 
 /** A gateway on the topology: what the map and the Gateways tab need to place it. */

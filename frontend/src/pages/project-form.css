@@ -155,16 +155,23 @@
 :is(.glodrik-form-narrow, .glodrik-form-full) .glodrik-form-grid {
   gap: 1rem 1.5rem;
 }
-/* Taller fields and menus (about 40px): easier to read and hit; in dialogs too. On the control itself, where
-   PatternFly sets them. */
+/* Taller fields, menus and the buttons beside them (41px): easier to read and hit; in dialogs too. Text fields and
+   menus on the control itself, where PatternFly (and app.css) set them. */
+:is(.glodrik-form-narrow, .glodrik-form-full, .glodrik-dialog-body) {
+  --pf-t--global--spacer--control--vertical--default: 0.625rem;
+}
 :is(.glodrik-form-narrow, .glodrik-form-full, .glodrik-dialog-body) .pf-v6-c-form-control {
-  --pf-v6-c-form-control--PaddingBlockStart--base: var(--pf-t--global--spacer--sm);
-  --pf-v6-c-form-control--PaddingBlockEnd--base: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-form-control--PaddingBlockStart--base: var(
+    --pf-t--global--spacer--control--vertical--default
+  );
+  --pf-v6-c-form-control--PaddingBlockEnd--base: var(
+    --pf-t--global--spacer--control--vertical--default
+  );
 }
 :is(.glodrik-form-narrow, .glodrik-form-full, .glodrik-dialog-body)
   .pf-v6-c-menu-toggle.glodrik-menu-select {
-  --pf-v6-c-menu-toggle--PaddingBlockStart: var(--pf-t--global--spacer--sm);
-  --pf-v6-c-menu-toggle--PaddingBlockEnd: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-menu-toggle--PaddingBlockStart: var(--pf-t--global--spacer--control--vertical--default);
+  --pf-v6-c-menu-toggle--PaddingBlockEnd: var(--pf-t--global--spacer--control--vertical--default);
 }
 /* The actions right below the last card, no bar: an option about saving on the left, Cancel and the action right. */
 .glodrik-form-actions {
@@ -218,6 +225,12 @@
   align-items: baseline;
   gap: 0.25rem 1.5rem;
 }
+.glodrik-form-more-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.75rem;
+}
 /* Fields one below the other in a grid's cell (a choice and its checkbox). */
 .glodrik-form-stack {
   display: flex;
@@ -247,4 +260,10 @@
 }
 .glodrik-form-main .glodrik-date-field .pf-v6-c-input-group__item:first-child {
   flex: 1;
+}
+/* A menu choice's tag (FormCard.tsx MenuOption badge): its owner, or where a default comes from. */
+.glodrik-tag-small {
+  margin-inline-start: 0.25rem;
+  padding: 0 0.4rem;
+  font-size: var(--pf-t--global--font--size--body--sm);
 }

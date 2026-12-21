@@ -19,7 +19,7 @@ import {
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
-import { FieldHelp, MenuSelect } from "./FormCard";
+import { FieldHelp, MenuSelect, SmallTag } from "./FormCard";
 
 export interface PickItem {
   id: string;
@@ -27,6 +27,8 @@ export interface PickItem {
   detail?: string;
   locked?: string;
   icon?: React.ReactNode;
+  /** A tag after the label: its owner (MenuOption badge). */
+  badge?: string;
 }
 
 /** A typed entry besides the select: its field's label, and a check that returns the problem or null. */
@@ -53,7 +55,13 @@ export function PickList({
   label: string;
   items: PickItem[];
   /** unavailable: shown greyed out with this reason (MenuOption). */
-  options: { id: string; label: string; icon?: React.ReactNode; unavailable?: string }[];
+  options: {
+    id: string;
+    label: string;
+    icon?: React.ReactNode;
+    unavailable?: string;
+    badge?: string;
+  }[];
   onAdd: (id: string) => void;
   onRemove: (id: string) => void;
   /** The heading of the label column, and of the detail column if items have one. */
@@ -105,6 +113,12 @@ export function PickList({
                     ) : (
                       x.label
                     )}
+                    {x.badge && (
+                      <>
+                        {" "}
+                        <SmallTag>{x.badge}</SmallTag>
+                      </>
+                    )}
                   </Td>
                   {columns[1] && <Td dataLabel={columns[1]}>{x.detail ?? "–"}</Td>}
                   <Td isActionCell modifier="nowrap" className="glodrik-row-action">
@@ -152,6 +166,7 @@ export function PickList({
                   label: o.label,
                   icon: o.icon,
                   unavailable: o.unavailable,
+                  badge: o.badge,
                 }))}
                 onChange={(v) => {
                   if (v) onAdd(v);

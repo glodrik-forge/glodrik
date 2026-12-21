@@ -528,7 +528,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageSection className="glodrik-form-page-head">
+      <PageSection className="glodrik-form-page-head glodrik-form-admin">
         <div className="glodrik-form-narrow glodrik-form-head">
           <div>
             <Title headingLevel="h1">Settings</Title>
