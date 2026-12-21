@@ -88,6 +88,11 @@ def _short(value: Any) -> str | None:
     return value if isinstance(value, str) else json.dumps(value, sort_keys=True)
 
 
+def _on(v: bool) -> str | None:
+    """An option that's off by default: "on", or None (as the job page leaves it out)."""
+    return "on" if v else None
+
+
 def differences(session, a: m.Job, b: m.Job) -> list[dict]:
     """How the runs were launched differently: [{field, label, a, b}], extra variables one by one."""
 
@@ -111,6 +116,15 @@ def differences(session, a: m.Job, b: m.Job) -> list[dict]:
             lambda j: None if j.strict_scope is None else ("on" if j.strict_scope else "off"),
         ),
         ("timeout", "Timeout", lambda j: f"{j.timeout_seconds} s" if j.timeout_seconds else None),
+        ("job_tags", "Job tags", lambda j: j.job_tags or None),
+        ("skip_tags", "Skip tags", lambda j: j.skip_tags or None),
+        ("check_mode", "Job type", lambda j: "check" if j.check_mode else "run"),
+        ("diff_mode", "Diff mode", lambda j: _on(j.diff_mode)),
+        ("verbosity", "Verbosity", lambda j: f"-{'v' * j.verbosity}" if j.verbosity else None),
+        ("forks", "Forks", lambda j: str(j.forks) if j.forks else None),
+        ("start_at_task", "Start at task", lambda j: j.start_at_task or None),
+        ("force_handlers", "Force handlers", lambda j: _on(j.force_handlers)),
+        ("become", "Become", lambda j: _on(j.become)),
         ("secret_vars", "Secret survey answers", lambda j: ", ".join(sorted(j.secret_var_names or [])) or None),
         ("launched_by", "Launched by", lambda j: j.launched_by),
         ("trigger", "Trigger", lambda j: j.trigger),

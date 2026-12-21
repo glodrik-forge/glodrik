@@ -14,16 +14,30 @@ import {
   type ExecutionEnvironment,
   type LaunchChoices,
   type Named,
+  type ProjectContent,
   type Prompt,
+  type RunOptions,
   type Template,
   usableBy,
 } from "../api";
 import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
 import { environmentLabel } from "../environments";
 import { useOwners } from "../owners";
+import {
+  checkTag,
+  JOB_TYPES,
+  jobType,
+  jobTypeLabel,
+  joinTags,
+  playbookTags,
+  RUN_OPTION_LABELS,
+  splitTags,
+  VERBOSITY_LABELS,
+} from "../runOptions";
 import { CredentialIcon } from "./CredentialIcon";
-import { Row } from "./DetailCard";
-import { Helper, MenuSelect } from "./FormCard";
+import { Row, SettingStatus } from "./DetailCard";
+import { FieldHelp, Helper, MenuSelect, Seconds } from "./FormCard";
+import { formatSeconds } from "./format";
 import { MachineCredentialSelect } from "./MachineCredentialSelect";
 import { PickList } from "./PickList";
 import { useLoad } from "./useLoad";
@@ -39,9 +53,24 @@ export const PROMPT_LABELS: Record<Prompt, string> = {
   branch: "Branch",
   limit: "Limit",
   extra_vars: "Extra variables",
+  timeout: "Timeout",
+  check_mode: RUN_OPTION_LABELS.check_mode,
+  job_tags: RUN_OPTION_LABELS.job_tags,
+  skip_tags: RUN_OPTION_LABELS.skip_tags,
+  diff_mode: RUN_OPTION_LABELS.diff_mode,
+  verbosity: RUN_OPTION_LABELS.verbosity,
+  forks: RUN_OPTION_LABELS.forks,
+  start_at_task: RUN_OPTION_LABELS.start_at_task,
 };
 
-/** The template form's checkbox under a field: a launch may choose another value. */
+/** A job may run a week at most, with up to 1000 forks (the API's limits). */
+export const MAX_TIMEOUT = 604800;
+export const MAX_FORKS = 1000;
+
+/** Whether a typed timeout or forks count is a whole number the API takes. */
+export const validCount = (v: string, max: number) => /^\d+$/.test(v) && Number(v) <= max;
+
+/** The template form's checkbox at the right of a field's label: a launch may choose another value. */
 export function PromptCheckbox({
   prompt,
   prompts,
@@ -63,7 +92,6 @@ export function PromptCheckbox({
       onChange={(_e, on) =>
         onChange(on ? [...prompts, prompt] : prompts.filter((p) => p !== prompt))
       }
-      className="glodrik-prompt-check"
     />
   );
 }
@@ -78,7 +106,21 @@ export interface PromptValues {
   branch: string;
   limit: string;
   extra_vars: string;
+  /** Typed: seconds and forks as text until checked. */
+  timeout: string;
+  job_tags: string[];
+  skip_tags: string[];
+  check_mode: boolean;
+  diff_mode: boolean;
+  verbosity: number;
+  forks: string;
+  start_at_task: string;
 }
+
+/** The run options a launch may choose: force handlers and become are the template's alone. */
+const OPTION_PROMPTS = (Object.keys(RUN_OPTION_LABELS) as (keyof RunOptions)[]).filter(
+  (o): o is Prompt & keyof RunOptions => o in PROMPT_LABELS,
+);
 
 export function promptValues(
   t: Template,
@@ -95,6 +137,14 @@ export function promptValues(
     branch: c.branch ?? t.branch ?? "",
     limit: stored?.limit ?? t.limit,
     extra_vars: stored && Object.keys(stored.extra_vars).length ? varsText(stored.extra_vars) : "",
+    timeout: String(c.timeout_seconds ?? t.timeout_seconds),
+    job_tags: splitTags(c.job_tags ?? t.job_tags),
+    skip_tags: splitTags(c.skip_tags ?? t.skip_tags),
+    check_mode: c.check_mode ?? t.check_mode,
+    diff_mode: c.diff_mode ?? t.diff_mode,
+    verbosity: c.verbosity ?? t.verbosity,
+    forks: String(c.forks ?? t.forks),
+    start_at_task: c.start_at_task ?? t.start_at_task,
   };
 }
 
@@ -103,6 +153,10 @@ export function promptProblem(t: Template, v: PromptValues): string | null {
   if (t.prompts.includes("limit") && !v.limit.trim()) return 'Limit: "all" for every host.';
   if (t.prompts.includes("extra_vars") && parseVars(v.extra_vars) === null)
     return "Extra variables: not valid YAML or JSON.";
+  if (t.prompts.includes("timeout") && !validCount(v.timeout, MAX_TIMEOUT))
+    return "Timeout: seconds, at most a week.";
+  if (t.prompts.includes("forks") && !validCount(v.forks, MAX_FORKS))
+    return "Forks: a number up to 1000.";
   return null;
 }
 
@@ -127,6 +181,14 @@ export function promptBody(t: Template, v: PromptValues, changed = false) {
       ? { execution_environment_id: v.execution_environment_id }
       : {}),
     ...(has("branch", "branch") && v.branch.trim() ? { branch: v.branch.trim() } : {}),
+    ...(has("timeout", "timeout") ? { timeout_seconds: Number(v.timeout) } : {}),
+    ...(has("job_tags", "job_tags") ? { job_tags: joinTags(v.job_tags) } : {}),
+    ...(has("skip_tags", "skip_tags") ? { skip_tags: joinTags(v.skip_tags) } : {}),
+    ...(has("check_mode", "check_mode") ? { check_mode: v.check_mode } : {}),
+    ...(has("diff_mode", "diff_mode") ? { diff_mode: v.diff_mode } : {}),
+    ...(has("verbosity", "verbosity") ? { verbosity: v.verbosity } : {}),
+    ...(has("forks", "forks") ? { forks: Number(v.forks) } : {}),
+    ...(has("start_at_task", "start_at_task") ? { start_at_task: v.start_at_task.trim() } : {}),
   };
   return {
     choices,
@@ -166,7 +228,58 @@ function useChoices(t: Template) {
         : Promise.resolve([] as Credential[]),
     [org, wantCreds],
   );
-  return { owners, org, inventories, ees, creds };
+  // The tags to offer: those the last sync of the template's branch listed for its playbook.
+  const wantTags = has("job_tags") || has("skip_tags");
+  const content = useLoad(
+    (s) =>
+      wantTags
+        ? api
+            .get<ProjectContent>(
+              `/projects/${t.project_id}/content${t.branch ? `?branch=${encodeURIComponent(t.branch)}` : ""}`,
+              s,
+            )
+            .catch(() => null)
+        : Promise.resolve(null),
+    [t.project_id, t.branch, wantTags],
+  );
+  const tags = playbookTags(content.data?.playbooks, t.playbook);
+  return { owners, org, inventories, ees, creds, tags };
+}
+
+/** A PickList of tags: the playbook's, or typed. */
+export function TagsPick({
+  id,
+  label,
+  value,
+  suggestions,
+  onChange,
+  help,
+  labelInfo,
+}: {
+  id: string;
+  label: string;
+  value: string[];
+  suggestions: string[];
+  onChange: (tags: string[]) => void;
+  help: React.ReactNode;
+  labelInfo?: React.ReactNode;
+}) {
+  return (
+    <PickList
+      id={id}
+      label={label}
+      columns={["Tag"]}
+      items={value.map((tag) => ({ id: tag, label: tag }))}
+      options={suggestions
+        .filter((tag) => !value.includes(tag))
+        .map((tag) => ({ id: tag, label: tag }))}
+      custom={{ label: "Custom tag", check: checkTag }}
+      onAdd={(tag) => onChange([...value, tag])}
+      onRemove={(tag) => onChange(value.filter((x) => x !== tag))}
+      help={help}
+      labelInfo={labelInfo}
+    />
+  );
 }
 
 export function PromptFields({
@@ -180,7 +293,7 @@ export function PromptFields({
   onChange: (v: PromptValues) => void;
   idPrefix?: string;
 }) {
-  const { owners, org, inventories, ees, creds } = useChoices(t);
+  const { owners, org, inventories, ees, creds, tags } = useChoices(t);
   const has = (p: Prompt) => t.prompts.includes(p);
   const set = <K extends keyof PromptValues>(k: K, x: PromptValues[K]) =>
     onChange({ ...v, [k]: x });
@@ -330,8 +443,118 @@ export function PromptFields({
           )}
         </FormGroup>
       )}
+      {has("timeout") && (
+        <FormGroup
+          label="Timeout"
+          fieldId={id("timeout")}
+          labelHelp={<FieldHelp label="Timeout">0: no time limit; at most a week.</FieldHelp>}
+        >
+          <Seconds
+            id={id("timeout")}
+            value={v.timeout}
+            onChange={(x) => set("timeout", x)}
+            valid={validCount(v.timeout, MAX_TIMEOUT)}
+          />
+        </FormGroup>
+      )}
+      {has("check_mode") && (
+        <FormGroup label={RUN_OPTION_LABELS.check_mode} fieldId={id("job-type")}>
+          <MenuSelect
+            id={id("job-type")}
+            value={jobType(v.check_mode)}
+            onChange={(x) => set("check_mode", x === "check")}
+            options={JOB_TYPES}
+          />
+        </FormGroup>
+      )}
+      {has("job_tags") && (
+        <div className="glodrik-form-wide">
+          <TagsPick
+            id={id("tags")}
+            label={RUN_OPTION_LABELS.job_tags}
+            value={v.job_tags}
+            suggestions={tags}
+            onChange={(x) => set("job_tags", x)}
+            help="Only tasks with one of these tags run. None: every task."
+          />
+        </div>
+      )}
+      {has("skip_tags") && (
+        <div className="glodrik-form-wide">
+          <TagsPick
+            id={id("skip-tags")}
+            label={RUN_OPTION_LABELS.skip_tags}
+            value={v.skip_tags}
+            suggestions={tags}
+            onChange={(x) => set("skip_tags", x)}
+            help="Tasks with one of these tags don't run."
+          />
+        </div>
+      )}
+      {has("verbosity") && (
+        <FormGroup label={RUN_OPTION_LABELS.verbosity} fieldId={id("verbosity")}>
+          <MenuSelect
+            id={id("verbosity")}
+            value={String(v.verbosity)}
+            onChange={(x) => set("verbosity", Number(x))}
+            options={VERBOSITY_LABELS.map((label, n) => ({ value: String(n), label }))}
+          />
+        </FormGroup>
+      )}
+      {has("forks") && (
+        <FormGroup
+          label={RUN_OPTION_LABELS.forks}
+          fieldId={id("forks")}
+          labelHelp={
+            <FieldHelp label="Forks">0: the project's ansible.cfg, else 5; at most 1000.</FieldHelp>
+          }
+        >
+          <TextInput
+            id={id("forks")}
+            value={v.forks}
+            onChange={(_e, x) => set("forks", x)}
+            validated={validCount(v.forks, MAX_FORKS) ? "default" : "error"}
+            inputMode="numeric"
+          />
+        </FormGroup>
+      )}
+      {has("start_at_task") && (
+        <FormGroup
+          label={RUN_OPTION_LABELS.start_at_task}
+          fieldId={id("start-at-task")}
+          labelHelp={<FieldHelp label="Start at task">Empty: from the first task.</FieldHelp>}
+        >
+          <TextInput
+            id={id("start-at-task")}
+            value={v.start_at_task}
+            onChange={(_e, x) => set("start_at_task", x)}
+            className="glodrik-mono"
+          />
+        </FormGroup>
+      )}
+      {has("diff_mode") && (
+        <div className="glodrik-form-wide">
+          <Checkbox
+            id={id("diff_mode")}
+            label={RUN_OPTION_LABELS.diff_mode}
+            isChecked={v.diff_mode}
+            onChange={(_e, on) => set("diff_mode", on)}
+          />
+        </div>
+      )}
     </>
   );
+}
+
+/** A run option's value as the review shows it. */
+function optionValue(o: keyof RunOptions, value: RunOptions[keyof RunOptions] | undefined) {
+  if (o === "check_mode") return jobTypeLabel(Boolean(value));
+  if (typeof value === "boolean") return <SettingStatus enabled={value} />;
+  if (o === "verbosity") return VERBOSITY_LABELS[Number(value ?? 0)];
+  if (o === "forks") return value ? String(value) : "Default";
+  if (o === "job_tags" || o === "skip_tags")
+    return value ? splitTags(String(value)).join(", ") : "None";
+  return value ? <span className="glodrik-mono">{String(value)}</span> : "None";
 }
 
 /** The wizard's review of the prompted settings, by name. */
@@ -384,6 +607,16 @@ export function PromptReview({
         {has("application_credentials") && (
           <Row term="Application credentials">{names(c.application_credential_ids ?? [])}</Row>
         )}
+        {has("timeout") && (
+          <Row term="Timeout">
+            {c.timeout_seconds ? formatSeconds(c.timeout_seconds) : "No limit"}
+          </Row>
+        )}
+        {OPTION_PROMPTS.filter((o) => has(o)).map((o) => (
+          <Row key={o} term={RUN_OPTION_LABELS[o]}>
+            {optionValue(o, c[o])}
+          </Row>
+        ))}
       </dl>
       {has("extra_vars") && Object.keys(body.extra_vars).length > 0 && (
         <>

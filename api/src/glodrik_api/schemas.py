@@ -241,6 +241,21 @@ def _source_path(v: str) -> str:
     return "/" if v == "." else v
 
 
+def _tags(v: str) -> str:
+    """Ansible's --tags and --skip-tags: names separated by commas, stored as "a,b" (empty: none)."""
+    if any(ord(c) < 32 or ord(c) == 127 for c in v):
+        raise ValueError("tags must not contain control characters")
+    return ",".join(t for t in (t.strip() for t in v.split(",")) if t)
+
+
+def _task_name(v: str) -> str:
+    """--start-at-task: a task's name as Ansible prints it, one line (empty: from the first task)."""
+    v = v.strip()
+    if any(ord(c) < 32 or ord(c) == 127 for c in v):
+        raise ValueError("task name must not contain control characters")
+    return v
+
+
 Name = Annotated[str, Field(min_length=1, max_length=127), AfterValidator(_free_name)]
 HostName = Annotated[str, AfterValidator(_host_name)]
 HostPattern = Annotated[str, AfterValidator(_host_pattern)]
@@ -252,6 +267,10 @@ Vars = Annotated[dict[str, Any], AfterValidator(_vars("job"))]
 InventoryVars = Annotated[dict[str, Any], AfterValidator(_vars("inventory"))]  # a group's too
 HostVars = Annotated[dict[str, Any], AfterValidator(_vars("host"))]
 Limit = Annotated[str, AfterValidator(_limit)]
+Tags = Annotated[str, Field(max_length=1024), AfterValidator(_tags)]
+TaskName = Annotated[str, Field(max_length=1024), AfterValidator(_task_name)]
+Verbosity = Annotated[int, Field(ge=0, le=5)]  # -v to -vvvvv
+Forks = Annotated[int, Field(ge=0, le=1000)]  # 0: the project's ansible.cfg, else Ansible's 5
 Playbook = Annotated[str, AfterValidator(_playbook)]
 SourcePath = Annotated[str, AfterValidator(_source_path)]
 Description = Annotated[str, Field(max_length=500)]
@@ -1568,6 +1587,14 @@ Prompt = Literal[
     "branch",
     "limit",
     "extra_vars",
+    "job_tags",
+    "skip_tags",
+    "check_mode",
+    "diff_mode",
+    "verbosity",
+    "forks",
+    "timeout",
+    "start_at_task",
 ]
 
 
@@ -1606,6 +1633,16 @@ class TemplateIn(In):
     survey: dict[str, Any] | None = None
     survey_source: SurveySource | None = None
     timeout_seconds: JobTimeout = 0
+    # ansible-playbook's options (models.RUN_OPTIONS); empty, false or 0: Ansible's default.
+    job_tags: Tags = ""
+    skip_tags: Tags = ""
+    check_mode: bool = False
+    diff_mode: bool = False
+    verbosity: Verbosity = 0
+    forks: Forks = 0
+    start_at_task: TaskName = ""
+    force_handlers: bool = False
+    become: bool = False
 
 
 class TemplatePatch(Patch):
@@ -1633,6 +1670,15 @@ class TemplatePatch(Patch):
     survey: dict[str, Any] | None = None  # null: no survey
     survey_source: SurveySource | None = None
     timeout_seconds: JobTimeout | None = None
+    job_tags: Tags | None = None
+    skip_tags: Tags | None = None
+    check_mode: bool | None = None
+    diff_mode: bool | None = None
+    verbosity: Verbosity | None = None
+    forks: Forks | None = None
+    start_at_task: TaskName | None = None
+    force_handlers: bool | None = None
+    become: bool | None = None
 
 
 class LastJob(Out):
@@ -1642,7 +1688,21 @@ class LastJob(Out):
     finished_at: datetime | None
 
 
-class TemplateOut(Out):
+class RunOptionsOut(BaseModel):
+    """models.RUN_OPTIONS: a template's settings, and what a job ran with."""
+
+    job_tags: str = ""
+    skip_tags: str = ""
+    check_mode: bool = False
+    diff_mode: bool = False
+    verbosity: int = 0
+    forks: int = 0
+    start_at_task: str = ""
+    force_handlers: bool = False
+    become: bool = False
+
+
+class TemplateOut(RunOptionsOut, Out):
     id: uuid.UUID
     team_id: uuid.UUID
     name: str
@@ -1703,6 +1763,14 @@ class Choices(In):
     application_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=APPLICATION_CREDENTIALS_MAX)
     execution_environment_id: uuid.UUID | None = None
     branch: GitRef | None = None
+    timeout_seconds: JobTimeout | None = None
+    job_tags: Tags | None = None
+    skip_tags: Tags | None = None
+    check_mode: bool | None = None
+    diff_mode: bool | None = None
+    verbosity: Verbosity | None = None
+    forks: Forks | None = None
+    start_at_task: TaskName | None = None
 
 
 class LaunchIn(Choices):
@@ -1721,7 +1789,7 @@ class RelaunchIn(In):
     revision: str = Field(default="same", pattern="^(same|latest)$")
 
 
-class JobOut(Out):
+class JobOut(RunOptionsOut, Out):
     id: uuid.UUID
     number: int
     kind: str

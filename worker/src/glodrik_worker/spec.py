@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import base64
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any
 
 from . import connection
@@ -197,6 +197,36 @@ class Vault:
     password: str
 
 
+@dataclass(frozen=True)
+class RunOptions:
+    """ansible-playbook's options a job runs with (the API's models.RUN_OPTIONS); empty, false or 0: Ansible's
+    default."""
+
+    job_tags: str = ""
+    skip_tags: str = ""
+    check_mode: bool = False
+    diff_mode: bool = False
+    verbosity: int = 0
+    forks: int = 0
+    start_at_task: str = ""
+    force_handlers: bool = False
+    become: bool = False
+
+    def args(self) -> list[str]:
+        """Their ansible-playbook arguments."""
+        return [
+            *(["--tags", self.job_tags] if self.job_tags else []),
+            *(["--skip-tags", self.skip_tags] if self.skip_tags else []),
+            *(["--check"] if self.check_mode else []),
+            *(["--diff"] if self.diff_mode else []),
+            *([f"-{'v' * self.verbosity}"] if self.verbosity else []),
+            *(["--forks", str(self.forks)] if self.forks else []),
+            *(["--start-at-task", self.start_at_task] if self.start_at_task else []),
+            *(["--force-handlers"] if self.force_handlers else []),
+            *(["--become"] if self.become else []),
+        ]
+
+
 @dataclass
 class JobSpec:
     """A playbook job. The project is a local directory (project_dir), a git project's commit
@@ -239,6 +269,7 @@ class JobSpec:
     # The sync's content commit (project_revision plus installed collections and roles), extracted instead.
     project_content_revision: str | None = None
     timeout: int = 0  # seconds from the start; 0: none
+    options: RunOptions = field(default_factory=RunOptions)
     mask_patterns: list[str] = field(default_factory=list)  # the admins' own, besides mask.DETECTORS
     # A test run's working copy (the CLI's upload), fetched from the API instead of a project.
     upload_sha256: str | None = None
@@ -918,6 +949,28 @@ def _mask_patterns(data: dict) -> list[str]:
     return value
 
 
+def _options(data) -> RunOptions:
+    """A playbook job's RunOptions: strings of one line, flags, verbosity 0 to 5 and forks 0 to 1000."""
+    if not isinstance(data, dict):
+        raise SpecError("options: a map")
+    if unknown := set(data) - {f.name for f in fields(RunOptions)}:
+        raise SpecError(f"options: unknown {', '.join(sorted(unknown))}")
+    values: dict = {}
+    for name in ("job_tags", "skip_tags", "start_at_task"):
+        v = data.get(name, "")
+        if not isinstance(v, str) or any(ord(c) < 32 or ord(c) == 127 for c in v):
+            raise SpecError(f"options: {name} must be a string of one line")
+        values[name] = v
+    for name in ("check_mode", "diff_mode", "force_handlers", "become"):
+        values[name] = _bool(data, name, "options")
+    for name, top in (("verbosity", 5), ("forks", 1000)):
+        v = data.get(name, 0)
+        if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= top:
+            raise SpecError(f"options: {name} must be a number from 0 to {top}")
+        values[name] = v
+    return RunOptions(**values)
+
+
 def _timeout(data: dict) -> int:
     value = data.get("timeout", 0)
     if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 604800:
@@ -1167,6 +1220,7 @@ def parse(data: dict) -> JobSpec:
         install_requirements=_bool(data, "install_requirements", "spec") if upload else False,
         galaxy=_galaxy(data.get("galaxy"), "spec") if upload else [],
         timeout=_timeout(data),
+        options=_options(data.get("options", {})),
         mask_patterns=_mask_patterns(data),
         default_credential=default_credential,
         default_credential_from=default_from,

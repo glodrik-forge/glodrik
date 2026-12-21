@@ -52,6 +52,7 @@ import { VarsView } from "../components/VarsField";
 import { FROM_LABELS } from "../environments";
 import { useOwners } from "../owners";
 import { branchLabel } from "../projects";
+import { jobTypeLabel, RUN_OPTION_LABELS, splitTags, VERBOSITY_LABELS } from "../runOptions";
 import { useTeamsShown } from "../teamsShown";
 import { placeLabel } from "../tree";
 import { DeleteModal, MoveModal } from "./FolderModals";
@@ -200,6 +201,50 @@ function JobCard({
         ) : (
           none("nothing")
         )}
+      </Row>
+    </Card>
+  );
+}
+
+/** ansible-playbook's options, as the form's Run options card sets them. */
+function RunOptionsCard({ t, onEdit }: { t: Template; onEdit?: () => void }) {
+  const none = (text: string) => <span className="glodrik-muted">{text}</span>;
+  const tags = (value: string, empty: string) =>
+    value ? (
+      <span className="glodrik-tags">
+        {splitTags(value).map((tag) => (
+          <span key={tag} className="glodrik-tag glodrik-mono">
+            {tag}
+          </span>
+        ))}
+      </span>
+    ) : (
+      none(empty)
+    );
+  return (
+    <Card title="Run options" onEdit={onEdit}>
+      <Row term={RUN_OPTION_LABELS.check_mode}>{jobTypeLabel(t.check_mode)}</Row>
+      <Row term={RUN_OPTION_LABELS.job_tags}>{tags(t.job_tags, "None: every task")}</Row>
+      <Row term={RUN_OPTION_LABELS.skip_tags}>{tags(t.skip_tags, "None")}</Row>
+      <Row term={RUN_OPTION_LABELS.diff_mode}>
+        <SettingStatus enabled={t.diff_mode} />
+      </Row>
+      <Row term={RUN_OPTION_LABELS.verbosity}>{VERBOSITY_LABELS[t.verbosity]}</Row>
+      <Row term={RUN_OPTION_LABELS.forks}>
+        {t.forks || none("Default: the project's ansible.cfg, else 5")}
+      </Row>
+      <Row term={RUN_OPTION_LABELS.start_at_task}>
+        {t.start_at_task ? (
+          <span className="glodrik-mono">{t.start_at_task}</span>
+        ) : (
+          none("None: the first task")
+        )}
+      </Row>
+      <Row term={RUN_OPTION_LABELS.force_handlers}>
+        <SettingStatus enabled={t.force_handlers} />
+      </Row>
+      <Row term={RUN_OPTION_LABELS.become}>
+        <SettingStatus enabled={t.become} />
       </Row>
     </Card>
   );
@@ -461,6 +506,7 @@ export function TemplatePage() {
               <div className="glodrik-card-grid">
                 <JobCard t={t} project={project.data} inventory={inventory.data} onEdit={edit} />
                 <div className="glodrik-card-column">
+                  <RunOptionsCard t={t} onEdit={edit} />
                   {organizationId && (
                     <CredentialsCard t={t} organizationId={organizationId} onEdit={edit} />
                   )}

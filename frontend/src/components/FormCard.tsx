@@ -237,10 +237,13 @@ export function Helper({
 export function Section({
   title,
   aside,
+  actions,
   children,
 }: {
   title: string;
   aside?: React.ReactNode;
+  /** At the right of the title, such as the template form's "Prompt on launch". */
+  actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -250,6 +253,7 @@ export function Section({
           {title}
         </Title>
         {aside && <span className="glodrik-muted glodrik-small">{aside}</span>}
+        {actions}
       </header>
       {children}
     </section>

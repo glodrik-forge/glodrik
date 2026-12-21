@@ -11,7 +11,8 @@ EE directory, mounted at /runner in the EE (ansible-runner's private data dir):
     bin/glodrik-no-master  explains why a host can't be reached
     plugins/become/       Glodrik's sudo, su and runas: the become password from the broker
     env/envvars, env/extravars
-    vault/<n>             Ansible Vault passwords, mode 0600, and env/cmdline with their --vault-id (vault.py)
+    env/cmdline           ansible-playbook's arguments: each vault's --vault-id, the job's options (--tags, --check, …)
+    vault/<n>             Ansible Vault passwords, mode 0600 (vault.py)
     secrets/file-<VAR>    application credentials' files, mode 0600; env/envvars has their variables
 
 It contains no SSH key, no SSH password and no become password. Vault passwords are there: Ansible itself
@@ -45,6 +46,7 @@ from __future__ import annotations
 import configparser
 import json
 import os
+import shlex
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -375,8 +377,8 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
         json.dumps({**app_env, **EE_ENVVARS, **content_paths(eedir / "project"), **callbacks_env(eedir / "project")}),
     )
     write_vaults(eedir, spec.vaults)
-    if spec.vaults:
-        _write(eedir / "env" / "cmdline", " ".join(vault_args(spec.vaults)))
+    if args := [*vault_args(spec.vaults), *spec.options.args()]:
+        _write(eedir / "env" / "cmdline", shlex.join(args))  # ansible-runner splits it as a shell would
 
 
 def write_vaults(eedir: Path, vaults: list[Vault]) -> None:

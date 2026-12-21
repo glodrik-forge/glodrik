@@ -986,7 +986,28 @@ class Folder(Base):
     created_at: Mapped[datetime] = _created()
 
 
-class Template(Base):
+# The ansible-playbook options a template sets and a job ran with. Empty, false or 0: Ansible's own default (forks: the
+# project's ansible.cfg, else 5). check_mode is the job type: true is check, false run. PROMPTED_OPTIONS are also
+# prompts (schemas.Prompt); force handlers and become are the template's alone.
+PROMPTED_OPTIONS = ("job_tags", "skip_tags", "check_mode", "diff_mode", "verbosity", "forks", "start_at_task")
+RUN_OPTIONS = (*PROMPTED_OPTIONS, "force_handlers", "become")
+
+
+class RunOptions:
+    """RUN_OPTIONS as columns: a template's settings, and what a job ran with (the template's or a launch's)."""
+
+    job_tags: Mapped[str] = mapped_column(Text, default="", server_default="")  # --tags, comma-separated
+    skip_tags: Mapped[str] = mapped_column(Text, default="", server_default="")  # --skip-tags
+    check_mode: Mapped[bool] = mapped_column(default=False, server_default=false())  # --check
+    diff_mode: Mapped[bool] = mapped_column(default=False, server_default=false())  # --diff
+    verbosity: Mapped[int] = mapped_column(default=0, server_default="0")  # -v to -vvvvv
+    forks: Mapped[int] = mapped_column(default=0, server_default="0")
+    start_at_task: Mapped[str] = mapped_column(Text, default="", server_default="")
+    force_handlers: Mapped[bool] = mapped_column(default=False, server_default=false())
+    become: Mapped[bool] = mapped_column(default=False, server_default=false())  # --become for every play
+
+
+class Template(RunOptions, Base):
     __tablename__ = "templates"
     __table_args__ = (UniqueConstraint("team_id", "folder_id", "name", postgresql_nulls_not_distinct=True),)
     id: Mapped[uuid.UUID] = _id()
@@ -1081,7 +1102,7 @@ job_inventory_syncs = Table(
 )
 
 
-class Job(Base):
+class Job(RunOptions, Base):
     """A playbook run of a template, a project sync (kind "project_sync", template_id null), an inventory
     source's sync (kind "inventory_sync": inventory_source_id, inventory_id and the project's commit it read), or
     the Library's import of a collection version (kind "library_import") or a remote source's sync ("library_sync")."""
