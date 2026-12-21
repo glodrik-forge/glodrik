@@ -56,7 +56,8 @@ const RESULTS_ID = "glodrik-search-results";
 
 export function SearchDialog({ pages, onClose }: { pages: Page[]; onClose: () => void }) {
   const { current: org } = useOrg();
-  return <SearchPanel key={org?.id} organization={org?.id} pages={pages} onClose={onClose} />;
+  // No key: the organizations load after the page, and a remount then would lose what was typed already.
+  return <SearchPanel organization={org?.id} pages={pages} onClose={onClose} />;
 }
 
 function SearchPanel({
@@ -69,7 +70,12 @@ function SearchPanel({
   onClose: () => void;
 }) {
   const [q, setQ] = useState("");
-  const [result, setResult] = useState<{ query: string; groups: SearchGroup[] } | null>(null);
+  // The hits of a query in an organization: those of another one are not shown.
+  const [result, setResult] = useState<{
+    query: string;
+    organization?: string;
+    groups: SearchGroup[];
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +96,7 @@ function SearchPanel({
       if (organization) params.set("organization", organization);
       api
         .get<SearchResult>(`/search?${params}`, abort.signal)
-        .then((page) => setResult({ query, groups: page.groups }))
+        .then((page) => setResult({ query, organization, groups: page.groups }))
         .catch((e) => {
           if (!abort.signal.aborted) setError(e instanceof Error ? e.message : String(e));
         });
@@ -113,7 +119,7 @@ function SearchPanel({
     if (list.current) list.current.scrollTop = 0;
   }
 
-  const current = result?.query === query ? result : null;
+  const current = result?.query === query && result.organization === organization ? result : null;
   const loading = searchable(query) && !current && !error;
   const matchedPages = matchingPages(pages, query);
   const groups = current?.groups ?? [];
@@ -162,8 +168,8 @@ function SearchPanel({
       if (abort.signal.aborted) return;
       const found = pages.flatMap((page) => page.groups);
       setResult((previous) =>
-        previous && previous.query === query
-          ? { query, groups: addHits(previous.groups, found) }
+        previous && previous.query === query && previous.organization === organization
+          ? { query, organization, groups: addHits(previous.groups, found) }
           : previous,
       );
       // The first new hit becomes the active one, so the arrow keys go on from there.

@@ -33,6 +33,7 @@ import { CountTiles } from "../components/CountTiles";
 import { CredentialLink } from "../components/CredentialIcon";
 import { Card, Row } from "../components/DetailCard";
 import { DefaultEnvironment } from "../components/EnvironmentSelect";
+import { SmallTag } from "../components/FormCard";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { NotificationsTab } from "../components/NotificationsCard";
@@ -42,6 +43,7 @@ import { VaultCredentialList } from "../components/VaultCredentialsPick";
 import { vaultDefaults } from "../credentials";
 import { useOrg } from "../org";
 import { countTiles, roleOf } from "../organization";
+import { useOwners } from "../owners";
 import { DeleteTeamModal } from "./Organization";
 import "./project-detail.css";
 import { ErrorPage } from "../components/ErrorPage";
@@ -84,6 +86,18 @@ export function TeamPage() {
   const orgAdmin = can(org ?? undefined, "admin");
   const edit = t && can(t, "admin") ? () => navigate(`/teams/${t.id}/edit`) : undefined;
   const credential = (cid: string | null) => creds.data?.find((c) => c.id === cid);
+  const owners = useOwners();
+  // Without a default of its own: the organization's, when there's one.
+  const orgCredentialId = org?.default_credential_id ?? null;
+  const orgCredentialShown = credential(orgCredentialId);
+  const orgCredential = orgCredentialId ? (
+    <span>
+      {orgCredentialShown ? <CredentialLink c={orgCredentialShown} /> : none("One you can't see")}{" "}
+      <SmallTag>{owners.inheritedTag("organization", null, org?.id)}</SmallTag>
+    </span>
+  ) : (
+    none("None")
+  );
   // A count opens its list with the team chosen in the sidebar, which lists filter by (only teams one may create in).
   const open =
     t && can(t, "edit")
@@ -192,18 +206,19 @@ export function TeamPage() {
                       none("One you can't see")
                     )
                   ) : (
-                    none("None: the organization's")
+                    orgCredential
                   )}
                 </Row>
                 <Row term="Vault credentials">
                   <VaultCredentialList
                     own={t.default_vault_credential_ids}
                     defaults={vaultDefaults(null, org)}
+                    fromTag={(from) => owners.inheritedTag(from, t.id)}
                     creds={creds.data}
                   />
                 </Row>
                 <Row term="Execution environment">
-                  <DefaultEnvironment team={t} org={org} ees={ees.data} />
+                  <DefaultEnvironment team={t} org={org} ees={ees.data} owners={owners} />
                 </Row>
               </Card>
             </div>

@@ -5,6 +5,7 @@ import type { Credential, CredentialUse } from "./api";
 import {
   connectionFields,
   connectionLabel,
+  credentialDefault,
   credentialSummary,
   defaultPort,
   inheritedVaults,
@@ -113,6 +114,7 @@ describe("a machine credential", () => {
       "protocol",
     );
     expect(connectionLabel({}, "type")).toBe("Default: WinRM (psrp)");
+    expect(connectionLabel({ type: "psrp" }, "type")).toBe("WinRM (psrp)");
   });
   it("has its connection's default port", () => {
     expect(defaultPort("unix", {})).toBe(22);
@@ -183,5 +185,20 @@ describe("inheritedVaults", () => {
         byId,
       ),
     ).toEqual([{ id: "hidden2", from: "team" }]);
+  });
+});
+
+describe("credentialDefault", () => {
+  it("takes the team's default, else the organization's", () => {
+    const org = { id: "o", default_credential_id: "oc" };
+    expect(credentialDefault({ id: "t", default_credential_id: "tc" }, org)).toEqual({
+      id: "tc",
+      from: "team",
+    });
+    expect(credentialDefault({ id: "t", default_credential_id: null }, org)).toEqual({
+      id: "oc",
+      from: "organization",
+    });
+    expect(credentialDefault(null, { ...org, default_credential_id: null })).toBeNull();
   });
 });

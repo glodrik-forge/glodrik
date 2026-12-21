@@ -15,6 +15,18 @@ export interface Owners {
   teamLabel: (id: string | null | undefined) => string;
   /** A team's label, or "Acme (organization)" for objects shared by the whole organization. */
   ownerLabel: (o: Owned) => string;
+  /** The owner as a menu choice's tag (MenuOption badge): "Linux", or the organization's name for its own. */
+  ownerTag: (o: Owned) => string;
+  /** An object in running text: "Production · Linux", its label and ownerTag. */
+  ownedLabel: (label: string, o: Owned) => string;
+  /** The tag of a default that applies when nothing is chosen, by where it comes from: "from Linux", "from Acme",
+   * "Built in". */
+  inheritedTag: (
+    from: "team" | "organization" | "built_in",
+    team?: string | null,
+    /** Without one: the team's organization, else the current one. */
+    org?: string,
+  ) => string;
   /** The team chosen in the sidebar, if the user may create in it: new objects' owner. */
   chosenTeam: string | null;
   /** False while the teams are loading. */
@@ -68,6 +80,7 @@ export function makeOwners(
     if (!t) return "";
     return several ? `${orgName(t.organization_id)} / ${t.name}` : t.name;
   };
+  const ownerTag = (o: Owned) => (o.team_id ? teamLabel(o.team_id) : orgName(o.organization_id));
   const picked = chosen && byId.has(chosen) && can(byId.get(chosen)!, "edit") ? chosen : null;
   return {
     organizations: [...organizations].sort(byName),
@@ -77,6 +90,13 @@ export function makeOwners(
     teamLabel,
     ownerLabel: (o) =>
       o.team_id ? teamLabel(o.team_id) : `${orgName(o.organization_id)} (organization)`,
+    ownerTag,
+    ownedLabel: (label, o) => `${label} · ${ownerTag(o)}`,
+    inheritedTag: (from, team, org) => {
+      if (from === "built_in") return "Built in";
+      if (from === "team") return `from ${teamLabel(team)}`;
+      return `from ${orgName(org ?? (team && byId.get(team)?.organization_id) ?? organizations[0]?.id ?? "")}`;
+    },
     chosenTeam: picked,
     loaded,
     inTeam: (o) => !picked || usableBy({ ...o, team_id: o.team_id ?? null }, picked),

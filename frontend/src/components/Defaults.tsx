@@ -40,7 +40,7 @@ import {
   type Team,
 } from "../api";
 import { useSort } from "../components/useSort";
-import { vaultDefaults } from "../credentials";
+import { credentialDefault, vaultDefaults } from "../credentials";
 import { environmentDefault } from "../environments";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { type DefaultRow, defaultRows } from "../organization";
@@ -49,6 +49,7 @@ import { DialogObject } from "./ConfirmModal";
 import { CredentialLink } from "./CredentialIcon";
 import { DefaultEnvironment, EnvironmentSelect } from "./EnvironmentSelect";
 import { FilterSelect } from "./FilterSelect";
+import { SmallTag } from "./FormCard";
 import { MachineCredentialSelect } from "./MachineCredentialSelect";
 import { RowActions } from "./RowActions";
 import { TableFooter, usePaging } from "./TableFooter";
@@ -115,6 +116,7 @@ export function Defaults({
           ?.default_vault_credential_ids ?? []
       }
       defaults={r.kind === "team" ? vaultDefaults(null, org) : undefined}
+      fromTag={(from) => owners.inheritedTag(from, null, org.id)}
       creds={creds.data}
     />
   );
@@ -192,12 +194,16 @@ export function Defaults({
                   <Td dataLabel="Machine credential">
                     {credential(r.effective) ?? <span className="glodrik-muted">None</span>}
                     {r.source === "organization" && (
-                      <span className="glodrik-muted"> (the organization's)</span>
+                      <>
+                        {" "}
+                        <SmallTag>{owners.inheritedTag("organization", null, org.id)}</SmallTag>
+                      </>
                     )}
                   </Td>
                   <Td dataLabel="Vault credentials">{vaults(r)}</Td>
                   <Td dataLabel="Execution environment">
                     <DefaultEnvironment
+                      owners={owners}
                       team={r.kind === "team" ? (teams.find((x) => x.id === r.id) ?? null) : null}
                       org={org}
                       ees={ees.data}
@@ -225,6 +231,7 @@ export function Defaults({
       {editing && (
         <EditDefaultModal
           row={editing}
+          org={org}
           vaults={
             (editing.kind === "team" ? teams.find((x) => x.id === editing.id) : org)
               ?.default_vault_credential_ids ?? []
@@ -286,6 +293,7 @@ function DefaultsHelp() {
 /** Changing one default, on the dialog blueprint. */
 function EditDefaultModal({
   row,
+  org,
   vaults,
   environment,
   inherited,
@@ -296,6 +304,7 @@ function EditDefaultModal({
   onDone,
 }: {
   row: DefaultRow;
+  org: Organization;
   vaults: string[];
   environment: string | null;
   /** What applies without one: the organization's or the built-in one. */
@@ -314,9 +323,17 @@ function EditDefaultModal({
     JSON.stringify(vaultIds) !== JSON.stringify(vaults) ||
     ee !== (environment ?? "");
   const inheritedName = ees?.find((x) => x.id === inherited?.id)?.name;
+  const team = row.kind === "team";
+  // A team's: the organization's default credential, when there's one.
+  const orgDefault = team && credentialDefault(null, org);
+  const orgCredential = orgDefault
+    ? {
+        label: creds?.find((c) => c.id === orgDefault.id)?.name ?? "One you can't see",
+        badge: owners.inheritedTag("organization", null, org.id),
+      }
+    : "None";
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const team = row.kind === "team";
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -359,7 +376,7 @@ function EditDefaultModal({
               current={row.credential}
               owners={owners}
               owner={team ? row.id : null}
-              none={team ? "None: the organization's" : "None"}
+              none={orgCredential}
               onChange={setValue}
             />
           </FormGroup>
@@ -386,11 +403,12 @@ function EditDefaultModal({
               owners={owners}
               owner={team ? row.id : null}
               none={
-                inherited?.from === "organization"
-                  ? `None: the organization's${inheritedName ? `, ${inheritedName}` : ""}`
-                  : inheritedName
-                    ? `None: ${inheritedName}`
-                    : "None"
+                inherited
+                  ? {
+                      label: inheritedName ?? "One you can't see",
+                      badge: owners.inheritedTag(inherited.from, null, org.id),
+                    }
+                  : "None"
               }
             />
           </FormGroup>

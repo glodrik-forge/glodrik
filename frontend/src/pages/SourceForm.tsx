@@ -48,7 +48,7 @@ import { useLoad } from "../components/useLoad";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { VaultCredentialsPick } from "../components/VaultCredentialsPick";
 import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
-import { environmentLabel } from "../environments";
+import { environmentOption } from "../environments";
 import { KIND_ICONS } from "../kindIcons";
 import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
@@ -318,7 +318,8 @@ function SourceForm({
                     filter={projectChoices.length > 10}
                     options={projectChoices.map((p) => ({
                       value: p.id,
-                      label: `${p.name} (${owners.ownerLabel(p)})`,
+                      label: p.name,
+                      badge: owners.ownerTag(p),
                     }))}
                   />
                   {project?.kind === "git" && !project.revision && (
@@ -371,7 +372,7 @@ function SourceForm({
                     onChange={setLogin}
                     placeholder="Choose a credential"
                     options={logins.map((c) =>
-                      credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`, whyNot(c)),
+                      credentialOption(c, c.name, whyNot(c), owners.ownerTag(c)),
                     )}
                   />
                 </FormGroup>
@@ -410,14 +411,16 @@ function SourceForm({
                 const c = byId[cid];
                 return {
                   id: cid,
-                  label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+                  label: c ? c.name : "not visible to you",
+                  badge: c && owners.ownerTag(c),
                   detail: c ? CREDENTIAL_KINDS[c.kind] : undefined,
                   icon: c && <CredentialIcon kind={c.kind} />,
                 };
               })}
               options={addable.map((c) => ({
                 id: c.id,
-                label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})`,
+                label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]}`,
+                badge: owners.ownerTag(c),
                 icon: <CredentialIcon kind={c.kind} />,
                 unavailable: whyNot(c),
               }))}
@@ -458,11 +461,10 @@ function SourceForm({
             <div className="glodrik-form-mores">
               <MoreOptions
                 title="Connection settings"
-                set={!!(form.proxy_credential_id || form.ca_credential_id)}
-                summary={[
-                  proxyName ? `Proxy: ${proxyName}` : "Proxy",
-                  caName ? `Certificate authorities: ${caName}` : "Certificate authorities",
-                ].join(" · ")}
+                options={[
+                  { name: "Proxy", value: proxyName },
+                  { name: "Certificate authorities", value: caName },
+                ]}
               >
                 <div className="glodrik-form-grid">
                   <FormGroup
@@ -479,11 +481,7 @@ function SourceForm({
                       options={[
                         { value: "", label: "None: the plugin connects directly" },
                         ...proxies.map((c) =>
-                          credentialOption(
-                            c,
-                            `${c.name}: ${c.url} (${owners.ownerLabel(c)})`,
-                            whyNot(c),
-                          ),
+                          credentialOption(c, `${c.name}: ${c.url}`, whyNot(c), owners.ownerTag(c)),
                         ),
                       ]}
                     />
@@ -504,7 +502,7 @@ function SourceForm({
                       options={[
                         { value: "", label: "None: the EE's" },
                         ...cas.map((c) =>
-                          credentialOption(c, `${c.name} (${owners.ownerLabel(c)})`, whyNot(c)),
+                          credentialOption(c, c.name, whyNot(c), owners.ownerTag(c)),
                         ),
                       ]}
                     />
@@ -603,7 +601,7 @@ function SourceForm({
                     { value: "", label: "Glodrik's management EE" },
                     ...(ees.data ?? [])
                       .filter((x) => usable(x, [source?.execution_environment_id ?? ""]))
-                      .map((x) => ({ value: x.id, label: environmentLabel(x, owners) })),
+                      .map((x) => environmentOption(x, owners)),
                   ]}
                 />
               </FormGroup>

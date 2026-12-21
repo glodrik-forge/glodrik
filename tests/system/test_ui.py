@@ -92,9 +92,9 @@ def test_folders_and_templates(page, resources, api):
     page.wait_for_url(re.compile(r"/templates/new\?"))
     page.get_by_label("Name").fill(f"Hello {n}")
     expect(page.locator("#t-folder")).to_contain_text(f"{top} / {sub}")
-    choose(page, "t-project", f"{resources['project']} ({team})")
+    choose(page, "t-project", f"{resources['project']} {team}")
     page.locator("#t-playbook").fill("hello.yml")
-    choose(page, "t-inventory", f"{resources['inventory']} ({team})")
+    choose(page, "t-inventory", f"{resources['inventory']} {team}")
     choose(page, "t-ee", ee_option(api, ee))
     # The limit is never empty (all: every host); with its prompt, a launch may change it.
     expect(page.locator("#t-limit")).to_have_value("all")

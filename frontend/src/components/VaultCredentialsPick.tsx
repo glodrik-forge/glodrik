@@ -4,10 +4,15 @@
  * organization's defaults. Each vault ID once; only those the user may use and the owner may refer to are offered.
  * With defaults (vaultDefaults): the team's and organization's defaults the jobs get besides, under the list. */
 import { type Credential, can } from "../api";
-import { inheritedVaults, type vaultDefaults, vaultIdOf } from "../credentials";
+import {
+  type InheritedVault,
+  inheritedVaults,
+  type vaultDefaults,
+  vaultIdOf,
+} from "../credentials";
 import type { Owners } from "../owners";
 import { CredentialIcon, CredentialLink } from "./CredentialIcon";
-import { Helper } from "./FormCard";
+import { Helper, SmallTag } from "./FormCard";
 import { PickList } from "./PickList";
 
 export function VaultCredentialsPick({
@@ -45,9 +50,15 @@ export function VaultCredentialsPick({
       .map(vaultIdOf),
   );
   const label = (c: Credential) => `${c.name}: ${vaultIdOf(c)}`;
-  const also = inherited.map((v) => {
+  const also = inherited.map((v, i) => {
     const c = byId.get(v.id);
-    return `${c ? label(c) : "one you can't see"} (${v.from})`;
+    return (
+      <span key={v.id}>
+        {i > 0 && ", "}
+        {c ? label(c) : "one you can't see"}{" "}
+        <SmallTag>{owners.inheritedTag(v.from, ownerTeam)}</SmallTag>
+      </span>
+    );
   });
   return (
     <>
@@ -59,7 +70,8 @@ export function VaultCredentialsPick({
           const c = byId.get(x);
           return {
             id: x,
-            label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+            label: c ? c.name : "not visible to you",
+            badge: c && owners.ownerTag(c),
             detail: c ? vaultIdOf(c) : undefined,
             icon: c && <CredentialIcon kind={c.kind} />,
           };
@@ -68,7 +80,8 @@ export function VaultCredentialsPick({
           .filter((c) => !value.includes(c.id) && can(c, "use") && !taken.has(vaultIdOf(c)))
           .map((c) => ({
             id: c.id,
-            label: `${label(c)} (${owners.ownerLabel(c)})`,
+            label: label(c),
+            badge: owners.ownerTag(c),
             icon: <CredentialIcon kind={c.kind} />,
             unavailable: owners.whyNot(c, ownerTeam),
           }))}
@@ -78,7 +91,7 @@ export function VaultCredentialsPick({
         help={help}
         beside={beside}
       />
-      {also.length > 0 && <Helper>Defaults jobs also get: {also.join(", ")}</Helper>}
+      {also.length > 0 && <Helper>Defaults jobs also get: {also}</Helper>}
     </>
   );
 }
@@ -88,11 +101,14 @@ export function VaultCredentialsPick({
 export function VaultCredentialList({
   own,
   defaults,
+  fromTag,
   creds,
   none = "None",
 }: {
   own: string[];
   defaults?: ReturnType<typeof vaultDefaults>;
+  /** Where an inherited one comes from, as its tag (Owners.inheritedTag). */
+  fromTag?: (from: InheritedVault["from"]) => string;
   creds?: Credential[];
   none?: string;
 }) {
@@ -114,7 +130,7 @@ export function VaultCredentialList({
       ))}
       {inherited.map((v) => (
         <span key={v.id}>
-          {link(v.id)} <span className="glodrik-muted">(the {v.from}'s)</span>
+          {link(v.id)} <SmallTag>{fromTag ? fromTag(v.from) : `from the ${v.from}`}</SmallTag>
         </span>
       ))}
     </div>

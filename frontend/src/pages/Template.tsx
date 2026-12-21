@@ -37,6 +37,7 @@ import {
 import { DurationCard, dayList, OutcomeCard } from "../components/ActivityCharts";
 import { CredentialsCard } from "../components/CredentialsCard";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
+import { SmallTag } from "../components/FormCard";
 import { formatAgo, formatSeconds, formatTime, recentDays, TIME_ZONE } from "../components/format";
 import { History, useAuditLink } from "../components/History";
 import { PROMPT_LABELS } from "../components/LaunchPrompts";
@@ -49,8 +50,7 @@ import { useLaunch } from "../components/SurveyWizard";
 import { LIVE_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
 import { VarsView } from "../components/VarsField";
-import { FROM_LABELS } from "../environments";
-import { useOwners } from "../owners";
+import { type Owners, useOwners } from "../owners";
 import { branchLabel } from "../projects";
 import { jobTypeLabel, RUN_OPTION_LABELS, splitTags, VERBOSITY_LABELS } from "../runOptions";
 import { useTeamsShown } from "../teamsShown";
@@ -92,11 +92,13 @@ function JobCard({
   t,
   project,
   inventory,
+  owners,
   onEdit,
 }: {
   t: Template;
   project: Project | null | undefined;
   inventory: Named | null | undefined;
+  owners: Owners;
   onEdit?: () => void;
 }) {
   const none = (text: string) => <span className="glodrik-muted">{text}</span>;
@@ -177,7 +179,10 @@ function JobCard({
               {t.ee_image}
             </KindLink>
             {t.execution_environment_from && t.execution_environment_from !== "template" && (
-              <span className="glodrik-muted"> ({FROM_LABELS[t.execution_environment_from]})</span>
+              <>
+                {" "}
+                <SmallTag>{owners.inheritedTag(t.execution_environment_from, t.team_id)}</SmallTag>
+              </>
             )}
           </span>
         ) : (
@@ -504,7 +509,13 @@ export function TemplatePage() {
             <div className="glodrik-project-details" key={t.id}>
               <TemplateActivity t={t} now={now} />
               <div className="glodrik-card-grid">
-                <JobCard t={t} project={project.data} inventory={inventory.data} onEdit={edit} />
+                <JobCard
+                  t={t}
+                  project={project.data}
+                  inventory={inventory.data}
+                  owners={owners}
+                  onEdit={edit}
+                />
                 <div className="glodrik-card-column">
                   <RunOptionsCard t={t} onEdit={edit} />
                   {organizationId && (

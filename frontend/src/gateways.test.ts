@@ -63,7 +63,8 @@ describe("gateways", () => {
   it("names a choice by name, address and owner", () => {
     expect(gatewayOption(gw(), () => "Acme")).toEqual({
       value: "g1",
-      label: "dmz: gw.example.com (Acme)",
+      label: "dmz: gw.example.com",
+      badge: "Acme",
     });
   });
 
@@ -82,7 +83,7 @@ describe("gateways", () => {
     expect(gatewayTarget({ ...pool, member_ids: ["a"] })).toBe("group of 1 gateway");
     expect(gatewayTarget(gw())).toBe("gw.example.com:2222");
     expect(gatewayOption({ ...pool, name: "pool" }, () => "Acme").label).toBe(
-      "pool: group of 2 gateways (Acme)",
+      "pool: group of 2 gateways",
     );
   });
 

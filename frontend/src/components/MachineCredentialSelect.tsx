@@ -7,7 +7,7 @@
 import { type Credential, can } from "../api";
 import type { Owners } from "../owners";
 import { credentialOption } from "./CredentialIcon";
-import { MenuSelect } from "./FormCard";
+import { MenuSelect, type NoneChoice, noneOption } from "./FormCard";
 
 export function MachineCredentialSelect({
   id,
@@ -29,8 +29,9 @@ export function MachineCredentialSelect({
   owners: Owners;
   /** Whose the object is (a team's id, null: the organization's): only what it may use is offered (usableBy). */
   owner: string | null | undefined;
-  /** What "none" means here, e.g. "None: from its groups, the template, team or organization"; undefined: no none. */
-  none: string | undefined;
+  /** What "none" means here, e.g. "None: from its groups, the template, team or organization", or the default that
+   * applies then with its badge; undefined: no none. */
+  none: NoneChoice | undefined;
   isDisabled?: boolean;
   /** An accessible name, where the select has no form label. */
   label?: string;
@@ -44,12 +45,13 @@ export function MachineCredentialSelect({
       isDisabled={isDisabled}
       ariaLabel={label}
       options={[
-        ...(none === undefined ? [] : [{ value: "", label: none }]),
+        ...(none === undefined ? [] : [noneOption(none)]),
         ...ssh.map((c) =>
           credentialOption(
             c,
-            `${c.name} (${owners.ownerLabel(c)})`,
+            c.name,
             c.id === current ? undefined : owners.whyNot(c, owner),
+            owners.ownerTag(c),
           ),
         ),
         ...(value && !ssh.some((c) => c.id === value)

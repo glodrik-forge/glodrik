@@ -18,7 +18,7 @@ import {
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { useState } from "react";
+import { createElement, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
@@ -30,7 +30,14 @@ import {
 } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { CredentialIcon } from "../components/CredentialIcon";
-import { FieldHelp, HelpCheckbox, MenuSelect, MoreOptions, Section } from "../components/FormCard";
+import {
+  FieldHelp,
+  HelpCheckbox,
+  MenuSelect,
+  type MoreOption,
+  MoreOptions,
+  Section,
+} from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
 import { SecretInput } from "../components/SecretInput";
@@ -377,23 +384,32 @@ function CredentialForm({
   const ignoreCertificate =
     settings.includes("cert_validation") && connection.cert_validation === false;
   const cas = countCertificates(certificates);
-  const connectionSummary = [
-    settings.includes("protocol") &&
-      (connection.protocol ? `Protocol: ${connectionLabel(connection, "protocol")}` : "Protocol"),
-    port.trim() ? `Port: ${port.trim()}` : "Port",
-    settings.includes("shell_type") &&
-      (connection.shell_type ? `Shell: ${connectionLabel(connection, "shell_type")}` : "Shell"),
-    settings.includes("message_encryption") &&
-      (connection.message_encryption
-        ? `Message encryption: ${connectionLabel(connection, "message_encryption")}`
-        : "Message encryption"),
-    settings.includes("cert_validation") &&
-      (cas ? `Certificate authorities: ${cas}` : "Certificate authorities"),
-    settings.includes("cert_validation") &&
-      (ignoreCertificate ? "Certificate validation: ignored" : "Certificate validation"),
-    settings.includes("domain_controllers") &&
-      (dcs.length ? `Domain controllers: ${dcs.join(", ")}` : "Domain controllers"),
-  ].filter(Boolean);
+  const connectionOptions = (
+    [
+      settings.includes("protocol") && {
+        name: "Protocol",
+        value: connection.protocol && connectionLabel(connection, "protocol"),
+      },
+      { name: "Port", value: port.trim() },
+      settings.includes("shell_type") && {
+        name: "Shell",
+        value: connection.shell_type && connectionLabel(connection, "shell_type"),
+      },
+      settings.includes("message_encryption") && {
+        name: "Message encryption",
+        value: connection.message_encryption && connectionLabel(connection, "message_encryption"),
+      },
+      settings.includes("cert_validation") && { name: "Certificate authorities", value: cas },
+      settings.includes("cert_validation") && {
+        name: "Certificate validation",
+        value: ignoreCertificate && "ignored",
+      },
+      settings.includes("domain_controllers") && {
+        name: "Domain controllers",
+        value: dcs.join(", "),
+      },
+    ] as (MoreOption | false)[]
+  ).filter((o): o is MoreOption => o !== false);
 
   return (
     <>
@@ -469,7 +485,7 @@ function CredentialForm({
               </FormGroup>
             </div>
           </Section>
-          <Section title={KIND_CARD[kind]}>
+          <Section title={KIND_CARD[kind]} icon={createElement(credentialIcon(kind))}>
             <div className="glodrik-form-grid">
               {kind === "proxy" &&
                 text("c-url", "Proxy URL", url, setUrl, {
@@ -600,18 +616,7 @@ function CredentialForm({
               {!windows && certificatesField}
               {machine && (
                 <div className="glodrik-form-wide glodrik-form-mores">
-                  <MoreOptions
-                    title="Connection settings"
-                    set={
-                      !!(
-                        source &&
-                        Object.entries(source.connection ?? {}).some(
-                          ([k, v]) => v !== null && k !== "type" && k !== "auth",
-                        )
-                      ) || !!source?.certificates
-                    }
-                    summary={connectionSummary.join(" · ")}
-                  >
+                  <MoreOptions title="Connection settings" options={connectionOptions}>
                     <div className="glodrik-form-grid">
                       {menu("protocol", "Protocol", "What the hosts' WinRM listener speaks.")}
                       <FormGroup

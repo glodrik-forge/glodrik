@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Forms: every section has an icon in the colour of its kind; folded options show the ones set as tags; menus
+     show a choice's owner as a tag, and the default that applies when nothing is chosen with where it comes from
+     (\"from Linux\"); fields are a little taller."
+
+...

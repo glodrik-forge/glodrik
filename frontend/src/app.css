@@ -1153,7 +1153,7 @@ kbd {
   gap: 0.5rem;
 }
 :root:not(.pf-v6-theme-dark) .glodrik-prompt-count .pf-v6-c-button__icon {
-  color: var(--glodrik-form-kind, var(--glodrik-kind-automation));
+  color: var(--glodrik-form-kind);
 }
 .glodrik-prompts-shown .glodrik-prompt-field:has(.glodrik-prompt-on),
 .glodrik-prompts-shown .glodrik-check-prompt:has(.glodrik-prompt-on) {
@@ -1161,10 +1161,26 @@ kbd {
   outline-offset: 4px;
   border-radius: var(--pf-t--global--border--radius--small);
 }
-/* A form card's icon before its title (FormCard.tsx Section), in the colour of the form's kind (--glodrik-form-kind,
- * the sidebar's: automation unless a form sets another). */
-.glodrik-form-main {
+/* A form page's kind colour (--glodrik-form-kind): its title icon's tone (KindTitle), for the card icons and the
+ * prompt buttons. Settings has no kind icon: glodrik-form-admin. */
+.glodrik-form-page-head,
+.glodrik-form-page-body,
+.glodrik-survey-editor-page {
   --glodrik-form-kind: var(--glodrik-kind-automation);
+}
+.glodrik-form-page-head:has(.glodrik-kind-title-icon.glodrik-tone-infra),
+.glodrik-form-page-head:has(.glodrik-kind-title-icon.glodrik-tone-infra) ~ .glodrik-form-page-body {
+  --glodrik-form-kind: var(--glodrik-kind-infra);
+}
+.glodrik-form-page-head:has(.glodrik-kind-title-icon.glodrik-tone-library),
+.glodrik-form-page-head:has(.glodrik-kind-title-icon.glodrik-tone-library)
+  ~ .glodrik-form-page-body {
+  --glodrik-form-kind: var(--glodrik-kind-library);
+}
+.glodrik-form-page-head:is(:has(.glodrik-kind-title-icon.glodrik-tone-admin), .glodrik-form-admin),
+.glodrik-form-page-head:is(:has(.glodrik-kind-title-icon.glodrik-tone-admin), .glodrik-form-admin)
+  ~ .glodrik-form-page-body {
+  --glodrik-form-kind: var(--glodrik-kind-admin);
 }
 .glodrik-form-card-icon {
   display: inline-flex;

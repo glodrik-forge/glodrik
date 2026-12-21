@@ -12,12 +12,6 @@ import {
   TextArea,
   TextInput,
 } from "@patternfly/react-core";
-import CodeIcon from "@patternfly/react-icons/dist/esm/icons/code-icon";
-import FileCodeIcon from "@patternfly/react-icons/dist/esm/icons/file-code-icon";
-import InfoCircleIcon from "@patternfly/react-icons/dist/esm/icons/info-circle-icon";
-import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
-import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
-import SlidersHIcon from "@patternfly/react-icons/dist/esm/icons/sliders-h-icon";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
@@ -63,8 +57,8 @@ import { TagInput } from "../components/TagInput";
 import { useLoad } from "../components/useLoad";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { VaultCredentialsPick } from "../components/VaultCredentialsPick";
-import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
-import { environmentDefault, environmentLabel, FROM_LABELS } from "../environments";
+import { credentialDefault, ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
+import { environmentDefault, environmentOption } from "../environments";
 import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPatterns";
 import { type Owners, useOwners } from "../owners";
 import { branchLabel } from "../projects";
@@ -366,33 +360,28 @@ function TemplateForm({
   const appById = Object.fromEntries(apps.map((c) => [c.id, c]));
   const credName = (id: string) =>
     creds.data?.find((c) => c.id === id)?.name ?? "a credential not visible to you";
-  const fallback = team?.default_credential_id
-    ? { where: "team", name: credName(team.default_credential_id) }
-    : org?.default_credential_id
-      ? { where: "organization", name: credName(org.default_credential_id) }
-      : null;
+  const fallback = credentialDefault(team, org);
+  const inheritedTag = (from: "team" | "organization" | "built_in") =>
+    owners.inheritedTag(from, team?.id, organizationId ?? "");
   const projectOptions = (projects.data ?? [])
     .filter((p) => (can(p, "use") && usableBy(p, place?.team_id)) || p.id === template?.project_id)
-    .map((p) => ({ value: p.id, label: `${p.name} (${owners.ownerLabel(p)})` }));
+    .map((p) => ({ value: p.id, label: p.name, badge: owners.ownerTag(p) }));
   const inventoryOptions = (inventories.data ?? [])
     .filter(
       (i) => (can(i, "use") && usableBy(i, place?.team_id)) || i.id === template?.inventory_id,
     )
-    .map((i) => ({ value: i.id, label: `${i.name} (${owners.ownerLabel(i)})` }));
+    .map((i) => ({ value: i.id, label: i.name, badge: owners.ownerTag(i) }));
   const eeOptions = [
-    {
-      value: "",
-      label: defaultEe
-        ? `Default: ${eeName(defaultEe.id)} (${FROM_LABELS[defaultEe.from]})`
-        : "Default",
-    },
+    defaultEe
+      ? { value: "", label: eeName(defaultEe.id), badge: inheritedTag(defaultEe.from) }
+      : { value: "", label: "Default" },
     ...(ees.data ?? [])
       .filter(
         (x) =>
           (can(x, "use") && usableBy(x, place?.team_id)) ||
           x.id === template?.execution_environment_id,
       )
-      .map((x) => ({ value: x.id, label: environmentLabel(x, owners) })),
+      .map((x) => environmentOption(x, owners)),
   ];
   const playbookOptions =
     playbooks &&
@@ -402,7 +391,6 @@ function TemplateForm({
     ].map((pb) => ({ value: pb, label: playbookName(pb) ? `${pb} – ${playbookName(pb)}` : pb }));
   const choose = (field: keyof typeof form) => (v: string) =>
     setForm((f) => ({ ...f, [field]: v }));
-  const scopeSet = form.strict_scope || delegates.length > 0;
   return (
     <>
       <PageSection className="glodrik-form-page-head">
@@ -422,7 +410,7 @@ function TemplateForm({
           className={`glodrik-form-main glodrik-form-narrow${promptsShown ? " glodrik-prompts-shown" : ""}`}
         >
           {(error || loadError) && <Alert variant="danger" isInline title={error ?? loadError} />}
-          <Section title="General" icon={<InfoCircleIcon />}>
+          <Section title="General">
             <div className="glodrik-form-grid">
               <FormGroup label="Name" isRequired fieldId="t-name">
                 <TextInput
@@ -476,7 +464,7 @@ function TemplateForm({
             </div>
           </Section>
 
-          <Section title="Job configuration" icon={<FileCodeIcon />}>
+          <Section title="Job configuration">
             <div className="glodrik-form-grid">
               <FormGroup
                 label="Project"
@@ -627,7 +615,7 @@ function TemplateForm({
             </div>
           </Section>
 
-          <Section title="Execution" icon={<ServerIcon />}>
+          <Section title="Execution">
             <div className="glodrik-form-grid">
               <FormGroup
                 label="Inventory"
@@ -675,17 +663,10 @@ function TemplateForm({
               <div className="glodrik-form-wide glodrik-form-mores">
                 <MoreOptions
                   title="Scope"
-                  set={scopeSet}
-                  summary={
-                    scopeSet
-                      ? [
-                          form.strict_scope ? "Strict" : "On demand",
-                          delegates.length ? `Delegate hosts: ${delegates.join(", ")}` : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
-                      : "Strict scope · Delegate hosts"
-                  }
+                  options={[
+                    { name: "Strict scope", value: form.strict_scope },
+                    { name: "Delegate hosts", value: delegates.join(", ") },
+                  ]}
                 >
                   <div className="glodrik-form-stack">
                     <HelpCheckbox
@@ -782,7 +763,7 @@ function TemplateForm({
             </div>
           </Section>
 
-          <Section title="Run options" icon={<SlidersHIcon />}>
+          <Section title="Run options">
             <div className="glodrik-form-grid">
               <FormGroup
                 label={RUN_OPTION_LABELS.job_tags}
@@ -908,7 +889,7 @@ function TemplateForm({
             </div>
           </Section>
 
-          <Section title="Credentials" icon={<KeyIcon />}>
+          <Section title="Credentials">
             <div className="glodrik-form-grid">
               <FormGroup
                 label="Machine"
@@ -933,7 +914,9 @@ function TemplateForm({
                     owners={owners}
                     owner={place?.team_id}
                     none={
-                      fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None"
+                      fallback
+                        ? { label: credName(fallback.id), badge: inheritedTag(fallback.from) }
+                        : "None"
                     }
                     isDisabled={!place}
                   />
@@ -975,7 +958,8 @@ function TemplateForm({
                     const c = appById[id];
                     return {
                       id,
-                      label: c ? `${c.name} (${owners.ownerLabel(c)})` : "not visible to you",
+                      label: c ? c.name : "not visible to you",
+                      badge: c && owners.ownerTag(c),
                       detail: c ? CREDENTIAL_KINDS[c.kind] : undefined,
                       icon: c && <CredentialIcon kind={c.kind} />,
                     };
@@ -984,7 +968,8 @@ function TemplateForm({
                     .filter((c) => !appIds.includes(c.id) && can(c, "use"))
                     .map((c) => ({
                       id: c.id,
-                      label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]} (${owners.ownerLabel(c)})`,
+                      label: `${c.name}: ${CREDENTIAL_KINDS[c.kind]}`,
+                      badge: owners.ownerTag(c),
                       icon: <CredentialIcon kind={c.kind} />,
                       unavailable: owners.whyNot(c, place?.team_id),
                     }))}
@@ -997,7 +982,7 @@ function TemplateForm({
             </div>
           </Section>
 
-          <Section title="Extra variables" icon={<CodeIcon />}>
+          <Section title="Extra variables">
             <PromptField prompt="extra_vars" prompts={prompts} onChange={setPrompts}>
               <VarsField
                 id="t-vars"

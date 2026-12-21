@@ -65,13 +65,13 @@ export const platformLabel = (p: Platform | null) =>
 /** The connection settings chosen from a menu: empty is the default, for hosts whose variables don't say. */
 export const CONNECTION_OPTIONS = {
   type: [
-    { value: "", label: "Default: WinRM (psrp)" },
+    { value: "", label: "WinRM (psrp)", badge: "Default" },
     { value: "psrp", label: "WinRM (psrp)" },
     { value: "winrm", label: "WinRM (winrm)" },
     { value: "ssh", label: "SSH" },
   ],
   auth: [
-    { value: "", label: "Default: Negotiate" },
+    { value: "", label: "Negotiate", badge: "Default" },
     { value: "negotiate", label: "Negotiate" },
     { value: "kerberos", label: "Kerberos" },
     { value: "ntlm", label: "NTLM" },
@@ -80,26 +80,29 @@ export const CONNECTION_OPTIONS = {
     { value: "certificate", label: "Client certificate" },
   ],
   protocol: [
-    { value: "", label: "Default: HTTPS" },
+    { value: "", label: "HTTPS", badge: "Default" },
     { value: "https", label: "HTTPS" },
     { value: "http", label: "HTTP" },
   ],
   message_encryption: [
-    { value: "", label: "Default: if the login can" },
+    { value: "", label: "If the login can", badge: "Default" },
     { value: "auto", label: "If the login can" },
     { value: "always", label: "Always" },
     { value: "never", label: "Never" },
   ],
   shell_type: [
-    { value: "", label: "Default: cmd" },
+    { value: "", label: "cmd", badge: "Default" },
     { value: "cmd", label: "cmd" },
     { value: "powershell", label: "PowerShell" },
   ],
 } as const;
 export type ConnectionMenu = keyof typeof CONNECTION_OPTIONS;
 
-export const connectionLabel = (c: ConnectionSettings, f: ConnectionMenu) =>
-  CONNECTION_OPTIONS[f].find((o) => o.value === (c[f] ?? ""))!.label;
+/** A setting's choice as pages show it: the default one as "Default: …". */
+export const connectionLabel = (c: ConnectionSettings, f: ConnectionMenu) => {
+  const o = CONNECTION_OPTIONS[f].find((x) => x.value === (c[f] ?? ""))!;
+  return o.value ? o.label : `Default: ${o.label}`;
+};
 
 /** The connection settings that apply to a machine credential, given those already chosen: the form shows and saves
  * these, its page lists them. */
@@ -319,4 +322,15 @@ export function vaultDefaults(
     { from: "team", ids: team?.default_vault_credential_ids ?? [] },
     { from: "organization", ids: org?.default_vault_credential_ids ?? [] },
   ];
+}
+
+/** The machine credential for hosts without one of their own, from their groups or the template: the team's default,
+ * else the organization's. null: there's none. */
+export function credentialDefault(
+  team: Pick<Team, "id" | "default_credential_id"> | null | undefined,
+  org: Pick<Organization, "id" | "default_credential_id"> | null | undefined,
+): { id: string; from: "team" | "organization" } | null {
+  if (team?.default_credential_id) return { id: team.default_credential_id, from: "team" };
+  if (org?.default_credential_id) return { id: org.default_credential_id, from: "organization" };
+  return null;
 }

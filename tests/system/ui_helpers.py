@@ -35,8 +35,10 @@ def choose(pg, field_id, option):
 
 
 def ee_option(api, ee_id):
-    """An execution environment's option in a menu: its name, then its version and owner."""
-    return re.compile(rf"^{re.escape(api.call('GET', f'/execution-environments/{ee_id}')['name'])} ")
+    """An execution environment's option in a menu: its name, then its version and owner (not the default's choice,
+    its name tagged with where it comes from)."""
+    name = api.call("GET", f"/execution-environments/{ee_id}")["name"]
+    return re.compile(rf"^{re.escape(name)} (?!from |Built in$)")
 
 
 def sign_in(pg, username, password):
