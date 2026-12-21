@@ -1112,9 +1112,14 @@ kbd {
   margin-top: var(--pf-t--global--spacer--sm);
 }
 
-/* A template form field's "Prompt on launch" (LaunchPrompts.tsx). */
-.glodrik-prompt-check {
-  margin-top: var(--pf-t--global--spacer--sm);
+/* A template form field's "Prompt on launch" (LaunchPrompts.tsx) is at the right of its label (labelInfo); a checkbox's
+ * is on its row's right too, in line with the fields' above. */
+.glodrik-check-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 1rem;
 }
 
 /* The chevron ending a row that opens something (AGENTS.md, "Tables"). */

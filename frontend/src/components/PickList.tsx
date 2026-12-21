@@ -47,6 +47,7 @@ export function PickList({
   help,
   disabled,
   custom,
+  labelInfo,
 }: {
   id: string;
   label: string;
@@ -60,6 +61,8 @@ export function PickList({
   help?: React.ReactNode;
   disabled?: boolean;
   custom?: PickCustom;
+  /** At the right of the label, such as the template form's "Prompt on launch". */
+  labelInfo?: React.ReactNode;
 }) {
   const [typed, setTyped] = useState("");
   const value = typed.trim();
@@ -77,7 +80,7 @@ export function PickList({
   const labelHelp = help ? <FieldHelp label={label}>{help}</FieldHelp> : undefined;
   return (
     <div className="glodrik-picklist">
-      <FormGroup label={label} fieldId={id} labelHelp={labelHelp}>
+      <FormGroup label={label} fieldId={id} labelHelp={labelHelp} labelInfo={labelInfo}>
         {items.length > 0 && (
           <Table aria-label={label} variant="compact">
             <Thead>

@@ -85,6 +85,7 @@ import "./job.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { useSort } from "../components/useSort";
 import { failedLoad } from "../errorPages";
+import { optionsText, runOptionsText } from "../runOptions";
 
 // The chart library is large; only this page needs it, so it loads separately.
 const ResultsChart = lazy(() => import("../components/ResultsChart"));
@@ -551,8 +552,7 @@ function RelaunchMenu({
 function ExternalRows({ j, inventory }: { j: Job; inventory?: Inventory | null }) {
   const x = j.external ?? {};
   const testRun = j.trigger === "cli";
-  const mode = [x.check_mode && "check mode", x.diff && "diff"].filter(Boolean).join(", ");
-  const tags = [...(x.tags ?? []), ...(x.skip_tags ?? []).map((t) => `not ${t}`)];
+  const options = optionsText({ ...x, diff_mode: x.diff });
   return (
     <>
       <Row term="Playbook">
@@ -599,11 +599,7 @@ function ExternalRows({ j, inventory }: { j: Job; inventory?: Inventory | null }
           none("–")
         )}
       </Row>
-      {(mode || tags.length > 0) && (
-        <Row term="Options">
-          {[mode, tags.length ? `tags: ${tags.join(", ")}` : ""].filter(Boolean).join(" · ")}
-        </Row>
-      )}
+      {options && <Row term="Options">{options}</Row>}
       {testRun ? (
         <>
           <Row term="Uploaded">
@@ -1144,6 +1140,7 @@ export function JobPage() {
                   </Row>
                   {eeRow}
                   {timeoutRow}
+                  <Row term="Options">{runOptionsText(j) || none("none: Ansible's defaults")}</Row>
                 </Card>
               )}
               <div className="glodrik-card-column">

@@ -421,7 +421,25 @@ export type JobStatus =
   | "canceled";
 export const FINISHED: JobStatus[] = ["successful", "failed", "error", "canceled"];
 
-export interface Template {
+/** ansible-playbook's options a template sets and a job ran with; empty, false or 0: Ansible's default. */
+export interface RunOptions {
+  /** --tags and --skip-tags, comma-separated ("web,db"). */
+  job_tags: string;
+  skip_tags: string;
+  /** The job type: true is Check (--check), false Run. */
+  check_mode: boolean;
+  diff_mode: boolean;
+  /** 0 to 5: -v to -vvvvv. */
+  verbosity: number;
+  /** 0: the project's ansible.cfg, else Ansible's 5. */
+  forks: number;
+  start_at_task: string;
+  force_handlers: boolean;
+  /** --become for every play. */
+  become: boolean;
+}
+
+export interface Template extends RunOptions {
   id: string;
   team_id: string;
   name: string;
@@ -478,10 +496,13 @@ export type Prompt =
   | "execution_environment"
   | "branch"
   | "limit"
-  | "extra_vars";
+  | "extra_vars"
+  | "timeout"
+  | Exclude<keyof RunOptions, "force_handlers" | "become">;
 
 /** A launch's (or a schedule's) choices for the template's prompts; left out: the template's. */
-export interface LaunchChoices {
+export interface LaunchChoices extends Partial<Omit<RunOptions, "force_handlers" | "become">> {
+  timeout_seconds?: number;
   inventory_id?: string;
   credential_id?: string;
   vault_credential_ids?: string[];
@@ -704,7 +725,7 @@ export interface ReportToken {
   token?: string;
 }
 
-export interface Job {
+export interface Job extends RunOptions {
   id: string;
   /** Shown as #1847: in launch order over all jobs. */
   number: number;

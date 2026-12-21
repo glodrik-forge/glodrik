@@ -200,6 +200,8 @@ The JSON contract between the API and the worker.
   "project_dir": "/path/to/project",
   "playbook": "site.yml",
   "limit": "webservers",
+  "options": {"job_tags": "web", "skip_tags": "", "check_mode": true, "diff_mode": true, "verbosity": 1, "forks": 0,
+              "start_at_task": "", "force_handlers": false, "become": false},
   "delegate_hosts": ["mgmt01"],
   "extra_vars": {},
   "credentials": {
@@ -222,6 +224,7 @@ The JSON contract between the API and the worker.
 
 - **Credentials and gateways** can be set on hosts and groups. They resolve like Ansible variables: groups sorted by depth, then `priority`, then name, with later ones winning, and the host's own setting wins over all groups. A host that gets no gateway that way gets the inventory's (`inventory.gateway`). Gateway groups never reach the worker: the API puts in the member it picked for the job.
 - **`delegate_hosts`:** Ansible host patterns (names, groups, wildcards, `~regex`, `!`, `&`) for hosts the play delegates to that its plays don't match; the limit doesn't apply to them. With strict scope, delegated tasks to other hosts fail with "not in this job's scope".
+- **`options`:** ansible-playbook's `--tags`, `--skip-tags`, `--check`, `--diff`, `-v` (`verbosity` 0 to 5), `--forks` (0: none given), `--start-at-task`, `--force-handlers` and `--become`, as the template sets them or the launch chose; empty, false or 0 gives none. They go into ansible-runner's `env/cmdline` after the `--vault-id`s, quoted as a shell would, so a task name stays one argument. Diff mode shows files' contents in the output, masked like the rest of it.
 - **`secret_vars`:** secret survey answers. They go into the EE's extra variables with `extra_vars` and are masked in the output like credentials' secrets.
 - **`vaults`:** `[{id, password}]`, Ansible Vault passwords with their vault IDs (`default` without one), each ID once. They and what the project's vaulted content decrypts to are masked. An inventory sync's spec has them too: one `--vault-id` each for `ansible-inventory`, and the values of whole encrypted vars files are encrypted again before the inventory goes to the API (`vault.seal`).
 - **`mask_patterns`:** the settings page's own masking patterns, besides the built-in detectors.

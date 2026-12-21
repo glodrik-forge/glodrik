@@ -51,7 +51,13 @@ import {
 } from "../components/FormCard";
 import { formatTime } from "../components/format";
 import { KindTitle } from "../components/KindTitle";
-import { PromptCheckbox } from "../components/LaunchPrompts";
+import {
+  MAX_FORKS,
+  MAX_TIMEOUT,
+  PromptCheckbox,
+  TagsPick,
+  validCount,
+} from "../components/LaunchPrompts";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
 import { useLoad } from "../components/useLoad";
@@ -70,9 +76,15 @@ import "./project-form.css";
 import { useBreadcrumb } from "../breadcrumb";
 import { ErrorPage } from "../components/ErrorPage";
 import { failedLoad } from "../errorPages";
-
-/** A job may run a week at most (the API's limit). */
-const MAX_TIMEOUT = 604800;
+import {
+  JOB_TYPES,
+  jobType,
+  joinTags,
+  playbookTags,
+  RUN_OPTION_LABELS,
+  splitTags,
+  VERBOSITY_LABELS,
+} from "../runOptions";
 
 export function TemplateFormPage() {
   const { id } = useParams();
@@ -192,7 +204,16 @@ function TemplateForm({
     limit: template?.limit ?? "all",
     extra_vars: varsText(template?.extra_vars),
     timeout: String(template?.timeout_seconds ?? 0),
+    check_mode: template?.check_mode ?? false,
+    diff_mode: template?.diff_mode ?? false,
+    verbosity: String(template?.verbosity ?? 0),
+    forks: String(template?.forks ?? 0),
+    start_at_task: template?.start_at_task ?? "",
+    force_handlers: template?.force_handlers ?? false,
+    become: template?.become ?? false,
   });
+  const [jobTags, setJobTags] = useState<string[]>(splitTags(template?.job_tags ?? ""));
+  const [skipTags, setSkipTags] = useState<string[]>(splitTags(template?.skip_tags ?? ""));
   const [delegates, setDelegates] = useState<string[]>(template?.delegate_hosts ?? []);
   const [vaultIds, setVaultIds] = useState<string[]>(template?.vault_credential_ids ?? []);
   const [appIds, setAppIds] = useState<string[]>(template?.application_credential_ids ?? []);
@@ -213,7 +234,8 @@ function TemplateForm({
   const [busy, setBusy] = useState(false);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) =>
     setForm((f) => ({ ...f, [field]: v }));
-  const timeoutValid = /^\d+$/.test(form.timeout) && Number(form.timeout) <= MAX_TIMEOUT;
+  const timeoutValid = validCount(form.timeout, MAX_TIMEOUT);
+  const forksValid = validCount(form.forks, MAX_FORKS);
 
   const project = projects.data?.find((p) => p.id === form.project_id);
   // A branch of the template's own, if the project allows it (or to take away one it no longer allows).
@@ -236,6 +258,8 @@ function TemplateForm({
     [projectId, branch],
   );
   const contentPaths = content.data?.playbooks.map((pb) => pb.path) ?? null;
+  // The playbook's tags from the last sync of its branch (the project's, or the template's own).
+  const tagSuggestions = playbookTags(content.data?.playbooks, form.playbook.trim());
   const playbookName = (path: string) =>
     content.data?.playbooks.find((pb) => pb.path === path)?.name;
   // A synced git project on its own branch offers its playbooks to choose; a local one, or another branch, takes a path.
@@ -281,7 +305,8 @@ function TemplateForm({
     !!form.playbook.trim() &&
     !!form.limit.trim() &&
     extraVars !== null &&
-    timeoutValid;
+    timeoutValid &&
+    forksValid;
   const back = template
     ? `/templates/${template.id}`
     : place
@@ -323,6 +348,15 @@ function TemplateForm({
       delegate_hosts: delegates,
       extra_vars: extraVars!,
       timeout_seconds: Number(form.timeout),
+      job_tags: joinTags(jobTags),
+      skip_tags: joinTags(skipTags),
+      check_mode: form.check_mode,
+      diff_mode: form.diff_mode,
+      verbosity: Number(form.verbosity),
+      forks: Number(form.forks),
+      start_at_task: form.start_at_task.trim(),
+      force_handlers: form.force_handlers,
+      become: form.become,
       ...surveyDraft?.payload,
     };
     setBusy(true);
@@ -540,6 +574,14 @@ function TemplateForm({
               </FormGroup>
               {branchField && (
                 <FormGroup
+                  labelInfo={
+                    <PromptCheckbox
+                      prompt="branch"
+                      prompts={prompts}
+                      onChange={setPrompts}
+                      isDisabled={!project?.allow_branch_override}
+                    />
+                  }
                   label="Branch, tag or commit"
                   fieldId="t-branch"
                   className="glodrik-form-wide"
@@ -562,15 +604,12 @@ function TemplateForm({
                       The project no longer allows a branch per template: clear this field.
                     </Helper>
                   )}
-                  <PromptCheckbox
-                    prompt="branch"
-                    prompts={prompts}
-                    onChange={setPrompts}
-                    isDisabled={!project?.allow_branch_override}
-                  />
                 </FormGroup>
               )}
               <FormGroup
+                labelInfo={
+                  <PromptCheckbox prompt="inventory" prompts={prompts} onChange={setPrompts} />
+                }
                 label="Inventory"
                 isRequired
                 fieldId="t-inventory"
@@ -589,9 +628,11 @@ function TemplateForm({
                   isDisabled={!place}
                   placeholder={place ? "Select an inventory" : "Choose the folder first"}
                 />
-                <PromptCheckbox prompt="inventory" prompts={prompts} onChange={setPrompts} />
               </FormGroup>
               <FormGroup
+                labelInfo={
+                  <PromptCheckbox prompt="limit" prompts={prompts} onChange={setPrompts} />
+                }
                 label="Limit"
                 isRequired
                 fieldId="t-limit"
@@ -609,7 +650,6 @@ function TemplateForm({
                   className="glodrik-mono"
                   isRequired
                 />
-                <PromptCheckbox prompt="limit" prompts={prompts} onChange={setPrompts} />
               </FormGroup>
               <div className="glodrik-form-wide glodrik-form-mores">
                 <MoreOptions
@@ -666,6 +706,13 @@ function TemplateForm({
                 </MoreOptions>
               </div>
               <FormGroup
+                labelInfo={
+                  <PromptCheckbox
+                    prompt="execution_environment"
+                    prompts={prompts}
+                    onChange={setPrompts}
+                  />
+                }
                 label="Execution environment"
                 fieldId="t-ee"
                 labelHelp={
@@ -688,18 +735,16 @@ function TemplateForm({
                 {usedEe?.missing.length ? (
                   <Helper variant="warning">It lacks {usedEe.missing.join(", ")}.</Helper>
                 ) : null}
-                <PromptCheckbox
-                  prompt="execution_environment"
-                  prompts={prompts}
-                  onChange={setPrompts}
-                />
               </FormGroup>
               <FormGroup
+                labelInfo={
+                  <PromptCheckbox prompt="timeout" prompts={prompts} onChange={setPrompts} />
+                }
                 label="Timeout"
                 fieldId="t-timeout"
                 labelHelp={
                   <FieldHelp label="Timeout">
-                    A job running longer is stopped and fails; at most a week.
+                    A job running longer is stopped and fails; at most a week. 0: no time limit.
                   </FieldHelp>
                 }
               >
@@ -709,7 +754,6 @@ function TemplateForm({
                   onChange={(v) => setForm((f) => ({ ...f, timeout: v }))}
                   valid={timeoutValid}
                 />
-                <Helper>0: no time limit.</Helper>
               </FormGroup>
               <div className="glodrik-form-wide">
                 <HelpCheckbox
@@ -723,9 +767,160 @@ function TemplateForm({
             </div>
           </Section>
 
+          <Section title="Run options">
+            <div className="glodrik-form-grid">
+              <FormGroup
+                labelInfo={
+                  <PromptCheckbox prompt="check_mode" prompts={prompts} onChange={setPrompts} />
+                }
+                label={RUN_OPTION_LABELS.check_mode}
+                fieldId="t-job-type"
+                labelHelp={
+                  <FieldHelp label="Job type">
+                    Run changes the hosts. Check runs the playbook without changing them and reports
+                    what it would change, as --check; tasks that don't support check mode are
+                    skipped.
+                  </FieldHelp>
+                }
+              >
+                <MenuSelect
+                  id="t-job-type"
+                  value={jobType(form.check_mode)}
+                  onChange={(x) => setForm((f) => ({ ...f, check_mode: x === "check" }))}
+                  options={JOB_TYPES}
+                />
+              </FormGroup>
+              <FormGroup
+                labelInfo={
+                  <PromptCheckbox prompt="verbosity" prompts={prompts} onChange={setPrompts} />
+                }
+                label={RUN_OPTION_LABELS.verbosity}
+                fieldId="t-verbosity"
+                labelHelp={
+                  <FieldHelp label="Verbosity">
+                    How much the output shows, as -v to -vvvvv. Connection debugging shows each
+                    connection's details, masked like the rest.
+                  </FieldHelp>
+                }
+              >
+                <MenuSelect
+                  id="t-verbosity"
+                  value={form.verbosity}
+                  onChange={choose("verbosity")}
+                  options={VERBOSITY_LABELS.map((label, n) => ({ value: String(n), label }))}
+                />
+              </FormGroup>
+              <div>
+                <TagsPick
+                  labelInfo={
+                    <PromptCheckbox prompt="job_tags" prompts={prompts} onChange={setPrompts} />
+                  }
+                  id="t-tags"
+                  label={RUN_OPTION_LABELS.job_tags}
+                  value={jobTags}
+                  suggestions={tagSuggestions}
+                  onChange={setJobTags}
+                  help="Only tasks with one of these tags run, as with ansible-playbook --tags. None: every task. The playbook's tags come from the project's last sync."
+                />
+              </div>
+              <div>
+                <TagsPick
+                  labelInfo={
+                    <PromptCheckbox prompt="skip_tags" prompts={prompts} onChange={setPrompts} />
+                  }
+                  id="t-skip-tags"
+                  label={RUN_OPTION_LABELS.skip_tags}
+                  value={skipTags}
+                  suggestions={tagSuggestions}
+                  onChange={setSkipTags}
+                  help="Tasks with one of these tags don't run, as with --skip-tags."
+                />
+              </div>
+              <FormGroup
+                labelInfo={
+                  <PromptCheckbox prompt="forks" prompts={prompts} onChange={setPrompts} />
+                }
+                label={RUN_OPTION_LABELS.forks}
+                fieldId="t-forks"
+                labelHelp={
+                  <FieldHelp label="Forks">
+                    How many hosts Ansible works on at the same time. 0: the project's ansible.cfg,
+                    else 5. At most 1000.
+                  </FieldHelp>
+                }
+              >
+                <TextInput
+                  id="t-forks"
+                  value={form.forks}
+                  onChange={set("forks")}
+                  validated={forksValid ? "default" : "error"}
+                  inputMode="numeric"
+                />
+                {!forksValid && <Helper variant="error">A number from 0 to 1000.</Helper>}
+              </FormGroup>
+              <FormGroup
+                labelInfo={
+                  <PromptCheckbox prompt="start_at_task" prompts={prompts} onChange={setPrompts} />
+                }
+                label={RUN_OPTION_LABELS.start_at_task}
+                fieldId="t-start-at-task"
+                labelHelp={
+                  <FieldHelp label="Start at task">
+                    The name of the task to start at, as the output shows it; the tasks before it
+                    are left out. Empty: from the first task.
+                  </FieldHelp>
+                }
+              >
+                <TextInput
+                  id="t-start-at-task"
+                  value={form.start_at_task}
+                  onChange={set("start_at_task")}
+                  className="glodrik-mono"
+                  maxLength={1024}
+                />
+              </FormGroup>
+              <div className="glodrik-form-checks" role="group" aria-label="Run option flags">
+                <div className="glodrik-check-prompt">
+                  <HelpCheckbox
+                    id="t-diff_mode"
+                    label={RUN_OPTION_LABELS.diff_mode}
+                    isChecked={form.diff_mode}
+                    onChange={(_e, on) => setForm((f) => ({ ...f, diff_mode: on }))}
+                    help="Shows the changes to files and templates in the output, as --diff, masked like the rest of it."
+                  />
+                  <PromptCheckbox prompt="diff_mode" prompts={prompts} onChange={setPrompts} />
+                </div>
+                {(
+                  [
+                    [
+                      "force_handlers",
+                      "Notified handlers run even if a task fails on the host, as --force-handlers.",
+                    ],
+                    [
+                      "become",
+                      "Every play runs with become, as --become; the become password comes from the host's credential.",
+                    ],
+                  ] as const
+                ).map(([flag, help]) => (
+                  <HelpCheckbox
+                    key={flag}
+                    id={`t-${flag}`}
+                    label={RUN_OPTION_LABELS[flag]}
+                    isChecked={form[flag]}
+                    onChange={(_e, on) => setForm((f) => ({ ...f, [flag]: on }))}
+                    help={help}
+                  />
+                ))}
+              </div>
+            </div>
+          </Section>
+
           <Section title="Credentials">
             <div className="glodrik-form-grid">
               <FormGroup
+                labelInfo={
+                  <PromptCheckbox prompt="credential" prompts={prompts} onChange={setPrompts} />
+                }
                 label="Machine"
                 fieldId="t-credential"
                 className="glodrik-form-wide"
@@ -749,10 +944,16 @@ function TemplateForm({
                   none={fallback ? `None: the ${fallback.where} default, ${fallback.name}` : "None"}
                   isDisabled={!place}
                 />
-                <PromptCheckbox prompt="credential" prompts={prompts} onChange={setPrompts} />
               </FormGroup>
               <div className="glodrik-form-wide">
                 <VaultCredentialsPick
+                  labelInfo={
+                    <PromptCheckbox
+                      prompt="vault_credentials"
+                      prompts={prompts}
+                      onChange={setPrompts}
+                    />
+                  }
                   id="t-vault"
                   creds={creds.data}
                   value={vaultIds}
@@ -763,14 +964,16 @@ function TemplateForm({
                   defaults={vaultDefaults(team, org)}
                   help="Ansible Vault passwords for the project's encrypted variables and files, one per vault ID. What they decrypt is masked in the job's output."
                 />
-                <PromptCheckbox
-                  prompt="vault_credentials"
-                  prompts={prompts}
-                  onChange={setPrompts}
-                />
               </div>
               <div className="glodrik-form-wide">
                 <PickList
+                  labelInfo={
+                    <PromptCheckbox
+                      prompt="application_credentials"
+                      prompts={prompts}
+                      onChange={setPrompts}
+                    />
+                  }
                   id="t-application"
                   label="Application credentials"
                   columns={["Credential", "Type"]}
@@ -796,23 +999,20 @@ function TemplateForm({
                   disabled={!place}
                   help="Logins for the applications the playbook calls, such as NetBox, Satellite or IPA: their variables and files are in the playbook's environment and masked in the job's output. Two credentials can't set the same variable."
                 />
-                <PromptCheckbox
-                  prompt="application_credentials"
-                  prompts={prompts}
-                  onChange={setPrompts}
-                />
               </div>
             </div>
           </Section>
 
-          <Section title="Extra variables">
+          <Section
+            title="Extra variables"
+            actions={<PromptCheckbox prompt="extra_vars" prompts={prompts} onChange={setPrompts} />}
+          >
             <VarsField
               id="t-vars"
               label="Extra variables"
               value={form.extra_vars}
               onChange={(v) => setForm((f) => ({ ...f, extra_vars: v }))}
             />
-            <PromptCheckbox prompt="extra_vars" prompts={prompts} onChange={setPrompts} />
           </Section>
 
           <Section title="Survey">

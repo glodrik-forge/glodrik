@@ -644,6 +644,8 @@ def build(
         "playbook": t.playbook,
         # "all" is no --limit: with one, Ansible leaves out the implicit localhost that plays may target.
         "limit": None if job.limit == "all" else job.limit,
+        # ansible-playbook's options the job runs with (empty, false or 0: Ansible's default).
+        "options": {option: getattr(job, option) for option in m.RUN_OPTIONS},
         "delegate_hosts": list(t.delegate_hosts),
         "extra_vars": job.extra_vars,
         # Secret survey answers: extra variables too, masked in the output.
@@ -690,6 +692,7 @@ def build_preview(session, preview: m.VariablePreview, secret_key: bytes) -> dic
         project_submodules=list(preview.project_submodules or []),
         project_content_revision=preview.project_content_revision,
         timeout_seconds=t.timeout_seconds,
+        **{option: getattr(t, option) for option in m.RUN_OPTIONS},
         limit=t.limit,
         extra_vars=dict(t.extra_vars),
         playbook=t.playbook,

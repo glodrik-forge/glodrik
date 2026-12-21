@@ -61,6 +61,22 @@ def test_successful_job(api, template):
     assert sse.rstrip().endswith('"status": "successful", "rc": 0}')
 
 
+def test_run_options_reach_ansible(api, template):
+    """Check mode and start at task, as the template sets them, reach ansible-playbook through ansible-runner."""
+    t = template("hello.yml")
+    api.call("PATCH", f"/templates/{t['id']}", {"check_mode": True, "diff_mode": True})
+    done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    assert (done["status"], done["check_mode"]) == ("successful", True), done
+    results = {e["task"]: e["event"] for e in api.call("GET", f"/jobs/{done['id']}/events") if e.get("task")}
+    assert results["Say hello"] == "runner_on_skipped"  # command doesn't run in check mode
+
+    api.call("PATCH", f"/templates/{t['id']}", {"check_mode": False, "start_at_task": "Show a variable"})
+    done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    assert done["status"] == "successful", done
+    tasks = {e["task"] for e in api.call("GET", f"/jobs/{done['id']}/events") if e.get("task")}
+    assert "Show a variable" in tasks and "Say hello" not in tasks
+
+
 def test_failed_job(api, template):
     t = template("fail.yml")
     done = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])

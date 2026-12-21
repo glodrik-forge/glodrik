@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Templates: job type (run or check), job tags, skip tags, diff mode, verbosity, forks, start at task, force handlers
+     and become for the whole job, as ansible-playbook's options. All but force handlers and become, and the timeout,
+     can be a prompt on launch, so a launch or a schedule can choose another value. Jobs show what they ran with,
+     Compare lists the differences, and Relaunch runs with the same options."
+
+...

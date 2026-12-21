@@ -15,6 +15,21 @@ const template = {
   limit: "all",
   extra_vars: { a: 1 },
   prompts: ["inventory", "limit", "extra_vars"],
+  timeout_seconds: 0,
+  job_tags: "web",
+  skip_tags: "",
+  check_mode: false,
+  diff_mode: false,
+  verbosity: 0,
+  forks: 0,
+  start_at_task: "",
+  force_handlers: false,
+  become: false,
+} as unknown as Template;
+
+const withOptions = {
+  ...template,
+  prompts: ["job_tags", "check_mode", "timeout", "forks"],
 } as unknown as Template;
 
 describe("prompt on launch", () => {
@@ -46,5 +61,31 @@ describe("prompt on launch", () => {
       /Extra variables/,
     );
     expect(promptProblem(template, promptValues(template))).toBeNull();
+  });
+  it("sends the prompted run options and timeout", () => {
+    const v = {
+      ...promptValues(withOptions),
+      job_tags: ["web", "db"],
+      check_mode: true,
+      timeout: "60",
+    };
+    expect(promptBody(withOptions, v).choices).toEqual({
+      job_tags: "web,db",
+      check_mode: true,
+      timeout_seconds: 60,
+      forks: 0,
+    });
+    // A schedule: only what differs from the template's.
+    expect(
+      promptBody(withOptions, { ...promptValues(withOptions), check_mode: true }, true).choices,
+    ).toEqual({
+      check_mode: true,
+    });
+  });
+  it("refuses a timeout or forks the API wouldn't take", () => {
+    const v = promptValues(withOptions);
+    expect(promptProblem(withOptions, v)).toBeNull();
+    expect(promptProblem(withOptions, { ...v, timeout: "1.5" })).toMatch(/Timeout/);
+    expect(promptProblem(withOptions, { ...v, forks: "1001" })).toMatch(/Forks/);
   });
 });

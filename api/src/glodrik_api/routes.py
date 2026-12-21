@@ -4634,6 +4634,7 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         "application_credential_ids",
         "limit",
         "prompts",
+        *m.RUN_OPTIONS,
     )
     if "folder_id" in fields or "team_id" in fields:
         folder = ref(session, m.Folder, body.folder_id, "folder_id") if "folder_id" in fields else None
@@ -4730,6 +4731,8 @@ PROMPT_FIELDS = {
     "execution_environment": "execution_environment_id",
     "branch": "branch",
     "limit": "limit",
+    "timeout": "timeout_seconds",
+    **{option: option for option in m.PROMPTED_OPTIONS},
 }
 
 
@@ -4742,6 +4745,8 @@ class Choices:
     branch: str | None  # chosen; None: the template's
     limit: str
     run_settings: dict  # the credentials and execution environment chosen (Job.run_settings) and the branch
+    timeout_seconds: int
+    options: dict  # models.RUN_OPTIONS, the template's or chosen
 
 
 def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
@@ -4756,6 +4761,8 @@ def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
         "execution_environment_id": t.effective_execution_environment_id,
         "branch": t.branch,
         "limit": t.limit,
+        "timeout_seconds": t.timeout_seconds,
+        **{option: getattr(t, option) for option in m.RUN_OPTIONS},
     }
     chosen: dict[str, Any] = {}
     for prompt, field in PROMPT_FIELDS.items():
@@ -4812,7 +4819,15 @@ def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"inventory_id: the template's delegate hosts aren't hosts or groups of it: {missing}",
         )
-    return Choices(inventory_id, ee, chosen.get("branch"), chosen.get("limit", t.limit), settings)
+    return Choices(
+        inventory_id,
+        ee,
+        chosen.get("branch"),
+        chosen.get("limit", t.limit),
+        settings,
+        chosen.get("timeout_seconds", t.timeout_seconds),
+        {option: chosen.get(option, own[option]) for option in m.RUN_OPTIONS},
+    )
 
 
 def launch_vars(t: m.Template, extra_vars: dict, answers: dict) -> tuple[dict, dict]:
@@ -4891,7 +4906,8 @@ def _start(
         project_content_revision=content,
         sync_job_id=sync.id if sync else None,
         status="waiting" if waits else "pending",
-        timeout_seconds=t.timeout_seconds,
+        timeout_seconds=choices.timeout_seconds,
+        **choices.options,
         launched_by_id=user.id,
         launched_by=user.username,
         limit=choices.limit,
@@ -4994,6 +5010,8 @@ def relaunch(
                 else rs.get("execution_environment_id"),
                 "branch": rs.get("branch"),
                 "limit": job.limit,
+                "timeout_seconds": job.timeout_seconds,
+                **{option: getattr(job, option) for option in m.PROMPTED_OPTIONS},
             },
         )
     except HTTPException as e:
