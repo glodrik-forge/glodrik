@@ -47,7 +47,7 @@ export function PickList({
   help,
   disabled,
   custom,
-  labelInfo,
+  beside,
 }: {
   id: string;
   label: string;
@@ -61,8 +61,8 @@ export function PickList({
   help?: React.ReactNode;
   disabled?: boolean;
   custom?: PickCustom;
-  /** At the right of the label, such as the template form's "Prompt on launch". */
-  labelInfo?: React.ReactNode;
+  /** At the right of the add menu, such as the template form's PromptToggle. */
+  beside?: React.ReactNode;
 }) {
   const [typed, setTyped] = useState("");
   const value = typed.trim();
@@ -80,7 +80,7 @@ export function PickList({
   const labelHelp = help ? <FieldHelp label={label}>{help}</FieldHelp> : undefined;
   return (
     <div className="glodrik-picklist">
-      <FormGroup label={label} fieldId={id} labelHelp={labelHelp} labelInfo={labelInfo}>
+      <FormGroup label={label} fieldId={id} labelHelp={labelHelp}>
         {items.length > 0 && (
           <Table aria-label={label} variant="compact">
             <Thead>
@@ -133,30 +133,35 @@ export function PickList({
             </Tbody>
           </Table>
         )}
-        {!disabled && (
-          <MenuSelect
-            id={id}
-            value=""
-            filter={options.length > 10}
-            isDisabled={!options.length}
-            ariaLabel={`Add ${label.toLowerCase()}`}
-            placeholder={
-              options.some((o) => !o.unavailable)
-                ? `Add ${label.toLowerCase()}…`
-                : "None left to add"
-            }
-            options={options.map((o) => ({
-              value: o.id,
-              label: o.label,
-              icon: o.icon,
-              unavailable: o.unavailable,
-            }))}
-            onChange={(v) => {
-              if (v) onAdd(v);
-            }}
-          />
-        )}
-        {disabled && !items.length && <span className="glodrik-muted">None</span>}
+        <div className={beside ? "glodrik-prompt-field" : undefined}>
+          <div className={beside ? "glodrik-prompt-field-main" : undefined}>
+            {!disabled && (
+              <MenuSelect
+                id={id}
+                value=""
+                filter={options.length > 10}
+                isDisabled={!options.length}
+                ariaLabel={`Add ${label.toLowerCase()}`}
+                placeholder={
+                  options.some((o) => !o.unavailable)
+                    ? `Add ${label.toLowerCase()}…`
+                    : "None left to add"
+                }
+                options={options.map((o) => ({
+                  value: o.id,
+                  label: o.label,
+                  icon: o.icon,
+                  unavailable: o.unavailable,
+                }))}
+                onChange={(v) => {
+                  if (v) onAdd(v);
+                }}
+              />
+            )}
+            {disabled && !items.length && <span className="glodrik-muted">None</span>}
+          </div>
+          {beside}
+        </div>
       </FormGroup>
       {!disabled && custom && (
         <FormGroup label={custom.label} fieldId={`${id}-custom`}>

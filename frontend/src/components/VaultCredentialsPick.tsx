@@ -20,7 +20,7 @@ export function VaultCredentialsPick({
   disabled,
   help,
   defaults,
-  labelInfo,
+  beside,
 }: {
   id: string;
   creds?: Credential[];
@@ -32,7 +32,8 @@ export function VaultCredentialsPick({
   disabled?: boolean;
   help: React.ReactNode;
   defaults?: ReturnType<typeof vaultDefaults>;
-  labelInfo?: React.ReactNode;
+  /** At the right of the add menu (PickList). */
+  beside?: React.ReactNode;
 }) {
   const vaults = (creds ?? []).filter((c) => c.kind === "vault");
   const byId = new Map(vaults.map((c) => [c.id, c]));
@@ -75,7 +76,7 @@ export function VaultCredentialsPick({
         onRemove={(x) => onChange(value.filter((y) => y !== x))}
         disabled={disabled}
         help={help}
-        labelInfo={labelInfo}
+        beside={beside}
       />
       {also.length > 0 && <Helper>Defaults jobs also get: {also.join(", ")}</Helper>}
     </>

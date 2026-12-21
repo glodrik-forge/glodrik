@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 import pytest
 
 from conftest import EE, HERE, dev_env
-from ui_helpers import choose, ee_option, expect, row, row_action, sign_in
+from ui_helpers import choose, expect, row, row_action, sign_in
 
 
 def test_sign_in(page, api):
@@ -269,57 +269,6 @@ def test_survey_in_the_form_and_the_launch_wizard(page, ui, api, resources):
     page.wait_for_url(re.compile(r"/jobs/[0-9a-f-]+$"))
     expect(page.get_by_text("successful", exact=True)).to_be_visible(timeout=120000)
     expect(page.get_by_text("greeting=moin")).to_be_visible()
-
-
-def test_survey_editor_keeps_the_template_draft(page, ui, api, resources):
-    """Apply a survey while creating a template, then discard a survey removal with a template edit."""
-    team = resources["team"]
-    create = f"{ui}/templates/new?team={resources['team_id']}"
-    name = f"Draft survey {resources['n']}"
-    ee = api.ee(EE)
-    page.goto(create)
-    page.locator("#t-name").fill(name)
-    choose(page, "t-project", f"{resources['project']} ({team})")
-    page.locator("#t-playbook").fill("hello.yml")
-    choose(page, "t-inventory", f"{resources['inventory']} ({team})")
-    choose(page, "t-ee", ee_option(api, ee))
-    page.get_by_role("link", name="Edit survey").click()
-    expect(page).to_have_url(f"{ui}/templates/new/survey?team={resources['team_id']}")
-    page.get_by_role("button", name="YAML", exact=True).click()
-    field = page.get_by_role("textbox", name="Survey YAML")
-    expect(field).to_be_empty()
-    source = f"# Keep this comment\n{SURVEY_YAML}"
-    field.fill(source)
-    page.get_by_role("button", name="Apply survey").click()
-    expect(page).to_have_url(create)
-    expect(page.locator("#t-name")).to_have_value(name)
-    expect(page.locator("#t-playbook")).to_have_value("hello.yml")
-    expect(page.get_by_role("region", name="Survey")).to_contain_text("2 questions at launch")
-    page.get_by_role("link", name="Edit survey").click()
-    page.get_by_role("button", name="YAML", exact=True).click()
-    expect(field).to_have_value(source)
-    field.fill("")
-    page.get_by_role("button", name="Cancel", exact=True).click()
-    expect(page).to_have_url(create)
-    page.get_by_role("button", name="Create template").click()
-    page.wait_for_url(re.compile(r"/templates/[0-9a-f-]+$"))
-    path = page.url
-    template_endpoint = f"/templates/{path.rsplit('/', 1)[-1]}"
-    assert api.call("GET", template_endpoint)["survey_source"] == source
-
-    page.goto(f"{path}/edit")
-    page.get_by_label("Description", exact=True).fill("General edit draft")
-    page.get_by_role("link", name="Edit survey").click()
-    expect(page).to_have_url(f"{path}/edit/survey")
-    page.get_by_role("button", name="YAML", exact=True).click()
-    expect(field).to_have_value(source)
-    field.fill("")
-    page.get_by_role("button", name="Apply survey").click()
-    expect(page.get_by_label("Description", exact=True)).to_have_value("General edit draft")
-    expect(page.get_by_role("region", name="Survey")).to_contain_text("No questions at launch")
-    page.get_by_role("button", name="Cancel", exact=True).click()
-    expect(page).to_have_url(path)
-    assert api.call("GET", template_endpoint)["survey_source"] == source
 
 
 def test_visual_survey_editor(page, ui, api, resources):

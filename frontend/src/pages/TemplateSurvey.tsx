@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Survey editor for a saved template or a draft in the template form (docs: design/surveys.md). */
+/** Survey editor of a saved template (docs: design/surveys.md). */
 
 import {
   Alert,
@@ -12,7 +12,7 @@ import {
   ToggleGroupItem,
 } from "@patternfly/react-core";
 import { useState } from "react";
-import { useNavigate, useOutletContext, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { stringify } from "yaml";
 import { api, can, type Template } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
@@ -26,37 +26,13 @@ import { useLoad } from "../components/useLoad";
 import { failedLoad } from "../errorPages";
 import type { Survey } from "../survey";
 
-export type SurveyDraft = {
+type SurveyDraft = {
   payload: { survey: unknown; survey_source: string | null };
   survey: Survey | null;
 };
 
-export interface DraftEditorContext {
-  name: string;
-  source: string;
-  back: string;
-  apply: (draft: SurveyDraft) => void;
-}
-
-export function templateSurveySource(template: Template | undefined) {
+function templateSurveySource(template: Template | undefined) {
   return template?.survey_source ?? (template?.survey ? stringify(template.survey) : "");
-}
-
-export function TemplateSurveyDraftPage() {
-  const { name, source, back, apply } = useOutletContext<DraftEditorContext>();
-  const navigate = useNavigate();
-  return (
-    <SurveyEditor
-      name={name}
-      source={source}
-      submitLabel="Apply survey"
-      onCancel={() => navigate(back)}
-      onSubmit={(draft) => {
-        apply(draft);
-        navigate(back);
-      }}
-    />
-  );
 }
 
 export function TemplateSurveyEditPage() {
