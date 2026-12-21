@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+bugfixes:
+  - "Search no longer loses what was typed when it was opened right after the page loaded."
+...
