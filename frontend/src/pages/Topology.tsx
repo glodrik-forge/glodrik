@@ -48,6 +48,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, shortCommit } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CopyModal } from "../components/CopyModal";
 import { FilterSelect } from "../components/FilterSelect";
 import { Helper, MenuSelect } from "../components/FormCard";
 import { formatAgo, formatTime } from "../components/format";
@@ -1385,6 +1386,7 @@ function gatewayWhy(g: Gateway, all: Gateway[]): React.ReactNode {
 function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: () => void }) {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState<Gateway | null>(null);
+  const [copying, setCopying] = useState<Gateway | null>(null);
   const [search, setSearch] = useState("");
   const [states, setStates] = useState<string[]>([]);
   const q = search.trim().toLowerCase();
@@ -1526,6 +1528,7 @@ function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: ()
                   <RowActions
                     name={g.name}
                     edit={`/topology/gateways/${g.id}/edit`}
+                    more={[{ label: "Copy", onClick: () => setCopying(g) }]}
                     remove={() => setDeleting(g)}
                   />
                 </Td>
@@ -1553,6 +1556,7 @@ function GatewaysTab({ gateways, onChange }: { gateways: Gateway[]; onChange: ()
           notes="State: the workers' checks every 15 seconds; Last 24 hours: the brokers' connections through them"
         />
       )}
+      {copying && <CopyModal kind="gateway" item={copying} onClose={() => setCopying(null)} />}
       {deleting && (
         <DeleteGatewayModal
           gateway={deleting}

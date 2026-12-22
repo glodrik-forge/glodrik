@@ -34,6 +34,7 @@ import {
 } from "../api";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CopyModal } from "../components/CopyModal";
 import { CreateFirst } from "../components/CreateFirst";
 import { CredentialIcon } from "../components/CredentialIcon";
 import { FilterSelect } from "../components/FilterSelect";
@@ -80,6 +81,7 @@ export function CredentialsPage() {
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
   const [usages, setUsages] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Credential | null>(null);
+  const [copying, setCopying] = useState<Credential | null>(null);
   const all = useMemo(() => creds.data ?? [], [creds.data]);
   const ownerOptions = useMemo(
     () =>
@@ -282,12 +284,7 @@ export function CredentialsPage() {
                       <RowActions
                         name={c.name}
                         edit={can(c, "edit") && `/credentials/${c.id}/edit`}
-                        more={[
-                          can(c, "edit") && {
-                            label: "Clone",
-                            onClick: () => navigate(`/credentials/new?clone=${c.id}`),
-                          },
-                        ]}
+                        more={[can(c, "edit") && { label: "Copy", onClick: () => setCopying(c) }]}
                         remove={can(c, "edit") && (() => setDeleting(c))}
                       />
                     </Td>
@@ -310,6 +307,7 @@ export function CredentialsPage() {
         )}
         {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
+      {copying && <CopyModal kind="credential" item={copying} onClose={() => setCopying(null)} />}
       {deleting && (
         <DeleteCredentialModal
           credential={deleting}

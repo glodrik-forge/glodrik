@@ -47,6 +47,7 @@ import {
 import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
 import { AdaptiveCardView } from "../components/AdaptiveCardView";
+import { CopyModal } from "../components/CopyModal";
 import { CredentialLink } from "../components/CredentialIcon";
 import { DeliveryBadge } from "../components/DeliveryBadge";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
@@ -102,6 +103,7 @@ export function NotifierPage() {
   const auditLink = useAuditLink(n);
   const [menu, setMenu] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [live, setLive] = useState(true);
@@ -194,6 +196,16 @@ export function NotifierPage() {
                   >
                     {n.kind === "email" ? "Preview the mail" : "Preview the message"}
                   </DropdownItem>
+                  {edit && (
+                    <DropdownItem
+                      onClick={() => {
+                        setMenu(false);
+                        setCopying(true);
+                      }}
+                    >
+                      Copy notifier
+                    </DropdownItem>
+                  )}
                   {edit && <Divider component="li" />}
                   {edit && (
                     <DropdownItem
@@ -329,6 +341,7 @@ export function NotifierPage() {
           </div>
         </PageSection>
       </ChartTone>
+      {copying && n && <CopyModal kind="notifier" item={n} onClose={() => setCopying(false)} />}
       {deleting && n && (
         <DeleteNotifierModal
           notifier={n}

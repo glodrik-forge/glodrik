@@ -39,6 +39,7 @@ import {
 } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
+import { CopyModal } from "../components/CopyModal";
 import { CredentialLink } from "../components/CredentialIcon";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { EnvironmentStateBadge } from "../components/EnvironmentState";
@@ -93,6 +94,7 @@ export function EnvironmentPage() {
   );
   const [menu, setMenu] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [live, setLive] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const busy = e ? inspecting(e) : false;
@@ -188,6 +190,14 @@ export function EnvironmentPage() {
                     )}
                   >
                     <DropdownList>
+                      <DropdownItem
+                        onClick={() => {
+                          setMenu(false);
+                          setCopying(true);
+                        }}
+                      >
+                        Copy environment
+                      </DropdownItem>
                       <DropdownItem
                         isDanger
                         onClick={() => {
@@ -341,6 +351,9 @@ export function EnvironmentPage() {
           )}
         </PageSection>
       </ChartTone>
+      {copying && e && (
+        <CopyModal kind="execution_environment" item={e} onClose={() => setCopying(false)} />
+      )}
       {deleting && e && (
         <DeleteEnvironmentModal
           ee={e}

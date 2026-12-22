@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Jobs: Launch again can run only on the hosts that failed or were unreachable, as the limit, also when the
+     template doesn't prompt for one."
+  - "Copy templates, inventories, projects, credentials, execution environments, gateways and notifiers, from each
+     list row's menu and each page's menu: a dialog asks for the name (and a template's folder), then the copy
+     opens. A template keeps its settings, prompts and survey; an inventory its variables, hosts, groups and
+     sources as they are, including the credentials and gateways set on hosts and groups; a credential its stored
+     secrets; a notifier its webhook URL. Schedules, permissions and notifications stay with the original."
+  - "Credentials: Clone, which opened the new-credential form, is now Copy like everywhere else; the API's
+     ``clone_of`` is replaced by ``POST /api/credentials/{id}/copy``."
+
+...

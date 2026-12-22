@@ -55,7 +55,7 @@ import { branchLabel } from "../projects";
 import { jobTypeLabel, RUN_OPTION_LABELS, splitTags, VERBOSITY_LABELS } from "../runOptions";
 import { useTeamsShown } from "../teamsShown";
 import { placeLabel } from "../tree";
-import { DeleteModal, MoveModal } from "./FolderModals";
+import { CopyTemplateModal, DeleteModal, MoveModal } from "./FolderModals";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
 import { SurveyOverview } from "./SurveyOverview";
@@ -338,7 +338,7 @@ export function TemplatePage() {
         : Promise.resolve([]),
     [organizationId],
   );
-  const [dialog, setDialog] = useState<"move" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"copy" | "move" | "delete" | null>(null);
   const [live, setLive] = useState(true);
   const [menu, setMenu] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -443,6 +443,14 @@ export function TemplatePage() {
                     )}
                   >
                     <DropdownList>
+                      <DropdownItem
+                        onClick={() => {
+                          setMenu(false);
+                          setDialog("copy");
+                        }}
+                      >
+                        Copy template
+                      </DropdownItem>
                       <DropdownItem
                         onClick={() => {
                           setMenu(false);
@@ -602,6 +610,14 @@ export function TemplatePage() {
         </PageSection>
       )}
       {launcher.dialog}
+      {dialog === "copy" && t && (
+        <CopyTemplateModal
+          template={t}
+          folders={folders.data ?? []}
+          owners={owners}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === "move" && t && (
         <MoveModal
           what={{ templates: [t] }}

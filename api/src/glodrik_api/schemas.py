@@ -958,8 +958,6 @@ Platform = Literal["unix", "windows"]
 
 
 class CredentialIn(OwnerIn, In):
-    # A credential of the same kind and owner: secrets left out are copied from it.
-    clone_of: uuid.UUID | None = None
     name: Name
     kind: str = Field(default="ssh", pattern=CREDENTIAL_KINDS)
     username: OptionalName = ""
@@ -1787,6 +1785,21 @@ class RelaunchIn(In):
     on launch or the template has a branch of its own)."""
 
     revision: str = Field(default="same", pattern="^(same|latest)$")
+    # failed: only on the hosts that failed or were unreachable in the job (a playbook job's), as its limit.
+    hosts: Literal["all", "failed"] = "all"
+
+
+class TemplateCopyIn(In):
+    """A copy in the same team: its name, and its folder (None: the team's top level)."""
+
+    name: DisplayName
+    folder_id: uuid.UUID | None = None
+
+
+class ObjectCopyIn(In):
+    """A copy with the same owner: an inventory, project, credential, gateway, execution environment or notifier."""
+
+    name: Name
 
 
 class JobOut(RunOptionsOut, Out):

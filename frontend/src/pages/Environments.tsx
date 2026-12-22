@@ -27,6 +27,7 @@ import { Link, useNavigate } from "react-router";
 import { api, can, type EnvironmentUsage, type ExecutionEnvironment, PULL_POLICIES } from "../api";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CopyModal } from "../components/CopyModal";
 import { CreateFirst } from "../components/CreateFirst";
 import { EnvironmentStateBadge } from "../components/EnvironmentState";
 import { FilterSelect } from "../components/FilterSelect";
@@ -74,6 +75,7 @@ export function EnvironmentsPage() {
   const [states, setStates] = useState<string[]>([]);
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<ExecutionEnvironment | null>(null);
+  const [copying, setCopying] = useState<ExecutionEnvironment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const all = useMemo(() => ees.data ?? [], [ees.data]);
   // Live updates, as on Projects: every 15 s, every 2 s while an inspection is under way.
@@ -301,6 +303,7 @@ export function EnvironmentsPage() {
                           }
                         }
                         edit={can(e, "edit") && `/environments/${e.id}/edit`}
+                        more={[can(e, "edit") && { label: "Copy", onClick: () => setCopying(e) }]}
                         remove={can(e, "edit") && (() => setDeleting(e))}
                       />
                     </Td>
@@ -323,6 +326,9 @@ export function EnvironmentsPage() {
         )}
         {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
+      {copying && (
+        <CopyModal kind="execution_environment" item={copying} onClose={() => setCopying(null)} />
+      )}
       {deleting && (
         <DeleteEnvironmentModal
           ee={deleting}

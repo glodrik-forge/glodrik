@@ -27,6 +27,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { api, type Credential, can, type Notification, type Notifier } from "../api";
 import { ChartCard, HBars, Legend, ShareBar, useChartTokens } from "../charts";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CopyModal } from "../components/CopyModal";
 import { CreateFirst } from "../components/CreateFirst";
 import { CredentialLink } from "../components/CredentialIcon";
 import { FilterSelect } from "../components/FilterSelect";
@@ -81,6 +82,7 @@ function NotifierList() {
   const [deliveries, setDeliveries] = useState<string[]>([]);
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Notifier | null>(null);
+  const [copying, setCopying] = useState<Notifier | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const all = useMemo(() => notifiers.data ?? [], [notifiers.data]);
   const ownerOptions = useMemo(
@@ -334,6 +336,7 @@ function NotifierList() {
                             }
                           }
                           edit={can(n, "edit") && `/notifications/${n.id}/edit`}
+                          more={[can(n, "edit") && { label: "Copy", onClick: () => setCopying(n) }]}
                           remove={can(n, "edit") && (() => setDeleting(n))}
                         />
                       </Td>
@@ -357,6 +360,7 @@ function NotifierList() {
         )}
         {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
+      {copying && <CopyModal kind="notifier" item={copying} onClose={() => setCopying(null)} />}
       {deleting && (
         <DeleteNotifierModal
           notifier={deleting}

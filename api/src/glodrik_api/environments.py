@@ -191,6 +191,16 @@ def create_environment(body: s.ExecutionEnvironmentIn, session: SessionDep, acc:
     return out(ee, acc.owned("execution_environment", ee))
 
 
+@user.post("/execution-environments/{id}/copy", response_model=s.ExecutionEnvironmentOut, status_code=201)
+def copy_environment(id: uuid.UUID, body: s.ObjectCopyIn, session: SessionDep, acc: AccessDep, request: Request):
+    """A new execution environment with the same image, pull and registry login, of the same owner (a built-in one's
+    copy is an ordinary one). Needs view on it and what creating the copy needs."""
+    from .routes import _copy_body
+
+    ee = _environment(session, acc, id, VIEW)
+    return create_environment(_copy_body(ee, s.ExecutionEnvironmentIn, name=body.name), session, acc, request)
+
+
 def _environment(session, acc, id: uuid.UUID, cap: str) -> m.ExecutionEnvironment:
     from .routes import _owned
 

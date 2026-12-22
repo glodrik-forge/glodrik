@@ -56,6 +56,7 @@ import {
 import { useBreadcrumb } from "../breadcrumb";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CopyButton } from "../components/CopyButton";
+import { CopyModal } from "../components/CopyModal";
 import { CredentialLink } from "../components/CredentialIcon";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { FieldHelp } from "../components/FormCard";
@@ -939,6 +940,7 @@ export function ProjectPage() {
   });
 
   const [deleting, setDeleting] = useState(false);
+  const [copying, setCopying] = useState(false);
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
   const edit = p && can(p, "edit") ? () => navigate(`/projects/${p.id}/edit`) : undefined;
   const auditLink = useAuditLink(p);
@@ -1039,6 +1041,14 @@ export function ProjectPage() {
                     )}
                   >
                     <DropdownList>
+                      <DropdownItem
+                        onClick={() => {
+                          setMenu(false);
+                          setCopying(true);
+                        }}
+                      >
+                        Copy project
+                      </DropdownItem>
                       <DropdownItem
                         isDanger
                         onClick={() => {
@@ -1171,6 +1181,7 @@ export function ProjectPage() {
           {tab === "stats" && <StatsTab scope={{ kind: "project", project: p }} />}
         </PageSection>
       )}
+      {copying && p && <CopyModal kind="project" item={p} onClose={() => setCopying(false)} />}
       {deleting && p && (
         <DeleteProjectModal
           p={p}

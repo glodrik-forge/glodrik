@@ -62,7 +62,7 @@ import { useOrg } from "../org";
 import { useInTeam, useOwners } from "../owners";
 import { useTeamsShown } from "../teamsShown";
 import { inPlace, placeCounts, placeLabel, TEAM, TOP } from "../tree";
-import { DeleteModal, FolderModal, MoveModal } from "./FolderModals";
+import { CopyTemplateModal, DeleteModal, FolderModal, MoveModal } from "./FolderModals";
 import { JOBS_LIVE_MS } from "./JobRuns";
 
 const TemplateIcon = KIND_ICONS.template;
@@ -96,7 +96,8 @@ type Dialog =
       team: string;
       canEdit: boolean;
     }
-  | { kind: "moveTemplates" | "deleteTemplates"; templates: Template[] };
+  | { kind: "moveTemplates" | "deleteTemplates"; templates: Template[] }
+  | { kind: "copyTemplate"; template: Template };
 
 /** The latest job of each template in the place, as one bar ("Latest job outcomes": a failed run doesn't make the
  * template unhealthy); its legend filters the list. */
@@ -745,6 +746,12 @@ export function TemplatesPage() {
                                   }
                                 }
                                 edit={can(t, "edit") && `/templates/${t.id}/edit`}
+                                more={[
+                                  can(t, "edit") && {
+                                    label: "Copy",
+                                    onClick: () => setDialog({ kind: "copyTemplate", template: t }),
+                                  },
+                                ]}
                                 remove={
                                   can(t, "edit") &&
                                   (() => setDialog({ kind: "deleteTemplates", templates: [t] }))
@@ -798,6 +805,14 @@ export function TemplatesPage() {
             go(dialog.folder.parent_id ?? teamPlace(dialog.folder.team_id));
             reload();
           }}
+        />
+      )}
+      {dialog?.kind === "copyTemplate" && (
+        <CopyTemplateModal
+          template={dialog.template}
+          folders={allFolders}
+          owners={owners}
+          onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "moveTemplates" && (
