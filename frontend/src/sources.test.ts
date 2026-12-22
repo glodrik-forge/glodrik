@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import {
+  hostState,
   inventorySyncState,
   inventoryType,
   lastSyncStarted,
   originOf,
   sourceState,
   sourceTriggers,
+  validEnabledVar,
 } from "./sources";
 
 describe("sourceState", () => {
@@ -100,5 +102,21 @@ describe("originOf", () => {
     expect(originOf({ manual: true, sources: [] })).toBe("direct");
     expect(originOf({ manual: false, sources: [{ id: "s", name: "netbox" }] })).toBe("sourced");
     expect(originOf({ manual: true, sources: [{ id: "s", name: "netbox" }] })).toBe("both");
+  });
+});
+
+describe("hostState", () => {
+  const ref = { id: "s", name: "vms" };
+  it("is on, switched off by hand, or disabled by a source", () => {
+    expect(hostState({ enabled: true, disabled_by: [] })).toBe("on");
+    expect(hostState({ enabled: false, disabled_by: [ref] })).toBe("off");
+    expect(hostState({ enabled: true, disabled_by: [ref] })).toBe("source");
+  });
+});
+
+describe("validEnabledVar", () => {
+  it("takes a variable with dotted keys, or nothing", () => {
+    expect(["", "status", "runtime.powerState", "power.state-1"].every(validEnabledVar)).toBe(true);
+    expect(["a b", "1x", "status.", ".x", "a..b"].some(validEnabledVar)).toBe(false);
   });
 });

@@ -41,9 +41,10 @@ import { useLoad } from "../components/useLoad";
 import { type Entry, outcomeOf } from "../entryRuns";
 import { failedLoad } from "../errorPages";
 import { hostGroups } from "../groups";
+import { hostState } from "../sources";
 import { EntryActivity, EntryJobsTab, EntryStatsTab, groupPage } from "./EntryTabs";
 import { HostGroupsTab, HostVariablesTab } from "./HostTabs";
-import { LastResultBadge, Origin } from "./InventoryTabs";
+import { HostSwitch, LastResultBadge, Origin } from "./InventoryTabs";
 
 const TABS = ["details", "groups", "variables", "jobs", "stats"] as const; // the inventory's order, then the template's
 type TabKey = (typeof TABS)[number];
@@ -66,6 +67,7 @@ export function HostPage() {
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
   const navigate = useNavigate();
   const [now] = useState(Date.now);
+  const [toggleError, setToggleError] = useState<string | null>(null);
   const h = host.data;
   const entry: Entry | undefined = h && { kind: "host", inventory: inv, host: h };
   useBreadcrumb([
@@ -82,7 +84,16 @@ export function HostPage() {
     [h, groups.data],
   );
   const newest = last.data?.[0];
-  const error = inventory.error ?? host.error ?? groups.error;
+  const error = inventory.error ?? host.error ?? groups.error ?? toggleError;
+  async function setEnabled(enabled: boolean) {
+    setToggleError(null);
+    try {
+      await api.patch(`/inventories/${inv}/hosts/${id}`, { enabled });
+      host.reload();
+    } catch (e) {
+      setToggleError(e instanceof Error ? e.message : String(e));
+    }
+  }
   // The credential and gateway its jobs use, as the worker picks them (spec.resolve): its own, else the last of its
   // groups' in Ansible's order; a credential then falls back to the job's (the template's or a default), a gateway
   // to the inventory's.
@@ -147,6 +158,7 @@ export function HostPage() {
             <div className="glodrik-project-title">
               <Flex alignItems={{ default: "alignItemsCenter" }} gap={{ default: "gapMd" }}>
                 <KindTitle kind="host">{h.name}</KindTitle>
+                {hostState(h) !== "on" && <span className="glodrik-tag">Disabled</span>}
                 {newest && (
                   <LastResultBadge
                     host={h.name}
@@ -230,6 +242,13 @@ export function HostPage() {
                     </Row>
                     <Row term="From">
                       <Origin manual={h.manual} sources={h.sources} />
+                    </Row>
+                    <Row term="Enabled">
+                      <HostSwitch
+                        host={h}
+                        mayEdit={can(inventory.data, "edit")}
+                        onToggle={(on) => void setEnabled(on)}
+                      />
                     </Row>
                   </Card>
                   <Card title="Connection" onEdit={edit}>

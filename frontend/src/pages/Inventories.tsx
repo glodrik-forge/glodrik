@@ -329,6 +329,12 @@ function InventoryDetails({
                 ({inv.manual_host_count} direct, {sourced} from sources)
               </span>
             )}
+            {inv.disabled_host_count > 0 && (
+              <>
+                {" "}
+                <span className="glodrik-tag">{inv.disabled_host_count} disabled</span>
+              </>
+            )}
           </Row>
           <Row term="Groups">
             <Link to="?tab=groups">{plural(inv.group_count, "group", "groups")}</Link>

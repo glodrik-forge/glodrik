@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { FINISHED, type Inventory, type InventorySource } from "./api";
+import { FINISHED, type Host, type Inventory, type InventorySource } from "./api";
 import type { ProjectState } from "./projects";
 
 /** A source's state, as a project's: from its last sync. A canceled sync leaves the last result in place. */
@@ -91,3 +91,21 @@ export const LAST_RESULT_LABELS: Record<LastResult, string> = {
   ok: "ok",
   none: "not run yet",
 };
+
+/** Whether jobs use a host: "on", switched "off" by hand, or disabled by a "source" (its enabled variable). */
+export type HostState = "on" | "off" | "source";
+export const HOST_STATE_LABELS: Record<HostState, string> = {
+  on: "Enabled",
+  off: "Switched off",
+  source: "Disabled by a source",
+};
+
+export function hostState(h: Pick<Host, "enabled" | "disabled_by">): HostState {
+  if (!h.enabled) return "off";
+  return h.disabled_by.length ? "source" : "on";
+}
+
+/** A source's enabled variable: empty, or a variable name with dotted keys into it (runtime.powerState). */
+export function validEnabledVar(v: string): boolean {
+  return /^([A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_-]+)*)?$/.test(v);
+}

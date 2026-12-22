@@ -1,10 +1,18 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing a host: a page of its own, like the other object forms (AGENTS.md, "Page frame"). A host a
-// source reports changes only its credential and gateway (docs: design/inventory-sources.md). Its groups are on
+// source reports changes only its credential, gateway and enabled (docs: design/inventory-sources.md). Its groups are on
 // the host page's Groups tab (HostTabs.tsx).
 
-import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";
+import {
+  Alert,
+  Button,
+  Form,
+  FormGroup,
+  PageSection,
+  Switch,
+  TextInput,
+} from "@patternfly/react-core";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api, type Credential, type Gateway, type Host, type Inventory } from "../api";
@@ -172,6 +180,7 @@ function HostForm({
     vars: varsText(sourced ? plainVars(host?.vars) : host?.vars),
     credential_id: host?.credential_id ?? "",
     gateway_id: host?.gateway_id ?? "",
+    enabled: host?.enabled ?? true,
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -180,7 +189,7 @@ function HostForm({
   const vars = parseVars(form.vars, "host");
   const portOk = !form.port.trim() || validPort(form.port);
   const valid = !!form.name.trim() && vars !== null && portOk;
-  const set = (field: keyof typeof form) => (_e: unknown, v: string) =>
+  const set = (field: Exclude<keyof typeof form, "enabled">) => (_e: unknown, v: string) =>
     setForm((f) => ({ ...f, [field]: v }));
   const back = host
     ? `/inventories/${inventory.id}/hosts/${host.id}`
@@ -197,6 +206,7 @@ function HostForm({
     const connection = {
       credential_id: form.credential_id || null,
       gateway_id: form.gateway_id || null,
+      enabled: form.enabled,
     };
     const body = sourced
       ? connection
@@ -239,7 +249,7 @@ function HostForm({
           {host && sourced && (
             <SourcedNote
               fromGit="name, address, port and variables"
-              here="credential and gateway"
+              here="credential, gateway and whether it's enabled"
               sources={host.sources}
             />
           )}
@@ -303,6 +313,26 @@ function HostForm({
                   onChange={set("port")}
                   isDisabled={sourced}
                   validated={portOk ? "default" : "error"}
+                />
+              </FormGroup>
+              <FormGroup
+                label="Enabled"
+                fieldId="h-enabled"
+                labelHelp={
+                  <FieldHelp label="Enabled">
+                    Jobs leave a disabled host out, as if it weren't in the inventory. It keeps its
+                    variables, groups and results.
+                    {host?.disabled_by.length
+                      ? ` Also off while ${host.disabled_by.map((x) => x.name).join(", ")} says so.`
+                      : ""}
+                  </FieldHelp>
+                }
+              >
+                <Switch
+                  id="h-enabled"
+                  aria-label="Enabled"
+                  isChecked={form.enabled}
+                  onChange={(_e, on) => setForm((f) => ({ ...f, enabled: on }))}
                 />
               </FormGroup>
             </div>

@@ -62,6 +62,13 @@ class EffectiveHost:
     port: int | None
     vars: dict[str, Any]
     sources: list[uuid.UUID]  # the claiming sources, in source order
+    enabled: bool = True  # switched on by hand
+    disabled_by: list[uuid.UUID] = field(default_factory=list)  # sources whose enabled variable disables it
+
+    @property
+    def active(self) -> bool:
+        """In jobs' inventories."""
+        return self.enabled and not self.disabled_by
 
 
 @dataclass
@@ -113,8 +120,49 @@ def effective_hosts(session: Session, hosts: list[m.Host]) -> dict[uuid.UUID, Ef
             merged.update(c.vars)
             address = c.address or address
             port = c.port or port
-        out[h.id] = EffectiveHost(address, port, merged, [c.source_id for c in layers])
+        out[h.id] = EffectiveHost(
+            address,
+            port,
+            merged,
+            [c.source_id for c in layers],
+            h.enabled,
+            [c.source_id for c in layers if c.enabled is False],
+        )
     return out
+
+
+def active_hosts():
+    """The condition for the hosts in jobs' inventories: switched on, and no source's claim disables them."""
+    return m.Host.enabled & ~exists().where(m.HostSource.host_id == m.Host.id, m.HostSource.enabled.is_(False))
+
+
+def refresh_enabled(session: Session, source: m.InventorySource) -> None:
+    """Its claims' enabled again from the variables they hold, after its enabled variable or value changed."""
+    for claim in session.scalars(select(m.HostSource).where(m.HostSource.source_id == source.id)):
+        claim.enabled = enabled_claim(source, claim.vars)
+
+
+TRUE_WORDS = frozenset({"true", "yes", "on", "1", "y", "t"})
+
+
+def enabled_claim(source: m.InventorySource, vars_: dict[str, Any]) -> bool | None:
+    """Whether the source's enabled variable (a dotted path into the host's variables) says the host is enabled:
+    equal to enabled_value, or without one a true value (true, yes, on, 1, a non-zero number). None, which doesn't
+    disable it, when the source has no enabled variable or the host hasn't got it."""
+    if not source.enabled_var:
+        return None
+    value: Any = vars_
+    for key in source.enabled_var.split("."):
+        value = bare(value)
+        if not isinstance(value, dict) or key not in value:
+            return None
+        value = value[key]
+    value = bare(value)
+    if source.enabled_value:
+        return (str(value).lower() if isinstance(value, bool) else str(value)) == source.enabled_value
+    if isinstance(value, str):
+        return value.strip().lower() in TRUE_WORDS
+    return bool(value) if isinstance(value, bool | int | float) else False
 
 
 def effective_groups(session: Session, groups: list[m.Group]) -> dict[uuid.UUID, EffectiveGroup]:
@@ -288,11 +336,11 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
         )
     }
     claimed = {
-        hid: (vars_, address, port)
-        for hid, vars_, address, port in session.execute(
-            select(m.HostSource.host_id, m.HostSource.vars, m.HostSource.address, m.HostSource.port).where(
-                m.HostSource.source_id == src_id
-            )
+        hid: (vars_, address, port, enabled)
+        for hid, vars_, address, port, enabled in session.execute(
+            select(
+                m.HostSource.host_id, m.HostSource.vars, m.HostSource.address, m.HostSource.port, m.HostSource.enabled
+            ).where(m.HostSource.source_id == src_id)
         )
     }
     new_hosts: list[dict[str, Any]] = [
@@ -307,20 +355,28 @@ def _apply(session: Session, source: m.InventorySource, rep: _Reported, changes:
     upserts = []
     for name, (vars_, address, port) in rep.hosts.items():
         hid = host_ids[name]
+        enabled = enabled_claim(source, vars_)
         old = claimed.get(hid)
         if old is None:
             changes.hosts_added += 1
-        elif old != (vars_, address, port):
+        elif old != (vars_, address, port, enabled):
             changes.hosts_changed += 1
         else:
             continue
-        upserts.append({"host_id": hid, "source_id": src_id, "vars": vars_, "address": address, "port": port})
+        upserts.append(
+            {"host_id": hid, "source_id": src_id, "vars": vars_, "address": address, "port": port, "enabled": enabled}
+        )
     if upserts:
         stmt = pg_insert(m.HostSource).values(upserts)
         session.execute(
             stmt.on_conflict_do_update(
                 index_elements=["host_id", "source_id"],
-                set_={"vars": stmt.excluded.vars, "address": stmt.excluded.address, "port": stmt.excluded.port},
+                set_={
+                    "vars": stmt.excluded.vars,
+                    "address": stmt.excluded.address,
+                    "port": stmt.excluded.port,
+                    "enabled": stmt.excluded.enabled,
+                },
             )
         )
     gone = set(claimed) - set(host_ids.values())

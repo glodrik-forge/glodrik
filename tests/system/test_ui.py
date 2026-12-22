@@ -416,6 +416,50 @@ def test_relaunch_on_failed_hosts_and_copies(page, ui, api, resources):
     expect(page.get_by_role("heading", name=f"copied-{n}", level=1)).to_be_visible()
 
 
+def test_disable_hosts(page, ui, api, resources):
+    """A host switched off in the Hosts tab: jobs leave it out, and the inventory counts it. Selected hosts go on
+    again together."""
+    n = resources["n"]
+    inv = api.call("POST", "/inventories", {"name": f"off-{n}", "team_id": resources["team_id"]})
+    for host in ("target7", "target8"):
+        api.call("POST", f"/inventories/{inv['id']}/hosts", {"name": host, "address": "127.0.0.1"})
+    api.call(
+        "POST",
+        f"/inventories/{inv['id']}/groups",
+        {"name": "targets", "hosts": ["target7", "target8"], "vars": {"ansible_connection": "local"}},
+    )
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Skips the off one {n}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "inventory_id": inv["id"],
+            "playbook": "fail_on_host.yml",
+            "limit": "all",
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    page.goto(f"{ui}/inventories/{inv['id']}?tab=hosts")
+    # PatternFly draws the toggle over the switch.
+    row(page, "target8").get_by_role("switch", name="target8 enabled").click(force=True)
+    expect(row(page, "target8").get_by_text("Disabled", exact=True)).to_be_visible()
+    expect(row(page, "target7").get_by_text("Disabled", exact=True)).to_have_count(0)
+    page.goto(f"{ui}/inventories/{inv['id']}")
+    expect(page.get_by_text("1 disabled", exact=True)).to_be_visible()
+
+    job = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+    assert job["status"] == "successful"  # target8, which fails on purpose, was left out
+    assert [h["host"] for h in api.call("GET", f"/jobs/{job['id']}/hosts")] == ["target7"]
+
+    page.goto(f"{ui}/inventories/{inv['id']}?tab=hosts")
+    page.get_by_role("checkbox", name="Select all rows").check()
+    page.get_by_role("button", name="Enable 2 selected").click()
+    expect(row(page, "target8").get_by_text("Disabled", exact=True)).to_have_count(0)
+    expect(row(page, "target8").get_by_role("switch", name="target8 enabled")).to_be_checked()
+
+
 def test_job_live_updates(page, ui, api, resources):
     """A running job's page has the other pages' Live updates: paused, its output and status stay as they are;
     resumed, it catches up. Once the job is done there's nothing left to update, and the button goes."""

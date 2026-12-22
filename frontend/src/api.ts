@@ -958,6 +958,8 @@ export interface Inventory extends Owned {
   group_count: number;
   /** Direct hosts (made in Glodrik, in the UI or with the API), also those sources report too. */
   manual_host_count: number;
+  /** Hosts jobs leave out: switched off, or disabled by a source's enabled variable. */
+  disabled_host_count: number;
   /** Its sources in their order, as the inventories list shows them. */
   sources: SourceSummary[];
   /** Its own variables for "all", the direct layer; vars_in_effect: with its sources' (one inventory only). */
@@ -1038,8 +1040,12 @@ export interface Host {
   gateway_id: string | null;
   /** Direct (also when sources report it too). */
   manual: boolean;
-  /** The sources reporting it, in their order; while any does, only credential and gateway change. */
+  /** The sources reporting it, in their order; while any does, only credential, gateway and enabled change. */
   sources: SourceRef[];
+  /** Switched on by hand. */
+  enabled: boolean;
+  /** The sources whose enabled variable disables it. Jobs leave it out while it's off or any of these. */
+  disabled_by: SourceRef[];
 }
 
 /** What a source reads: a path in a project, or an application through its inventory plugin. */
@@ -1078,6 +1084,10 @@ export interface InventorySource {
   update_on_launch: boolean;
   update_cache_seconds: number;
   timeout_seconds: number;
+  /** The host variable (a dotted path) that says whether a host is enabled, and the value meaning it is
+   * (empty: a true value); "" for none. */
+  enabled_var: string;
+  enabled_value: string;
   /** The project commit its last successful sync read, and when that was. */
   revision: string | null;
   synced_at: string | null;

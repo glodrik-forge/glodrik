@@ -426,6 +426,12 @@
   flex-wrap: wrap;
   gap: 0.35rem;
 }
+/* A host's switch, with the sources that disable it beside it (InventoryTabs.tsx HostSwitch). */
+.glodrik-host-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 .glodrik-tag-count {
   display: inline-flex;
   align-items: center;
