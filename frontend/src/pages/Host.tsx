@@ -43,6 +43,7 @@ import { failedLoad } from "../errorPages";
 import { hostGroups } from "../groups";
 import { hostState } from "../sources";
 import { EntryActivity, EntryJobsTab, EntryStatsTab, groupPage } from "./EntryTabs";
+import { HostRequestTokenModal } from "./HostRequestToken";
 import { HostGroupsTab, HostVariablesTab } from "./HostTabs";
 import { HostSwitch, LastResultBadge, Origin } from "./InventoryTabs";
 
@@ -68,6 +69,7 @@ export function HostPage() {
   const navigate = useNavigate();
   const [now] = useState(Date.now);
   const [toggleError, setToggleError] = useState<string | null>(null);
+  const [makingToken, setMakingToken] = useState(false);
   const h = host.data;
   const entry: Entry | undefined = h && { kind: "host", inventory: inv, host: h };
   useBreadcrumb([
@@ -250,6 +252,19 @@ export function HostPage() {
                         onToggle={(on) => void setEnabled(on)}
                       />
                     </Row>
+                    <Row term="Host request token">
+                      <span>
+                        {h.host_request_token ? "Set" : "None"}
+                        {can(inventory.data, "edit") && (
+                          <>
+                            {" · "}
+                            <Button variant="link" isInline onClick={() => setMakingToken(true)}>
+                              New token
+                            </Button>
+                          </>
+                        )}
+                      </span>
+                    </Row>
                   </Card>
                   <Card title="Connection" onEdit={edit}>
                     <Row term="Machine credential">
@@ -323,6 +338,14 @@ export function HostPage() {
             {tab === "stats" && <EntryStatsTab e={entry!} />}
           </PageSection>
         </ChartTone>
+      )}
+      {makingToken && h && (
+        <HostRequestTokenModal
+          inventoryId={inv}
+          host={h}
+          onClose={() => setMakingToken(false)}
+          onMade={host.reload}
+        />
       )}
     </>
   );

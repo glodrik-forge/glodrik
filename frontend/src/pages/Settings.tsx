@@ -55,6 +55,13 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
         help: "The address users open Glodrik at: notification links point there, and single sign-on returns there.",
       },
       {
+        key: "host_request_url",
+        label: "Host request address",
+        kind: "url",
+        wide: true,
+        help: "The address hosts call for host requests, on the host request port, such as https://glodrik.example.com:8444. Templates show it, and jobs hand it to the hosts.",
+      },
+      {
         key: "date_format",
         label: "Date format",
         kind: "choice",

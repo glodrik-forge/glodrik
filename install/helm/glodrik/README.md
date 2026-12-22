@@ -55,6 +55,8 @@ The notes at the end show how to get the first admin's generated password, unles
 | `expose.type` | `route` (default on OpenShift), `ingress` (default elsewhere) or `none` |
 | `expose.ingress.className`, `.annotations`, `.tlsSecret` | The Ingress. Its controller must keep connections open for 10 minutes (the jobs' live output) |
 | `expose.route.annotations` | The Route; by default with a timeout of 10 minutes |
+| `hostRequests.enabled`, `.url`, `.tlsSecret` | Host requests: hosts of the inventories ask for runs of templates on a port of their own (the proxy's 8443), at `url`, with the certificate and key in the Secret `tlsSecret`. The proxy ends TLS itself, for the hosts' client certificates |
+| `hostRequests.expose`, `.sourceRanges` | How hosts reach that port: `route` (default on OpenShift: a passthrough Route for `url`'s host), `loadbalancer` (default elsewhere: the Service `glodrik-host-requests` as a LoadBalancer, which keeps the hosts' addresses, limited to `sourceRanges`) or `none` (your own, to that Service's port `https`). Through a Route, the hosts' addresses are the router's: let templates use the address the host reports |
 | `networkPolicies` | The network policies, default on |
 
 For high availability, run more than one of each and use an external PostgreSQL with failover (such as

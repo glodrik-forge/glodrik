@@ -14,11 +14,14 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
+
+import pytest
 
 from conftest import EE, HERE
 from ui_helpers import choose, ee_option, expect, row, row_action, show_teams, sign_in, sync_api
@@ -521,6 +524,103 @@ def test_launch_by_webhook(page, ui, api, resources):
     page.goto(f"{ui}/jobs/{job['id']}")
     expect(page.get_by_text("Webhook: call (secret netbox)")).to_be_visible()
     expect(page.get_by_text(", for the template's team")).to_be_visible()
+
+
+def test_host_requests(page, ui, api, resources):
+    """Host requests turned on in the template's form; on its Permissions tab, where hosts send them and, in Edit,
+    how hosts prove who they are (the certificate rules' editor) and the address the host reports. The host's page
+    shows a new token once; the host's request with it launches the template for that host, and the job says where
+    it connected. A newer token replaces it."""
+    n = resources["n"]
+    inv = api.call("POST", "/inventories", {"name": f"clients-{n}", "team_id": resources["team_id"]})
+    host = api.call(
+        "POST",
+        f"/inventories/{inv['id']}/hosts",
+        {"name": f"pc-{n}", "address": "192.0.2.42", "vars": {"ansible_connection": "local"}},
+    )
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Requested {n}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "inventory_id": inv["id"],
+            "playbook": "hello.yml",
+            "limit": "all",
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    page.goto(f"{ui}/templates/{t['id']}/edit")
+    page.get_by_role("checkbox", name="Allow host requests").check()
+    page.get_by_role("button", name="Save changes").click()
+    page.wait_for_url(re.compile(rf"/templates/{t['id']}$"))
+    expect(page.get_by_role("link", name="token", exact=True)).to_be_visible()
+
+    page.get_by_role("tab", name="Permissions").click()
+    card = page.get_by_role("region", name="Host requests")
+    path = f"/api/host-requests/templates/{t['id']}"
+    expect(card.get_by_text(api.env["GLODRIK_HOST_REQUEST_URL"] + path)).to_be_visible()
+    expect(card.locator(".glodrik-tag", has_text=resources["team"])).to_be_visible()
+    expect(card).to_contain_text("The inventory's address")
+    card.get_by_role("button", name="Edit").click()
+    dialog = page.get_by_role("dialog", name="Edit host requests")
+    choose(page, "hr-auth", "Client certificate")
+    rules = dialog.get_by_role("grid", name="Certificate rules")
+    expect(dialog.get_by_role("textbox", name="Value of rule 1")).to_have_value("{{ inventory_hostname }}")
+    dialog.get_by_role("button", name="Add rule").click()
+    dialog.get_by_role("textbox", name="Value of rule 2").fill("{{ glodrik_fqdn | lower }}")
+    expect(dialog.get_by_text("Only variables as {{ name }}, without filters or expressions.")).to_be_visible()
+    expect(dialog.get_by_role("button", name="Save")).to_be_disabled()
+    rules.get_by_role("button", name="Remove rule 2").click()
+    choose(page, "hr-auth", "Token")
+    dialog.get_by_role("checkbox", name="Use the address the host reports").check()
+    dialog.get_by_role("button", name="Save").click()
+    expect(dialog).to_have_count(0)
+    expect(card).to_contain_text("The address the host reports")
+
+    # The host's token, shown once on its page.
+    page.goto(f"{ui}/inventories/{inv['id']}/hosts/{host['id']}")
+    page.get_by_role("button", name="New token").click()
+    page.get_by_role("dialog", name="New host request token?").get_by_role("button", name="Create token").click()
+    made = page.get_by_role("dialog", name="Host request token created")
+    token = made.get_by_role("list", name=f"Host request token for pc-{n}").locator("li").nth(1)
+    token = token.locator(".glodrik-mono").inner_text()
+    made.get_by_role("button", name="Done").click()
+
+    # No proxy in the test stack: the request goes to the API with the secret the proxy's port adds.
+    def ask(with_token: str) -> urllib.request.Request:
+        return urllib.request.Request(
+            api.url + path,
+            data=json.dumps({"host": f"pc-{n}", "address": "127.0.0.1"}).encode(),
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {with_token}",
+                "X-Glodrik-Host-Request-Secret": api.env["GLODRIK_HOST_REQUEST_SECRET"],
+            },
+        )
+
+    with urllib.request.urlopen(ask(token), timeout=30) as r:  # noqa: S310 - the test stack's API
+        answer = json.loads(r.read())
+    assert answer["result"] == "launched"
+    job = api.wait_finished(answer["job_id"])
+    assert job["limit"] == f"pc-{n}"
+    page.goto(f"{ui}/jobs/{job['id']}")
+    expect(page.get_by_text(f"Host request from pc-{n}")).to_be_visible()
+    expect(page.get_by_text(", for the template's team")).to_be_visible()
+    expect(page.get_by_text(f", as pc-{n} reported")).to_be_visible()
+
+    # A new token replaces it.
+    page.goto(f"{ui}/inventories/{inv['id']}/hosts/{host['id']}")
+    page.get_by_role("button", name="New token").click()
+    asked = page.get_by_role("dialog", name="New host request token?")
+    expect(asked.get_by_text("Its current token stops working.")).to_be_visible()
+    asked.get_by_role("button", name="Create token").click()
+    page.get_by_role("dialog", name="Host request token created").get_by_role("button", name="Done").click()
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(ask(token), timeout=30)  # noqa: S310 - the test stack's API
+    assert refused.value.code == 401
 
 
 def test_job_live_updates(page, ui, api, resources):

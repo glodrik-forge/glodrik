@@ -502,6 +502,15 @@ def test_secret_survey_answers(tmp_path):
             spec(lambda d: d.update(secret_vars=bad))  # noqa: B023
 
 
+def test_masked_values(tmp_path):
+    """The hosts' tokens for host requests: in their variables, never in the output."""
+    s = spec(lambda d: d.update(project_dir=str(project(tmp_path)), masked=["tok-1", "tok-2"]))
+    assert {"tok-1", "tok-2"} <= set(s.secrets())
+    for bad in ("tok", [""], [1]):
+        with pytest.raises(SpecError, match="masked"):
+            spec(lambda d: d.update(masked=bad))  # noqa: B023
+
+
 def test_api_errors_show_the_apis_reason():
     from glodrik_worker.serve import ApiError
 

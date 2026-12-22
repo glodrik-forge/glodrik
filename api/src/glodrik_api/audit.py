@@ -86,7 +86,9 @@ SPECS: dict[type, Spec] = {
         "remote_source", ignore=frozenset({"sync_job_id", "sync_status", "sync_error", "synced_at"})
     ),
     m.Inventory: Spec("inventory"),
-    m.Host: Spec("host", ignore=frozenset({"manual"}), parent=("inventory", "inventory_id")),
+    m.Host: Spec(
+        "host", ignore=frozenset({"manual"}), secret=frozenset({"request_token"}), parent=("inventory", "inventory_id")
+    ),
     m.InventorySource: Spec(
         "inventory_source",
         collections=("credentials", "vault_credentials"),

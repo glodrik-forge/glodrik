@@ -57,6 +57,18 @@ argument_specs:
         type: "bool"
         required: false
         description: "The load balancers send the PROXY protocol instead of X-Forwarded-For"
+      glodrik_host_request_port:
+        type: "int"
+        required: false
+        description: "HTTPS port for host requests (0 for none)"
+      glodrik_host_request_sources:
+        type: "list"
+        required: false
+        description: "Addresses that may connect to the host request port"
+      glodrik_host_request_url:
+        type: "str"
+        required: false
+        description: "Address hosts send their requests to"
       glodrik_local_names:
         type: "list"
         required: false
@@ -178,6 +190,18 @@ argument_specs:
         type: "str"
         required: false
         description: "Host name of glodrik_url"
+      glodrik_host_request_listener:
+        type: "str"
+        required: false
+        description: "The host request port's firewall entry"
+      glodrik_ports:
+        type: "str"
+        required: false
+        description: "Ports the proxy opens, with the addresses that may connect"
+      glodrik_proxy_ports:
+        type: "str"
+        required: false
+        description: "Ports the proxy listens on"
       glodrik_home:
         type: "str"
         required: false

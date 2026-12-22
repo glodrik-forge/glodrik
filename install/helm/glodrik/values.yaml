@@ -97,5 +97,20 @@ expose:
     annotations:
       haproxy.router.openshift.io/timeout: 10m
 
+# Host requests: hosts of the inventories ask for runs of templates on a port of their own, where the proxy ends TLS
+# itself, for the hosts' client certificates.
+hostRequests:
+  enabled: false
+  # Their address for hosts (https://glodrik-requests.example.com); a passthrough Route serves its host.
+  url: ""
+  # A Secret with tls.crt and tls.key for that address.
+  tlsSecret: ""
+  # How hosts reach it: route (OpenShift, passthrough), loadbalancer (the Service glodrik-host-requests, which keeps
+  # the hosts' addresses), or none (your own, to that Service's port https). Default: route on OpenShift, else
+  # loadbalancer.
+  expose: ""
+  # With loadbalancer: the addresses (CIDR) that may connect; empty for everyone.
+  sourceRanges: []
+
 networkPolicies: true
 ...

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Templates: host requests, turned on in the template's settings. A host of the template's inventory, such as a
+     laptop that comes online, asks for a run of the template on itself, on a port of its own that serves nothing
+     else. It proves who it is with its own token, shown once on the host's page or handed to it by the template's
+     jobs as ``glodrik_host_request_token``, or with a client certificate from the template's certificate authority,
+     which names the host as the template's rules say (subject alternative name DNS or IP, or common name, with the
+     host's variables such as ``{{ glodrik_fqdn }}``). These settings are on the template's Permissions tab. The
+     job runs for the template's team on that host only, at the address the host reports if the template allows it
+     (else the request's source), so hosts need no fixed address or dynamic DNS. The request's body answers the
+     survey as a webhook's."
+  - "Hosts: a new host request token on the host's page, shown once, to put on the host by an image, device
+     management or IaC."
+  - "Installer: ``glodrik_host_request_port`` opens the host request port, limited to
+     ``glodrik_host_request_sources``. Helm chart: ``hostRequests``, through a passthrough Route or a
+     LoadBalancer."
+
+...

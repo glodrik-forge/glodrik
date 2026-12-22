@@ -137,6 +137,7 @@ const TRIGGER_WORDS: Record<string, string> = {
   launch: "before a launch",
   relaunch: "again",
   schedule: "by a schedule",
+  host_request: "by a host request",
 };
 
 /** The parts of a grant's name, "editor for group ops on project web": role and principal. */

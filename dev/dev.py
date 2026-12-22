@@ -146,6 +146,7 @@ def secrets_file() -> dict:
         "authentik_admin_password": lambda: secrets.token_urlsafe(18),
         "authentik_secret_key": lambda: secrets.token_urlsafe(48),
         "oidc_client_secret": lambda: secrets.token_urlsafe(32),
+        "host_request_secret": lambda: secrets.token_urlsafe(32),
         # 32 random bytes for AES-256-GCM credential encryption.
         "secret_key": lambda: base64.b64encode(secrets.token_bytes(32)).decode(),
     }
@@ -189,6 +190,10 @@ def env(s: dict, sso: str | None) -> dict[str, str]:
         "GLODRIK_MANAGEMENT_EE": os.environ.get("GLODRIK_MANAGEMENT_EE", MANAGEMENT_EE),
         # The Library's collection tarballs (docs: design/library.md#storage).
         "GLODRIK_LIBRARY_DIR": str(STATE / "library"),
+        # Host requests: no proxy here, so they go to the API itself, with the secret the proxy would add
+        # (X-Glodrik-Host-Request-Secret) and, for client certificates, X-Glodrik-Client-Cert.
+        "GLODRIK_HOST_REQUEST_SECRET": s["host_request_secret"],
+        "GLODRIK_HOST_REQUEST_URL": "http://127.0.0.1:8000",
     }
     ca = LAB_STATE / "ca" / "user_ca"
     if ca.exists():

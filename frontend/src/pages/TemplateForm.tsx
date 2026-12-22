@@ -195,6 +195,7 @@ function TemplateForm({
     strict_scope: template?.strict_scope ?? false,
     allow_simultaneous: template?.allow_simultaneous ?? false,
     webhook_enabled: template?.webhook_enabled ?? false,
+    host_requests_enabled: template?.host_requests_enabled ?? false,
     execution_environment_id: template?.execution_environment_id ?? "",
     limit: template?.limit ?? "all",
     extra_vars: varsText(template?.extra_vars),
@@ -327,6 +328,7 @@ function TemplateForm({
       strict_scope: form.strict_scope,
       allow_simultaneous: form.allow_simultaneous,
       webhook_enabled: form.webhook_enabled,
+      host_requests_enabled: form.host_requests_enabled,
       execution_environment_id: form.execution_environment_id || null,
       limit: form.limit.trim(),
       prompts,
@@ -773,6 +775,13 @@ function TemplateForm({
                   isChecked={form.webhook_enabled}
                   onChange={(_e, on) => setForm((f) => ({ ...f, webhook_enabled: on }))}
                   help="Another system or a git server launches it through a webhook, for the template's team; its secrets are on the Permissions tab."
+                />
+                <HelpCheckbox
+                  id="t-host-requests"
+                  label="Allow host requests"
+                  isChecked={form.host_requests_enabled}
+                  onChange={(_e, on) => setForm((f) => ({ ...f, host_requests_enabled: on }))}
+                  help="A host of the inventory asks for a run of itself, such as a laptop that comes online, on the host request port; the job runs for the template's team on that host only. How hosts prove who they are is on the Permissions tab."
                 />
               </div>
               {template && form.webhook_enabled && template.webhook_secret_count === 0 && (

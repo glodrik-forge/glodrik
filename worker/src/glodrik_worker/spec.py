@@ -249,6 +249,8 @@ class JobSpec:
     extra_vars: dict = field(default_factory=dict)
     # Secret survey answers: extra variables too, and masked in the output like credentials' secrets.
     secret_vars: dict = field(default_factory=dict)
+    # Other values the output never shows: the hosts' tokens for host requests, which are in their variables.
+    masked: list[str] = field(default_factory=list)
     # Ansible Vault passwords (docs: design/vault.md); they and what they decrypt are masked in the output.
     vaults: list[Vault] = field(default_factory=list)
     # Application credentials: variables, and files whose path a variable names, in the playbook's environment;
@@ -289,6 +291,7 @@ class JobSpec:
         return (
             [s for c in self.credentials.values() for s in c.secrets()]
             + list(self.secret_vars.values())
+            + self.masked
             + [v.password for v in self.vaults]
             + ([self.ee_registry.password] if self.ee_registry else [])
             + [v for k, v in self.environment.items() if k not in self.environment_public]
@@ -1186,6 +1189,9 @@ def parse(data: dict) -> JobSpec:
         raise SpecError("secret_vars: a map of strings")
     if managed(secret_vars):
         raise SpecError("secret_vars can't set variables managed by Glodrik")
+    masked = data.get("masked") or []
+    if not isinstance(masked, list) or not all(isinstance(v, str) and v for v in masked):
+        raise SpecError("masked: a list of strings")
     vaults = parse_vaults(data.get("vaults") or [])
     environment, files = parse_environment(data)
 
@@ -1204,6 +1210,7 @@ def parse(data: dict) -> JobSpec:
         delegate_hosts=delegate_hosts,
         extra_vars=extra_vars,
         secret_vars=secret_vars,
+        masked=masked,
         vaults=vaults,
         environment=environment,
         environment_public=parse_public(data, environment),
