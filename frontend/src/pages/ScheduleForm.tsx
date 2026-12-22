@@ -53,7 +53,7 @@ import { SurveyWizard } from "../components/SurveyWizard";
 import { useLoad } from "../components/useLoad";
 import { VarsView } from "../components/VarsField";
 import { useOrg } from "../org";
-import { SECRET } from "../survey";
+import { launchSurvey, SECRET } from "../survey";
 import "./project-form.css";
 import { useBreadcrumb } from "../breadcrumb";
 import { ErrorPage } from "../components/ErrorPage";
@@ -341,7 +341,8 @@ function ScheduleForm({
     return () => clearTimeout(timer);
   }, [rule, form.timezone]);
 
-  const surveyed = !!t?.survey;
+  const survey = useMemo(() => (t ? launchSurvey(t) : null), [t]);
+  const surveyed = !!survey;
   const promptsProblem = t && prompted ? promptProblem(t, prompted) : null;
   const storedAnswers = answers ?? schedule?.survey ?? {};
   // Secret answers never show: the stored ones by name, new ones masked.
@@ -824,7 +825,7 @@ function ScheduleForm({
                 {t && prompted && (
                   <PromptFields template={t} value={prompted} onChange={setPrompts} idPrefix="s" />
                 )}
-                {surveyed && t?.survey && (
+                {survey && (
                   <FormGroup
                     label="Survey answers"
                     isRequired
@@ -855,9 +856,9 @@ function ScheduleForm({
                   </FormGroup>
                 )}
               </div>
-              {asking && t?.survey && (
+              {asking && t && survey && (
                 <SurveyWizard
-                  survey={t.survey}
+                  survey={survey}
                   title={t.name}
                   collect="Use these answers"
                   initial={storedAnswers}

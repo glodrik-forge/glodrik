@@ -111,3 +111,57 @@ def test_extra_vars_at_launch_need_the_prompt_even_with_a_survey(world, api):
     api.patch(f"/templates/{t}", {"prompts": ["extra_vars"]})
     code, job = op("POST", f"/templates/{t}/launch", {"survey": {"env": "dev"}, "extra_vars": {"env": "prod", "x": 1}})
     assert code == 201 and job["extra_vars"] == {"x": 1, "env": "dev"}  # the survey's answers win
+
+
+def test_password_defaults(api, template, client, worker):
+    t = template["id"]
+    path = f"/templates/{t}/survey/password-defaults"
+    api.patch(path, {"defaults": {"platform": "x"}}, expect=422)  # only password questions
+    api.patch(path, {"defaults": {"root_password": "short"}}, expect=422)  # checked as an answer: min 8
+    api.patch(path, {"defaults": {"root_password": ""}}, expect=422)
+    assert api.patch(path, {"defaults": {"root_password": "default-pw"}}, expect=200) == {"names": ["root_password"]}
+    assert api.get(f"/templates/{t}")["survey_password_defaults"] == ["root_password"]
+    assert "default-pw" not in str(api.get(f"/templates/{t}")) + str(api.get(f"/templates/{t}/history"))
+
+    # Left out or empty, the question gets its default; an answer wins.
+    for answers in ({"platform": "aws"}, {"platform": "aws", "root_password": ""}):
+        job = api.post(f"/templates/{t}/launch", {"survey": answers})
+        assert job["secret_var_names"] == ["root_password"]
+        spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+        assert spec["secret_vars"] == {"root_password": "default-pw"}
+    job = api.post(f"/templates/{t}/launch", {"survey": {"platform": "aws", "root_password": "own-pw-1"}})
+    assert client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["secret_vars"] == {
+        "root_password": "own-pw-1"
+    }
+
+    # A copy has it; a survey without the question drops it; null removes it.
+    copy = api.post(f"/templates/{t}/copy", {"name": "Survey copy"})
+    assert copy["survey_password_defaults"] == ["root_password"]
+    job = api.post(f"/templates/{copy['id']}/launch", {"survey": {"platform": "aws"}})
+    assert client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()["secret_vars"] == {
+        "root_password": "default-pw"
+    }
+    assert api.patch(f"/templates/{copy['id']}/survey/password-defaults", {"defaults": {"root_password": None}}) == {
+        "names": []
+    }
+    changed = {"pages": [p for p in SURVEY["pages"] if p["title"] != "Access"]}
+    assert api.patch(f"/templates/{t}", {"survey": changed})["survey_password_defaults"] == []
+    # The survey itself still can't hold one.
+    api.patch(
+        f"/templates/{t}",
+        {"survey": {"questions": [{"variable": "pw", "type": "password", "default": "x"}]}},
+        expect=422,
+    )
+
+
+def test_survey_off(api, template):
+    t = template["id"]
+    off = api.patch(f"/templates/{t}", {"survey_enabled": False})
+    assert off["survey_enabled"] is False and off["survey"] == template["survey"]  # kept as it is
+    job = api.post(f"/templates/{t}/launch", {})  # platform is required, but not asked
+    assert job["extra_vars"] == {"keep": 1, "platform": "template"} and job["secret_var_names"] == []
+    code = api.post(f"/templates/{t}/launch", {"survey": {"platform": "aws"}}, expect=422)
+    assert code["detail"] == "survey: the template's survey is off"
+    api.patch(f"/templates/{t}", {"survey_enabled": None}, expect=422)
+    assert api.patch(f"/templates/{t}", {"survey_enabled": True})["survey_enabled"] is True
+    api.post(f"/templates/{t}/launch", {}, expect=422)  # asked again: platform is required

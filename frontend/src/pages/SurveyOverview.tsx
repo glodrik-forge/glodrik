@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Inspect a template's saved survey. Editing and preview use the template form and wizard. */
+/** Inspect a template's saved survey and turn it on and off. Editing (password questions' defaults too) and
+ * preview use the survey editor and wizard. */
 
 import {
+  Alert,
   Button,
   EmptyState,
   EmptyStateBody,
   SearchInput,
+  Switch,
   Title,
   ToggleGroup,
   ToggleGroupItem,
@@ -21,12 +24,13 @@ import ProjectDiagramIcon from "@patternfly/react-icons/dist/esm/icons/project-d
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { api, can, type Template } from "../api";
 import { Card, SettingStatus } from "../components/DetailCard";
 import { DetailsPanel } from "../components/DetailsPanel";
 import { SurveyWizard } from "../components/SurveyWizard";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
-import type { Survey, SurveyQuestion } from "../survey";
+import { launchSurvey, type SurveyQuestion } from "../survey";
 import {
   QUESTION_TYPES,
   type QuestionEntry,
@@ -42,15 +46,32 @@ type SelectQuestion = (id: string | null) => void;
 type QuestionLink = (id: string) => string;
 
 export function SurveyOverview({
-  survey,
-  name,
+  t,
   onEdit,
+  onChange,
 }: {
-  survey: Survey | null;
-  name: string;
+  t: Template;
   onEdit?: () => void;
+  /** After the switch changed. */
+  onChange: () => void;
 }) {
+  const { survey, name } = t;
+  const edit = can(t, "edit");
   const [preview, setPreview] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function turn(on: boolean) {
+    setSwitching(true);
+    setError(null);
+    try {
+      await api.patch<Template>(`/templates/${t.id}`, { survey_enabled: on });
+      onChange();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSwitching(false);
+    }
+  }
   const [params, setParams] = useSearchParams();
   const overview = useMemo(() => (survey ? surveyOverview(survey) : null), [survey]);
   const details = useRef<HTMLDivElement>(null);
@@ -108,6 +129,13 @@ export function SurveyOverview({
           </span>
         </div>
         <div className="glodrik-survey-actions">
+          <Switch
+            id="survey-enabled"
+            label="Survey enabled"
+            isChecked={t.survey_enabled}
+            isDisabled={!edit || switching}
+            onChange={(_e, on) => void turn(on)}
+          />
           <ToggleGroup aria-label="Survey view" isCompact>
             <ToggleGroupItem
               icon={<ProjectDiagramIcon />}
@@ -132,6 +160,14 @@ export function SurveyOverview({
           )}
         </div>
       </div>
+      {error && <Alert variant="danger" isInline title={error} />}
+      {!t.survey_enabled && (
+        <Alert
+          variant="warning"
+          isInline
+          title="The survey is off: launches, schedules, webhooks and host requests don't ask it."
+        />
+      )}
       <div className={chosen ? "glodrik-details-split" : undefined}>
         {list ? (
           <QuestionList questions={overview.questions} selected={chosen?.id} onSelect={choose} />
@@ -147,6 +183,7 @@ export function SurveyOverview({
         {chosen && (
           <div ref={details} tabIndex={-1}>
             <QuestionDetails
+              t={t}
               entry={chosen}
               controls={overview.controls.get(chosen.id) ?? []}
               toQuestion={toQuestion}
@@ -155,7 +192,13 @@ export function SurveyOverview({
           </div>
         )}
       </div>
-      {preview && <SurveyWizard survey={survey} title={name} onClose={() => setPreview(false)} />}
+      {preview && (
+        <SurveyWizard
+          survey={launchSurvey({ ...t, survey_enabled: true })}
+          title={name}
+          onClose={() => setPreview(false)}
+        />
+      )}
     </div>
   );
 }
@@ -276,11 +319,13 @@ function DefaultValue({ question }: { question: SurveyQuestion }) {
 }
 
 function QuestionDetails({
+  t,
   entry,
   controls,
   toQuestion,
   onClose,
 }: {
+  t: Template;
   entry: QuestionEntry;
   controls: SurveyRule[];
   toQuestion: QuestionLink;
@@ -315,7 +360,15 @@ function QuestionDetails({
         <div>
           <dt>Default</dt>
           <dd>
-            <DefaultValue question={question} />
+            {question.type === "password" ? (
+              t.survey_password_defaults.includes(question.variable) ? (
+                "Set"
+              ) : (
+                "None"
+              )
+            ) : (
+              <DefaultValue question={question} />
+            )}
           </dd>
         </div>
         {question.min != null && (

@@ -5,6 +5,7 @@ the user's capabilities (access.py); /api/internal needs the worker token."""
 
 from __future__ import annotations
 
+import base64
 import csv
 import hashlib
 import io
@@ -4224,7 +4225,7 @@ def webhook_inputs(t: m.Template, payload: object) -> tuple[dict, dict]:
     NetBox always send fields of their own). They stay in glodrik_webhook_payload either way."""
     if not isinstance(payload, dict):
         return {}, {}
-    asked = survey_mod.variables(t.survey) if t.survey is not None else set()
+    asked = survey_mod.variables(t.survey) if t.survey is not None and t.survey_enabled else set()
     answers = {k: v for k, v in payload.items() if k in asked}
     extra = {k: v for k, v in payload.items() if k not in asked} if "extra_vars" in t.prompts else {}
     return answers, extra
@@ -4276,7 +4277,7 @@ def _template_webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
             choices = launch_choices(session, TeamAccess(session, t.team_id, t.team.organization_id), t, {})
             if branch is not None:
                 choices.branch = branch
-            extra_vars, secrets = launch_vars(t, given, answers)
+            extra_vars, secrets = launch_vars(t, given, answers, key)
             webhook = {
                 "source": used.source,
                 "secret": used.name,
@@ -4435,7 +4436,7 @@ def _host_request(request: Request, id: uuid.UUID, body: bytes) -> dict:
             # For the template's team, without a user, as a webhook's jobs: the host stands for a run of itself.
             choices = launch_choices(session, TeamAccess(session, t.team_id, t.team.organization_id), t, {})
             choices.limit = host.name
-            extra_vars, secrets_ = launch_vars(t, given, answers)
+            extra_vars, secrets_ = launch_vars(t, given, answers, request.app.state.settings.secret_key)
             job = _start(
                 session,
                 request.app.state,
@@ -4731,6 +4732,7 @@ def _templates_out(session, acc, templates: list[m.Template]) -> list[s.Template
     out = []
     for t in templates:
         o = s.TemplateOut.model_validate(t)
+        o.survey_password_defaults = sorted(t.survey_secret_defaults)
         o.folder_path = _path(folders, t.folder_id)
         o.last_job = s.LastJob.model_validate(last[t.id]) if t.id in last else None
         o.access = sorted(acc.template(t))
@@ -4988,10 +4990,10 @@ def create_template(body: s.TemplateIn, session: SessionDep, acc: AccessDep):
 
 
 @admin.post("/templates/{id}/copy", response_model=s.TemplateOut, status_code=201)
-def copy_template(id: uuid.UUID, body: s.TemplateCopyIn, session: SessionDep, acc: AccessDep):
+def copy_template(id: uuid.UUID, body: s.TemplateCopyIn, session: SessionDep, request: Request, acc: AccessDep):
     """A new template in the same team with the original's settings (host request settings too), prompts and survey;
     its schedules, grants, notifications and webhook secrets stay its own. Needs view on it and what creating the
-    copy needs."""
+    copy needs. The defaults of password questions go along only with edit on it, as a credential's secrets do."""
     t = _template(session, acc, id, VIEW)
     copy = _copy_body(t, s.TemplateIn, name=body.name, folder_id=body.folder_id, team_id=t.team_id)
     made = create_template(copy, session, acc)
@@ -5006,6 +5008,12 @@ def copy_template(id: uuid.UUID, body: s.TemplateCopyIn, session: SessionDep, ac
         }
     )
     _set_host_requests(session, acc, new, settings)
+    if t.survey_secret_defaults and EDIT in acc.template(t):
+        key = request.app.state.settings.secret_key
+        new.survey_secret_defaults = {
+            k: base64.b64encode(crypto.encrypt_value(key, _default_owner(k), new.id, v)).decode()
+            for k, v in password_defaults(t, key).items()
+        }
     commit(session)
     return _templates_out(session, acc, [new])[0]
 
@@ -5088,7 +5096,7 @@ def _preview_out(session, t: m.Template, p: m.VariablePreview) -> s.VariablePrev
         )
         for c in jobspec.effective_vaults(list(t.vault_credentials), t.team, t.team.organization)
     ]
-    out.survey = t.survey is not None
+    out.survey = t.survey is not None and t.survey_enabled
     return out
 
 
@@ -5250,6 +5258,7 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         "prompts",
         "webhook_enabled",
         "host_requests_enabled",
+        "survey_enabled",
         *m.RUN_OPTIONS,
     )
     if "folder_id" in fields or "team_id" in fields:
@@ -5305,10 +5314,62 @@ def _set_survey(t: m.Template, body, fields: set[str]) -> None:
             except survey_mod.SurveyError as e:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"survey: {e}") from None
         t.survey_source = body.survey_source if t.survey is not None else None
+        _prune_password_defaults(t)
     elif "survey_source" in fields:
         if t.survey is None and body.survey_source:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "survey_source: only with a survey")
         t.survey_source = body.survey_source
+
+
+def _default_owner(variable: str) -> str:
+    return f"survey-default:{variable}"
+
+
+def password_defaults(t: m.Template, key: bytes) -> dict[str, str]:
+    """The defaults of the template's password questions, decrypted; 409 for one that can't be read."""
+    out = {}
+    for variable, blob in (t.survey_secret_defaults or {}).items():
+        try:
+            out[variable] = crypto.decrypt_value(key, _default_owner(variable), t.id, base64.b64decode(blob))
+        except crypto.DecryptError as e:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, f"survey: the default of {variable} {e}: set it again"
+            ) from None
+    return out
+
+
+def _prune_password_defaults(t: m.Template) -> None:
+    """Only password questions of the survey keep a default."""
+    asked = {q["variable"] for q in survey_mod.password_questions(t.survey)}
+    stored = t.survey_secret_defaults or {}  # None on a template not yet saved
+    if set(stored) - asked:
+        t.survey_secret_defaults = {k: v for k, v in stored.items() if k in asked}
+
+
+@admin.patch("/templates/{id}/survey/password-defaults", response_model=s.SurveyPasswordDefaultsOut)
+def set_survey_password_defaults(
+    id: uuid.UUID, body: s.SurveyPasswordDefaultsIn, session: SessionDep, request: Request, acc: AccessDep
+):
+    """Defaults of the survey's password questions, encrypted and never shown again: a launch that leaves such a
+    question empty gets it, as the person launching doesn't know it. Needs edit on the template."""
+    t = _template(session, acc, id, EDIT)
+    questions = {q["variable"]: q for q in survey_mod.password_questions(t.survey)}
+    stored = dict(t.survey_secret_defaults)
+    for variable, value in body.defaults.items():
+        if variable not in questions:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, f"defaults.{variable}: not a password question of the survey"
+            )
+        if value is None:
+            stored.pop(variable, None)
+            continue
+        if problem := survey_mod.check_password_default(questions[variable], value):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"defaults.{variable}: {problem}")
+        blob = crypto.encrypt_value(request.app.state.settings.secret_key, _default_owner(variable), t.id, value)
+        stored[variable] = base64.b64encode(blob).decode()
+    t.survey_secret_defaults = stored
+    commit(session)
+    return {"names": sorted(stored)}
 
 
 @admin.post("/surveys/check", response_model=s.SurveyCheckOut)
@@ -5334,7 +5395,7 @@ def launch(
     inventory, project and credentials behind it; use on what a prompt chooses instead of them."""
     t = _template(session, acc, id, RUN)
     choices = launch_choices(session, acc, t, body.model_dump())
-    extra_vars, secrets = launch_vars(t, body.extra_vars, body.survey)
+    extra_vars, secrets = launch_vars(t, body.extra_vars, body.survey, request.app.state.settings.secret_key)
     return _start(session, request.app.state, found.user, t, choices, extra_vars=extra_vars, secrets=secrets)
 
 
@@ -5450,20 +5511,22 @@ def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
     )
 
 
-def launch_vars(t: m.Template, extra_vars: dict, answers: dict) -> tuple[dict, dict]:
+def launch_vars(t: m.Template, extra_vars: dict, answers: dict, key: bytes) -> tuple[dict, dict]:
     """A launch's extra variables and secret survey answers: the template's, the launch's extra variables (only
-    with the template's prompt for them), the survey's answers (checked), in that order."""
+    with the template's prompt for them), the survey's answers (checked; password questions left empty get their
+    defaults), in that order. A survey that's off isn't asked."""
     values: dict[str, Any] = {}
     secrets: dict[str, str] = {}
     if extra_vars and "extra_vars" not in t.prompts:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "extra_vars: the template doesn't prompt for them")
-    if t.survey is not None:
+    if t.survey is not None and t.survey_enabled:
         try:
-            values, secrets = survey_mod.answer(t.survey, answers)
+            values, secrets = survey_mod.answer(t.survey, answers, password_defaults(t, key))
         except survey_mod.SurveyError as e:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"survey: {e}") from None
     elif answers:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "survey: the template has no survey")
+        why = "the template's survey is off" if t.survey is not None else "the template has no survey"
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"survey: {why}")
     return {k: v for k, v in {**t.extra_vars, **extra_vars, **values}.items() if k not in secrets}, secrets
 
 
@@ -7695,7 +7758,9 @@ def _schedule_launch(
             ) from None
         stored = {}  # replaced by the answers given now
     answers = {**(sch.survey or {}), **stored} if survey is None else {**stored, **survey}
-    return launch_vars(obj, sch.extra_vars or {}, answers)
+    if not obj.survey_enabled:
+        answers = {}  # kept for when the survey is on again
+    return launch_vars(obj, sch.extra_vars or {}, answers, key)
 
 
 def _schedule_choices(session, acc, sch: m.Schedule, t: m.Template) -> Choices:
@@ -7710,9 +7775,7 @@ def _schedule_choices(session, acc, sch: m.Schedule, t: m.Template) -> Choices:
 def _store_answers(sch: m.Schedule, t: m.Template, answers: dict, key: bytes) -> None:
     """The survey's answers: plain ones as given (checked again at each run), every answer to a password
     question encrypted, shown or not."""
-    secret = {
-        q["variable"] for p in (t.survey or {"pages": []})["pages"] for q in p["questions"] if q["type"] == "password"
-    }
+    secret = {q["variable"] for q in survey_mod.password_questions(t.survey)}
     sch.survey = {k: v for k, v in answers.items() if k not in secret}
     secrets = {k: v for k, v in answers.items() if k in secret and isinstance(v, str) and v}
     sch.secret_vars = crypto.encrypt_vars(key, sch.id, secrets, "schedule") if secrets else None

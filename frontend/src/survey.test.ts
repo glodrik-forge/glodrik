@@ -8,6 +8,7 @@ import {
   answerByVariable,
   ConditionError,
   evaluate,
+  launchSurvey,
   parseCondition,
   parseSurveyYaml,
   type Survey,
@@ -116,5 +117,48 @@ describe("survey YAML", () => {
   });
   it("reports syntax errors with their line", () => {
     expect(parseSurveyYaml("pages:\n  - title: A\n   bad: [\n").error?.line).toBeGreaterThan(1);
+  });
+});
+
+describe("launchSurvey", () => {
+  const q = (variable: string, type: "text" | "password") => ({
+    variable,
+    label: variable,
+    help: null,
+    type,
+    required: true,
+    when: null,
+    default: null,
+    min: null,
+    max: null,
+    pattern: null,
+    choices: null,
+  });
+  const survey: Survey = {
+    pages: [
+      {
+        title: "A",
+        description: null,
+        when: null,
+        questions: [q("env", "text"), q("pw", "password")],
+      },
+    ],
+  };
+  const t = { survey, survey_enabled: true, survey_password_defaults: [] as string[] };
+
+  it("asks nothing while the survey is off", () => {
+    expect(launchSurvey({ ...t, survey_enabled: false })).toBeNull();
+    expect(launchSurvey({ ...t, survey: null })).toBeNull();
+    expect(launchSurvey(t)).toBe(survey);
+  });
+
+  it("leaves a password question with a default to its default when empty", () => {
+    const asked = launchSurvey({ ...t, survey_password_defaults: ["pw"] });
+    const [env, pw] = asked?.pages[0].questions ?? [];
+    expect(env).toEqual(survey.pages[0].questions[0]);
+    expect(pw).toMatchObject({ required: false, defaultSet: true });
+    const w = walk(asked as Survey, (x) => (x.variable === "env" ? "dev" : undefined));
+    expect(w.problems).toEqual([]);
+    expect(w.secrets).toEqual({}); // left out: the API gives it the default
   });
 });

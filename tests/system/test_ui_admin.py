@@ -273,6 +273,70 @@ def test_survey_in_the_form_and_the_launch_wizard(page, ui, api, resources):
     expect(page.get_by_text("greeting=moin")).to_be_visible()
 
 
+def test_survey_switch_and_password_default(page, ui, api, resources):
+    """A password question's default set in the survey editor: a launch that leaves it empty gets it. Turned off,
+    the survey isn't asked at all."""
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Survey default {resources['n']}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "playbook": "hello.yml",
+            "limit": "all",
+            "inventory_id": resources["inventory_id"],
+            "execution_environment_id": api.ee(EE),
+            "survey": {
+                "questions": [
+                    {"variable": "env", "label": "Environment", "required": True},
+                    {"variable": "admin_password", "label": "Admin password", "type": "password", "required": True},
+                ]
+            },
+        },
+    )
+    path = f"{ui}/templates/{t['id']}"
+    page.goto(f"{path}/survey/edit")
+    page.get_by_role("treeitem", name="Admin password").click()
+    default = page.locator("#survey-question-default")
+    expect(default).to_have_attribute("placeholder", "None")
+    default.fill("default-pw")
+    page.get_by_role("button", name="Save changes").click()
+    expect(page).to_have_url(f"{path}?tab=survey")
+    assert api.call("GET", f"/templates/{t['id']}")["survey_password_defaults"] == ["admin_password"]
+    page.goto(f"{path}?tab=survey&question=0.1")
+    expect(page.get_by_role("region", name="Question details")).to_contain_text("Set")
+
+    page.get_by_role("button", name="Launch", exact=True).click()
+    wizard = page.get_by_role("dialog")
+    wizard.locator("#survey-0-0").fill("dev")
+    expect(wizard.locator("#survey-0-1")).to_have_attribute("placeholder", "Empty for the default")
+    wizard.get_by_role("button", name="Next").click()
+    wizard.get_by_role("button", name="Launch", exact=True).click()
+    page.wait_for_url(re.compile(r"/jobs/[0-9a-f-]+$"))
+    job = api.call("GET", f"/jobs/{page.url.rsplit('/', 1)[1]}")
+    assert job["extra_vars"] == {"env": "dev"} and job["secret_var_names"] == ["admin_password"]
+
+    page.goto(f"{path}?tab=survey")
+    page.get_by_role("switch", name="Survey enabled").click(force=True)  # PatternFly draws the toggle over it
+    expect(page.get_by_text("The survey is off", exact=False)).to_be_visible()
+    page.get_by_role("button", name="Launch", exact=True).click()  # no wizard: straight to the job
+    page.wait_for_url(re.compile(r"/jobs/[0-9a-f-]+$"))
+    job = api.call("GET", f"/jobs/{page.url.rsplit('/', 1)[1]}")
+    assert job["extra_vars"] == {} and job["secret_var_names"] == []
+
+    page.goto(f"{path}?tab=survey")
+    page.get_by_role("switch", name="Survey enabled").click(force=True)
+    expect(page.get_by_text("The survey is off", exact=False)).to_have_count(0)
+    page.goto(f"{path}/survey/edit")
+    page.get_by_role("treeitem", name="Admin password").click()
+    expect(default).to_have_attribute("placeholder", "Set: empty keeps it")
+    page.get_by_role("button", name="Remove default").click()
+    page.get_by_role("button", name="Save changes").click()
+    expect(page).to_have_url(f"{path}?tab=survey")
+    assert api.call("GET", f"/templates/{t['id']}")["survey_password_defaults"] == []
+
+
 def test_visual_survey_editor(page, ui, api, resources):
     name = f"Visual survey {resources['n']}"
     saved = api.call(

@@ -34,6 +34,8 @@ export interface SurveyQuestion {
   max: number | null;
   pattern: string | null;
   choices: SurveyChoice[] | null;
+  /** A password question's default is set (in the browser only: launchSurvey); an empty answer gets it. */
+  defaultSet?: boolean;
 }
 export interface SurveyPage {
   title: string;
@@ -417,6 +419,31 @@ export function walk(
     });
   });
   return { pages, values, secrets, problems };
+}
+
+/** A problem as a field's message: its first letter capital. */
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The survey a launch asks: none while it's off. A password question with a default isn't required there, as
+ * the API gives an empty answer the default. */
+export function launchSurvey(t: {
+  survey: Survey | null;
+  survey_enabled: boolean;
+  survey_password_defaults: string[];
+}): Survey | null {
+  if (!t.survey || !t.survey_enabled) return null;
+  const set = new Set(t.survey_password_defaults);
+  if (!set.size) return t.survey;
+  return {
+    pages: t.survey.pages.map((page) => ({
+      ...page,
+      questions: page.questions.map((q) =>
+        q.type === "password" && set.has(q.variable)
+          ? { ...q, required: false, defaultSet: true }
+          : q,
+      ),
+    })),
+  };
 }
 
 /** The API's answer(): by variable, as a launch sends them. */

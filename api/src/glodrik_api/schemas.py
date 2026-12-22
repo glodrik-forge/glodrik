@@ -1660,6 +1660,7 @@ class TemplateIn(In):
     # A dynamic survey (survey.check checks it) and the YAML it was made from, for editing.
     survey: dict[str, Any] | None = None
     survey_source: SurveySource | None = None
+    survey_enabled: bool = True  # off: launches leave the survey out
     timeout_seconds: JobTimeout = 0
     # ansible-playbook's options (models.RUN_OPTIONS); empty, false or 0: Ansible's default.
     job_tags: Tags = ""
@@ -1700,6 +1701,7 @@ class TemplatePatch(Patch):
     extra_vars: Vars | None = None
     survey: dict[str, Any] | None = None  # null: no survey
     survey_source: SurveySource | None = None
+    survey_enabled: bool | None = None
     timeout_seconds: JobTimeout | None = None
     job_tags: Tags | None = None
     skip_tags: Tags | None = None
@@ -1764,6 +1766,8 @@ class TemplateOut(RunOptionsOut, Out):
     extra_vars: dict[str, Any]
     survey: dict[str, Any] | None = None
     survey_source: str | None = None
+    survey_enabled: bool = True
+    survey_password_defaults: list[str] = []  # the password questions with a default; never their values
     timeout_seconds: int
     webhook_enabled: bool = False  # launch by webhook
     webhook_secret_count: int = 0
@@ -1772,6 +1776,17 @@ class TemplateOut(RunOptionsOut, Out):
     host_request_ca_id: uuid.UUID | None = None
     host_request_match: list[dict[str, str]] = []
     host_request_reported_address: bool = False
+
+
+class SurveyPasswordDefaultsIn(In):
+    """Defaults of a template's password questions, by variable: a value sets it, null removes it; those left out
+    stay."""
+
+    defaults: dict[str, Annotated[str, Field(max_length=10_000)] | None] = Field(max_length=200)
+
+
+class SurveyPasswordDefaultsOut(Out):
+    names: list[str]  # the password questions with a default
 
 
 class SurveyCheckIn(In):

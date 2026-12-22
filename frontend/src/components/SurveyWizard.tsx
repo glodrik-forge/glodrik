@@ -33,7 +33,7 @@ import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import { useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, type Job, type Template } from "../api";
-import { type ShownQuestion, type Survey, summary, walk } from "../survey";
+import { capital, launchSurvey, type ShownQuestion, type Survey, summary, walk } from "../survey";
 import { MenuSelect } from "./FormCard";
 import {
   PromptFields,
@@ -331,6 +331,7 @@ function Question({
           onChange={(_e, v) => onChange(v)}
           validated={validated}
           autoComplete="new-password"
+          placeholder={d.defaultSet ? "Empty for the default" : undefined}
         />
       );
       break;
@@ -415,8 +416,6 @@ function Question({
   );
 }
 
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
 /** Launching a template: at once without a survey or prompts, through the wizard with them; then to the job. */
 export function useLaunch(onError: (t: Template, message: string) => void) {
   const navigate = useNavigate();
@@ -426,7 +425,7 @@ export function useLaunch(onError: (t: Template, message: string) => void) {
     navigate(`/jobs/${job.id}`);
   }
   const launch = (t: Template) => {
-    if (t.survey || t.prompts.length) {
+    if (launchSurvey(t) || t.prompts.length) {
       setAsking(t);
       return;
     }
@@ -453,9 +452,10 @@ function LaunchWizard({
 }) {
   const [values, setValues] = useState(() => promptValues(t));
   const body = promptBody(t, values);
+  const survey = useMemo(() => launchSurvey(t), [t]);
   return (
     <SurveyWizard
-      survey={t.survey}
+      survey={survey}
       title={t.name}
       onClose={onClose}
       settings={
@@ -471,12 +471,12 @@ function LaunchWizard({
             }
           : undefined
       }
-      onLaunch={(survey) =>
+      onLaunch={(answers) =>
         onLaunch({
           ...body.choices,
           ...(body.limit !== undefined ? { limit: body.limit } : {}),
           extra_vars: body.extra_vars,
-          ...(t.survey ? { survey } : {}),
+          ...(survey ? { survey: answers } : {}),
         })
       }
     />

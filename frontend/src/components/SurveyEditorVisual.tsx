@@ -18,7 +18,7 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useMemo, useState } from "react";
-import type { QuestionType } from "../survey";
+import { capital, checkValue, type QuestionType } from "../survey";
 import {
   type EditorPage,
   type EditorQuestion,
@@ -32,7 +32,7 @@ import {
 } from "../surveyEditor";
 import { QUESTION_TYPES } from "../surveyOverview";
 import { ConfirmModal } from "./ConfirmModal";
-import { FieldHelp, MenuSelect, Section } from "./FormCard";
+import { FieldHelp, Helper, MenuSelect, Section } from "./FormCard";
 import "./survey-editor.css";
 
 type Change = (edit: SurveyEdit) => void;
@@ -45,12 +45,23 @@ const questionName = (question: EditorQuestion, index: number) =>
   text(question.label) || text(question.variable) || `Question ${index + 1}`;
 const choosable = (type: unknown) => type === "choice" || type === "multichoice";
 
+/** The defaults of password questions: set apart from the survey's YAML, encrypted and never shown. The editor
+ * collects what changes (a value, or null to remove one); its page saves them with the survey. */
+export interface PasswordDefaults {
+  /** Variables whose question has a default now. */
+  set: string[];
+  changes: Record<string, string | null>;
+  onChange: (variable: string, value: string | null | undefined) => void;
+}
+
 export function SurveyEditorVisual({
   source,
   onChange,
+  passwordDefaults,
 }: {
   source: string;
   onChange: (source: string) => void;
+  passwordDefaults?: PasswordDefaults;
 }) {
   const model = useMemo(() => readSurveyEditor(source), [source]);
   const [selection, select] = useState<Selection>({ page: 0 });
@@ -177,7 +188,12 @@ export function SurveyEditorVisual({
             className="glodrik-survey-editor-fields glodrik-survey-editor-settings"
           >
             {question ? (
-              <QuestionSettings question={question} path={questionPath} change={change} />
+              <QuestionSettings
+                question={question}
+                path={questionPath}
+                change={change}
+                passwordDefaults={passwordDefaults}
+              />
             ) : (
               <div className="glodrik-form-grid">
                 <SurveyText
@@ -374,10 +390,12 @@ function QuestionSettings({
   question,
   path,
   change,
+  passwordDefaults,
 }: {
   question: EditorQuestion;
   path: SurveyPath;
   change: Change;
+  passwordDefaults?: PasswordDefaults;
 }) {
   const type = (typeof question.type === "string" ? question.type : "text") as QuestionType;
   const update = (fields: Fields) => change({ kind: "fields", path, fields });
@@ -469,16 +487,89 @@ function QuestionSettings({
             onChange={(pattern) => update({ pattern: pattern || null })}
           />
         )}
-        {type !== "password" && (
+        {type !== "password" ? (
           <DefaultAnswer
             type={type}
             question={question}
             onChange={(value) => update({ default: value })}
           />
+        ) : (
+          passwordDefaults &&
+          typeof question.variable === "string" &&
+          question.variable && (
+            <PasswordDefault
+              variable={question.variable}
+              question={question}
+              defaults={passwordDefaults}
+            />
+          )
         )}
       </div>
       {choosable(type) && <ChoiceSettings question={question} path={path} change={change} />}
     </>
+  );
+}
+
+/** A password question's default: write-only, as a credential's secrets. Empty keeps what's stored. */
+function PasswordDefault({
+  variable,
+  question,
+  defaults,
+}: {
+  variable: string;
+  question: EditorQuestion;
+  defaults: PasswordDefaults;
+}) {
+  const change = defaults.changes[variable];
+  const set = defaults.set.includes(variable);
+  const value = typeof change === "string" ? change : "";
+  const problem = value
+    ? checkValue(
+        {
+          variable,
+          label: variable,
+          help: null,
+          required: false,
+          when: null,
+          default: null,
+          choices: null,
+          type: "password",
+          min: typeof question.min === "number" ? question.min : null,
+          max: typeof question.max === "number" ? question.max : null,
+          pattern: typeof question.pattern === "string" ? question.pattern : null,
+        },
+        value,
+        null,
+      )[0]
+    : null;
+  const removed = change === null;
+  return (
+    <FormGroup
+      label="Default answer"
+      fieldId="survey-question-default"
+      className="glodrik-form-wide"
+    >
+      <TextInput
+        id="survey-question-default"
+        type="password"
+        value={value}
+        autoComplete="new-password"
+        placeholder={removed ? "Removed when saved" : set ? "Set: empty keeps it" : "None"}
+        validated={problem ? "error" : "default"}
+        onChange={(_e, v) => defaults.onChange(variable, v || undefined)}
+      />
+      {problem && <Helper variant="error">{capital(problem)}</Helper>}
+      {set && !removed && (
+        <Button variant="link" isInline onClick={() => defaults.onChange(variable, null)}>
+          Remove default
+        </Button>
+      )}
+      {removed && (
+        <Button variant="link" isInline onClick={() => defaults.onChange(variable, undefined)}>
+          Keep default
+        </Button>
+      )}
+    </FormGroup>
   );
 }
 

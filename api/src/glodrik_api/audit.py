@@ -147,6 +147,7 @@ SPECS: dict[type, Spec] = {
         parent=("project", "project_id"),
         collections=("vault_credentials", "application_credentials"),
         ignore=frozenset({"survey_source"}),
+        secret=frozenset({"survey_secret_defaults"}),
     ),
     m.Worker: Spec(
         "worker",
