@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import set_committed_value
 
-from . import crypto, environments, gateway_checks, inventories, source_types
+from . import crypto, environments, gateway_checks, inventories, source_types, webhooks
 from . import models as m
 from . import schemas as s
 from .schemas import plain_names
@@ -511,6 +511,28 @@ def vault_spec(vaults: list[m.Credential], secret_key: bytes) -> list[dict]:
     return [{"id": c.username or "default", "password": _secrets(secret_key, c).get("password", "")} for c in vaults]
 
 
+def job_vars(job: m.Job) -> dict:
+    """The job's extra variables. A webhook job's (and its relaunches') also have the request's body
+    (glodrik_webhook_payload), the event, the commit and the branch; these and the values its body gave (Job.webhook
+    vars) have every string marked as no template, so Ansible never runs a "{{ … }}" a caller sent."""
+    if job.kind != "playbook" or not job.webhook:
+        return job.extra_vars
+    w = job.webhook
+    given = set(w.get("vars") or [])
+    return {
+        **{k: webhooks.unsafe(v) if k in given else v for k, v in job.extra_vars.items()},
+        **{
+            k: webhooks.unsafe(v)
+            for k, v in {
+                "glodrik_webhook_payload": w.get("payload"),
+                "glodrik_webhook_event": w.get("event"),
+                "glodrik_webhook_commit": w.get("commit"),
+                "glodrik_webhook_branch": w.get("branch"),
+            }.items()
+        },
+    }
+
+
 def unknown_delegates(
     session, t: m.Template | Plan, inventory_id: uuid.UUID | None = None, active: bool = False
 ) -> list[str]:
@@ -652,7 +674,7 @@ def build(
         # ansible-playbook's options the job runs with (empty, false or 0: Ansible's default).
         "options": {option: getattr(job, option) for option in m.RUN_OPTIONS},
         "delegate_hosts": list(t.delegate_hosts),
-        "extra_vars": job.extra_vars,
+        "extra_vars": job_vars(job),
         # Secret survey answers: extra variables too, masked in the output.
         "secret_vars": secret_vars,
         "credentials": spec_creds,

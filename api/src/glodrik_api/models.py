@@ -982,6 +982,42 @@ class WebhookSecret(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class TemplateWebhookSecret(Base):
+    """A secret a caller of a template's webhook signs its requests with (or sends), as a project's
+    WebhookSecret. Encrypted (webhooks.encrypt, of "template"); the API shows it once, when it's made. source: who
+    calls with it (webhooks.SOURCES); a git server's credential (kind scm) reports each job's result to the commit."""
+
+    __tablename__ = "template_webhook_secrets"
+    __table_args__ = (UniqueConstraint("template_id", "name"),)
+    id: Mapped[uuid.UUID] = _id()
+    template_id: Mapped[uuid.UUID] = _fk("templates.id", nullable=False, ondelete="CASCADE")
+    name: Mapped[str] = mapped_column(String(127))
+    secret: Mapped[bytes] = mapped_column(LargeBinary)
+    source: Mapped[str] = mapped_column(String(20), default="generic")
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    credential: Mapped[Credential | None] = relationship()
+    created_by: Mapped[str | None] = mapped_column(String(255))  # the username as it was
+    created_at: Mapped[datetime] = _created()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CommitStatus(Base):
+    """A job's status to report to the commit its webhook launched it for (an outbox, filled in the job's
+    transaction; commit_status.py sends them): state pending, success, failure or error; status pending, sent,
+    failed or replaced (a newer state came before it was sent)."""
+
+    __tablename__ = "commit_statuses"
+    id: Mapped[uuid.UUID] = _id()
+    job_id: Mapped[uuid.UUID] = _fk("jobs.id", nullable=False, ondelete="CASCADE")
+    state: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Folder(Base):
     """A folder of templates in a team. Names are unique among siblings, also at the team's top level."""
 
@@ -1061,7 +1097,17 @@ class Template(RunOptions, Base):
     survey: Mapped[dict | None] = mapped_column(Json)
     survey_source: Mapped[str | None] = mapped_column(Text)
     timeout_seconds: Mapped[int] = mapped_column(default=0)  # 0: none; jobs of many hours are normal
+    # Launch by webhook (webhooks.py): on or off; who may call is in webhook_secrets, each with its source. Its
+    # jobs run for the template's team, as its schedules do: no user's rights.
+    webhook_enabled: Mapped[bool] = mapped_column(default=False)
+    webhook_secrets: Mapped[list[TemplateWebhookSecret]] = relationship(
+        cascade="all, delete-orphan", order_by="TemplateWebhookSecret.name"
+    )
     created_at: Mapped[datetime] = _created()
+
+    @property
+    def webhook_secret_count(self) -> int:
+        return len(self.webhook_secrets)
 
     @property
     def vault_credential_ids(self) -> list[uuid.UUID]:
@@ -1223,6 +1269,26 @@ class Job(RunOptions, Base):
     # inventories, git: {commit, branch, remote, dirty}}. The reporting token it came with, and its last report
     # (the reaper ends runs that stop reporting).
     external: Mapped[dict | None] = mapped_column(Json)
+    # Launched by its template's webhook (trigger "webhook"): {source, secret (its name), secret_id, event, commit,
+    # branch, status (where the commit's status goes: provider, url, commit; None: not reported), status_error (why
+    # not), vars (the extra variables and survey answers its body gave)} and payload, the request's body, which
+    # reaches the job as glodrik_webhook_payload.
+    webhook: Mapped[dict | None] = mapped_column(Json, deferred=True)
+    if TYPE_CHECKING:  # set for one job's response (routes.get_job)
+        commit_status: CommitStatus | None
+
+    @property
+    def webhook_info(self) -> dict | None:
+        """Job.webhook without the payload (only a webhook job's is loaded)."""
+        if self.trigger != "webhook" or self.kind != "playbook" or not self.webhook:
+            return None
+        w = self.webhook
+        return {
+            **{k: w.get(k) for k in ("source", "secret", "event", "branch", "commit", "status_error")},
+            "vars": w.get("vars") or [],
+            "reports_status": bool(w.get("status")),
+        }
+
     # A test run's (trigger "cli", no template): what a template would hold, {credential_id, vault_credential_ids,
     # delegate_hosts}; its inventory, playbook, EE, limit, scope and timeout are the job's own columns. A template's
     # job: the credentials chosen at launch instead of the template's ({credential_id, vault_credential_ids,

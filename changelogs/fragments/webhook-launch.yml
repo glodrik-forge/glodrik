@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Templates: launch by webhook, turned on in the template's settings, with secrets on its Permissions tab as for
+     sync on push; each secret has its source. Any system, such as NetBox or Satellite, launches it with a bearer
+     token or an HMAC-SHA256 or HMAC-SHA512 signature; its JSON body answers the survey and gives extra variables,
+     and reaches the job as ``glodrik_webhook_payload``. GitHub, GitLab, Gitea, Forgejo and Bitbucket Data Center
+     launch it on a push to its branch or a pull request from the same repository, at that commit. Its jobs run for
+     the template's team."
+  - "Templates: a git server's webhook job reports its result to the commit (pending, then passed or failed) with
+     the webhook secret's source control credential."
+  - "Projects: sync on push also takes Bitbucket Data Center's push webhooks."
+
+...

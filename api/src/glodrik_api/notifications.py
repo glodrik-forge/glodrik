@@ -32,7 +32,7 @@ from sqlalchemy import event, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, attributes
 
-from . import crypto, mail, slack, teams
+from . import commit_status, crypto, mail, slack, teams
 from . import models as m
 
 log = logging.getLogger(__name__)
@@ -356,7 +356,7 @@ def send_due(state, now: datetime | None = None) -> int:
 
 
 class Sender(threading.Thread):
-    """send_due() every interval seconds, and at once after wake()."""
+    """send_due() and commit_status.send_due() every interval seconds, and at once after wake()."""
 
     def __init__(self, state, interval: float = 5.0) -> None:
         super().__init__(name="glodrik-notifications", daemon=True)
@@ -370,6 +370,10 @@ class Sender(threading.Thread):
                 send_due(self.state)
             except Exception:  # noqa: BLE001 - keep the thread alive, retry
                 log.exception("sending notifications failed, retrying")
+            try:
+                commit_status.send_due(self.state)
+            except Exception:  # noqa: BLE001 - keep the thread alive, retry
+                log.exception("reporting commit statuses failed, retrying")
             self.woken.wait(self.interval)
 
     def wake(self) -> None:

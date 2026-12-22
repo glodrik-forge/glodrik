@@ -163,3 +163,20 @@ def test_secrets_need_admin(client, api, git):
     for i in range(10):
         api.post(f"/projects/{p['id']}/webhook-secrets", {"name": f"s{i}"}, expect=201)
     api.post(f"/projects/{p['id']}/webhook-secrets", {"name": "s10"}, expect=409)  # at most 10
+
+
+def test_bitbucket_push_syncs(client, api, worker, hooked):
+    p, secret = hooked["project"], hooked["secret"]
+    payload = {"changes": [{"refId": "refs/heads/main", "toHash": "a" * 40, "type": "UPDATE"}]}
+    body = json.dumps(payload).encode()
+    digest = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    headers = {
+        "Content-Type": "application/json",
+        "X-Event-Key": "repo:refs_changed",
+        "X-Hub-Signature": f"sha256={digest}",
+    }
+    r = client.post(f"/api/webhooks/projects/{p['id']}", content=body, headers=headers)
+    assert r.status_code == 202 and r.json()["result"] == "sync started", r.text
+    finish_sync(client, worker, r.json()["job_id"])
+    headers["X-Hub-Signature"] = "sha256=" + "0" * 64
+    assert client.post(f"/api/webhooks/projects/{p['id']}", content=body, headers=headers).status_code == 403

@@ -60,6 +60,7 @@ import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
 import { SurveyOverview } from "./SurveyOverview";
 import { TemplateVariables } from "./TemplateVariables";
+import { TemplateWebhookCard } from "./TemplateWebhook";
 import "./project-detail.css";
 import { useBreadcrumb } from "../breadcrumb";
 import { ErrorPage } from "../components/ErrorPage";
@@ -154,6 +155,19 @@ function JobCard({
       </Row>
       <Row term="Strict scope">
         <SettingStatus enabled={t.strict_scope} />
+      </Row>
+      <Row term="Webhooks">
+        <SettingStatus enabled={t.webhook_enabled} />
+        {t.webhook_enabled &&
+          (t.webhook_secret_count ? (
+            <Link to="?tab=permissions">
+              {t.webhook_secret_count} webhook secret{t.webhook_secret_count === 1 ? "" : "s"}
+            </Link>
+          ) : (
+            <Link to="?tab=permissions" className="glodrik-warning-text">
+              no webhook secret yet: calls are refused
+            </Link>
+          ))}
       </Row>
       <Row term="Delegate hosts">
         {t.delegate_hosts.length ? (
@@ -571,7 +585,9 @@ export function TemplatePage() {
                   organizationId,
                   canAdmin: can(t, "admin"),
                 }}
-              />
+              >
+                <TemplateWebhookCard t={t} project={project.data} onChange={template.reload} />
+              </PermissionsView>
               <History
                 title="Recent changes"
                 owner="template"

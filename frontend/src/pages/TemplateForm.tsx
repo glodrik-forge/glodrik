@@ -194,6 +194,7 @@ function TemplateForm({
     credential_id: template?.credential_id ?? "",
     strict_scope: template?.strict_scope ?? false,
     allow_simultaneous: template?.allow_simultaneous ?? false,
+    webhook_enabled: template?.webhook_enabled ?? false,
     execution_environment_id: template?.execution_environment_id ?? "",
     limit: template?.limit ?? "all",
     extra_vars: varsText(template?.extra_vars),
@@ -325,6 +326,7 @@ function TemplateForm({
       application_credential_ids: appIds,
       strict_scope: form.strict_scope,
       allow_simultaneous: form.allow_simultaneous,
+      webhook_enabled: form.webhook_enabled,
       execution_environment_id: form.execution_environment_id || null,
       limit: form.limit.trim(),
       prompts,
@@ -757,7 +759,7 @@ function TemplateForm({
                   />
                 </PromptField>
               </FormGroup>
-              <div className="glodrik-form-wide">
+              <div className="glodrik-form-wide glodrik-form-checks glodrik-form-checks-row">
                 <HelpCheckbox
                   id="t-simultaneous"
                   label="Allow simultaneous jobs"
@@ -765,7 +767,22 @@ function TemplateForm({
                   onChange={(_e, on) => setForm((f) => ({ ...f, allow_simultaneous: on }))}
                   help="Jobs of this template may run at the same time, such as for different hosts. Off: a job waits until the one before it is done."
                 />
+                <HelpCheckbox
+                  id="t-webhook"
+                  label="Enable webhooks"
+                  isChecked={form.webhook_enabled}
+                  onChange={(_e, on) => setForm((f) => ({ ...f, webhook_enabled: on }))}
+                  help="Another system or a git server launches it through a webhook, for the template's team; its secrets are on the Permissions tab."
+                />
               </div>
+              {template && form.webhook_enabled && template.webhook_secret_count === 0 && (
+                <div className="glodrik-form-wide">
+                  <Helper variant="warning">
+                    No webhook secret yet: calls are refused until one is made on the Permissions
+                    tab.
+                  </Helper>
+                </div>
+              )}
             </div>
           </Section>
 

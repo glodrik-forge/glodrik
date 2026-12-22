@@ -38,6 +38,7 @@ from . import (
     audit,
     auth,
     certs,
+    commit_status,
     compare,
     crypto,
     dates,
@@ -3034,17 +3035,21 @@ def delete_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Ac
     return delete(session, src)
 
 
-def _inventory_sync_job(session, src: m.InventorySource, user: m.User | None, trigger: str = "manual") -> m.Job:
+def _inventory_sync_job(
+    session, src: m.InventorySource, user: m.User | None, trigger: str = "manual", launched_by: str | None = None
+) -> m.Job:
     """lifecycle.inventory_sync_job, refused for a git project that was never synced."""
     project = session.get(m.Project, src.project_id) if src.project_id else None
     if project is not None and project.kind == "git" and project.revision is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"project {project.name} of inventory source {src.name} has never been synced"
         )
-    return lifecycle.inventory_sync_job(session, src, user, trigger=trigger)
+    return lifecycle.inventory_sync_job(session, src, user, launched_by=launched_by, trigger=trigger)
 
 
-def _launch_inventory_syncs(session, inventory_id: uuid.UUID, user: m.User) -> list[m.Job]:
+def _launch_inventory_syncs(
+    session, inventory_id: uuid.UUID, user: m.User | None, launched_by: str | None = None
+) -> list[m.Job]:
     """The syncs a launch waits for: of the inventory's sources with update on launch, a pending or running
     sync, else a new one unless a successful sync is within the cache time. The sources' rows stay locked
     until commit, so concurrent launches agree and a sync finishing meanwhile sees the waiting job."""
@@ -3065,7 +3070,7 @@ def _launch_inventory_syncs(session, inventory_id: uuid.UUID, user: m.User) -> l
             and src.synced_at
             and now - src.synced_at < timedelta(seconds=src.update_cache_seconds)
         ):
-            syncs.append(_inventory_sync_job(session, src, user, trigger="launch"))
+            syncs.append(_inventory_sync_job(session, src, user, trigger="launch", launched_by=launched_by))
     return syncs
 
 
@@ -4042,7 +4047,7 @@ def _webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
                 log.error("project %s: webhook secret %s: %s; create a new one", project.name, w.id, e)
         if not readable:
             raise webhooks.WebhookError(500, f"the project's webhook secrets {crypto.UNREADABLE}: create a new one")
-        used = readable[webhooks.verify(name, request.headers, body, [x for _, x in readable])][0]
+        used = readable[webhooks.verify(request.headers, body, [(name, x) for _, x in readable])][0]
         used.last_used_at = datetime.now(UTC)
         session.commit()
         event = webhooks.parse(name, request.headers, body)
@@ -4066,6 +4071,218 @@ def _webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
         job_id = str(job.id)
     _dispatch(request)
     return {"result": "sync started", "job_id": job_id}
+
+
+# --- launch by webhook (webhooks.py) -----------------------------------------------------------------
+
+
+def _template_webhook_out(t: m.Template) -> s.TemplateWebhookOut:
+    return s.TemplateWebhookOut(
+        path=f"/api/webhooks/templates/{t.id}",
+        webhook_enabled=t.webhook_enabled,
+        secrets=[s.TemplateWebhookSecretOut.model_validate(x) for x in t.webhook_secrets],
+    )
+
+
+@admin.get("/templates/{id}/webhook-secrets", response_model=s.TemplateWebhookOut)
+def list_template_webhook_secrets(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Launch by webhook: the URL, whether it's on, and the secrets' names, sources and status credentials."""
+    return _template_webhook_out(_template(session, acc, id, VIEW))
+
+
+def _secret_source(session, acc, t: m.Template, body: s.TemplateWebhookSecretIn, current: uuid.UUID | None) -> None:
+    """A git server's source needs a git project; its credential (kind scm, use on it) only goes with one."""
+    if body.source in webhooks.GIT_SOURCES and t.project.kind != "git":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "source: a git server's webhook needs a git project")
+    if body.credential_id is not None and body.source not in webhooks.GIT_SOURCES:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "credential_id: only a git server takes the job's result"
+        )
+    cred = use_ref(
+        session, acc, "credential", body.credential_id, "credential_id", t.team.organization_id, current=current
+    )
+    if cred is not None and cred.kind != "scm":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "credential_id: not a source control credential")
+
+
+def _template_secret(session, acc, id: uuid.UUID, secret_id: uuid.UUID) -> tuple[m.Template, m.TemplateWebhookSecret]:
+    t = _template(session, acc, id, ADMIN)
+    made = session.get(m.TemplateWebhookSecret, secret_id)
+    if made is None or made.template_id != t.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "webhook secret not found")
+    return t, made
+
+
+@admin.post("/templates/{id}/webhook-secrets", response_model=s.TemplateWebhookSecretMade, status_code=201)
+def create_template_webhook_secret(
+    id: uuid.UUID,
+    body: s.TemplateWebhookSecretIn,
+    session: SessionDep,
+    request: Request,
+    found: CurrentSession,
+    acc: AccessDep,
+):
+    """A new secret for the template's webhook, in this answer only. Needs admin: a secret lets another system
+    launch the template, as a role would."""
+    t = _template(session, acc, id, ADMIN)
+    session.refresh(t, with_for_update=True)
+    if any(w.name == body.name for w in t.webhook_secrets):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"a webhook secret named {body.name} exists")
+    if len(t.webhook_secrets) >= MAX_WEBHOOK_SECRETS:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"at most {MAX_WEBHOOK_SECRETS} webhook secrets per template")
+    _secret_source(session, acc, t, body, None)
+    secret = webhooks.new_secret()
+    made = m.TemplateWebhookSecret(
+        id=uuid.uuid4(),
+        template_id=t.id,
+        name=body.name,
+        source=body.source,
+        credential_id=body.credential_id,
+        created_by=found.user.username,
+        secret=webhooks.encrypt(request.app.state.settings.secret_key, t.id, secret, of="template"),
+    )
+    session.add(made)
+    commit(session)
+    session.refresh(made)
+    return s.TemplateWebhookSecretMade(**s.TemplateWebhookSecretOut.model_validate(made).model_dump(), secret=secret)
+
+
+@admin.patch("/templates/{id}/webhook-secrets/{secret_id}", response_model=s.TemplateWebhookSecretOut)
+def update_template_webhook_secret(
+    id: uuid.UUID, secret_id: uuid.UUID, body: s.TemplateWebhookSecretIn, session: SessionDep, acc: AccessDep
+):
+    """A new name, source or status credential; the secret stays as it is."""
+    t, made = _template_secret(session, acc, id, secret_id)
+    if any(w.name == body.name and w.id != made.id for w in t.webhook_secrets):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"a webhook secret named {body.name} exists")
+    _secret_source(session, acc, t, body, made.credential_id)
+    made.name, made.source, made.credential_id = body.name, body.source, body.credential_id
+    commit(session)
+    session.refresh(made)
+    return made
+
+
+@admin.delete("/templates/{id}/webhook-secrets/{secret_id}", status_code=204)
+def delete_template_webhook_secret(id: uuid.UUID, secret_id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    _, made = _template_secret(session, acc, id, secret_id)
+    session.delete(made)
+    commit(session)
+    return Response(status_code=204)
+
+
+@router.post("/webhooks/templates/{id}", status_code=202)
+async def template_webhook(id: uuid.UUID, request: Request) -> dict:
+    """Called by another system or a git server (webhooks.py); no session, the template's secret instead."""
+    if int(request.headers.get("content-length") or 0) > webhooks.MAX_TEMPLATE_BODY:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "payload too large")
+    body = await request.body()
+    if len(body) > webhooks.MAX_TEMPLATE_BODY:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "payload too large")
+    try:
+        return await run_in_threadpool(_template_webhook, request, id, body)
+    except webhooks.WebhookError as e:
+        raise HTTPException(e.status, e.detail) from None
+
+
+def _status_target(
+    t: m.Template, used: m.TemplateWebhookSecret, launch: webhooks.Launch
+) -> tuple[dict | None, str | None]:
+    """Where the job's result goes, or why it doesn't: nowhere without the secret's status credential."""
+    if used.credential_id is None or used.source not in webhooks.GIT_SOURCES:
+        return None, None
+    if launch.status is None:
+        return None, "the event names no repository to report to"
+    if not commit_status.same_server(launch.status.url, t.project.url or ""):
+        return None, f"the repository isn't on the project's git server ({commit_status.git_host(t.project.url or '')})"
+    return {"provider": launch.status.provider, "url": launch.status.url, "commit": launch.status.commit}, None
+
+
+def webhook_inputs(t: m.Template, payload: object) -> tuple[dict, dict]:
+    """A generic call's survey answers and extra variables: the JSON body's keys named like a survey question
+    answer it; the others are extra variables if the template prompts for them, else ignored (callers such as
+    NetBox always send fields of their own). They stay in glodrik_webhook_payload either way."""
+    if not isinstance(payload, dict):
+        return {}, {}
+    asked = survey_mod.variables(t.survey) if t.survey is not None else set()
+    answers = {k: v for k, v in payload.items() if k in asked}
+    extra = {k: v for k, v in payload.items() if k not in asked} if "extra_vars" in t.prompts else {}
+    return answers, extra
+
+
+def _template_webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
+    with request.app.state.sessions() as session:
+        # Nothing about the request is looked at for templates without a webhook: 404 either way.
+        t = session.get(m.Template, id)
+        if t is None or not t.webhook_enabled or not t.webhook_secrets:
+            raise webhooks.WebhookError(404, "no webhook for this template")
+        key = request.app.state.settings.secret_key
+        readable = []
+        for w in t.webhook_secrets:
+            try:
+                readable.append((w, webhooks.decrypt(key, t.id, w.secret, of="template")))
+            except crypto.DecryptError as e:
+                log.error("template %s: webhook secret %s: %s; create a new one", t.name, w.id, e)
+        if not readable:
+            raise webhooks.WebhookError(500, f"the template's webhook secrets {crypto.UNREADABLE}: create a new one")
+        candidates = [(w.source, x) for w, x in readable]
+        used = readable[webhooks.verify(request.headers, body, candidates, of="template")][0]
+        used.last_used_at = datetime.now(UTC)
+        session.commit()
+        launch = webhooks.template_event(used.source, request.headers, body)
+        if launch.kind == "ping":
+            return {"result": "pong"}
+        if launch.kind == "ignored":
+            return {"result": f"ignored: {launch.reason}"}
+        branch = None
+        if launch.event == "push":
+            wanted = t.branch or t.project.branch
+            if not wanted and launch.default_branch is None:
+                return {"result": "ignored: the event names no default branch: set the template's or project's branch"}
+            if not webhooks.push_matches(launch, wanted):
+                return {"result": f"ignored: {launch.ref or 'no ref'} isn't {wanted or 'the default branch'}"}
+        elif launch.event == "pull_request":
+            if not t.project.allow_branch_override:
+                return {"result": "ignored: pull requests need a project that allows a branch per template"}
+            branch = launch.branch
+        who = f"webhook ({used.name})"
+        session.info["reason"] = who
+        session.info["request"] = request_info(request)
+        target, why = _status_target(t, used, launch)
+        answers, given = webhook_inputs(t, launch.payload) if used.source == "generic" else ({}, {})
+        try:
+            # Its jobs run for the template's team, without a user: what launch() needs of one is run on the
+            # template, which the secret stands for; it chooses nothing the template's prompts would check.
+            choices = launch_choices(session, None, t, {})
+            if branch is not None:
+                choices.branch = branch
+            extra_vars, secrets = launch_vars(t, given, answers)
+            webhook = {
+                "source": used.source,
+                "secret": used.name,
+                "secret_id": str(used.id),
+                "event": launch.event,
+                "branch": branch,
+                "commit": launch.commit,
+                "status": target,
+                "status_error": why,
+                "vars": sorted((set(answers) | set(given)) - set(secrets)),
+                "payload": launch.payload,
+            }
+            job = _start(
+                session,
+                request.app.state,
+                None,
+                t,
+                choices,
+                extra_vars=extra_vars,
+                secrets=secrets,
+                trigger="webhook",
+                webhook=webhook,
+                launched_by=who,
+            )
+        except HTTPException as e:
+            raise webhooks.WebhookError(409, f"not launched: {e.detail}") from None
+        return {"result": "launched", "job_id": str(job.id), "number": job.number}
 
 
 def _dispatch(request: Request, session=None, job: m.Job | None = None) -> None:
@@ -4111,7 +4328,12 @@ def _sync_job(
 
 
 def _launch_sync(
-    session, project: m.Project, user: m.User, branch: str | None
+    session,
+    project: m.Project,
+    user: m.User | None,
+    branch: str | None,
+    cache: bool = True,
+    launched_by: str | None = None,
 ) -> tuple[tuple[str, list, str | None] | None, m.Job | None, bool]:
     """For a launch that syncs first (branch None: the project's own branch): ((commit, submodules), None,
     False) when a
@@ -4122,7 +4344,8 @@ def _launch_sync(
     session.refresh(project, with_for_update=True)
     now = datetime.now(UTC)
     # The cache time belongs to update on launch; without it, a template's branch is synced every time.
-    fresh = timedelta(seconds=project.update_cache_seconds if project.update_on_launch else 0)
+    # A webhook's launch (cache False) runs what was just pushed: never an older sync.
+    fresh = timedelta(seconds=project.update_cache_seconds if project.update_on_launch and cache else 0)
     if branch is None:
         if project.sync_status in ("pending", "running") and project.sync_job_id is not None:
             return None, session.get(m.Job, project.sync_job_id), False
@@ -4145,7 +4368,7 @@ def _launch_sync(
             ).first()
             if last is not None:
                 return (last.project_revision, last.project_submodules, last.project_content_revision), None, False
-    return None, _sync_job(session, project, user, branch, trigger="launch"), True
+    return None, _sync_job(session, project, user, branch, launched_by=launched_by, trigger="launch"), True
 
 
 @admin.delete("/projects/{id}", status_code=204)
@@ -4814,6 +5037,7 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         "application_credential_ids",
         "limit",
         "prompts",
+        "webhook_enabled",
         *m.RUN_OPTIONS,
     )
     if "folder_id" in fields or "team_id" in fields:
@@ -5034,7 +5258,7 @@ def launch_vars(t: m.Template, extra_vars: dict, answers: dict) -> tuple[dict, d
 def _start(
     session,
     state,
-    user: m.User,
+    user: m.User | None,
     t: m.Template,
     choices: Choices,
     extra_vars: dict,
@@ -5045,12 +5269,17 @@ def _start(
     trigger: str = "manual",
     secrets: dict[str, str] | None = None,
     schedule: m.Schedule | None = None,
+    webhook: dict | None = None,
+    launched_by: str | None = None,
 ) -> m.Job:
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
     with update on launch or a template branch, the job waits for a sync (docs: design/projects.md);
     without, it runs the project's latest synced commit. It also waits for the syncs of its inventory's
     sources with update on launch, unless it runs a given commit again (docs: design/inventory-sources.md).
+    A git server's webhook launch (webhook: Job.webhook, a push or pull request) always syncs first, without the
+    cache time, to run what was pushed (a relaunch keeps webhook for its variables). Without user (a webhook's job,
+    for the template's team), launched_by says what launched it.
     Pending jobs are dispatched (dispatch.py)."""
     project = t.project
     sync = None
@@ -5064,8 +5293,9 @@ def _start(
             raise HTTPException(
                 status.HTTP_409_CONFLICT, "the project doesn't allow a branch per template any more: edit the template"
             )
-        if branch is not None or project.update_on_launch:
-            cached, sync, _new = _launch_sync(session, project, user, branch)
+        pushed = trigger == "webhook" and (webhook or {}).get("event") in ("push", "pull_request")
+        if branch is not None or project.update_on_launch or pushed:
+            cached, sync, _new = _launch_sync(session, project, user, branch, cache=not pushed, launched_by=launched_by)
             if cached is not None:
                 revision, submodules, content = cached
         else:
@@ -5074,7 +5304,7 @@ def _start(
                 raise HTTPException(status.HTTP_409_CONFLICT, "the project has never been synced")
         if branch is None:
             branch = project.branch
-    inventory_syncs = [] if again else _launch_inventory_syncs(session, choices.inventory_id, user)
+    inventory_syncs = [] if again else _launch_inventory_syncs(session, choices.inventory_id, user, launched_by)
     waits = sync is not None or bool(inventory_syncs)
     job = m.Job(
         id=uuid.uuid4(),
@@ -5092,8 +5322,8 @@ def _start(
         status="waiting" if waits else "pending",
         timeout_seconds=choices.timeout_seconds,
         **choices.options,
-        launched_by_id=user.id,
-        launched_by=user.username,
+        launched_by_id=user.id if user else None,
+        launched_by=user.username if user else launched_by,
         limit=choices.limit,
         extra_vars=extra_vars,
         playbook=t.playbook,
@@ -5105,6 +5335,8 @@ def _start(
     )
     if schedule is not None:
         job.schedule_id, job.schedule_name = schedule.id, schedule.name
+    if webhook is not None:
+        job.webhook = webhook
     if secrets:
         job.secret_vars = crypto.encrypt_vars(state.settings.secret_key, job.id, secrets)
         job.secret_var_names = sorted(secrets)
@@ -5255,6 +5487,8 @@ def relaunch(
         submodules=job.project_submodules if revision else None,
         content=job.project_content_revision if revision else None,
         trigger="relaunch",
+        # A webhook job's variables go along (not its commit's status: that's the first job's).
+        webhook={**job.webhook, "status": None, "status_error": None} if job.webhook else None,
     )
 
 
@@ -5934,7 +6168,14 @@ def previous_job(id: uuid.UUID, session: SessionDep, acc: AccessDep) -> dict | N
 
 @admin.get("/jobs/{id}", response_model=s.JobOut)
 def get_job(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return _job(session, acc, id)
+    job = _job(session, acc, id)
+    if job.trigger == "webhook" and job.kind == "playbook":
+        job.commit_status = session.scalars(
+            select(m.CommitStatus)
+            .where(m.CommitStatus.job_id == job.id, m.CommitStatus.status != "replaced")
+            .order_by(m.CommitStatus.created_at.desc())
+        ).first()
+    return job
 
 
 FINISHED = ("successful", "failed", "error", "canceled")

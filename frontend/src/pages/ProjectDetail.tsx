@@ -10,33 +10,22 @@ import {
   EmptyState,
   EmptyStateBody,
   Flex,
-  Form,
-  FormGroup,
   MenuToggle,
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
   PageSection,
   SearchInput,
   Tab,
   Tabs,
   TabTitleText,
-  TextInput,
-  Title,
   Toolbar,
   ToolbarContent,
   ToolbarGroup,
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import EllipsisVIcon from "@patternfly/react-icons/dist/esm/icons/ellipsis-v-icon";
 import ExternalLinkAltIcon from "@patternfly/react-icons/dist/esm/icons/external-link-alt-icon";
 import GitIcon from "@patternfly/react-icons/dist/esm/icons/git-alt-icon";
-import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import PencilAltIcon from "@patternfly/react-icons/dist/esm/icons/pencil-alt-icon";
-import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
@@ -50,16 +39,14 @@ import {
   type Project,
   type ProjectUsage,
   shortCommit,
-  type WebhookSecret,
   type Webhooks,
 } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
-import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { ConfirmModal } from "../components/ConfirmModal";
 import { CopyButton } from "../components/CopyButton";
 import { CopyModal } from "../components/CopyModal";
 import { CredentialLink } from "../components/CredentialIcon";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
-import { FieldHelp } from "../components/FormCard";
 import { formatAgo, formatTime } from "../components/format";
 import { History, useAuditLink } from "../components/History";
 import { LiveUpdates } from "../components/LiveUpdates";
@@ -69,6 +56,7 @@ import { CanceledNote, ProjectStatus, SyncProgress } from "../components/Project
 import { SchedulesList } from "../components/SchedulesList";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { useLoad } from "../components/useLoad";
+import { WebhookSecrets } from "../components/WebhookSecrets";
 import { KIND_ICONS, KIND_TONES, toneClass } from "../kindIcons";
 import { useOwners } from "../owners";
 import { branchLabel, CONTENT_TABS, projectContentLink, projectState, webUrl } from "../projects";
@@ -81,7 +69,6 @@ import "./project-detail.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { FilterSelect } from "../components/FilterSelect";
 import { KindTitle } from "../components/KindTitle";
-import { RowActions } from "../components/RowActions";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useSort } from "../components/useSort";
 import { failedLoad } from "../errorPages";
@@ -312,386 +299,27 @@ function SyncCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   );
 }
 
-const NAME_HELP = "Which git server uses it.";
-
-/** A webhook secret in its dialogs (New, Rename, Remove; the dialog blueprint): a bordered row, when it was last used
- * at the right. */
-function SecretRow({ w }: { w: WebhookSecret }) {
-  return (
-    <DialogObject
-      label="Webhook secret"
-      icon={<KeyIcon className={toneClass("automation")} aria-hidden />}
-      name={w.name}
-      chip={w.last_used_at ? `used ${formatAgo(w.last_used_at)}` : "never used"}
-    />
-  );
-}
-
-/** A new webhook secret: a name, then the secret, shown once, with what the git server needs beside it. */
-function NewSecretModal({
-  p,
-  url,
-  onClose,
-  onMade,
-}: {
-  p: Project;
-  url: string;
-  onClose: () => void;
-  onMade: () => void;
-}) {
-  const [name, setName] = useState("");
-  const [made, setMade] = useState<WebhookSecret | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const valid = !!name.trim();
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      setMade(
-        await api.post<WebhookSecret>(`/projects/${p.id}/webhook-secrets`, { name: name.trim() }),
-      );
-      onMade();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal
-      isOpen
-      onClose={busy ? undefined : onClose}
-      variant="small"
-      aria-labelledby="secret-title"
-    >
-      <ModalHeader
-        labelId="secret-title"
-        title={made ? "Webhook secret created" : "New webhook secret"}
-      />
-      <ModalBody className="glodrik-dialog-body">
-        {error && <Alert variant="danger" isInline isPlain title={error} />}
-        {made?.secret ? (
-          <>
-            <Alert
-              variant="warning"
-              isInline
-              isPlain
-              title="Enter it at the git server now: it isn't shown again."
-            />
-            <ul
-              className="glodrik-panel glodrik-dialog-list glodrik-secret-values"
-              aria-label={`Webhook for ${made.name}`}
-            >
-              <li>
-                <span className="glodrik-muted">Payload URL</span>
-                <span className="glodrik-mono glodrik-break">{url}</span>
-                <CopyButton text={url} label="payload URL" />
-              </li>
-              <li>
-                <span className="glodrik-muted">Secret</span>
-                <span className="glodrik-mono glodrik-break">{made.secret}</span>
-                <CopyButton text={made.secret} label="secret" />
-              </li>
-              <li>
-                <span className="glodrik-muted">Content type</span>
-                <span className="glodrik-mono">application/json</span>
-                <span />
-              </li>
-            </ul>
-          </>
-        ) : (
-          <Form id="secret-form" onSubmit={(e) => void create(e)}>
-            <FormGroup
-              label="Name"
-              fieldId="w-name"
-              isRequired
-              labelHelp={<FieldHelp label="Name">{NAME_HELP}</FieldHelp>}
-            >
-              <TextInput
-                id="w-name"
-                value={name}
-                onChange={(_e, v) => setName(v)}
-                autoFocus
-                maxLength={127}
-              />
-            </FormGroup>
-          </Form>
-        )}
-      </ModalBody>
-      <ModalFooter className="glodrik-dialog-footer">
-        {made ? (
-          <Button onClick={onClose}>Done</Button>
-        ) : (
-          <>
-            <Button variant="secondary" onClick={onClose} isDisabled={busy}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="secret-form"
-              icon={<PlusIcon />}
-              isLoading={busy}
-              isDisabled={busy || !valid}
-            >
-              Create secret
-            </Button>
-          </>
-        )}
-      </ModalFooter>
-    </Modal>
-  );
-}
-
-/** A webhook secret's new name; the secret stays. */
-function RenameSecretModal({
-  p,
-  secret,
-  onClose,
-  onDone,
-}: {
-  p: Project;
-  secret: WebhookSecret;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const [name, setName] = useState(secret.name);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const valid = !!name.trim();
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      await api.patch(`/projects/${p.id}/webhook-secrets/${secret.id}`, { name: name.trim() });
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal
-      isOpen
-      onClose={busy ? undefined : onClose}
-      variant="small"
-      aria-labelledby="rename-title"
-    >
-      <ModalHeader labelId="rename-title" title="Rename webhook secret" />
-      <ModalBody className="glodrik-dialog-body">
-        {error && <Alert variant="danger" isInline isPlain title={error} />}
-        <SecretRow w={secret} />
-        <Form id="rename-form" onSubmit={(e) => void save(e)}>
-          <FormGroup
-            label="New name"
-            fieldId="w-rename"
-            isRequired
-            labelHelp={
-              <FieldHelp label="New name">{NAME_HELP} The secret itself stays the same.</FieldHelp>
-            }
-          >
-            <TextInput
-              id="w-rename"
-              value={name}
-              onChange={(_e, v) => setName(v)}
-              autoFocus
-              maxLength={127}
-            />
-          </FormGroup>
-        </Form>
-      </ModalBody>
-      <ModalFooter className="glodrik-dialog-footer">
-        <Button variant="secondary" onClick={onClose} isDisabled={busy}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          form="rename-form"
-          icon={<CheckIcon />}
-          isLoading={busy}
-          isDisabled={busy || !valid || name.trim() === secret.name}
-        >
-          Save
-        </Button>
-      </ModalFooter>
-    </Modal>
-  );
-}
-
-/** Sync on push's secrets: who may start syncs from a git server, so they're with the roles. Several, to
- * rotate without a gap and for mirrors; each shown once, when it's made. Admins make and remove them. */
-function WebhookSecrets({ p, onChange }: { p: Project; onChange: () => void }) {
+/** Sync on push's secrets. */
+function ProjectWebhook({ p, onChange }: { p: Project; onChange: () => void }) {
   const hooks = useLoad(
     (s) => api.get<Webhooks>(`/projects/${p.id}/webhook-secrets`, s),
     [p.id, p.sync_on_push],
   );
-  const [creating, setCreating] = useState(false);
-  const [renaming, setRenaming] = useState<WebhookSecret | null>(null);
-  const admin = can(p, "admin");
-  const h = hooks.data;
-  const url = h ? `${window.location.origin}${h.path}` : "";
-  const [removing, setRemoving] = useState<WebhookSecret | null>(null);
-  const { sorted, th } = useSort(h?.secrets ?? [], {
-    name: (w) => w.name,
-    by: (w) => w.created_by,
-    made: (w) => -new Date(w.created_at).getTime(),
-    last: (w) => (w.last_used_at ? -new Date(w.last_used_at).getTime() : null),
-  });
   return (
-    <section className="glodrik-panel glodrik-card glodrik-webhooks" aria-label="Webhook secrets">
-      <header className="glodrik-card-head glodrik-card-head-tall">
-        <Title headingLevel="h2" size="lg">
-          Webhook secrets
-        </Title>
-        {admin && h && (
-          <Button variant="secondary" icon={<PlusIcon />} onClick={() => setCreating(true)}>
-            New secret
-          </Button>
-        )}
-      </header>
-      <div className="glodrik-card-body">
-        {hooks.error && <Alert variant="danger" isInline isPlain title={hooks.error} />}
-        {h && !h.sync_on_push && (
-          <Alert
-            variant="warning"
-            isInline
-            title="Sync on push is off: pushes are refused. Turn it on with Edit project."
-          />
-        )}
-        {h && (
-          <dl className="glodrik-card-rows glodrik-card-rows-flat">
-            <Row term="Payload URL">
-              <span className="glodrik-mono glodrik-break">{url}</span>
-              <CopyButton text={url} label="payload URL" />
-            </Row>
-            <Row term="Content type">application/json</Row>
-          </dl>
-        )}
-        {h &&
-          (h.secrets.length ? (
-            <div className="glodrik-panel">
-              <Table aria-label="Webhook secrets" variant="compact">
-                <Thead>
-                  <Tr>
-                    <Th sort={th("name")}>Name</Th>
-                    <Th sort={th("by")} modifier="nowrap">
-                      Made by
-                    </Th>
-                    <Th sort={th("made")}>Made</Th>
-                    <Th sort={th("last")} modifier="nowrap">
-                      Last used
-                    </Th>
-                    <Th screenReaderText="Actions" />
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {sorted.map((w) => (
-                    <Tr key={w.id}>
-                      <Td dataLabel="Name" className="glodrik-mono glodrik-strong">
-                        {w.name}
-                      </Td>
-                      <Td dataLabel="Made by">
-                        {w.created_by ?? <span className="glodrik-muted">–</span>}
-                      </Td>
-                      <Td dataLabel="Made">
-                        <Tooltip content={formatTime(w.created_at)}>
-                          <span tabIndex={0}>{formatAgo(w.created_at)}</span>
-                        </Tooltip>
-                      </Td>
-                      <Td dataLabel="Last used">
-                        {w.last_used_at ? (
-                          <Tooltip content={formatTime(w.last_used_at)}>
-                            <span tabIndex={0}>{formatAgo(w.last_used_at)}</span>
-                          </Tooltip>
-                        ) : (
-                          <span className="glodrik-muted">never</span>
-                        )}
-                      </Td>
-                      <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                        {admin && (
-                          <RowActions
-                            name={w.name}
-                            edit={() => setRenaming(w)}
-                            more={[
-                              {
-                                label: "Remove secret",
-                                danger: true,
-                                onClick: () => setRemoving(w),
-                              },
-                            ]}
-                          />
-                        )}
-                      </Td>
-                    </Tr>
-                  ))}
-                </Tbody>
-              </Table>
-            </div>
-          ) : (
-            <p className="glodrik-muted">
-              No webhook secrets yet
-              {h.sync_on_push ? ": pushes are refused until one is made." : "."}
-            </p>
-          ))}
-        {!admin && (
-          <p className="glodrik-muted glodrik-small pf-v6-u-mt-sm">
-            Admins of the project make and remove webhook secrets.
-          </p>
-        )}
-      </div>
-      {renaming && (
-        <RenameSecretModal
-          p={p}
-          secret={renaming}
-          onClose={() => setRenaming(null)}
-          onDone={() => {
-            setRenaming(null);
-            hooks.reload();
-          }}
-        />
-      )}
-      {creating && (
-        <NewSecretModal
-          p={p}
-          url={url}
-          onClose={() => setCreating(false)}
-          onMade={() => {
-            hooks.reload();
-            onChange();
-          }}
-        />
-      )}
-      {removing && (
-        <ConfirmModal
-          title="Remove webhook secret?"
-          confirm="Remove secret"
-          icon={<TrashIcon />}
-          action={() => api.delete(`/projects/${p.id}/webhook-secrets/${removing.id}`)}
-          onClose={() => setRemoving(null)}
-          onDone={() => {
-            setRemoving(null);
-            hooks.reload();
-            onChange();
-          }}
-        >
-          <SecretRow w={removing} />
-          <p>
-            Pushes signed with it are refused from now on. Update the webhook at the git server
-            first if it still uses this secret.
-          </p>
-          {h && h.secrets.length === 1 && h.sync_on_push && (
-            <Alert
-              variant="warning"
-              isInline
-              isPlain
-              title="It's the only one: sync on push stops working until a new secret is made."
-            />
-          )}
-        </ConfirmModal>
-      )}
-    </section>
+    <WebhookSecrets
+      base={`/projects/${p.id}`}
+      hooks={hooks}
+      admin={can(p, "admin")}
+      kind="project"
+      who="git server"
+      calls="Pushes"
+      off={
+        hooks.data && !hooks.data.sync_on_push
+          ? "Sync on push is off: pushes are refused. Turn it on with Edit project."
+          : null
+      }
+      onChange={onChange}
+    />
   );
 }
 
@@ -1148,7 +776,7 @@ export function ProjectPage() {
                   canAdmin: can(p, "admin"),
                 }}
               >
-                {p.kind === "git" && <WebhookSecrets p={p} onChange={project.reload} />}
+                {p.kind === "git" && <ProjectWebhook p={p} onChange={project.reload} />}
               </PermissionsView>
               {/* Full width below the access and roles, so an entry's details fit beside the list. */}
               <History

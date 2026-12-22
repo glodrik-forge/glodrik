@@ -11,8 +11,10 @@ No lab needed: the template runs a localhost playbook.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
+import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -458,6 +460,67 @@ def test_disable_hosts(page, ui, api, resources):
     page.get_by_role("button", name="Enable 2 selected").click()
     expect(row(page, "target8").get_by_text("Disabled", exact=True)).to_have_count(0)
     expect(row(page, "target8").get_by_role("switch", name="target8 enabled")).to_be_checked()
+
+
+def test_launch_by_webhook(page, ui, api, resources):
+    """A template's webhook for any system: a secret made on its Permissions tab, turned on in its form, a call with
+    the secret launches it for the template's team, the body answering the survey, and the job says so."""
+    n = resources["n"]
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Hooked {n}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "inventory_id": resources["inventory_id"],
+            "playbook": "hello.yml",
+            "limit": "all",
+            "execution_environment_id": api.ee(EE),
+            "survey": {"questions": [{"variable": "device", "required": True}]},
+        },
+    )
+    page.goto(f"{ui}/templates/{t['id']}")
+    page.get_by_role("tab", name="Permissions").click()
+    card = page.get_by_role("region", name="Webhook secrets")
+    expect(card.get_by_text("Webhooks are off: calls are refused.")).to_be_visible()
+    expect(card.locator(".glodrik-tag", has_text=resources["team"])).to_be_visible()
+
+    card.get_by_role("button", name="New secret").click()
+    dialog = page.get_by_role("dialog", name="New webhook secret")
+    dialog.get_by_role("textbox", name="Name").fill("netbox")
+    expect(dialog.locator("#w-source")).to_contain_text("Any system")
+    expect(dialog.locator("#w-credential")).to_have_count(0)  # only a git server's
+    dialog.get_by_role("button", name="Create secret").click()
+    dialog = page.get_by_role("dialog", name="Webhook secret created")
+    values = dialog.get_by_role("list", name="Webhook for netbox")
+    secret = values.locator("li").nth(1).locator(".glodrik-mono").inner_text()
+    expect(values).to_contain_text("Authorization: Bearer <secret>")
+    dialog.get_by_role("button", name="Done").click()
+    row = card.get_by_role("row").filter(has_text="netbox")
+    expect(row).to_contain_text("Any system")
+
+    page.goto(f"{ui}/templates/{t['id']}/edit")
+    page.get_by_role("checkbox", name="Enable webhooks").check()
+    page.get_by_role("button", name="Save changes").click()
+    page.wait_for_url(re.compile(rf"/templates/{t['id']}$"))
+    expect(page.get_by_role("link", name="1 webhook secret")).to_be_visible()
+
+    # The body's keys answer the survey.
+    req = urllib.request.Request(
+        f"{api.url}/api/webhooks/templates/{t['id']}",
+        data=json.dumps({"device": "sw1", "event": "created"}).encode(),
+        method="POST",
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {secret}"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 - the test stack's API
+        answer = json.loads(r.read())
+    assert answer["result"] == "launched"
+    job = api.wait_finished(answer["job_id"])
+    assert job["status"] == "successful" and job["extra_vars"] == {"device": "sw1"}
+    page.goto(f"{ui}/jobs/{job['id']}")
+    expect(page.get_by_text("Webhook: call (secret netbox)")).to_be_visible()
+    expect(page.get_by_text(", for the template's team")).to_be_visible()
 
 
 def test_job_live_updates(page, ui, api, resources):

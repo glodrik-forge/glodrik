@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from . import (
     audit,
     auth,
+    commit_status,
     dates,
     metricpoints,
     metrics_store,
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     references.install()  # before audit: a refused commit records nothing
     audit.install()
     notifications.install()
+    commit_status.install()
     engine = create_engine(settings.database_url, pool_pre_ping=True)
 
     from . import environments, galaxy, library
