@@ -89,7 +89,7 @@ def test_planned_runs(api, template):
 def test_saved_with_answers_and_secrets_apart(api, template):
     sch = schedule(api, template)
     assert sch["next_run_at"] == "2030-01-01T03:00:00Z" and sch["text"] == "every day at 03:00"
-    assert sch["target_type"] == "template" and sch["target_name"] == template["name"] and sch["owner"]
+    assert sch["target_type"] == "template" and sch["target_name"] == template["name"] and sch["changed_by"]
     assert sch["team_id"] == template["team_id"]  # the target's team, for the lists of a team
     assert sch["survey"] == {"env": "dev"}  # every password answer is encrypted, shown or not
     assert sch["secret_var_names"] == ["note", "token"]
@@ -135,7 +135,7 @@ def test_scheduler_launches_and_moves_on(api, template, state, client, worker):
     assert job["extra_vars"] == {"keep": 1, "env": "dev"} and job["secret_var_names"] == ["token"]
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["secret_vars"] == {"token": "s3cret-token"}
-    assert job["launched_by"] == out["owner"]
+    assert job["launched_by"] == "schedule (Nightly)" and job.get("launched_by_id") is None  # for the team
     entries = api.get(f"/audit?limit=500&object={template['id']}&action=template.launched")[
         "items"
     ]  # runs: the audit log, not the history
@@ -168,13 +168,14 @@ def test_a_single_run_ends(api, template, state):
     assert out["last_job"] and out["next_run_at"] is None and out["enabled"] is True
 
 
-def test_runs_with_its_owners_rights(world, api, state):
-    """An operator schedules a launch; once they lose run on the template, it stops launching."""
+def test_runs_for_the_targets_team(world, api, state):
+    """An operator schedules a launch; it keeps running for the template's team after they lose their rights.
+    What its choices name, the team must be able to use, when it's saved and at each run."""
     op = world["as"]["op"]
     code, sch = op(
         "POST", "/schedules", {"name": "Op", "template_id": world["t_top"], "timezone": "UTC", "rule": DAILY}
     )
-    assert code == 201 and sch["owner"] == op.username
+    assert code == 201 and sch["changed_by"] == op.username and sch["team_id"] == world["linux"]
     assert (
         world["as"]["ro"](
             "POST", "/schedules", {"name": "Ro", "template_id": world["t_top"], "timezone": "UTC", "rule": DAILY}
@@ -188,7 +189,33 @@ def test_runs_with_its_owners_rights(world, api, state):
     api.delete(f"/groups/{group}/members/{user_id}")
     run_due(state, at("2030-01-01T03:00:05"))
     out = api.get(f"/schedules/{sch['id']}")
-    assert out["last_job"] is None and "may no longer run the template" in out["last_error"]
+    assert out["last_error"] is None and out["last_job"] is not None
+    assert api.get(f"/jobs/{out['last_job']['id']}")["launched_by"] == "schedule (Op)"
+
+    # A choice of another team's credential: only once it's shared with the template's team.
+    api.patch(f"/templates/{world['t_top']}", {"prompts": ["credential"]})
+    body = {
+        "name": "Net",
+        "template_id": world["t_top"],
+        "timezone": "UTC",
+        "rule": DAILY,
+        "choices": {"credential_id": world["network_cred"]},
+    }
+    refused = api.post("/schedules", body, expect=422)
+    assert "the template's team may not use it" in str(refused)
+    share = api.post(
+        "/grants",
+        {
+            "grantee_team_id": world["linux"],
+            "role": "use",
+            "scope_type": "credential",
+            "scope_id": world["network_cred"],
+        },
+    )
+    net = api.post("/schedules", body)
+    api.delete(f"/grants/{share['id']}")
+    run_due(state, at("2030-01-01T03:00:05"))
+    assert "the template's team may not use it" in api.get(f"/schedules/{net['id']}")["last_error"]
 
 
 def test_syncs(api, inv, state):

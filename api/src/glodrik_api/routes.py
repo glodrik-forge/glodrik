@@ -67,7 +67,7 @@ from . import (
 from . import models as m
 from . import schemas as s
 from . import survey as survey_mod
-from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, need
+from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, TeamAccess, need
 from .access import ALL as ALL_CAPS
 from .app import AccessDep, AdminUser, CurrentSession, SessionDep, SignedIn, Worker, health, request_info
 
@@ -1564,6 +1564,11 @@ def use_ref(
         caps = acc.owned(kind, obj)
         if VIEW not in caps:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: not found")
+        if USE not in caps and isinstance(acc, TeamAccess):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"{field}: the template's team may not use it: share it with the team",
+            )
         if USE not in caps:
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"not allowed: needs use on {field}")
     return obj
@@ -4252,7 +4257,7 @@ def _template_webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
         try:
             # Its jobs run for the template's team, without a user: what launch() needs of one is run on the
             # template, which the secret stands for; it chooses nothing the template's prompts would check.
-            choices = launch_choices(session, None, t, {})
+            choices = launch_choices(session, TeamAccess(session, t.team_id, t.team.organization_id), t, {})
             if branch is not None:
                 choices.branch = branch
             extra_vars, secrets = launch_vars(t, given, answers)
@@ -7366,7 +7371,8 @@ def delete_subscription(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 # --- schedules ---------------------------------------------------------------------
 # docs: design/schedules.md. A schedule launches a template (run on it) or syncs a project, an inventory
-# source or a remote source (use on it), with the rights of its owner, the user who created or last changed it.
+# source or a remote source (use on it). Managing it needs those rights; its runs are for the target's team (or
+# organization), not a person's: whatever a template schedule's choices name, the team must be able to use.
 
 # A due run later than this (the API was down) is skipped rather than started late.
 MISSED_AFTER = timedelta(hours=1)
@@ -7414,7 +7420,7 @@ def _schedule_out(session, acc, sch: m.Schedule, key: bytes, kind: str | None = 
         kind, obj = _schedule_target(session, sch)
         caps = _target_caps(acc, session, kind, obj)
     last = session.get(m.Job, sch.last_job_id) if sch.last_job_id else None
-    owner = session.get(m.User, sch.owner_id) if sch.owner_id else None
+    changed_by = session.get(m.User, sch.changed_by_id) if sch.changed_by_id else None
     names = []
     if sch.secret_vars:
         try:
@@ -7431,7 +7437,7 @@ def _schedule_out(session, acc, sch: m.Schedule, key: bytes, kind: str | None = 
         "team_id": obj.inventory.team_id if kind == "inventory_source" else obj.team_id,
         "text": recurrence.describe(sch.rule),
         "secret_var_names": names,
-        "owner": owner.username if owner else None,
+        "changed_by": changed_by.username if changed_by else None,
         "last_job": last,
         "access": access,
     }
@@ -7470,9 +7476,12 @@ def _schedule_launch(
 
 
 def _schedule_choices(session, acc, sch: m.Schedule, t: m.Template) -> Choices:
-    """A template schedule's choices for the template's prompts, checked as a launch checks them (with acc, its
-    owner's rights)."""
-    return launch_choices(session, acc, t, {**s.Choices.model_validate(sch.choices).model_dump(), "limit": sch.limit})
+    """A template schedule's choices for the template's prompts, checked as a launch checks them: for its runs,
+    with what the template's team may use (TeamAccess); when it's saved, with the editor's rights (acc) too."""
+    given = {**s.Choices.model_validate(sch.choices).model_dump(), "limit": sch.limit}
+    if acc is not None:
+        launch_choices(session, acc, t, given)
+    return launch_choices(session, TeamAccess(session, t.team_id, t.team.organization_id), t, given)
 
 
 def _store_answers(sch: m.Schedule, t: m.Template, answers: dict, key: bytes) -> None:
@@ -7632,7 +7641,7 @@ def create_schedule(body: s.ScheduleIn, session: SessionDep, request: Request, f
         limit=body.limit,
         extra_vars=body.extra_vars,
         choices=body.choices.model_dump(mode="json", exclude_none=True),
-        owner_id=found.user.id,
+        changed_by_id=found.user.id,
         **{f"{kind}_id": target_id},
     )
     _schedule_launch(session, sch, kind, obj, caps, key, survey=body.survey)
@@ -7656,7 +7665,7 @@ def get_schedule(id: uuid.UUID, session: SessionDep, request: Request, acc: Acce
 def update_schedule(
     id: uuid.UUID, body: s.SchedulePatch, session: SessionDep, request: Request, found: CurrentSession, acc: AccessDep
 ):
-    """The editor becomes the owner: the schedule runs with their rights from now on."""
+    """Needs what creating it needs; its runs stay the target's team's."""
     key = request.app.state.settings.secret_key
     sch, kind, obj, caps = _schedule(session, acc, id, cap="manage")
     _no_nulls(body, "name", "enabled", "timezone", "rule", "overlap", "extra_vars", "choices", "survey")
@@ -7675,7 +7684,7 @@ def update_schedule(
         _schedule_choices(session, acc, sch, obj)
         if survey is not None:
             _store_answers(sch, obj, {**stored, **survey}, key)
-    sch.owner_id = found.user.id
+    sch.changed_by_id = found.user.id
     if body.model_fields_set & {"enabled", "rule", "timezone"}:
         # When it runs changed: from now on. Other changes keep the next run.
         sch.next_run_at = recurrence.next_after(sch.rule, sch.timezone, datetime.now(UTC)) if sch.enabled else None
@@ -7701,58 +7710,49 @@ def run_schedule(session, state, sch: m.Schedule, now: datetime) -> m.Job | None
     error, job = None, None
     try:
         last = session.get(m.Job, sch.last_job_id) if sch.last_job_id else None
-        owner = session.get(m.User, sch.owner_id) if sch.owner_id else None
+        who = f"schedule ({sch.name})"
         if now - due > MISSED_AFTER:
             error = f"missed the run at {due.astimezone(UTC):%Y-%m-%d %H:%M} UTC: Glodrik wasn't running"
         elif sch.overlap == "skip" and last is not None and last.status not in FINISHED:
             error = f"skipped a run: job #{last.number} hadn't finished"
-        elif owner is None or owner.disabled:
-            error = "its owner was deleted or disabled: someone who may run the target must save it again"
-        else:
-            from .access import Access
-
-            acc = Access(session, owner)
-            caps = _target_caps(acc, session, kind, obj)
-            if MANAGE[kind] not in caps:
-                may = "run" if kind == "template" else "use"
-                error = f"its owner {owner.username} may no longer {may} the {kind.replace('_', ' ')}"
-            elif kind == "template":
-                extra_vars, secrets = _schedule_launch(session, sch, kind, obj, caps, state.settings.secret_key)
-                choices = _schedule_choices(session, acc, sch, obj)
-                sch.last_run_at, sch.last_error = now, None
-                job = _start(
-                    session,
-                    state,
-                    owner,
-                    obj,
-                    choices,
-                    extra_vars=extra_vars,
-                    secrets=secrets,
-                    trigger="schedule",
-                    schedule=sch,
-                )
-            elif kind == "project":
-                session.refresh(obj, with_for_update=True)
-                if obj.sync_status in ("pending", "running"):
-                    error = "skipped a run: a sync of the project was already running"
-                else:
-                    job = _sync_job(session, obj, owner, trigger="schedule")
-            elif kind == "remote_source":
-                from .library_jobs import sync_job
-
-                session.refresh(obj, with_for_update=True)
-                if obj.sync_status in ("pending", "running"):
-                    error = "skipped a run: a sync of the remote source was already running"
-                elif not obj.collections and not obj.roles:
-                    error = "the remote source names no collections or roles to sync"
-                else:
-                    job = sync_job(session, obj, owner, trigger="schedule")
+        elif kind == "template":
+            extra_vars, secrets = _schedule_launch(session, sch, kind, obj, None, state.settings.secret_key)
+            choices = _schedule_choices(session, None, sch, obj)
+            sch.last_run_at, sch.last_error = now, None
+            job = _start(
+                session,
+                state,
+                None,
+                obj,
+                choices,
+                extra_vars=extra_vars,
+                secrets=secrets,
+                trigger="schedule",
+                schedule=sch,
+                launched_by=who,
+            )
+        elif kind == "project":
+            session.refresh(obj, with_for_update=True)
+            if obj.sync_status in ("pending", "running"):
+                error = "skipped a run: a sync of the project was already running"
             else:
-                session.refresh(obj, with_for_update=True)
-                if obj.sync_status in ("pending", "running"):
-                    error = "skipped a run: a sync of the source was already running"
-                else:
-                    job = _inventory_sync_job(session, obj, owner, trigger="schedule")
+                job = _sync_job(session, obj, None, launched_by=who, trigger="schedule")
+        elif kind == "remote_source":
+            from .library_jobs import sync_job
+
+            session.refresh(obj, with_for_update=True)
+            if obj.sync_status in ("pending", "running"):
+                error = "skipped a run: a sync of the remote source was already running"
+            elif not obj.collections and not obj.roles:
+                error = "the remote source names no collections or roles to sync"
+            else:
+                job = sync_job(session, obj, None, trigger="schedule", launched_by=who)
+        else:
+            session.refresh(obj, with_for_update=True)
+            if obj.sync_status in ("pending", "running"):
+                error = "skipped a run: a sync of the source was already running"
+            else:
+                job = _inventory_sync_job(session, obj, None, trigger="schedule", launched_by=who)
     except HTTPException as e:
         session.rollback()
         sch = session.get(m.Schedule, sch.id, with_for_update=True)

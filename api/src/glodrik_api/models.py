@@ -1315,8 +1315,9 @@ class Job(RunOptions, Base):
 
 class Schedule(Base):
     """Launches a template, or syncs a project, an inventory source or the Library's remote source, by a rule in a
-    time zone (docs: design/schedules.md; recurrence.py). Exactly one of the targets is set; it runs with its
-    owner's rights (the user who created or last changed it), checked at every run."""
+    time zone (docs: design/schedules.md; recurrence.py). Exactly one of the targets is set; it runs for the target's
+    team (or organization), not with a person's rights: a template schedule's choices are checked against what the
+    team may use at every run (access.TeamAccess)."""
 
     __tablename__ = "schedules"
     id: Mapped[uuid.UUID] = _id()
@@ -1340,7 +1341,9 @@ class Schedule(Base):
     extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
     survey: Mapped[dict] = mapped_column(Json, default=dict)
     secret_vars: Mapped[bytes | None] = mapped_column(LargeBinary)
-    owner_id: Mapped[uuid.UUID | None] = _fk("users.id", ondelete="SET NULL")
+    # Who created or last changed it: its runs are for the target's team (TeamAccess), not this user's rights;
+    # notifiers that notify the launcher tell them.
+    changed_by_id: Mapped[uuid.UUID | None] = _fk("users.id", ondelete="SET NULL")
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")

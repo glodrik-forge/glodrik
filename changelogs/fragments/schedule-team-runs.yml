@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+breaking_changes:
+  - "Schedules: their runs are for the team that owns the template, project, inventory or remote source (or its
+     organization), no longer with the rights of whoever last saved them, so they keep running when that user is
+     disabled or deleted. A template schedule's choices must be usable by the template's team; a schedule's git
+     source sync publishes only into namespaces of the source's owner. The schedule API's ``owner`` is now
+     ``changed_by``."
+
+...

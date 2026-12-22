@@ -317,10 +317,10 @@ def report(session, n: m.Notification, notifier: m.Notifier, base_url: str | Non
                 else session.get(m.InventorySource, sch.inventory_source_id)
             )
             what = "Template" if sch.template_id else "Project" if sch.project_id else "Inventory source"
-            owner = session.get(m.User, sch.owner_id) if sch.owner_id else None
+            changed_by = session.get(m.User, sch.changed_by_id) if sch.changed_by_id else None
             r.details = [
                 (what, target.name if target else "–", False),
-                ("Owner", owner.username if owner else "–", False),
+                ("Changed by", changed_by.username if changed_by else "–", False),
                 ("Due", _when(n.created_at, tz), False),
                 ("Next run", _when(sch.next_run_at, tz) if sch.enabled and sch.next_run_at else "none", False),
             ]

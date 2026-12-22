@@ -646,7 +646,8 @@ def _sync_namespace(session, src: m.LibraryRemoteSource, name: str) -> m.Library
 
 def _git_namespace(session, src: m.LibraryRemoteSource, name: str, job: m.Job) -> tuple[m.LibraryNamespace | None, str]:
     """A git source's role goes in a namespace that takes publications, as an upload by whoever started the sync
-    (a schedule's owner) would: created for the source's owner if needed. (None, why) if it can't."""
+    would: created for the source's owner if needed. A schedule's sync runs for the source's owner (no user): only
+    into a namespace of that owner. (None, why) if it can't."""
     from .access import EDIT, Access
 
     ns = session.scalars(
@@ -669,6 +670,13 @@ def _git_namespace(session, src: m.LibraryRemoteSource, name: str, job: m.Job) -
         return ns, ""
     if ns.synced:
         return None, f"the namespace {name} is filled by syncs from Galaxy servers: nothing can be published there"
+    if job.launched_by_id is None and job.trigger == "schedule":
+        if ns.team_id != src.team_id:
+            return (
+                None,
+                f"the namespace {name} has another owner than the remote source: a schedule may not publish there",
+            )
+        return ns, ""
     user = session.get(m.User, job.launched_by_id) if job.launched_by_id else None
     if user is None or user.disabled or EDIT not in Access(session, user).owned("namespace", ns):
         who = user.username if user else job.launched_by or "the sync's starter"
