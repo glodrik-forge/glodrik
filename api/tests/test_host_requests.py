@@ -269,7 +269,10 @@ def test_certificate_rules(proxied, api, worker, setup):
     out = api.patch(settings, {"auth": "certificate", "ca_id": cred["id"], "match": rules})
     assert out["match"] == rules
     hosts = {h["name"]: h for h in api.get(f"/inventories/{setup['inv']['id']}/hosts")}
-    api.patch(f"/inventories/{setup['inv']['id']}/hosts/{hosts['target9']['id']}", {"vars": {"glodrik_fqdn": "t9.lan"}})
+    api.patch(
+        f"/inventories/{setup['inv']['id']}/hosts/{hosts['target9']['id']}",
+        {"vars": {"glodrik_fqdn": "t9.corp.example.com"}},
+    )
     api.patch(f"/inventories/{setup['inv']['id']}/hosts/{hosts['target8']['id']}", {"vars": {"fixed_ip": "10.9.0.8"}})
 
     def accepted(host, cert) -> bool:
@@ -279,9 +282,9 @@ def test_certificate_rules(proxied, api, worker, setup):
         return r.status_code == 202
 
     assert accepted("target9", client_cert(ca, cn="TARGET9.corp.example.com"))  # no subject alternative names
-    assert accepted("target9", client_cert(ca, "t9.lan", cn="laptop"))
+    assert accepted("target9", client_cert(ca, "t9.corp.example.com", cn="laptop"))
     assert accepted("target8", client_cert(ca, ip="10.9.0.8"))
-    assert not accepted("target8", client_cert(ca, "t9.lan"))  # target8 has no glodrik_fqdn
+    assert not accepted("target8", client_cert(ca, "t9.corp.example.com"))  # target8 has no glodrik_fqdn
     assert not accepted("target9", client_cert(ca, ip="10.9.0.8"))
     assert not accepted("target9", client_cert(ca, cn="target9"))
 
