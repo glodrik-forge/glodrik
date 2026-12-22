@@ -170,6 +170,14 @@ def test_body_answers_the_survey(client, api, worker, setup):
     assert extra["device"] == {"__ansible_unsafe": "{{ 7 * 7 }}"} and extra["a"] == 1
     finish(client, worker, job["id"])
 
+    # With the survey off, nothing answers it and the body's keys are ignored.
+    api.patch(f"/templates/{t['id']}", {"survey_enabled": False})
+    r = call(client, t["id"], {"device": "db1", "event": "x"}, **bearer)
+    job = api.get(f"/jobs/{r.json()['job_id']}")
+    assert job["extra_vars"] == {"a": 1} and job["webhook_info"]["vars"] == []
+    finish(client, worker, job["id"])
+    api.patch(f"/templates/{t['id']}", {"survey_enabled": True})
+
     # With the prompt, they're extra variables too; a relaunch keeps them as no template.
     api.patch(f"/templates/{t['id']}", {"prompts": ["extra_vars"]})
     r = call(client, t["id"], {"device": "db1", "event": "x"}, **bearer)

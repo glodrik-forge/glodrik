@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Surveys: a switch on the template's Survey tab turns the survey off without deleting it. While it's off,
+     launches, schedules, webhooks and host requests don't ask it; schedules keep their answers for when it's on
+     again. In the API, ``survey_enabled`` on templates."
+  - "Surveys: password questions can have a default, set in the survey editor's visual view. It's stored encrypted
+     and never shown again; a launch that leaves the question empty gets it, and the launch dialog says
+     so. A template's copy has it only if the person copying may edit the original. In the API,
+     ``PATCH /api/templates/{id}/survey/password-defaults`` and ``survey_password_defaults`` on templates."
+...

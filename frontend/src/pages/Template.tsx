@@ -577,9 +577,9 @@ export function TemplatePage() {
           {tab === "survey" && (
             <SurveyOverview
               key={t.id}
-              survey={t.survey}
-              name={t.name}
+              t={t}
               onEdit={edit && (() => navigate(`/templates/${t.id}/survey/edit`))}
+              onChange={template.reload}
             />
           )}
           {tab === "variables" && <TemplateVariables key={t.id} t={t} />}

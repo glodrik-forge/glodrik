@@ -153,6 +153,16 @@ def test_scheduler_launches_and_moves_on(api, template, state, client, worker):
     assert out["last_job"]["id"] != job["id"] and out["last_error"] is None
 
 
+def test_runs_without_the_survey_while_it_is_off(api, template, state, client, worker):
+    sch = schedule(api, template)
+    api.patch(f"/templates/{template['id']}", {"survey_enabled": False})
+    run_due(state, at("2030-01-01T03:00:05"))
+    out = api.get(f"/schedules/{sch['id']}")
+    job = api.get(f"/jobs/{out['last_job']['id']}")
+    assert out["last_error"] is None and job["extra_vars"] == {"keep": 1} and job["secret_var_names"] == []
+    assert out["survey"] == {"env": "dev"} and out["secret_var_names"] == ["note", "token"]  # kept for later
+
+
 def test_missed_runs_are_skipped(api, template, state):
     sch = schedule(api, template)
     run_due(state, at("2030-01-01T05:00"))  # two hours late: the API wasn't running

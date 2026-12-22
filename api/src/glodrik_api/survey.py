@@ -427,7 +427,7 @@ def _question(c: _Check, path: str, raw: Any, known: set[str]) -> dict | None:
         c.add(f"{path}.choices", "only for choice and multichoice")
     if "default" in raw and raw["default"] is not None:
         if qtype == "password":
-            c.add(f"{path}.default", "a password question can't have a default (it would be stored in plain text)")
+            c.add(f"{path}.default", "a password question's default is set apart, encrypted (password-defaults)")
         else:
             problem, value = _value(q, raw["default"], visible_choices=q["choices"])
             if problem:
@@ -552,10 +552,14 @@ def _empty(v: Any) -> bool:
     return v is None or v == "" or v == []
 
 
-def answer(spec: dict, answers: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+def answer(
+    spec: dict, answers: dict[str, Any], password_defaults: dict[str, str] | None = None
+) -> tuple[dict[str, Any], dict[str, str]]:
     """The visible questions' values ({variable: value}) and the secret ones apart, or SurveyError with
     the problems by variable. A question left out gets its default; an empty answer leaves the variable
-    unset, unless the question is required. Answers to hidden questions are ignored."""
+    unset, unless the question is required. A password question's default is in password_defaults, and an empty
+    answer gets it too: the person launching doesn't know it. Answers to hidden questions are ignored."""
+    password_defaults = password_defaults or {}
     values: dict[str, Any] = {}
     secrets: dict[str, str] = {}
     problems: list[tuple[str, str]] = []
@@ -573,6 +577,8 @@ def answer(spec: dict, answers: dict[str, Any]) -> tuple[dict[str, Any], dict[st
             if q["choices"] is not None:
                 choices = [ch for ch in q["choices"] if holds(ch["when"], values)]
             v = answers[var] if var in answers else q["default"]
+            if q["type"] == "password" and _empty(v) and var in password_defaults:
+                v = password_defaults[var]
             if q["type"] == "boolean" and v is None:
                 v = False
             if (
@@ -601,3 +607,15 @@ def answer(spec: dict, answers: dict[str, Any]) -> tuple[dict[str, Any], dict[st
 
 def variables(spec: dict) -> set[str]:
     return {q["variable"] for p in spec["pages"] for q in p["questions"]}
+
+
+def password_questions(spec: dict | None) -> list[dict]:
+    """The survey's password questions, in order."""
+    return [q for p in (spec or {"pages": []})["pages"] for q in p["questions"] if q["type"] == "password"]
+
+
+def check_password_default(q: dict, value: str) -> str | None:
+    """What's wrong with a password question's default, if anything."""
+    if _empty(value):
+        return "empty: remove it instead"
+    return _value(q, value, visible_choices=None)[0]

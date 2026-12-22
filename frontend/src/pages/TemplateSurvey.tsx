@@ -19,7 +19,7 @@ import { useBreadcrumb } from "../breadcrumb";
 import { ErrorPage } from "../components/ErrorPage";
 import { Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
-import { SurveyEditorVisual } from "../components/SurveyEditorVisual";
+import { type PasswordDefaults, SurveyEditorVisual } from "../components/SurveyEditorVisual";
 import { EXAMPLE, SurveyFeedback, SurveyField, useSurveyCheck } from "../components/SurveyField";
 import { SurveyWizard } from "../components/SurveyWizard";
 import { useLoad } from "../components/useLoad";
@@ -52,16 +52,41 @@ export function TemplateSurveyEditPage() {
     );
   }
   if (!can(current, "edit")) return <ErrorPage code="403" />;
+  return <TemplateSurveyEditor key={current.id} t={current} onDone={() => navigate(back)} />;
+}
+
+function TemplateSurveyEditor({ t, onDone }: { t: Template; onDone: () => void }) {
+  const [changes, setChanges] = useState<Record<string, string | null>>({});
+  const passwordDefaults: PasswordDefaults = {
+    set: t.survey_password_defaults,
+    changes,
+    onChange: (variable, value) =>
+      setChanges((c) => {
+        const { [variable]: _, ...rest } = c;
+        return value === undefined ? rest : { ...rest, [variable]: value };
+      }),
+  };
   return (
     <SurveyEditor
-      key={current.id}
-      name={current.name}
-      source={templateSurveySource(current)}
+      name={t.name}
+      source={templateSurveySource(t)}
       submitLabel="Save changes"
-      onCancel={() => navigate(back)}
+      passwordDefaults={passwordDefaults}
+      onCancel={onDone}
       onSubmit={async ({ payload }) => {
-        await api.patch<Template>(`/templates/${current.id}`, payload);
-        navigate(back);
+        const saved = await api.patch<Template>(`/templates/${t.id}`, payload);
+        // Only for password questions the saved survey still has: a removed one's default is gone with it.
+        const asked = new Set(
+          (saved.survey?.pages ?? [])
+            .flatMap((page) => page.questions)
+            .filter((q) => q.type === "password")
+            .map((q) => q.variable),
+        );
+        const defaults = Object.fromEntries(Object.entries(changes).filter(([v]) => asked.has(v)));
+        if (Object.keys(defaults).length) {
+          await api.patch(`/templates/${t.id}/survey/password-defaults`, { defaults });
+        }
+        onDone();
       }}
     />
   );
@@ -73,9 +98,11 @@ function SurveyEditor({
   onSubmit,
   onCancel,
   submitLabel,
+  passwordDefaults,
 }: {
   name: string;
   source: string;
+  passwordDefaults: PasswordDefaults;
   onSubmit: (draft: SurveyDraft) => void | Promise<void>;
   onCancel: () => void;
   submitLabel: string;
@@ -142,7 +169,11 @@ function SurveyEditor({
           </div>
           <div className="glodrik-survey-editor-workspace">
             {view === "visual" ? (
-              <SurveyEditorVisual source={text} onChange={setText} />
+              <SurveyEditorVisual
+                source={text}
+                onChange={setText}
+                passwordDefaults={passwordDefaults}
+              />
             ) : (
               <Section title="Questions at launch">
                 <FormGroup label="Survey YAML" fieldId="t-survey">

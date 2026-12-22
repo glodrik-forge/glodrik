@@ -476,6 +476,10 @@ export interface Template extends RunOptions {
   /** A dynamic survey, in the API's normal form, and the YAML it was made from. */
   survey: Survey | null;
   survey_source: string | null;
+  /** Off: launches, schedules, webhooks and host requests leave the survey out; it stays as it is. */
+  survey_enabled: boolean;
+  /** The password questions with a default (set apart, never shown); an empty answer gets it. */
+  survey_password_defaults: string[];
   /** Seconds a job may run; 0: no limit. */
   timeout_seconds: number;
   /** Launch by webhook: on or off; who may call is in its secrets. */
@@ -533,6 +537,8 @@ export type TemplateInput = Omit<
   | "effective_execution_environment_id"
   | "execution_environment_from"
   | "webhook_secret_count"
+  | "survey_enabled"
+  | "survey_password_defaults"
   | "host_request_auth"
   | "host_request_ca_id"
   | "host_request_match"

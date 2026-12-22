@@ -1099,6 +1099,12 @@ class Template(RunOptions, Base):
     # from (for editing only; null if it was set without one).
     survey: Mapped[dict | None] = mapped_column(Json)
     survey_source: Mapped[str | None] = mapped_column(Text)
+    # Off: launches, schedules, webhooks and host requests leave the survey out; it stays as it is.
+    survey_enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Defaults of password questions: {variable: the value encrypted with the template's id and the variable
+    # (crypto.encrypt_value, owner "survey-default:<variable>"), base64}; never shown. A launch that leaves such a
+    # question empty gets its default.
+    survey_secret_defaults: Mapped[dict] = mapped_column(Json, default=dict, server_default=text("'{}'::jsonb"))
     timeout_seconds: Mapped[int] = mapped_column(default=0)  # 0: none; jobs of many hours are normal
     # Launch by webhook (webhooks.py): on or off; who may call is in webhook_secrets, each with its source. Its
     # jobs run for the template's team, as its schedules do: no user's rights.
