@@ -317,6 +317,26 @@ def team_shares(session: Session) -> dict[tuple[str, uuid.UUID], set[uuid.UUID]]
     return out
 
 
+class TeamAccess:
+    """What a team's own runs may use (a schedule's, a template webhook's: they run for the team, no person's
+    rights): what the team may refer to (owner_may_use), as use. Only owned() and template(), what launch_choices
+    and use_ref ask."""
+
+    def __init__(self, session: Session, team_id: uuid.UUID | None, organization_id: uuid.UUID) -> None:
+        self.session, self.team_id, self.organization_id = session, team_id, organization_id
+        self.shares = team_shares(session)
+
+    def owned(self, kind: str, obj) -> frozenset[str]:
+        """Use on what the team may refer to; the organization's other objects only seen (use_ref says why)."""
+        if obj.organization_id != self.organization_id:
+            return NONE
+        usable = owner_may_use(self.team_id, obj.team_id, self.shares.get((kind, obj.id), set()))
+        return MEMBER if usable else frozenset({VIEW})
+
+    def template(self, t: m.Template) -> frozenset[str]:
+        return frozenset({VIEW, RUN}) if t.team_id == self.team_id else NONE
+
+
 def owner_may_use(owner_team: uuid.UUID | None, target_team: uuid.UUID | None, target_teams_shared: set) -> bool:
     """May an object owned by owner_team (None: the organization) refer to one owned by target_team (None: the
     organization) and shared with target_teams_shared?"""

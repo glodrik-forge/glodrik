@@ -249,10 +249,12 @@ def recipients(session, notifier: m.Notifier, n: m.Notification) -> list[str]:
     out = list(notifier.recipients)
     if notifier.notify_launcher:
         user_id = None
-        if n.job_id and (job := session.get(m.Job, n.job_id)):
+        job = session.get(m.Job, n.job_id) if n.job_id else None
+        if job is not None:
             user_id = job.launched_by_id
-        elif n.schedule_id and (sch := session.get(m.Schedule, n.schedule_id)):
-            user_id = sch.owner_id
+        schedule_id = job.schedule_id if job is not None else n.schedule_id
+        if user_id is None and schedule_id and (sch := session.get(m.Schedule, schedule_id)):
+            user_id = sch.changed_by_id  # a schedule's runs have no user: who set it up
         if user_id and (u := session.get(m.User, user_id)) and u.email and u.email not in out:
             out.append(u.email)
     return out

@@ -636,8 +636,8 @@ export interface Schedule {
   choices: LaunchChoices;
   survey: Record<string, unknown>;
   secret_var_names: string[];
-  /** Whose rights it runs with: who created or last changed it. */
-  owner: string | null;
+  /** Who created or last changed it; its runs are for the target's team (team_id) or organization. */
+  changed_by: string | null;
   next_run_at: string | null;
   last_run_at: string | null;
   last_job: {
@@ -1553,7 +1553,7 @@ export interface Notifier extends Owned {
   has_webhook_url: boolean;
   webhook_host: string | null;
   recipients: string[];
-  /** Whoever launched the job gets it too (a schedule's owner). */
+  /** Whoever launched the job gets it too (for a schedule's, whoever last changed the schedule). */
   notify_launcher: boolean;
   /** The time zone of the times in its mails. */
   timezone: string;

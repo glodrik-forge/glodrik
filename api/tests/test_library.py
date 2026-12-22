@@ -1025,3 +1025,19 @@ def test_collection_roles(api, client, admin, worker):
         "hardening"
     ]
     assert [r["name"] for r in api.get(f"/collection-roles?q={ns['name']}.linux.web")] == ["web"]
+
+
+def test_a_scheduled_git_sync_publishes_for_its_owner(api, db):  # noqa: F811
+    """A schedule's sync has no user: it publishes a git source's roles only into namespaces of the source's owner."""
+    from glodrik_api.library_jobs import _git_namespace
+
+    ours = namespace(api)
+    theirs = namespace(api, organization_id=api.team["organization_id"], team_id=None)
+    body = {"name": f"Fw {uid()}", "kind": "git", "url": "git@git.example.com:infra/fw.git"}
+    src = api.post("/remote-sources", {**body, "roles": [{"name": f"{ours['name']}.fw", "version": None}]})
+    source = db.get(m.LibraryRemoteSource, uuid.UUID(src["id"]))
+    job = m.Job(launched_by_id=None, launched_by="schedule (Nightly)", trigger="schedule")
+    assert _git_namespace(db, source, ours["name"], job) == (db.get(m.LibraryNamespace, uuid.UUID(ours["id"])), "")
+    found, why = _git_namespace(db, source, theirs["name"], job)
+    assert found is None and "a schedule may not publish there" in why
+    db.rollback()

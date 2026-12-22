@@ -86,6 +86,7 @@ import "./job.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { useSort } from "../components/useSort";
 import { failedLoad } from "../errorPages";
+import { runsFor } from "../launchedBy";
 import { failedHosts, hostList } from "../relaunch";
 import { optionsText, runOptionsText } from "../runOptions";
 import { commitStatusText, webhookLabel } from "../webhooks";
@@ -1196,12 +1197,12 @@ export function JobPage() {
                             {j.schedule_name} {none("(deleted)")}
                           </>
                         )}
-                        {none(`, with ${j.launched_by ?? "its owner"}'s rights`)}
+                        {none(runsFor(j))}
                       </span>
                     ) : j.webhook_info ? (
                       <span>
                         {webhookLabel(j.webhook_info)}
-                        {none(", for the template's team")}
+                        {none(runsFor(j))}
                       </span>
                     ) : (
                       (j.launched_by ?? none("unknown"))

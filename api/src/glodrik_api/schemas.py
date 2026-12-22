@@ -2044,9 +2044,9 @@ WebhookUrl = Annotated[str, Field(min_length=8, max_length=2000, pattern=r"^http
 
 class NotifierIn(OwnerIn, In):
     """email: an SMTP credential (use on it), the sender's address, the recipients, and whether whoever
-    launched the job gets it too (their user's e-mail address; a schedule's owner). teams: a Teams Workflows
-    webhook URL (secret), and optionally an Entra app credential (use on it) for triggers limited to the
-    tenant. slack: a Slack app's incoming webhook URL (secret)."""
+    launched the job gets it too (their user's e-mail address; for a schedule's, whoever last changed it).
+    teams: a Teams Workflows webhook URL (secret), and optionally an Entra app credential (use on it) for
+    triggers limited to the tenant. slack: a Slack app's incoming webhook URL (secret)."""
 
     name: Name
     description: Description = ""
@@ -2188,8 +2188,9 @@ class SchedulePatch(Patch):
 
 
 class ScheduleOut(Out):
-    """target_type: template, project, inventory_source or remote_source; text: the rule in plain words; owner: whose
-    rights it runs with; last_error: why the last due run started no job, until one starts."""
+    """target_type: template, project, inventory_source or remote_source; text: the rule in plain words; its runs are
+    for team_id (null: the organization); changed_by: who created or last changed it; last_error: why the last due
+    run started no job, until one starts."""
 
     id: uuid.UUID
     organization_id: uuid.UUID
@@ -2214,7 +2215,7 @@ class ScheduleOut(Out):
     choices: dict[str, Any] = {}
     survey: dict[str, Any]
     secret_var_names: list[str] = []
-    owner: str | None
+    changed_by: str | None
     next_run_at: datetime | None
     last_run_at: datetime | None
     last_job: LastJob | None = None

@@ -205,12 +205,21 @@ def test_retries_then_gives_up(api, setup, notifier, smtp, client, worker, state
     assert (n["status"], n["attempts"], n["event"]) == ("failed", 4, "started") and "try later" in n["last_error"]
 
 
-def test_a_schedule_that_didnt_start(api, setup, notifier, smtp, state):
+def test_a_schedule_that_didnt_start(api, setup, notifier, smtp, state, client, worker):
+    """Notifying the launcher: a schedule's runs have none, so whoever last changed the schedule."""
     t = setup["template"]
     api.patch(f"/templates/{t['id']}", {"survey": None})
+    me = api.get("/me")
+    api.patch(f"/users/{me['id']}", {"email": "changer@example.com"})
+    api.patch(f"/notifiers/{notifier['id']}", {"notify_launcher": True})
     api.post(
         "/notification-subscriptions",
-        {"notifier_id": notifier["id"], "scope_type": "template", "scope_id": t["id"], "events": ["not_started"]},
+        {
+            "notifier_id": notifier["id"],
+            "scope_type": "template",
+            "scope_id": t["id"],
+            "events": ["not_started", "failed"],
+        },
     )
     sch = api.post(
         "/schedules",
@@ -224,7 +233,13 @@ def test_a_schedule_that_didnt_start(api, setup, notifier, smtp, state):
     run_due(state, datetime(2030, 1, 1, 6, 0, tzinfo=UTC))  # missed
     send_due(state, datetime(2030, 1, 1, 6, 0, tzinfo=UTC))
     got = mails(smtp, "Schedule Nightly didn't start")
-    assert got and "missed the run" in plain(got[-1])
+    assert got and "missed the run" in plain(got[-1]) and "Changed by" in plain(got[-1])
+    assert "changer@example.com" in got[-1]["To"]
+    run_due(state, datetime(2030, 1, 2, 3, 0, 5, tzinfo=UTC))
+    job = api.get(f"/jobs/{api.get(f'/schedules/{sch["id"]}')['last_job']['id']}")
+    finish(client, worker, job)
+    send_due(state, LATER)
+    assert any("changer@example.com" in m["To"] for m in mails(smtp, "Failed:"))
     api.delete(f"/schedules/{sch['id']}")
 
 
