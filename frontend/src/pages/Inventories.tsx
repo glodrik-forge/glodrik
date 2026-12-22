@@ -33,6 +33,7 @@ import {
 } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
+import { CopyModal } from "../components/CopyModal";
 import { Card, KindLink, Row } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
 import { NotificationsTab } from "../components/NotificationsCard";
@@ -78,6 +79,7 @@ export function InventoryPage() {
   const owners = useOwners();
   const [menu, setMenu] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [live, setLive] = useState(true);
   const hosts = useLoad((s) => api.get<Host[]>(`/inventories/${id}/hosts`, s), [id]);
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${id}/groups`, s), [id]);
@@ -180,6 +182,14 @@ export function InventoryPage() {
                     >
                       <DropdownList>
                         <DropdownItem
+                          onClick={() => {
+                            setMenu(false);
+                            setCopying(true);
+                          }}
+                        >
+                          Copy inventory
+                        </DropdownItem>
+                        <DropdownItem
                           isDanger
                           onClick={() => {
                             setMenu(false);
@@ -195,6 +205,9 @@ export function InventoryPage() {
               </Flex>
             )}
           </Flex>
+        )}
+        {copying && inv && (
+          <CopyModal kind="inventory" item={inv} onClose={() => setCopying(false)} />
         )}
         {deleting && inv && (
           <DeleteInventoryModal

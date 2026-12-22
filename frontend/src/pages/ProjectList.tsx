@@ -26,6 +26,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, can, type Job, type Project, shortCommit } from "../api";
+import { CopyModal } from "../components/CopyModal";
 import { CreateFirst } from "../components/CreateFirst";
 import { FilterSelect } from "../components/FilterSelect";
 import { formatAgo, formatTime } from "../components/format";
@@ -80,6 +81,7 @@ export function ProjectsPage() {
   const [tick, setTick] = useState(0);
   const [syncAll, setSyncAll] = useState<{ projects: Project[]; skipped: number } | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
+  const [copying, setCopying] = useState<Project | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useUrlSearch();
   const [states, setStates] = useState<string[]>([]);
@@ -465,6 +467,7 @@ export function ProjectsPage() {
                                 })
                           }
                           edit={can(p, "edit") && `/projects/${p.id}/edit`}
+                          more={[can(p, "edit") && { label: "Copy", onClick: () => setCopying(p) }]}
                           remove={can(p, "edit") && (() => setDeleting(p))}
                         />
                       </Td>
@@ -488,6 +491,7 @@ export function ProjectsPage() {
         )}
         {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
+      {copying && <CopyModal kind="project" item={copying} onClose={() => setCopying(null)} />}
       {deleting && (
         <DeleteProjectModal
           p={deleting}

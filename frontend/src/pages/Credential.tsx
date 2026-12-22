@@ -33,6 +33,7 @@ import {
 } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
+import { CopyModal } from "../components/CopyModal";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
@@ -73,6 +74,7 @@ export function CredentialPage() {
   const usage = useLoad((s) => api.get<CredentialUsage>(`/credentials/${id}/usage`, s), [id]);
   const [menu, setMenu] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [params, setParams] = useSearchParams();
   const tab: TabKey = TABS.find((t) => t === params.get("tab")) ?? "details";
   const [live, setLive] = useState(true);
@@ -133,8 +135,13 @@ export function CredentialPage() {
                     )}
                   >
                     <DropdownList>
-                      <DropdownItem onClick={() => navigate(`/credentials/new?clone=${c?.id}`)}>
-                        Clone credential
+                      <DropdownItem
+                        onClick={() => {
+                          setMenu(false);
+                          setCopying(true);
+                        }}
+                      >
+                        Copy credential
                       </DropdownItem>
                       <DropdownItem
                         isDanger
@@ -216,6 +223,7 @@ export function CredentialPage() {
           )}
         </PageSection>
       </ChartTone>
+      {copying && c && <CopyModal kind="credential" item={c} onClose={() => setCopying(false)} />}
       {deleting && c && (
         <DeleteCredentialModal
           credential={c}

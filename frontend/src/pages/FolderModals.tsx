@@ -22,6 +22,7 @@ import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { useMemo, useState } from "react";
 import { api, can, type Folder, type Template } from "../api";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { CopyModal } from "../components/CopyModal";
 import { MenuSelect } from "../components/FormCard";
 import { KIND_ICONS, toneClass } from "../kindIcons";
 import type { Owners } from "../owners";
@@ -168,6 +169,7 @@ export function LocationSelect({
   value,
   onChange,
   exclude,
+  teamId,
 }: {
   id: string;
   folders: Folder[];
@@ -176,8 +178,13 @@ export function LocationSelect({
   value: Location | null;
   onChange: (v: Location) => void;
   exclude?: Set<string>;
+  /** Only this team's places. */
+  teamId?: string;
 }) {
-  const teams = owners.teams.filter((t) => !organizationId || t.organization_id === organizationId);
+  const teams = owners.teams.filter(
+    (t) =>
+      (!organizationId || t.organization_id === organizationId) && (!teamId || t.id === teamId),
+  );
   const byId = new Map(folders.map((f) => [f.id, f]));
   // Without teams shown, one team's places read "Top level", "Network / Routers"; with several the team stays in
   // the label, as it decides who sees what's there.
@@ -412,5 +419,42 @@ export function DeleteModal({
             : "Its jobs and output are kept."}
       </p>
     </ConfirmModal>
+  );
+}
+
+/** Copy a template: its name, and a folder of its team. */
+export function CopyTemplateModal({
+  template,
+  folders,
+  owners,
+  onClose,
+}: {
+  template: Template;
+  folders: Folder[];
+  owners: Owners;
+  onClose: () => void;
+}) {
+  const [place, setPlace] = useState<Location>({
+    team_id: template.team_id,
+    folder_id: template.folder_id,
+  });
+  return (
+    <CopyModal
+      kind="template"
+      item={template}
+      extra={{ folder_id: place.folder_id }}
+      onClose={onClose}
+    >
+      <FormGroup label="Folder" fieldId="copy-folder">
+        <LocationSelect
+          id="copy-folder"
+          folders={folders}
+          owners={owners}
+          teamId={template.team_id}
+          value={place}
+          onChange={setPlace}
+        />
+      </FormGroup>
+    </CopyModal>
   );
 }

@@ -29,6 +29,7 @@ import { api, can, type Inventory } from "../api";
 import { ChartCard, ChartTone, categorical, Legend, ShareBar, useChartTokens } from "../charts";
 import { ActivityCard } from "../components/ActivityCard";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
+import { CopyModal } from "../components/CopyModal";
 import { CreateFirst } from "../components/CreateFirst";
 import { FilterSelect } from "../components/FilterSelect";
 import { formatAgo, formatTime } from "../components/format";
@@ -104,6 +105,7 @@ export function InventoriesPage() {
   const [live, setLive] = useState(true);
   const [tick, setTick] = useState(0);
   const [deleting, setDeleting] = useState<Inventory | null>(null);
+  const [copying, setCopying] = useState<Inventory | null>(null);
 
   const all = useMemo(() => inventories.data ?? [], [inventories.data]);
   const ownerOptions = useMemo(
@@ -470,6 +472,9 @@ export function InventoriesPage() {
                                 })
                           }
                           edit={can(inv, "edit") && `/inventories/${inv.id}/edit`}
+                          more={[
+                            can(inv, "edit") && { label: "Copy", onClick: () => setCopying(inv) },
+                          ]}
                           remove={can(inv, "edit") && (() => setDeleting(inv))}
                         />
                       </Td>
@@ -493,6 +498,7 @@ export function InventoriesPage() {
         )}
         {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
+      {copying && <CopyModal kind="inventory" item={copying} onClose={() => setCopying(null)} />}
       {deleting && (
         <DeleteInventoryModal
           inventory={deleting}

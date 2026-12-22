@@ -43,8 +43,8 @@ def test_organization_switcher(page, ui, api):
     api.call("DELETE", f"/organizations/{org['id']}")
 
 
-def test_foreman_source_and_cloned_credential(page, ui, api):
-    """A Foreman / Red Hat Satellite source's form: its credential and plugin options, no project. A clone keeps the
+def test_foreman_source_and_copied_credential(page, ui, api):
+    """A Foreman / Red Hat Satellite source's form: its credential and plugin options, no project. A copy keeps the
     stored password; for another server it asks for it."""
     n = uuid.uuid4().hex[:6]
     cred = api.call(
@@ -86,16 +86,18 @@ def test_foreman_source_and_cloned_credential(page, ui, api):
 
     page.goto(f"{ui}/credentials/{cred['id']}")
     page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Clone credential").click()
-    expect(page.locator("#c-name")).to_have_value(f"sat {n} copy")
+    page.get_by_role("menuitem", name="Copy credential").click()
+    dialog = page.get_by_role("dialog", name="Copy credential")
+    expect(dialog.get_by_role("textbox", name="Name of the copy")).to_have_value(f"sat {n} (copy)")
+    dialog.get_by_role("button", name="Copy credential").click()
+    expect(page.get_by_role("heading", name=f"sat {n} (copy)", level=1)).to_be_visible()
+    copy = next(c for c in api.call("GET", "/credentials") if c["name"] == f"sat {n} (copy)")
+    assert copy["has_password"] and copy["url"] == cred["url"]
+    # Its stored password stays with its server: another one needs it again.
+    page.goto(f"{ui}/credentials/{copy['id']}/edit")
     page.locator("#c-url").fill("https://other.example.com")
-    page.get_by_role("button", name="Create credential").click()
+    page.get_by_role("button", name="Save changes").click()
     expect(page.get_by_text("the server changed: enter the credential's secrets again")).to_be_visible()
-    page.locator("#c-url").fill("https://sat.example.com/other")
-    page.get_by_role("button", name="Create credential").click()
-    expect(page.get_by_role("heading", name=f"sat {n} copy", level=1)).to_be_visible()
-    clone = next(c for c in api.call("GET", "/credentials") if c["name"] == f"sat {n} copy")
-    assert clone["has_password"] and clone["url"] == "https://sat.example.com/other"
 
 
 def test_new_organization_and_team(page, ui, api):

@@ -7,6 +7,7 @@ import {
   CodeBlock,
   CodeBlockCode,
   Dropdown,
+  DropdownGroup,
   DropdownItem,
   DropdownList,
   Flex,
@@ -85,6 +86,7 @@ import "./job.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { useSort } from "../components/useSort";
 import { failedLoad } from "../errorPages";
+import { failedHosts, hostList } from "../relaunch";
 import { optionsText, runOptionsText } from "../runOptions";
 
 // The chart library is large; only this page needs it, so it loads separately.
@@ -490,20 +492,64 @@ function TasksTable({ tasks }: { tasks: JobTask[] }) {
   );
 }
 
+type Hosts = "all" | "failed";
+
 /** Launch again with the job's own commit, or what a launch runs now: the project's latest synced commit, or
- * (update on launch, a template branch) a fresh sync. */
+ * (update on launch, a template branch) a fresh sync. On all hosts, or only on those that failed or were
+ * unreachable (failed: their names). Without a commit and failed hosts, a plain button. */
 function RelaunchMenu({
   job,
   latest,
   syncsFirst,
+  failed,
   onRelaunch,
 }: {
   job: Job;
   latest: string | null | undefined;
   syncsFirst: string | null;
-  onRelaunch: (revision: "same" | "latest") => void;
+  failed: string[];
+  onRelaunch: (revision: "same" | "latest", hosts: Hosts) => void;
 }) {
   const [open, setOpen] = useState(false);
+  if (!job.project_revision && !failed.length)
+    return (
+      <Button icon={<RedoIcon />} onClick={() => onRelaunch("same", "all")}>
+        Launch again
+      </Button>
+    );
+  const commits = (hosts: Hosts) =>
+    job.project_revision
+      ? [
+          <DropdownItem
+            key={`same-${hosts}`}
+            onClick={() => onRelaunch("same", hosts)}
+            description={`Commit ${shortCommit(job.project_revision)}, as this job`}
+          >
+            Same commit
+          </DropdownItem>,
+          <DropdownItem
+            key={`latest-${hosts}`}
+            onClick={() => onRelaunch("latest", hosts)}
+            description={
+              syncsFirst
+                ? `Syncs ${syncsFirst} first`
+                : latest
+                  ? `Commit ${shortCommit(latest)}${latest === job.project_revision ? ", the same" : ""}`
+                  : "The project's last sync"
+            }
+          >
+            {syncsFirst ? "Latest commit" : "Latest synced commit"}
+          </DropdownItem>,
+        ]
+      : [
+          <DropdownItem
+            key={hosts}
+            onClick={() => onRelaunch("same", hosts)}
+            description={hosts === "failed" ? hostList(failed) : undefined}
+          >
+            {hosts === "failed" ? "Failed hosts only" : "All hosts"}
+          </DropdownItem>,
+        ];
   return (
     <Dropdown
       isOpen={open}
@@ -521,28 +567,23 @@ function RelaunchMenu({
         </MenuToggle>
       )}
     >
-      <DropdownList>
-        <DropdownItem
-          key="same"
-          onClick={() => onRelaunch("same")}
-          description={`Commit ${shortCommit(job.project_revision)}, as this job`}
-        >
-          Same commit
-        </DropdownItem>
-        <DropdownItem
-          key="latest"
-          onClick={() => onRelaunch("latest")}
-          description={
-            syncsFirst
-              ? `Syncs ${syncsFirst} first`
-              : latest
-                ? `Commit ${shortCommit(latest)}${latest === job.project_revision ? ", the same" : ""}`
-                : "The project's last sync"
-          }
-        >
-          {syncsFirst ? "Latest commit" : "Latest synced commit"}
-        </DropdownItem>
-      </DropdownList>
+      {!failed.length ? (
+        <DropdownList>{commits("all")}</DropdownList>
+      ) : !job.project_revision ? (
+        <DropdownList>
+          {commits("all")}
+          {commits("failed")}
+        </DropdownList>
+      ) : (
+        <>
+          <DropdownGroup label="All hosts">
+            <DropdownList>{commits("all")}</DropdownList>
+          </DropdownGroup>
+          <DropdownGroup label={`Failed hosts only: ${hostList(failed)}`}>
+            <DropdownList>{commits("failed")}</DropdownList>
+          </DropdownGroup>
+        </>
+      )}
     </Dropdown>
   );
 }
@@ -730,10 +771,10 @@ export function JobPage() {
   const me = useContext(MeContext);
 
   /** Same limit and extra variables; a git job with its own commit (same) or the latest synced one. */
-  async function relaunch(revision: "same" | "latest" = "same") {
+  async function relaunch(revision: "same" | "latest" = "same", hosts: Hosts = "all") {
     setRelaunchError(null);
     try {
-      const next = await api.post<Job>(`/jobs/${id}/relaunch`, { revision });
+      const next = await api.post<Job>(`/jobs/${id}/relaunch`, { revision, hosts });
       navigate(`/jobs/${next.id}`);
     } catch (e) {
       setRelaunchError(e instanceof Error ? e.message : String(e));
@@ -966,27 +1007,21 @@ export function JobPage() {
                   Sync again
                 </Button>
               )}
-              {j.kind === "playbook" &&
-                j.template_id &&
-                can(t, "run") &&
-                (j.project_revision ? (
-                  <RelaunchMenu
-                    job={j}
-                    latest={t?.project_id === j.project_id ? p?.revision : undefined}
-                    syncsFirst={
-                      t?.branch
-                        ? `branch ${t.branch}`
-                        : p?.update_on_launch && t?.project_id === j.project_id
-                          ? "the project"
-                          : null
-                    }
-                    onRelaunch={(r) => void relaunch(r)}
-                  />
-                ) : (
-                  <Button icon={<RedoIcon />} onClick={() => void relaunch()}>
-                    Launch again
-                  </Button>
-                ))}
+              {j.kind === "playbook" && j.template_id && can(t, "run") && (
+                <RelaunchMenu
+                  job={j}
+                  latest={t?.project_id === j.project_id ? p?.revision : undefined}
+                  syncsFirst={
+                    t?.branch
+                      ? `branch ${t.branch}`
+                      : p?.update_on_launch && t?.project_id === j.project_id
+                        ? "the project"
+                        : null
+                  }
+                  failed={FINISHED.includes(j.status) ? failedHosts(hostRows) : []}
+                  onRelaunch={(r, h) => void relaunch(r, h)}
+                />
+              )}
             </Flex>
           </Flex>
         )}

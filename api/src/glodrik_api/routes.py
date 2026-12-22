@@ -1863,24 +1863,6 @@ def _keep_server(old: tuple, new: tuple, stored: dict[str, Any], given: Set[str]
         )
 
 
-def _cloned_secrets(
-    session, acc, key: bytes, body: s.CredentialIn, cred: m.Credential, original: uuid.UUID
-) -> dict[str, Any]:
-    """The secrets a clone takes over. Needs edit on the original. They stay with its kind, its owner and, unless
-    they're all given again, its servers: cloning is no way to send a stored secret elsewhere."""
-    source = _owned(session, acc, "credential", original, EDIT)
-    if (cred.kind, cred.organization_id, cred.team_id) != (source.kind, source.organization_id, source.team_id):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "clone_of: a clone has the type and owner of the original"
-        )
-    try:
-        stored: dict[str, Any] = dict(crypto.decrypt(key, source.id, source.secret))
-    except crypto.DecryptError:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"the original's stored secrets {crypto.UNREADABLE}") from None
-    _keep_server(_servers(source), _servers(cred), stored, body.model_fields_set)
-    return stored
-
-
 @admin.post("/credentials", response_model=s.CredentialOut, status_code=201)
 def create_credential(body: s.CredentialIn, session: SessionDep, request: Request, acc: AccessDep):
     cred = m.Credential(
@@ -1896,11 +1878,42 @@ def create_credential(body: s.CredentialIn, session: SessionDep, request: Reques
         **_owner(session, acc, body),
     )
     key = request.app.state.settings.secret_key
-    stored = _cloned_secrets(session, acc, key, body, cred, body.clone_of) if body.clone_of else {}
-    secrets = {f: getattr(body, f) if f in body.model_fields_set else stored.get(f) for f in crypto.SECRET_FIELDS}
+    secrets: dict[str, Any] = {f: getattr(body, f) for f in crypto.SECRET_FIELDS}
     if body.environment is not None:
-        secrets["environment"] = _environment(cred, body.environment, stored.get("environment", {}))
+        secrets["environment"] = _environment(cred, body.environment, {})
     _store_secrets(cred, key, secrets)
+    session.add(cred)
+    commit(session)
+    return _done(acc, "credential", cred)
+
+
+# --- copies: the original's settings under a new name, with the same owner ---------------------------------------
+
+
+def _copy_body(obj, schema: type[s.In], **given):
+    """The create body of a copy: the original's values of the schema's fields, then given."""
+    fields = {f: getattr(obj, f) for f in schema.model_fields if hasattr(obj, f)}
+    return schema.model_validate({**fields, **given})
+
+
+@admin.post("/credentials/{id}/copy", response_model=s.CredentialOut, status_code=201)
+def copy_credential(id: uuid.UUID, body: s.ObjectCopyIn, session: SessionDep, request: Request, acc: AccessDep):
+    """A new credential with the original's fields and stored secrets, encrypted again for the copy. Needs edit on
+    it, as its secrets go along, and edit on its owner."""
+    source = _owned(session, acc, "credential", id, EDIT)
+    owner = _owner(session, acc, s.OwnerIn(organization_id=source.organization_id, team_id=source.team_id))
+    key = request.app.state.settings.secret_key
+    try:
+        stored = crypto.decrypt(key, source.id, source.secret)
+    except crypto.DecryptError:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"the original's stored secrets {crypto.UNREADABLE}") from None
+    columns = {
+        c.key: getattr(source, c.key)
+        for c in m.Credential.__table__.columns
+        if c.key not in ("id", "name", "secret", "created_at", "updated_at", "organization_id", "team_id")
+    }
+    cred = m.Credential(**columns, id=uuid.uuid4(), name=body.name, **owner)
+    cred.secret = crypto.encrypt(key, cred.id, stored)
     session.add(cred)
     commit(session)
     return _done(acc, "credential", cred)
@@ -2127,6 +2140,14 @@ def create_gateway(body: s.GatewayIn, session: SessionDep, acc: AccessDep):
     return _done(acc, "gateway", gw)
 
 
+@admin.post("/gateways/{id}/copy", response_model=s.GatewayOut, status_code=201)
+def copy_gateway(id: uuid.UUID, body: s.ObjectCopyIn, session: SessionDep, acc: AccessDep):
+    """A new gateway, or group with the same members, of the same owner. Needs view on it and what creating the copy
+    needs."""
+    gw = _owned(session, acc, "gateway", id, VIEW)
+    return create_gateway(_copy_body(gw, s.GatewayIn, name=body.name), session, acc)
+
+
 @admin.get("/gateways/{id}", response_model=s.GatewayOut)
 def get_gateway(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return _owned(session, acc, "gateway", id, VIEW)
@@ -2302,6 +2323,114 @@ def update_inventory(id: uuid.UUID, body: s.InventoryPatch, session: SessionDep,
 @admin.delete("/inventories/{id}", status_code=204)
 def delete_inventory(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return delete(session, _owned(session, acc, "inventory", id, EDIT))
+
+
+# A source's state that belongs to its own syncs: a copy's source starts without them.
+_SOURCE_SYNC_STATE = ("sync_job_id", "sync_status", "sync_error", "sync_again")
+
+
+def _copy_rows(session, table, where, ids: dict[str, dict]) -> int:
+    """Inserts the rows of table that match where again, each column of ids mapped from old to new values."""
+    rows = [dict(r._mapping) for r in session.execute(select(table).where(where))]
+    for row in rows:
+        for column, mapping in ids.items():
+            row[column] = mapping[row[column]]
+    if rows:
+        session.execute(table.insert(), rows)
+    return len(rows)
+
+
+@admin.post("/inventories/{id}/copy", response_model=s.InventoryOut, status_code=201)
+def copy_inventory(id: uuid.UUID, body: s.ObjectCopyIn, session: SessionDep, acc: AccessDep):
+    """A new inventory with the same owner and everything it holds: its variables and gateway, its hosts and
+    groups as they are (with what each source brought, and the credentials and gateways set on them), and its
+    sources' settings with what they last synced. Grants, schedules and notifications stay the original's.
+    Needs view on it, edit on the owner and use on every project, credential, gateway and execution
+    environment the copy refers to. The hosts and groups aren't recorded one by one in the audit log, as
+    with a sync."""
+    old = _owned(session, acc, "inventory", id, VIEW)
+    org = old.organization_id
+    owner = _owner(session, acc, s.OwnerIn(organization_id=org, team_id=old.team_id))
+    Inv = m.Inventory
+    taken = select(Inv.id).where(
+        Inv.organization_id == org, Inv.team_id.is_not_distinct_from(old.team_id), Inv.name == body.name
+    )
+    if session.scalar(taken) is not None:  # before the flush below, which would fail on it
+        raise HTTPException(status.HTTP_409_CONFLICT, "name already exists")
+    hosts = list(session.scalars(select(m.Host).where(m.Host.inventory_id == id)))
+    groups = list(session.scalars(select(m.Group).where(m.Group.inventory_id == id)))
+    sources = inventories.ordered_sources(session, id)
+    refs: list[tuple[str, uuid.UUID | None, str]] = [("gateway", old.gateway_id, "gateway_id")]
+    entries: list[m.Host | m.Group] = [*hosts, *groups]
+    for x in entries:
+        refs += [("credential", x.credential_id, "credential_id"), ("gateway", x.gateway_id, "gateway_id")]
+    for src in sources:
+        refs += [
+            ("project", src.project_id, "project_id"),
+            ("execution_environment", src.execution_environment_id, "execution_environment_id"),
+            ("credential", src.proxy_credential_id, "proxy_credential_id"),
+            ("credential", src.ca_credential_id, "ca_credential_id"),
+            *(("credential", c.id, "credential_ids") for c in (*src.credentials, *src.vault_credentials)),
+        ]
+    with session.no_autoflush:
+        for kind, ref_id, field in dict.fromkeys(refs):
+            use_ref(session, acc, kind, ref_id, field, org)
+
+    inv = m.Inventory(
+        id=uuid.uuid4(), name=body.name, description=old.description, vars=old.vars, gateway_id=old.gateway_id, **owner
+    )
+    session.add(inv)
+    source_ids: dict = {}
+    for src in sources:
+        copied = {
+            c.key: getattr(src, c.key)
+            for c in m.InventorySource.__table__.columns
+            if c.key not in ("id", "inventory_id", "created_at", *_SOURCE_SYNC_STATE)
+        }
+        new = m.InventorySource(**copied, id=uuid.uuid4(), inventory_id=inv.id)
+        new.credentials, new.vault_credentials = list(src.credentials), list(src.vault_credentials)
+        session.add(new)
+        source_ids[src.id] = new.id
+    session.flush()
+
+    host_ids = {x.id: uuid.uuid4() for x in hosts}
+    group_ids = {x.id: uuid.uuid4() for x in groups}
+    inventory_ids = {id: inv.id}
+    _copy_rows(session, m.Host.__table__, m.Host.inventory_id == id, {"id": host_ids, "inventory_id": inventory_ids})
+    _copy_rows(session, m.Group.__table__, m.Group.inventory_id == id, {"id": group_ids, "inventory_id": inventory_ids})
+    in_hosts, in_groups = list(host_ids), list(group_ids)
+    _copy_rows(
+        session,
+        m.HostSource.__table__,
+        m.HostSource.host_id.in_(in_hosts),
+        {"host_id": host_ids, "source_id": source_ids},
+    )
+    _copy_rows(
+        session,
+        m.GroupSource.__table__,
+        m.GroupSource.group_id.in_(in_groups),
+        {"group_id": group_ids, "source_id": source_ids},
+    )
+    for table, ids in (
+        (m.group_hosts, {"group_id": group_ids, "host_id": host_ids}),
+        (m.group_children, {"parent_id": group_ids, "child_id": group_ids}),
+        (m.group_host_sources, {"group_id": group_ids, "host_id": host_ids, "source_id": source_ids}),
+        (m.group_child_sources, {"parent_id": group_ids, "child_id": group_ids, "source_id": source_ids}),
+    ):
+        first = next(iter(ids))
+        _copy_rows(session, table, table.c[first].in_(in_groups), ids)
+    audit.record(
+        session,
+        "inventory.copied",
+        "inventory",
+        inv.id,
+        inv.name,
+        {"from": old.name, "hosts": len(hosts), "groups": len(groups), "sources": len(sources)},
+        organization_id=org,
+        team_id=inv.team_id,
+    )
+    commit(session)
+    return get_inventory(inv.id, session, acc)
 
 
 def _in_inventory(session, acc, model: type[T], inv_id: uuid.UUID, id: uuid.UUID, cap: str) -> T:
@@ -3215,6 +3344,14 @@ def create_project(body: s.ProjectIn, session: SessionDep, acc: AccessDep):
     session.add(project)
     commit(session)
     return _done(acc, "project", project)
+
+
+@admin.post("/projects/{id}/copy", response_model=s.ProjectOut, status_code=201)
+def copy_project(id: uuid.UUID, body: s.ObjectCopyIn, session: SessionDep, acc: AccessDep):
+    """A new project with the same source and settings, of the same owner, not synced yet. Its webhook secrets,
+    schedules, grants and notifications stay the original's. Needs view on it and what creating the copy needs."""
+    project = _owned(session, acc, "project", id, VIEW)
+    return create_project(_copy_body(project, s.ProjectIn, name=body.name), session, acc)
 
 
 @admin.get("/projects/{id}", response_model=s.ProjectOut)
@@ -4396,6 +4533,15 @@ def create_template(body: s.TemplateIn, session: SessionDep, acc: AccessDep):
     return _templates_out(session, acc, [t])[0]
 
 
+@admin.post("/templates/{id}/copy", response_model=s.TemplateOut, status_code=201)
+def copy_template(id: uuid.UUID, body: s.TemplateCopyIn, session: SessionDep, acc: AccessDep):
+    """A new template in the same team with the original's settings, prompts and survey; its schedules, grants,
+    notifications and webhooks stay its own. Needs view on it and what creating the copy needs."""
+    t = _template(session, acc, id, VIEW)
+    copy = _copy_body(t, s.TemplateIn, name=body.name, folder_id=body.folder_id, team_id=t.team_id)
+    return create_template(copy, session, acc)
+
+
 def _template(session, acc, id: uuid.UUID, cap: str) -> m.Template:
     t = get_or_404(session, m.Template, id)
     need(acc.template(t), cap, "template")
@@ -4935,6 +5081,24 @@ def _start(
     return job
 
 
+def failed_hosts(session, job: m.Job) -> list[str]:
+    """The hosts that failed or were unreachable in a finished job, by name; a conflict if there are none."""
+    if job.status not in FINISHED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the job hasn't finished yet")
+    if (live := _summary(session, job)) is not None:  # not summarized yet
+        names = sorted(host for host, h in live.hosts.items() if h.failed or h.unreachable)
+    else:
+        S = m.JobHostSummary
+        names = list(
+            session.scalars(
+                select(S.host).where(S.job_id == job.id, or_(S.failed > 0, S.unreachable > 0)).order_by(S.host)
+            )
+        )
+    if not names:
+        raise HTTPException(status.HTTP_409_CONFLICT, "no host failed or was unreachable in this job")
+    return names
+
+
 @admin.post("/jobs/{id}/relaunch", response_model=s.JobOut, status_code=201)
 def relaunch(
     id: uuid.UUID,
@@ -4945,9 +5109,12 @@ def relaunch(
     body: s.RelaunchIn | None = None,
 ):
     """The job's template again, with the job's limit and extra variables, and its own commit (same)
-    or what a launch runs now (latest). A sync job syncs the same branch again."""
+    or what a launch runs now (latest). A sync job syncs the same branch again. hosts failed: only on the hosts
+    that failed or were unreachable, as the limit, whether the template prompts for it or not."""
     body = body or s.RelaunchIn()
     job = _job(session, acc, id)
+    if body.hosts == "failed" and (job.kind != "playbook" or job.trigger == "cli"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "only a template's job can run again on its failed hosts")
     if job.kind == "external":
         raise HTTPException(status.HTTP_409_CONFLICT, "an external run ran elsewhere: Glodrik can't launch it again")
     if job.trigger == "cli":
@@ -5018,6 +5185,8 @@ def relaunch(
         if e.status_code != status.HTTP_422_UNPROCESSABLE_CONTENT:
             raise
         raise HTTPException(status.HTTP_409_CONFLICT, f"{e.detail}: launch the template anew") from None
+    if body.hosts == "failed":
+        choices.limit = ",".join(failed_hosts(session, job))
     revision = None
     if body.revision == "same" and job.project_revision is not None:
         if t.project_id != job.project_id:
@@ -6674,6 +6843,21 @@ def create_notifier(body: s.NotifierIn, session: SessionDep, request: Request, a
     session.add(n)
     commit(session)
     return _done(acc, "notifier", n)
+
+
+@admin.post("/notifiers/{id}/copy", response_model=s.NotifierOut, status_code=201)
+def copy_notifier(id: uuid.UUID, body: s.ObjectCopyIn, session: SessionDep, request: Request, acc: AccessDep):
+    """A new notifier with the same settings and webhook URL, of the same owner; its subscriptions stay the
+    original's. Needs edit on it, as its webhook URL goes along, and what creating the copy needs."""
+    n = _owned(session, acc, "notifier", id, EDIT)
+    url = None
+    if n.secret is not None:
+        try:
+            url = crypto.decrypt_value(request.app.state.settings.secret_key, "notifier", n.id, n.secret)
+        except crypto.DecryptError:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"the original's webhook URL {crypto.UNREADABLE}") from None
+    copy = _copy_body(n, s.NotifierIn, name=body.name, sender=n.sender or None, webhook_url=url)
+    return create_notifier(copy, session, request, acc)
 
 
 @admin.get("/notifiers/{id}", response_model=s.NotifierOut)

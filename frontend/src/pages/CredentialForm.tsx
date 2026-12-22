@@ -19,7 +19,7 @@ import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { createElement, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import {
   api,
   type ConnectionSettings,
@@ -86,11 +86,7 @@ interface EntryDraft {
 }
 
 export function CredentialFormPage() {
-  const { id: edited } = useParams();
-  const [params] = useSearchParams();
-  // /credentials/new?clone=<id>: the form starts with that credential, and its stored secrets are copied.
-  const clone = edited ? null : params.get("clone");
-  const id = edited ?? clone;
+  const { id } = useParams();
   const owners = useOwners();
   const credential = useLoad(
     (s) => (id ? api.get<Credential>(`/credentials/${id}`, s) : Promise.resolve(undefined)),
@@ -110,32 +106,17 @@ export function CredentialFormPage() {
     );
   }
   return (
-    <CredentialForm
-      key={credential.data?.id ?? "new"}
-      source={credential.data}
-      clone={Boolean(clone)}
-      owners={owners}
-    />
+    <CredentialForm key={credential.data?.id ?? "new"} source={credential.data} owners={owners} />
   );
 }
 
-/** source: the credential edited or, with clone, the one cloned. */
-function CredentialForm({
-  source,
-  clone,
-  owners,
-}: {
-  source?: Credential;
-  clone: boolean;
-  owners: Owners;
-}) {
-  const credential = clone ? undefined : source;
+/** source: the credential edited. */
+function CredentialForm({ source, owners }: { source?: Credential; owners: Owners }) {
+  const credential = source;
   const navigate = useNavigate();
   const [kind, setKind] = useState<CredentialKind>(source?.kind ?? "ssh");
   const [owner, setOwner] = useOwner(owners, source);
-  const [name, setName] = useState(
-    clone && source ? `${source.name.slice(0, 120)} copy` : (source?.name ?? ""),
-  );
+  const [name, setName] = useState(source?.name ?? "");
   const [username, setUsername] = useState(source?.username ?? "");
   const [url, setUrl] = useState(source?.url ?? "");
   const [authUrl, setAuthUrl] = useState(source?.auth_url ?? "");
@@ -168,9 +149,7 @@ function CredentialForm({
   useBreadcrumb(
     credential
       ? [{ label: credential.name, to: back }, { label: "Edit" }]
-      : clone && source
-        ? [{ label: source.name, to: back }, { label: "Clone" }]
-        : [{ label: "New credential" }],
+      : [{ label: "New credential" }],
   );
 
   const has = (f: SecretField) =>
@@ -282,7 +261,6 @@ function CredentialForm({
         saved = await api.post<Credential>("/credentials", {
           ...body,
           kind,
-          ...(clone && source ? { clone_of: source.id } : {}),
         });
       }
       navigate(`/credentials/${saved.id}`);
@@ -416,7 +394,7 @@ function CredentialForm({
       <PageSection className="glodrik-form-page-head">
         <div className="glodrik-form-narrow glodrik-form-head">
           <KindTitle kind="credential" icon={{ Icon: credentialIcon(kind), tone: "infra" }}>
-            {credential ? "Edit credential" : clone ? "Clone credential" : "New credential"}
+            {credential ? "Edit credential" : "New credential"}
           </KindTitle>
           <span className="glodrik-muted">
             <span className="glodrik-required">*</span> Required
@@ -452,13 +430,7 @@ function CredentialForm({
                   </FieldHelp>
                 }
               >
-                <OwnerSelect
-                  id="c-owner"
-                  owners={owners}
-                  value={owner}
-                  onChange={setOwner}
-                  isDisabled={clone}
-                />
+                <OwnerSelect id="c-owner" owners={owners} value={owner} onChange={setOwner} />
               </FormGroup>
               <FormGroup
                 label="Type"
