@@ -15,7 +15,7 @@ commonly takes in output:
 - URL-encoded (quote and quote_plus)
 - each line of a multi-line secret (private keys), long enough to be unique
 
-Besides, whatever looks like a secret (docs: design/jobs-and-insights.md, "Output masking"), with
+Besides, whatever looks like a secret, with
 built-in detectors that are always on (DETECTORS) and the admins' own patterns from the settings
 page, which come in the job spec:
 

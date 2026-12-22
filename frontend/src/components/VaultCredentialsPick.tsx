@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Choosing vault credentials (docs: design/vault.md): a template's, an inventory source's, or a team's or an
+/** Choosing vault credentials: a template's, an inventory source's, or a team's or an
  * organization's defaults. Each vault ID once; only those the user may use and the owner may refer to are offered.
  * With defaults (vaultDefaults): the team's and organization's defaults the jobs get besides, under the list. */
 import { type Credential, can } from "../api";

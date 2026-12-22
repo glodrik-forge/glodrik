@@ -5,7 +5,7 @@
 Revision ID: 3f6b9d2e8a47
 Revises: 7c4e2a8f1d95
 
-Docs: design/workers.md (no eligible worker). Jobs without a worker for GLODRIK_NO_WORKER_TIMEOUT_SECONDS end
+Jobs without a worker for GLODRIK_NO_WORKER_TIMEOUT_SECONDS end
 with an error.
 """
 

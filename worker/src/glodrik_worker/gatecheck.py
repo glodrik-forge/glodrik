@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Checking gateways (docs: design/workers.md, "Gateway checks").
+"""Checking gateways.
 
 A check is a TCP connection to the gateway and its sshd's greeting ("SSH-2.0-..."): no login, so it needs no
 certificate, and it proves that an sshd answers on that address, from this worker's host. The brokers connect from

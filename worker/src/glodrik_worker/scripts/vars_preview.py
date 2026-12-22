@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Glodrik's variable preview, run in a template's EE with Ansible's Python, without network and without running
-a task (docs: design/variables-and-inventory.md, "Variable view").
+a task.
 
 stdin: {"root": the EE directory, "playbook": relative to the project (the working directory), "host": a host of
 the inventory, "limit": the template's limit or null, "ids": [[vault id, password file]]}.

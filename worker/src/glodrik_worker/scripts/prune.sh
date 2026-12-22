@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Cleanup of one project's clone (projects.prune; docs: design/projects.md, "Cleanup and retention").
+# Cleanup of one project's clone (projects.prune).
 # Runs in the sync EE without network, under the project's lock.
 #   $1     the project's directory (the clone is $1/repo)
 #   stdin  one line per commit ref to drop: "<git dir, relative to $1> <commit>"

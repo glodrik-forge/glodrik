@@ -30,7 +30,7 @@ GLODRIK_PROJECT_SSH_KEY and GLODRIK_PROJECT_PULL_TIMEOUT (projects.py). Gateway
 certificates come from the API; GLODRIK_DEV_CA is only for `run`.
 
 The worker registers with the API and keeps a heartbeat (Heartbeat); the API
-assigns jobs to it on <prefix>:worker:<name> (docs: design/workers.md). A
+assigns jobs to it on <prefix>:worker:<name>. A
 worker taking only playbooks copies the sync worker's clones (Copier): all of
 them at start, on resync and when self-healing, and each project right after
 its sync (<prefix>:synced).
@@ -39,7 +39,7 @@ A worker that runs playbooks also works out variable previews (Previewer, previe
 <prefix>:previews:<name>, beside its jobs.
 
 A worker that runs playbooks reports the images it has with its heartbeat, and the API may give it execution
-environments to inspect in its answer (Inspector, images.py; docs: design/execution-environments.md).
+environments to inspect in its answer (Inspector, images.py).
 """
 
 from __future__ import annotations
@@ -899,7 +899,7 @@ class Previewer(threading.Thread):
 
 
 class Copier(threading.Thread):
-    """Copies the sync worker's clones (docs: design/projects.md and workers.md): each synced project right
+    """Copies the sync worker's clones: each synced project right
     after its sync (<prefix>:synced), and every project on request (at start, resync, self-healing). Each
     copy is reported to the API; a copy failing all its attempts takes the worker down there."""
 
@@ -967,7 +967,7 @@ SYNCED_MAXLEN = 10000  # as the API's queue.announce_sync
 
 
 class Cleanup(threading.Thread):
-    """Cleanup and retention of the project cache (docs: design/projects.md): every interval (and first a
+    """Cleanup and retention of the project cache: every interval (and first a
     few minutes after start) removes clones of projects that no longer exist, and on a worker that syncs,
     drops the refs of commits the API no longer lists and runs git gc. Copying workers get the result with
     their next copy; a cleanup that removed something is announced like a sync, so they copy at once."""

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A schedule's form (/schedules/new, /schedules/:id/edit; docs: design/schedules.md): what it runs, when (a rule
+// A schedule's form (/schedules/new, /schedules/:id/edit): what it runs, when (a rule
 // the API's recurrence.py understands, in a time zone), and for a template its limit, extra variables and survey
 // answers. Beside the "When" fields, the next runs as the API works them out, while the rule is typed. Laid out like
 // the project form (the blueprint): one centred column, help beside the labels, the actions below the last card.

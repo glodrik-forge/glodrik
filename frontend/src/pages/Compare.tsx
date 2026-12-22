@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Comparing two runs (docs: design/jobs-and-insights.md, "Comparing runs"): how they were launched differently,
+/** Comparing two runs: how they were launched differently,
  * the hosts' results, and a grid of tasks by hosts with what changed marked; a cell's output of both runs beside it. */
 
 import {

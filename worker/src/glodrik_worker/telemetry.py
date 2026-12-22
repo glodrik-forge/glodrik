@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""OpenTelemetry: metrics, traces and logs over OTLP (docs: design/observability.md), as the API's telemetry.py.
+"""OpenTelemetry: metrics, traces and logs over OTLP, as the API's telemetry.py.
 
 The worker sends where the API's settings page says (the heartbeat answer's telemetry, see follow), unless its own
 OTEL_EXPORTER_OTLP_ENDPOINT says otherwise; without an endpoint nothing is sent. A signal's own endpoint variable,

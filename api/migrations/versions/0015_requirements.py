@@ -7,8 +7,7 @@ Revises: 3c8e2a7f4d19
 
 Projects install requirements by default and keep the last sync's content
 commit; jobs record theirs. Credentials of kind galaxy get an auth URL;
-organizations an ordered list of Galaxy credentials. See docs:
-design/projects.md.
+organizations an ordered list of Galaxy credentials.
 """
 
 import sqlalchemy as sa

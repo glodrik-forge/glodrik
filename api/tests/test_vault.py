@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Vault credentials (docs: design/vault.md): the credential kind, templates', test runs' and inventory sources' vault
+"""Vault credentials: the credential kind, templates', test runs' and inventory sources' vault
 credentials, a team's and an organization's defaults, and the job spec's vaults."""
 
 from __future__ import annotations

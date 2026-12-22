@@ -188,7 +188,7 @@ def env(s: dict, sso: str | None) -> dict[str, str]:
         "GLODRIK_URL": UI_URL.rstrip("/"),
         # Project and inventory syncs: Glodrik's management EE, built from management-ee/ by `app`.
         "GLODRIK_MANAGEMENT_EE": os.environ.get("GLODRIK_MANAGEMENT_EE", MANAGEMENT_EE),
-        # The Library's collection tarballs (docs: design/library.md#storage).
+        # The Library's collection tarballs.
         "GLODRIK_LIBRARY_DIR": str(STATE / "library"),
         # Host requests: no proxy here, so they go to the API itself, with the secret the proxy would add
         # (X-Glodrik-Host-Request-Secret) and, for client certificates, X-Glodrik-Client-Cert.

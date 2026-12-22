@@ -7,7 +7,7 @@ Revises: 4a9e2c7d1b36
 
 Projects can sync before every launch (with a cache time) and allow templates a
 branch of their own; jobs record the branch they used and the sync they waited
-for. See docs: design/projects.md.
+for.
 """
 
 import sqlalchemy as sa

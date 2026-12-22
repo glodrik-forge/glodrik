@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** The Library's logic for its pages (docs: design/library.md): versions in order, labels, what to copy to install,
+/** The Library's logic for its pages: versions in order, labels, what to copy to install,
  * and the remote sources' collections and roles as lines. */
 import {
   type Collection,

@@ -141,7 +141,7 @@ def test_sync_is_a_job(api, git, client, worker, admin):
 
     spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
     assert spec["kind"] == "project_sync"
-    # The organization's Library, with a job token (docs: design/library.md#installing); nothing after it.
+    # The organization's Library, with a job token; nothing after it.
     (library,) = spec["project"].pop("galaxy")
     assert library["url"].endswith("/api/library/Default/")
     assert library["token"].startswith(f"gldjob_{uuid.UUID(job['id']).hex}_")
@@ -726,7 +726,7 @@ def test_jobs_run_the_content_commit(api, git, client, worker):
 
 def test_branch_playbooks_and_job_warnings(api, git, client, worker):
     """A template's own branch gets its playbooks from that branch's latest sync; jobs keep their worker's
-    warnings (docs: design/projects.md)."""
+    warnings."""
     t, p = git["template"], git["project"]
     api.get(f"/projects/{p['id']}/playbooks", expect=404)  # never synced
     finish_sync(client, worker, api.post(f"/projects/{p['id']}/sync", {})["id"], playbooks=("site.yml",))

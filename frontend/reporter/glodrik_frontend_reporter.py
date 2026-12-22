@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The frontend container's first process (docs: design/observability.md, "Glodrik's metrics store"): starts nginx,
+"""The frontend container's first process: starts nginx,
 passes signals on to it, ends with it, and every GLODRIK_METRICS_INTERVAL seconds (15) reports the container's CPU
 and memory (its cgroup) and nginx's connections and requests (stub_status) to the API.
 

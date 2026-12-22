@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Settings: bootstrap from the environment, installation-wide ones from the environment or the settings page
-(FIELDS; docs: design/settings.md). `dev/dev.py env` prints the environment for development."""
+(FIELDS). `dev/dev.py env` prints the environment for development."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def need_secret(name: str) -> str:
 
 @dataclass(frozen=True)
 class OidcSettings:
-    """Signing in through an OpenID Connect provider (oidc.py, docs: design/oidc.md); on when an issuer is set."""
+    """Signing in through an OpenID Connect provider (oidc.py); on when an issuer is set."""
 
     issuer: str  # https://keycloak.example.com/realms/glodrik
     client_id: str
@@ -59,7 +59,7 @@ class OidcSettings:
 
 
 # --- installation-wide settings ----------------------------------------------------------------------------
-# docs: design/settings.md. Each can be set in the environment (GLODRIK_…, which wins and locks it on the settings
+# Each can be set in the environment (GLODRIK_…, which wins and locks it on the settings
 # page) or on the settings page (stored in the database, settings_store.py); otherwise its default applies.
 # Bootstrap values (database, Valkey, keys, tokens) and internal intervals are environment only.
 
@@ -310,7 +310,7 @@ class Settings:
     # sync, the project's commit and those of unfinished jobs); older ones may go (retention.py). 0 keeps all.
     commit_retention_days: int = 90
     test_run_max_mb: float = 50.0  # the largest working copy a test run may upload (compressed)
-    # The Library (docs: design/library.md): the largest collection tarball, and where its tarballs are stored, by
+    # The Library: the largest collection tarball, and where its tarballs are stored, by
     # SHA-256, shared by every API instance: an S3-compatible bucket, else a directory (with a bucket, the directory
     # only takes uploads while they are checked); neither: nothing can be published.
     library_max_mb: float = 100.0

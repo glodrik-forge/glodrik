@@ -9,7 +9,7 @@ project and a template that ties them together, and jobs.
 Templates live in a folder tree; a template without a folder is at the top
 level.
 
-Ownership (docs: design/folders-and-permissions.md): organizations are
+Ownership: organizations are
 isolated from each other and contain teams. Credentials, gateways,
 inventories and projects belong to a team, or to the organization when
 team_id is null (shared by all its teams). Folders and templates always
@@ -211,7 +211,7 @@ class ApiToken(Base):
 
 
 class JobUpload(Base):
-    """A test run's working copy (tar.gz), from the CLI until the job ends (docs: design/cli-and-test-runs.md)."""
+    """A test run's working copy (tar.gz), from the CLI until the job ends."""
 
     __tablename__ = "job_uploads"
     job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True)
@@ -362,12 +362,12 @@ class Credential(Owned, Base):
     # Automation Hub server: url, optional token as the password, optional auth_url), "netbox" (a NetBox
     # server for inventory sources: url, token as the password), "environment" (named entries for an
     # inventory source's environment: variables, or files whose path a variable names) or "vault" (an Ansible
-    # Vault password, the vault ID as the username, may be empty: docs design/vault.md) or "registry" (a container
+    # Vault password, the vault ID as the username, may be empty) or "registry" (a container
     # registry's login for pulling execution environments: url https://<host>, username and password).
     kind: Mapped[str] = mapped_column(String(20), default="ssh")
     username: Mapped[str] = mapped_column(String(255))  # may be empty for scm and proxy
     # ssh: the hosts' platform, "unix" or "windows", and how they're connected to (schemas.ConnectionSettings, only
-    # what's set); their hosts' and groups' variables win (docs: design/credentials-and-jump-hosts.md).
+    # what's set); their hosts' and groups' variables win.
     platform: Mapped[str | None] = mapped_column(String(20))
     connection: Mapped[dict | None] = mapped_column(Json)
     # Not secret, returned by the API: a proxy's URL, a CA credential's certificates (PEM, normalized).
@@ -393,7 +393,7 @@ class Credential(Owned, Base):
 
 
 class ExecutionEnvironment(Owned, Base):
-    """An image jobs run in (docs: design/execution-environments.md): what workers pull, how, and what a worker's
+    """An image jobs run in: what workers pull, how, and what a worker's
     inspection found in it."""
 
     if TYPE_CHECKING:  # set for responses
@@ -427,7 +427,7 @@ class ExecutionEnvironment(Owned, Base):
 
 
 class LibraryNamespace(Owned, Base):
-    """A namespace of the Library (docs: design/library.md): its collections, owned by the organization or a team.
+    """A namespace of the Library: its collections, owned by the organization or a team.
     Names follow Galaxy's rules and are unique per organization, as each organization has a Library URL of its own."""
 
     if TYPE_CHECKING:  # set for responses
@@ -514,7 +514,7 @@ class LibraryCollectionVersion(Base):
 
 
 class LibraryRemoteSource(Owned, Base):
-    """Where the Library copies collections and roles from (docs: design/library.md#remote-sources-and-syncing):
+    """Where the Library copies collections and roles from:
     kind "galaxy", a Galaxy server (galaxy.ansible.com, an Automation Hub or another Glodrik's Library), or kind
     "git", a git repository with roles, reached through a git project's settings (project) or its own (url, a
     source control credential, proxy, CAs). A Galaxy server with a credential is the credential's (url ""), so its
@@ -655,7 +655,7 @@ class Inventory(Owned, Base):
     created_at: Mapped[datetime] = _created()
 
 
-# Memberships and nestings as they are, from every claim together (docs: design/inventory-sources.md):
+# Memberships and nestings as they are, from every claim together:
 # manual is the hand-made claim; group_host_sources and group_child_sources hold the sources' claims. A row
 # exists while it has any claim (inventories.py keeps that true).
 group_hosts = Table(
@@ -698,7 +698,7 @@ inventory_source_credentials = Table(
 )
 
 # A template's vault credentials (kind "vault"), each passed to Ansible with --vault-id; an inventory source's for
-# its syncs; a team's and an organization's defaults (docs: design/vault.md).
+# its syncs; a team's and an organization's defaults.
 template_vault_credentials = Table(
     "template_vault_credentials",
     Base.metadata,
@@ -808,8 +808,8 @@ class Group(Base):
 
 class InventorySource(Base):
     """Where an inventory's hosts and groups come from: ansible-inventory on a path in a project (kind "project"), or
-    a plugin with the options and a credential of the kind (source_types.py)
-    (docs: design/inventory-sources.md). position orders the sources; later ones' variables win."""
+    a plugin with the options and a credential of the kind (source_types.py).
+    position orders the sources; later ones' variables win."""
 
     __tablename__ = "inventory_sources"
     __table_args__ = (UniqueConstraint("inventory_id", "name"),)
@@ -904,7 +904,7 @@ class Project(Owned, Base):
     __table_args__ = (Owned._owner_unique(),)
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(127))
-    # "git" (docs: design/projects.md) or "local", a directory on the worker for the lab and tests.
+    # "git" or "local", a directory on the worker for the lab and tests.
     kind: Mapped[str] = mapped_column(String(20), default="local")
     path: Mapped[str | None] = mapped_column(Text)  # local
     url: Mapped[str | None] = mapped_column(Text)  # git
@@ -925,7 +925,7 @@ class Project(Owned, Base):
     # Without a proxy credential: connect directly, not through the proxy the worker host passes into containers.
     proxy_direct: Mapped[bool] = mapped_column(default=False)
     sync_timeout_seconds: Mapped[int] = mapped_column(default=300)  # 0: none
-    # Install collections/requirements.yml and roles/requirements.yml into a content commit (docs: design/projects.md).
+    # Install collections/requirements.yml and roles/requirements.yml into a content commit.
     install_requirements: Mapped[bool] = mapped_column(default=True)
     # The sync's HTTP(S) proxy (a credential of kind proxy) and extra CAs (kind ca).
     proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
@@ -1090,12 +1090,12 @@ class Template(RunOptions, Base):
     # scope only these and the matched hosts get connections; otherwise they're opened at once.
     delegate_hosts: Mapped[list] = mapped_column(Json, default=list)
     # Only the matched hosts and delegate_hosts, none added at run time; otherwise every host of the inventory
-    # and hosts added at run time get connections on demand (docs: design/credentials-and-jump-hosts.md).
+    # and hosts added at run time get connections on demand.
     strict_scope: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Its jobs may run at the same time; otherwise a job waits until the one before it is done (dispatch.py).
     allow_simultaneous: Mapped[bool] = mapped_column(default=False, server_default=false())
     extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
-    # A dynamic survey (docs: design/surveys.md), normalized by survey.check, and the YAML the form made it
+    # A dynamic survey, normalized by survey.check, and the YAML the form made it
     # from (for editing only; null if it was set without one).
     survey: Mapped[dict | None] = mapped_column(Json)
     survey_source: Mapped[str | None] = mapped_column(Text)
@@ -1276,12 +1276,12 @@ class Job(RunOptions, Base):
     # An inventory sync's source, and what it changed: {hosts_added, …, groups_removed} (inventories.Changes).
     inventory_source_id: Mapped[uuid.UUID | None] = _fk("inventory_sources.id", ondelete="SET NULL")
     inventory_changes: Mapped[dict | None] = mapped_column(Json)
-    # The Library's jobs (docs: design/library.md): an import's namespace (kind "library_import"), a remote
+    # The Library's jobs: an import's namespace (kind "library_import"), a remote
     # source's sync (kind "library_sync"), and what a sync brought: {imported, failed, skipped, collections}.
     library_namespace_id: Mapped[uuid.UUID | None] = _fk("library_namespaces.id", ondelete="SET NULL")
     library_remote_source_id: Mapped[uuid.UUID | None] = _fk("library_remote_sources.id", ondelete="SET NULL")
     library_result: Mapped[dict | None] = mapped_column(Json)
-    # An external run's (kind "external", docs: design/external-runs.md): where and how it ran, as its callback
+    # An external run's (kind "external"): where and how it ran, as its callback
     # plugin reported it: {controller, user, cwd, ansible_version, plugin_version, check_mode, tags, skip_tags,
     # inventories, git: {commit, branch, remote, dirty}}. The reporting token it came with, and its last report
     # (the reaper ends runs that stop reporting).
@@ -1336,7 +1336,7 @@ class Job(RunOptions, Base):
 
 class Schedule(Base):
     """Launches a template, or syncs a project, an inventory source or the Library's remote source, by a rule in a
-    time zone (docs: design/schedules.md; recurrence.py). Exactly one of the targets is set; it runs for the target's
+    time zone (recurrence.py). Exactly one of the targets is set; it runs for the target's
     team (or organization), not with a person's rights: a template schedule's choices are checked against what the
     team may use at every run (access.TeamAccess)."""
 
@@ -1374,7 +1374,7 @@ class Schedule(Base):
 
 
 class Notifier(Owned, Base):
-    """Where notifications go (docs: design/notifications.md): kind "email" through an SMTP credential, to
+    """Where notifications go: kind "email" through an SMTP credential, to
     fixed addresses and optionally to whoever launched the job (their user's e-mail address); kind "teams" to a
     Teams Workflows webhook (its URL encrypted in secret), optionally with an Entra app's token (credential of
     kind entra); kind "slack" to a Slack app's incoming webhook (its URL encrypted in secret)."""
@@ -1472,7 +1472,7 @@ class SettingValue(Base):
 
 
 class Worker(Base):
-    """A worker, as it registers with its heartbeat (docs: design/workers.md)."""
+    """A worker, as it registers with its heartbeat."""
 
     __tablename__ = "workers"
     id: Mapped[uuid.UUID] = _id()
@@ -1504,7 +1504,7 @@ class Worker(Base):
 
 
 class GatewayCheck(Base):
-    """A worker's latest check of a gateway it connects to directly (docs: design/workers.md, "Gateway checks"):
+    """A worker's latest check of a gateway it connects to directly:
     the gateway's sshd answered, or why not. Sent with the heartbeat, every 15 s."""
 
     __tablename__ = "gateway_checks"
@@ -1613,7 +1613,7 @@ class JobModuleStat(_Counts, Base):
 
 
 class AuditEntry(Base):
-    """One entry of the audit log (audit.py; docs: design/audit-log.md). Written only by audit.py, in the
+    """One entry of the audit log (audit.py). Written only by audit.py, in the
     transaction of the change; the database refuses updates and deletes. No foreign keys: entries outlive
     what they name, so names are kept as they were."""
 
@@ -1647,8 +1647,8 @@ class AuditEntry(Base):
 
 
 class VariablePreview(Base):
-    """What a template's playbook gives one host's plays, worked out by Ansible in the template's EE on a worker
-    (docs: design/variables-and-inventory.md, "Variable view"): pending (on a worker's queue), running, done
+    """What a template's playbook gives one host's plays, worked out by Ansible in the template's EE on a worker:
+    pending (on a worker's queue), running, done
     (result) or failed (error). Kept a day; the commit it read is recorded."""
 
     __tablename__ = "variable_previews"

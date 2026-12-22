@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library's jobs (docs: design/library.md): their specs, the import script on real collection and role
+"""The Library's jobs: their specs, the import script on real collection and role
 tarballs, syncing roles, and the import in the management EE without network (skipped without podman and the
 image)."""
 

@@ -161,7 +161,7 @@ def about() -> dict:
 
 
 # --- signing in through OpenID Connect (oidc.py) ------------------------------------------
-# docs: design/oidc.md. The provider's users are created at their first sign-in (or linked to a local user of
+# The provider's users are created at their first sign-in (or linked to a local user of
 # the same name, if GLODRIK_OIDC_LINK_BY_NAME allows it and it isn't a system admin), and their name, e-mail,
 # admin right (GLODRIK_OIDC_ADMIN_GROUPS) and directory group memberships are updated at every sign-in.
 
@@ -565,7 +565,7 @@ def list_organizations(session: SessionDep, acc: AccessDep):
     return _org_out(acc, [o for o in orgs if acc.sees_org(o.id)])
 
 
-# --- workers and topology (docs: design/workers.md) --------------------------------------
+# --- workers and topology --------------------------------------
 
 
 METRIC_PERIODS = {
@@ -696,7 +696,7 @@ def delete_worker(id: uuid.UUID, session: SessionDep, request: Request, _: Admin
 
 @admin.post("/organizations", response_model=s.OrganizationOut, status_code=201)
 def create_organization(body: s.OrganizationIn, session: SessionDep, request: Request, _: AdminUser):
-    # The organization's own Library comes first in its Galaxy servers (docs: design/library.md#installing).
+    # The organization's own Library comes first in its Galaxy servers.
     org = m.Organization(id=uuid.uuid4(), galaxy_credential_ids=[LIBRARY_SERVER], **body.model_dump())
     session.add(org)
     commit(session)
@@ -2864,7 +2864,7 @@ def delete_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Acc
     return delete(session, group)
 
 
-# --- inventory sources (docs: design/inventory-sources.md) ----------------------------
+# --- inventory sources ----------------------------
 
 
 def _sources_out(session, sources: list[m.InventorySource]) -> list[s.InventorySourceOut]:
@@ -3923,7 +3923,7 @@ def _stats(
 @admin.get("/projects/{id}/content", response_model=s.ContentOut)
 def project_content(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch: str | None = None):
     """What the latest successful sync of branch (without: the project's own branch) found: playbooks with
-    their first play's name and their plays' options, roles and collections (docs: design/projects.md). 404 before a
+    their first play's name and their plays' options, roles and collections. 404 before a
     sync that
     reported it."""
     project = _owned(session, acc, "project", id, VIEW)
@@ -4306,7 +4306,7 @@ def _template_webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
         return {"result": "launched", "job_id": str(job.id), "number": job.number}
 
 
-# --- host requests (host_requests.py; docs: design/host-requests.md) ---------------------------------------------
+# --- host requests (host_requests.py) ---------------------------------------------
 
 
 def _host_requests_out(request: Request, t: m.Template) -> s.HostRequestsOut:
@@ -5021,7 +5021,7 @@ def get_template(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return _templates_out(session, acc, [_template(session, acc, id, VIEW)])[0]
 
 
-# --- variable previews (docs: design/variables-and-inventory.md, "Variable view") -----------------------
+# --- variable previews -----------------------
 
 PREVIEW_KEEP = timedelta(days=1)
 # A preview no worker started or finished in this time failed (a worker went away with it).
@@ -5487,9 +5487,9 @@ def _start(
 ) -> m.Job:
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
-    with update on launch or a template branch, the job waits for a sync (docs: design/projects.md);
+    with update on launch or a template branch, the job waits for a sync;
     without, it runs the project's latest synced commit. It also waits for the syncs of its inventory's
-    sources with update on launch, unless it runs a given commit again (docs: design/inventory-sources.md).
+    sources with update on launch, unless it runs a given commit again.
     A git server's webhook launch (webhook: Job.webhook, a push or pull request) always syncs first, without the
     cache time, to run what was pushed (a relaunch keeps webhook for its variables). Without user (a webhook's job,
     for the template's team), launched_by says what launched it.
@@ -6059,7 +6059,7 @@ def job_runs(
 
 
 # --- overview -------------------------------------------------------------------------
-# docs: design/overview.md. One request for the Overview page: the period's playbook jobs and those before,
+# One request for the Overview page: the period's playbook jobs and those before,
 # per day, what runs now, what needs attention, the latest runs, and how syncs stand.
 
 ACTIVE = ("waiting", "pending", "running")
@@ -7243,7 +7243,7 @@ def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
 
 
 # --- notifications -----------------------------------------------------------------
-# docs: design/notifications.md. Notifiers are owned like credentials; subscribing one to a place needs use on
+# Notifiers are owned like credentials; subscribing one to a place needs use on
 # it and edit on the place.
 
 SUBSCRIPTION_SCOPES = {
@@ -7593,7 +7593,7 @@ def delete_subscription(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 # --- schedules ---------------------------------------------------------------------
-# docs: design/schedules.md. A schedule launches a template (run on it) or syncs a project, an inventory
+# A schedule launches a template (run on it) or syncs a project, an inventory
 # source or a remote source (use on it). Managing it needs those rights; its runs are for the target's team (or
 # organization), not a person's: whatever a template schedule's choices name, the team must be able to use.
 

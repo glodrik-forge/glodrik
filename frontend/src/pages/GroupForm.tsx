@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing a group of an inventory: a page of its own, like the host form. A group a source reports
-// changes only its credential and gateway (docs: design/inventory-sources.md). Its hosts, parents and children are
+// changes only its credential and gateway. Its hosts, parents and children are
 // on the group page's Hosts and Groups tabs (InventoryGroup.tsx).
 
 import { Alert, Button, Form, FormGroup, PageSection, TextInput } from "@patternfly/react-core";

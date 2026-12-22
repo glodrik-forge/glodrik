@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Inventory sources without a project (docs: design/inventory-sources.md): an inventory plugin's configuration made
+"""Inventory sources without a project: an inventory plugin's configuration made
 from the source's options, with a credential of the source's type for the server and the login.
 
 Only the plugin's options listed here are taken. None names a server, a login or a file: whoever may use a credential

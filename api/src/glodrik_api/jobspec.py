@@ -52,7 +52,7 @@ def _ports(variables: dict[str, Any]) -> set[int]:
 
 class Gateways:
     """The gateways a playbook job uses, gateway groups replaced by the member picked for the job
-    (gateway_checks.pick; docs: design/credentials-and-jump-hosts.md, "Gateway groups"). Picks are kept in
+    (gateway_checks.pick). Picks are kept in
     job.gateway_picks: a spec fetched again, and the job's certificate, use the same. With pick=False, a group
     without a pick yet is left out (the certificate: only what the spec gave the job)."""
 
@@ -240,7 +240,7 @@ def galaxy_servers(
 
 
 def build_library_import(session, job: m.Job) -> dict:
-    """The Library's import of a collection or role version (docs: design/library.md#getting-content-in): which
+    """The Library's import of a collection or role version: which
     tarball (the worker fetches it from GET /api/internal/jobs/{id}/library-artifact) and what it claims to be."""
     v = session.scalars(
         select(m.LibraryCollectionVersion).where(m.LibraryCollectionVersion.import_job_id == job.id)
@@ -273,7 +273,7 @@ def _branch_of(project) -> str | None:
 
 
 def build_library_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID]) -> dict:
-    """A remote source's sync (docs: design/library.md#remote-sources-and-syncing): the server with its token, or
+    """A remote source's sync: the server with its token, or
     the git repository with its source control credential (a project's, if the source names one), the proxy and
     CAs as for a project sync, what to sync with the filters, and what the Library has already."""
     from .library_jobs import avatars, have, synced
@@ -441,8 +441,8 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.
 
 
 def _environment(session, job: m.Job, secret_key: bytes, used: set[uuid.UUID], required: bool = True) -> dict:
-    """The execution environment the job was launched with: its image, pull policy and registry login (docs:
-    design/execution-environments.md). An inventory sync without one runs in the management EE."""
+    """The execution environment the job was launched with: its image, pull policy and registry login. An inventory
+    sync without one runs in the management EE."""
     if job.execution_environment_id is None:
         if required or job.ee_image:
             raise SpecError("the job's execution environment no longer exists")
@@ -523,7 +523,7 @@ def default_credential(t: m.Template | Plan) -> tuple[m.Credential | None, str |
 
 
 def effective_vaults(own: list[m.Credential], team: m.Team | None, organization: m.Organization) -> list[m.Credential]:
-    """The vault credentials a job gets (docs: design/vault.md): its own (a template's, a test run's, a source's),
+    """The vault credentials a job gets: its own (a template's, a test run's, a source's),
     then its team's defaults, then its organization's; for each vault ID the first."""
     out: dict[str, m.Credential] = {}
     for creds in (
@@ -636,7 +636,7 @@ def build(
         gateways.update((str(x.id), x) for x in chain)
         return str(chain[0].id) if chain else None
 
-    # Variables, address, port and priority as in effect, from every layer (docs: design/inventory-sources.md).
+    # Variables, address, port and priority as in effect, from every layer.
     hosts_in_effect = inventories.effective_hosts(session, list(hosts))
     groups_in_effect = inventories.effective_groups(session, list(groups))
     reported = requested_address(job)
@@ -685,7 +685,7 @@ def build(
         raise SpecError("the job has no commit of its git project")
 
     # For hosts that get no credential from their host or groups: the template's, the team's default or the
-    # organization's default (docs: design/credentials-and-jump-hosts.md).
+    # organization's default.
     default, default_from = default_credential(t)
     default_name = use_cred(default)
 
@@ -730,7 +730,7 @@ def build(
         # Other values the output never shows: the hosts' tokens for host requests.
         "masked": sorted(tokens.values()),
         "credentials": spec_creds,
-        # Ansible Vault passwords, one --vault-id each (docs: design/vault.md).
+        # Ansible Vault passwords, one --vault-id each.
         "vaults": vault_spec(vaults, secret_key),
         # Application credentials: variables, and files whose path a variable names, in the playbook's environment.
         **variables,
@@ -753,7 +753,7 @@ def build(
 
 def build_preview(session, preview: m.VariablePreview, secret_key: bytes) -> dict:
     """A variable preview's spec: what a launch of its template would run now, at the commit recorded when it was
-    asked for (docs: design/variables-and-inventory.md, "Variable view"), with the template's extra variables and
+    asked for, with the template's extra variables and
     no survey answers. Built as a playbook job's (build), from a job that isn't stored."""
     t = session.get(m.Template, preview.template_id)
     if t is None:

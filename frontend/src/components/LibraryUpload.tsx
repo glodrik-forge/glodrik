@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Uploading a collection's or role's tarball into a namespace (docs: design/library.md#getting-content-in), on
+/** Uploading a collection's or role's tarball into a namespace, on
  * the dialog blueprint: the namespace (and collection or role) as the bordered list, the file by drag and drop or
  * browsing; a role also with its name (unless it's the role's page) and version, which its files don't say. The API
  * stores it and starts the import job; the dialog then opens the collection or role. */

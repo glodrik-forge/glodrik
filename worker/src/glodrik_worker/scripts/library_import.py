@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library's import of collection and role tarballs (docs: design/library.md#getting-content-in), run in the
+"""The Library's import of collection and role tarballs, run in the
 management EE without network by playbooks/library.yml:
 
     python3 library_import.py <jobs.json> <out dir> [threads]

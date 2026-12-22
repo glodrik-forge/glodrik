@@ -33,7 +33,7 @@ Broker directory, mounted at /broker in the broker only:
 Shared directory, written by the broker and mounted read-only at /cp in the EE:
 broker.sock for the EE's requests, m/<host> control sockets, err/<host>, hosts, status.json.
 
-Connections on demand (docs: design/credentials-and-jump-hosts.md, Scope): Ansible's ssh executable in the
+Connections on demand: Ansible's ssh executable in the
 EE is glodrik-ssh. It works out the host as ssh does (ssh -G), asks the broker for its master and waits for
 it, then runs ssh, which reuses the master. Hosts added at run time pass their groups along (a templated
 ssh argument the wrapper removes), so the broker can give them their groups' credential.
@@ -117,7 +117,7 @@ exit 255
 # Ansible's ssh executable in the EE. Python, as every EE has it for Ansible.
 SSH_WRAPPER = f"""#!/usr/bin/env python3
 # Glodrik: ask the connection broker for the host's master connection, wait for it, then run ssh, which only
-# reuses masters (docs: design/credentials-and-jump-hosts.md). --glodrik-groups= is ours and removed.
+# reuses masters. --glodrik-groups= is ours and removed.
 import json, os, shutil, socket, subprocess, sys
 
 SSH = "/usr/bin/ssh" if os.path.exists("/usr/bin/ssh") else shutil.which("ssh") or "ssh"
@@ -148,7 +148,7 @@ if host and not os.path.exists("{SHARED_ROOT}/m/" + host) and os.path.exists("{S
 os.execv(SSH, [SSH, *args])
 """
 
-# Glodrik's become plugins (docs: design/credentials-and-jump-hosts.md, Become passwords): Ansible's sudo and
+# Glodrik's become plugins: Ansible's sudo and
 # su, which ask the broker for the host's become password when the task has none of its own. Short names in
 # a configured plugin path win over the built-in ones for become_method sudo and su. Their options are
 # Ansible's (read from Ansible's own plugin at load time, so any ansible-core works) plus the host's name,
@@ -394,7 +394,7 @@ def vault_args(vaults: list[Vault]) -> list[str]:
     return [a for i, v in enumerate(vaults) for a in ("--vault-id", f"{v.id}@{EE_ROOT}/vault/{i}")]
 
 
-# Glodrik's own callback for runs elsewhere (the glodrik.report collection, docs: design/external-runs.md) must
+# Glodrik's own callback for runs elsewhere (the glodrik.report collection) must
 # never report a job Glodrik runs itself: a project's ansible.cfg may turn it on for its users' own runs.
 # GLODRIK_JOB tells the plugin it's inside a job (it then stays quiet), and callbacks_env takes it out of the
 # callbacks the project's ansible.cfg enables, so an EE without the collection doesn't warn about it either.
@@ -427,8 +427,8 @@ def callbacks_env(project: Path) -> dict[str, str]:
     return env
 
 
-# Collections and roles a sync installed from the project's requirements files (the content commit, docs:
-# design/projects.md), first, then the default places, where the EE has its own.
+# Collections and roles a sync installed from the project's requirements files (the content commit),
+# first, then the default places, where the EE has its own.
 CONTENT_DIR = ".glodrik"
 DEFAULT_COLLECTIONS = "~/.ansible/collections:/usr/share/ansible/collections"
 DEFAULT_ROLES = "~/.ansible/roles:/usr/share/ansible/roles:/etc/ansible/roles"

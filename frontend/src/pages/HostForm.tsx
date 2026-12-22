@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Adding and editing a host: a page of its own, like the other object forms (AGENTS.md, "Page frame"). A host a
-// source reports changes only its credential, gateway and enabled (docs: design/inventory-sources.md). Its groups are on
+// source reports changes only its credential, gateway and enabled. Its groups are on
 // the host page's Groups tab (HostTabs.tsx).
 
 import {

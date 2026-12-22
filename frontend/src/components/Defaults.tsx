@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Organization page's Defaults tab (docs: design/credentials-and-jump-hosts.md, design/vault.md,
-// design/execution-environments.md): the organization's default machine credential, default vault credentials and
+// The Organization page's Defaults tab: the organization's default machine credential, default vault credentials and
 // default execution environment and each team's, as one list like the other tabs (search, the Default filter, how defaults apply beside it). Hosts that get no credential from their host, groups
 // or template get their template's team's default, else the organization's; jobs get the team's and then the
 // organization's vault credentials for vault IDs their own don't have; templates without an execution environment run

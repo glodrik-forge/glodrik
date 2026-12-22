@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Launch by webhook, on the template's Permissions tab (docs: design/templates.md, "Launch by webhook"): the secrets
+// Launch by webhook, on the template's Permissions tab: the secrets
 // (WebhookSecrets, as a project's sync on push), each with its source and, for a git server, the credential that
 // reports each job's result to the commit. Its jobs run for the template's team.
 

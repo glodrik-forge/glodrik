@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Credential kinds: what each holds and is for, its secrets' labels, and where one is used (docs:
-// design/credentials-and-jump-hosts.md). Shared by the credentials list, form and page.
+// Credential kinds: what each holds and is for, its secrets' labels, and where one is used.
+// Shared by the credentials list, form and page.
 import {
   type ConnectionSettings,
   CREDENTIAL_KINDS,
@@ -293,7 +293,7 @@ export interface InheritedVault {
   from: "team" | "organization";
 }
 
-/** The defaults a job gets besides its own vault credentials (docs: design/vault.md): its team's, then its
+/** The defaults a job gets besides its own vault credentials: its team's, then its
  * organization's, each for a vault ID nothing before it has. One the user can't see counts as its own vault ID. */
 export function inheritedVaults(
   own: string[],

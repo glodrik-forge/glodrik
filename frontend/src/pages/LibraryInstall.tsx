@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Connect to an organization's Library, then install content or publish a collection (docs: design/library.md#installing).
+// Connect to an organization's Library, then install content or publish a collection.
 
 import { Button, ExpandableSection, PageSection, Title } from "@patternfly/react-core";
 import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";

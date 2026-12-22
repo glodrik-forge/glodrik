@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A collection's or role's page (docs: design/library.md#a-collections-page): a version picker at the top switches
+// A collection's or role's page: a version picker at the top switches
 // Details, Contents and Dependencies to another version; Versions lists them all, Import log is the selected
 // version's import job, Used by the projects whose last sync installed it, Permissions its namespace's. A role has
 // no Contents (it would only be the role itself; its README is on Details), its Dependencies are the roles its

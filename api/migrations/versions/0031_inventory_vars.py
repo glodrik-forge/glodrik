@@ -5,7 +5,6 @@
 Revision ID: 7c4e2a8f1d95
 Revises: 5e8a3c1f7b42
 
-Docs: design/inventory-sources.md (variables: layers in source order).
 """
 
 import sqlalchemy as sa

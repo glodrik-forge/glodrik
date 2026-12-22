@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Gateway checks (docs: design/workers.md, "Gateway checks").
+"""Gateway checks.
 
 Every worker that takes playbooks checks each gateway it connects to directly with every heartbeat (15 s): a TCP
 connection and the sshd's greeting. The heartbeat's answer names the gateways (targets), the next heartbeat brings

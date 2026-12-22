@@ -7,7 +7,7 @@ Revises: 2e7a4c9f0b13
 
 Projects get a sync timeout (default 300 s), templates a job timeout (default
 none); jobs record theirs, and syncs the source other workers copy the clone
-from. See docs: design/projects.md.
+from.
 """
 
 import sqlalchemy as sa

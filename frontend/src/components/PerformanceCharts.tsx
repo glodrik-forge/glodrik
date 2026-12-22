@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** A component's performance graphs from the metrics store (performance.ts; docs: design/observability.md, "In the
- * UI"), above a topology tab's list: which component, the period, then its graphs. The choice is in the URL. */
+/** A component's performance graphs from the metrics store (performance.ts), above a topology tab's list:
+ * which component, the period, then its graphs. The choice is in the URL. */
 
 import {
   ToggleGroup,

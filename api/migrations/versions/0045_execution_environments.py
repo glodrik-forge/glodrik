@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Execution environments as objects (docs: design/execution-environments.md).
+"""Execution environments as objects.
 
 Templates and inventory sources named an image; now they reference an execution environment. Each image in use
 becomes an execution environment of its organization (pull "missing": an image a worker has isn't pulled, so

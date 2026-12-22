@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Variable previews: a template's playbook's variables for one host, worked out by Ansible on a worker (docs:
-design/variables-and-inventory.md, "Variable view").
+"""Variable previews: a template's playbook's variables for one host, worked out by Ansible on a worker.
 
 Revision ID: 9b4e6f2a7c31
 Revises: 7e2a9c4d1b58

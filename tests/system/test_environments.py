@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Execution environments with the real worker and podman (docs: design/execution-environments.md): the worker
+"""Execution environments with the real worker and podman: the worker
 inspects an image (versions, collections, tools) and reports the images it has; "always" pulls before every job;
 "never" with an image the worker lacks fails the inspection and the job, saying why. No lab needed."""
 

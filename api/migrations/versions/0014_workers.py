@@ -6,8 +6,7 @@ Revision ID: 3c8e2a7f4d19
 Revises: 6b1f8d3e5a27
 
 Workers register with a heartbeat; copying workers report the state of their
-copy of each project; the API assigns jobs to workers. See docs:
-design/workers.md.
+copy of each project; the API assigns jobs to workers.
 """
 
 import sqlalchemy as sa

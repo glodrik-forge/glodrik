@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library's storage (docs: design/library.md#storage): collection tarballs in GLODRIK_LIBRARY_DIR or an
+"""The Library's storage: collection tarballs in GLODRIK_LIBRARY_DIR or an
 S3-compatible bucket, named by their SHA-256, so the same file is stored once. Everything else is in PostgreSQL.
 
 Also what the API reads of a tarball itself, without running anything of it: MANIFEST.json, for the namespace,

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** A template's Variables tab (docs: design/variables-and-inventory.md, "Variable view"): for a host of its
+/** A template's Variables tab: for a host of its
  * inventory, what the playbook gives each play, worked out by Ansible in the template's EE on a worker (no task
  * runs): each variable's value, the layer and file it comes from, and the values it replaced. Glodrik's own
  * connection shows as references. The preview is in the URL (?preview=), the host too (?host=). */

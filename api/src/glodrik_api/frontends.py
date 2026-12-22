@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The frontends' figures (docs: design/observability.md, "Glodrik's metrics store"): each frontend container's
+"""The frontends' figures: each frontend container's
 reporter (frontend/reporter) sends its CPU, memory and nginx's figures every interval through its nginx, which adds
 the frontend's host name (X-Glodrik-Frontend). They go to the metrics store as component "frontend", and a
 heartbeat (<prefix>:frontend:<host>, expiring) puts the frontend on the topology view.

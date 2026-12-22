@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** Gateways (jump hosts) in forms: the gateway form (pages/GatewayForm.tsx) and where hosts, groups and other
- * gateways choose one (docs: design/credentials-and-jump-hosts.md). Gateways have no page of their own: they're
+ * gateways choose one. Gateways have no page of their own: they're
  * listed on the topology's Gateways tab. */
 import { can, type Gateway, usableBy } from "./api";
 

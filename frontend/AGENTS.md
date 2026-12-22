@@ -7,9 +7,6 @@ important one: **one way for one thing**. Before adding UI, find the page that a
 its component or class. If two pages do the same thing differently, that's a bug: fix both. Compare a new screen with
 an existing one side by side, in dark and light, before calling it done.
 
-The background (why PatternFly, the mockups, what's built) is in the docs repo: `design/ui-cli-and-tui.md`, charts in
-`design/jobs-and-insights.md` ("Charts: Glodrik's own").
-
 ## Foundations
 
 - **PatternFly 6 with Glodrik's theme.** Colours, fonts, radius and spacing are PatternFly tokens overridden in
@@ -51,8 +48,8 @@ The background (why PatternFly, the mockups, what's built) is in the docs repo: 
   takes its object's tone, silver on the organization and teams). They colour a kind's icons (navigation, search, project
   rows, the Content tiles, an empty list's icon through `tonedIcon(kind)`, as PatternFly's `EmptyState` would grey it) and its charts (`t.blue`), never states: badges keep the status colours, and "in
   progress" (running, syncing) is orange (`--glodrik-progress`). Playbooks, roles and collections are all blue,
-  told apart by their icons. The whole palette with samples:
-  `design/colors.md` in the docs repo, written by `scripts/palette.py` from theme.css: run it after changing a colour.
+  told apart by their icons. The whole palette with samples, as Markdown from theme.css:
+  `python3 scripts/palette.py src/theme.css colors.md`.
 
 ## Type scale
 
@@ -79,7 +76,7 @@ this scale; so does the sign-in page, a branded page whose type grows with the w
   two SPDX lines the others have. The build lists the third-party packages it bundles with their licenses
   (`vite.config.ts`, shown on the About page); a new dependency must be under a license compatible with the AGPL
   (MIT, BSD, ISC, Apache-2.0, OFL, LGPL, GPL-3.0, AGPL-3.0; not GPL-2.0-only, SSPL, BUSL or "non-commercial").
-- **Search** (`SearchDialog`, `src/search.ts`, docs `design/search.md`): one dialog over `GET /api/search` and the
+- **Search** (`SearchDialog`, `src/search.ts`): one dialog over `GET /api/search` and the
   navigation's pages. A new searchable kind goes into the API's search, `KIND_LABELS`, `hitLink` and, if its list
   can search, `allLink`. Lists keep their search text in `?q=` with `useUrlSearch`: "Open list" lands there, and
   going back finds it again.
@@ -495,7 +492,7 @@ lowercase words.
 ## Secrets and permissions
 
 - **Installation-wide settings** are on the settings page (`pages/Settings.tsx`, the sidebar's Settings, system admins
-  only; docs: design/settings.md): a new one gets a `FIELDS` entry in the API's `settings.py` (its variable, kind,
+  only): a new one gets a `FIELDS` entry in the API's `settings.py` (its variable, kind,
   default, bounds) and a field here; one the environment sets is shown locked with "Set by GLODRIK_X in the
   environment". Per-machine and bootstrap settings stay environment only, never on a page.
 
@@ -528,7 +525,7 @@ A change in behaviour comes with its tests and its docs, in the same change:
 - Logic (what a link leads to, ordering, merging, parsing) lives in a plain module in `src/*.ts`, not in a
   component, and gets a vitest next to it (`search.ts` and `search.test.ts`).
 - Anything a user can click or type gets a step in a UI test file (`../tests/system/test_ui*.py`).
-- The feature's design doc in the docs repo (`design/…`, named at the top of the component) says what the UI does
-  now. An `AGENTS.md` bullet isn't a replacement for it. The system tests in
+- The docs repo's page for the feature (`docs/use/…`) says what the UI does now. An `AGENTS.md` bullet isn't a
+  replacement for it. The system tests in
   `../tests/system/test_ui*.py` drive the built container with Playwright; run them for anything a user
   clicks. Look at the result in a browser, in both themes, next to an existing page with the same pattern.

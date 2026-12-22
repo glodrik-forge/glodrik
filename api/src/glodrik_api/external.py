@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """External runs: Ansible runs on other machines (customers' own controllers), reported by the glodrik.report
-collection's callback plugin (docs: design/external-runs.md).
+collection's callback plugin.
 
 A team's reporting token may only do this: create a run (a job of kind "external" in the token's team, running),
 send its events in batches (ansible-runner's shape, as the worker's; stored by events.py from the same stream)

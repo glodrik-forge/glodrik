@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Webhooks (docs: design/projects.md, "Sync on push", and design/templates.md, "Launch by webhook").
+"""Webhooks.
 
 Sync on push: GitHub (Enterprise), GitLab, Gitea, Forgejo and Bitbucket Data Center call POST
 /api/webhooks/projects/<id> on a push; a push to the project's own branch syncs it.

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Creating and editing a namespace of the Library (docs: design/library.md#namespaces-and-ownership), on the
+// Creating and editing a namespace of the Library, on the
 // environment form's blueprint. The name can't change once created: installs and requirements files name it.
 
 import {

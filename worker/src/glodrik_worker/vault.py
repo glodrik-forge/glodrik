@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Ansible Vault in jobs (docs: design/vault.md): what a project's vaulted content decrypts to, for masking.
+"""Ansible Vault in jobs: what a project's vaulted content decrypts to, for masking.
 
 A playbook can print a vaulted variable (`debug: var=db_password`); Ansible doesn't hide it. So before the
 playbook, if the project holds vaulted content, scripts/vault_scan.py decrypts it in the job's EE with

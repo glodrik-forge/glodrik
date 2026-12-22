@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Comparing two runs (docs: design/jobs-and-insights.md, "Comparing runs").
+"""Comparing two runs.
 
 Tasks are matched by play, task name and how often that pair ran before in the run, not by task uuid: uuids change
 between runs, and names stay when lines move. Each host's result of a task comes from the task's runner_on_* event,

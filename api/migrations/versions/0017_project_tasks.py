@@ -8,8 +8,7 @@ Revises: 4a7c1e9b2d63
 Jobs keep warnings from their worker (LFS files that stayed pointer files). Syncs keep the playbooks
 they found, so templates with a branch of their own get that branch's playbooks. Projects keep the short
 reason their last sync failed ("Authentication failed (publickey)"), from the worker, and their webhook
-secret (encrypted) for sync on push. See docs:
-design/projects.md.
+secret (encrypted) for sync on push.
 """
 
 import sqlalchemy as sa

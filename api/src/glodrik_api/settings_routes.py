@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The settings page's API (docs: design/settings.md): installation-wide settings for system admins."""
+"""The settings page's API: installation-wide settings for system admins."""
 
 from __future__ import annotations
 

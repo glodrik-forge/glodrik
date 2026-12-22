@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""A test run's requirements files (docs: design/cli-and-test-runs.md): the working copy's
-collections/requirements.yml and roles/requirements.yml, installed before it runs as a project sync installs them
-(docs: design/projects.md): with ansible-galaxy, from the organization's Galaxy servers, into .glodrik/collections
+"""A test run's requirements files: the working copy's
+collections/requirements.yml and roles/requirements.yml, installed before it runs as a project sync installs them:
+with ansible-galaxy, from the organization's Galaxy servers, into .glodrik/collections
 and .glodrik/roles, which jobs put first on Ansible's paths (jobdir.content_paths). In the run's own EE, with
 network; the job's timeout and a cancel stop it."""
 

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Glodrik's metrics store (docs: design/observability.md, "Glodrik's metrics store"): performance figures of every
+"""Glodrik's metrics store: performance figures of every
 component for the topology's graphs, in PostgreSQL, in three resolutions.
 
 - **Where:** the schema "metrics" of Glodrik's database, or of GLODRIK_METRICS_DATABASE_URL's (a database of its own,

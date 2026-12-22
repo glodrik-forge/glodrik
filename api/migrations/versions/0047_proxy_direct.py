@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Projects may connect directly, not through the proxy the worker host passes into containers (docs:
-design/projects.md). Existing projects keep the worker's settings.
+"""Projects may connect directly, not through the proxy the worker host passes into containers.
+Existing projects keep the worker's settings.
 
 Revision ID: 4d8b2f6a9c35
 Revises: 7a3c5e9b1d24

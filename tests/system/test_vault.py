@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Vault credentials in a real EE (docs: design/vault.md): a test run whose playbook prints vaulted variables (a
+"""Vault credentials in a real EE: a test run whose playbook prints vaulted variables (a
 whole encrypted vars file and an inline !vault value) gets them decrypted with the run's vault credential, and
 its output shows them masked, in the terminal and in the stored events; content no credential opens is a
 warning; without the credential Ansible can't decrypt and nothing shows. No lab needed: localhost only."""

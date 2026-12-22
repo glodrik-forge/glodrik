@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The settings page's values (docs: design/settings.md): installation-wide settings (settings.FIELDS) stored in the
+"""The settings page's values: installation-wide settings (settings.FIELDS) stored in the
 database, a secret one encrypted, applied on top of the environment, which wins and locks what it sets.
 
 Every API instance holds the effective settings in app.state.settings. Saving applies them at once and counts up a

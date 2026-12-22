@@ -5,7 +5,6 @@
 Revision ID: 2b7d4f9a6c13
 Revises: 9d2f5b7e3a61
 
-Docs: design/inventory-sources.md, "Sync is a job".
 """
 
 import sqlalchemy as sa

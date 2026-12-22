@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library with the real ansible-galaxy (docs: design/library.md): publishing to a namespace, the import job in
+"""The Library with the real ansible-galaxy: publishing to a namespace, the import job in
 the management EE without network, installing, a tarball whose files don't match its manifest, a version that
 can't come in twice with other content, and roles installed with ansible-galaxy role install.
 

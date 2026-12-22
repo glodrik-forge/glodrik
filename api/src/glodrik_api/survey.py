@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Dynamic surveys (docs: design/surveys.md).
+"""Dynamic surveys.
 
 A survey is pages of questions. Pages, questions and single choices can have a condition (`when`) on
 earlier answers, in a small subset of Jinja's expression syntax that the browser evaluates the same way

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library (docs: design/library.md): namespaces owned by an organization or a team, their collections and
+"""The Library: namespaces owned by an organization or a team, their collections and
 collection versions, remote sources to sync from, and the jobs that import and sync. Grants can apply to a
 namespace. Every organization gets the Library first in its Galaxy servers ("library" in galaxy_credential_ids).
 

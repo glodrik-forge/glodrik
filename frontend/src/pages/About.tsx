@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** The About page (docs: design/ui-cli-and-tui.md, "About"): Glodrik's version as this UI was built and as the API
+/** The About page: Glodrik's version as this UI was built and as the API
  * runs it, with Glodrik's links, for everyone; for system admins also every component's version (the topology's),
  * those differing from the API's marked. */
 import { PageSection, Title } from "@patternfly/react-core";

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Creating and editing a gateway (jump host) or a gateway group: a page of its own, on the project form's blueprint
-// (AGENTS.md, "Page frame"; docs: design/credentials-and-jump-hosts.md). Gateways are listed on the topology's
+// (AGENTS.md, "Page frame"). Gateways are listed on the topology's
 // Gateways tab. The type is chosen when it's created.
 
 import {

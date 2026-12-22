@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""A template's application credentials (docs: design/credentials-and-jump-hosts.md, Application credentials):
+"""A template's application credentials:
 environment and NetBox credentials whose variables and files reach the playbook's environment."""
 
 from __future__ import annotations

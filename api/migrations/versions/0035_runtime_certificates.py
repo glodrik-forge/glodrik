@@ -5,7 +5,7 @@
 Revision ID: 2d7f5b9c3e18
 Revises: 8e2c4f6a1b37
 
-Docs: design/credentials-and-jump-hosts.md (Scope). A host the playbook adds behind a gateway gets a
+A host the playbook adds behind a gateway gets a
 certificate of its own while the job runs; the API counts them to cap them per job.
 """
 

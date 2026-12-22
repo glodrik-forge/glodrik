@@ -1672,7 +1672,7 @@ def sso_sign_in(browser, ui, username, password, path="/templates"):
 
 
 def test_single_sign_on(page, ui, api):
-    """Signing in through the dev Keycloak (docs: guides/keycloak.md): users are created, admins and directory
+    """Signing in through the dev Keycloak: users are created, admins and directory
     groups come from Keycloak's groups, and the page asked for opens after signing in."""
     env = keycloak()
     if env is None:
