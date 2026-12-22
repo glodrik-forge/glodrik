@@ -1204,10 +1204,22 @@ export function JobPage() {
                         {webhookLabel(j.webhook_info)}
                         {none(runsFor(j))}
                       </span>
+                    ) : j.trigger === "host_request" && j.host_request ? (
+                      <span>
+                        Host request from{" "}
+                        <span className="glodrik-mono">{j.host_request.host}</span>
+                        {none(runsFor(j))}
+                      </span>
                     ) : (
                       (j.launched_by ?? none("unknown"))
                     )}
                   </Row>
+                  {j.host_request?.address && (
+                    <Row term="Connected to">
+                      <span className="glodrik-mono">{j.host_request.address}</span>
+                      {none(`, as ${j.host_request.host} reported`)}
+                    </Row>
+                  )}
                   {j.webhook_info && j.webhook_info.source !== "generic" && (
                     <Row term="Result to git server">
                       {(({ text, muted }) => (muted ? none(text) : text))(

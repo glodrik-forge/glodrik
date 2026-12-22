@@ -59,6 +59,7 @@ import { CopyTemplateModal, DeleteModal, MoveModal } from "./FolderModals";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
 import { SurveyOverview } from "./SurveyOverview";
+import { TemplateHostRequestsCard } from "./TemplateHostRequests";
 import { TemplateVariables } from "./TemplateVariables";
 import { TemplateWebhookCard } from "./TemplateWebhook";
 import "./project-detail.css";
@@ -168,6 +169,14 @@ function JobCard({
               no webhook secret yet: calls are refused
             </Link>
           ))}
+      </Row>
+      <Row term="Host requests">
+        <SettingStatus enabled={t.host_requests_enabled} />
+        {t.host_requests_enabled && (
+          <Link to="?tab=permissions">
+            {t.host_request_auth === "certificate" ? "client certificate" : "token"}
+          </Link>
+        )}
       </Row>
       <Row term="Delegate hosts">
         {t.delegate_hosts.length ? (
@@ -587,6 +596,7 @@ export function TemplatePage() {
                 }}
               >
                 <TemplateWebhookCard t={t} project={project.data} onChange={template.reload} />
+                <TemplateHostRequestsCard t={t} onChange={template.reload} />
               </PermissionsView>
               <History
                 title="Recent changes"

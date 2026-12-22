@@ -26,13 +26,12 @@
     name: python3-cryptography
     state: present
 
-- name: Open Glodrik’s port
+- name: Open Glodrik’s ports
   ansible.builtin.include_role:
     name: glodrik_runtime
     tasks_from: ports
   vars:
-    glodrik_runtime_ports:
-      - port: "{{ glodrik_port }}"
+    glodrik_runtime_ports: "{{ glodrik_ports }}"
 
 - name: Download Glodrik’s container images
   ansible.builtin.include_role:

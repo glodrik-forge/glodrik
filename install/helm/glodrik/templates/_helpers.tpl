@@ -85,6 +85,11 @@ storageClassName: {{ . }}
   valueFrom: {secretKeyRef: {name: glodrik, key: worker-token}}
 - name: GLODRIK_SECRET_KEY
   valueFrom: {secretKeyRef: {name: glodrik, key: secret-key}}
+{{- if .Values.hostRequests.enabled }}
+- {name: GLODRIK_HOST_REQUEST_URL, value: {{ .Values.hostRequests.url | quote }}}
+- name: GLODRIK_HOST_REQUEST_SECRET
+  valueFrom: {secretKeyRef: {name: glodrik, key: host-request-secret}}
+{{- end }}
 {{- with .Values.library.s3 }}
 {{- if .bucket }}
 - {name: GLODRIK_LIBRARY_S3_BUCKET, value: {{ .bucket | quote }}}

@@ -163,6 +163,7 @@ def _patterns(value: Any) -> list[str]:
 
 FIELDS: tuple[Field, ...] = (
     Field("public_url", "GLODRIK_URL", "url"),
+    Field("host_request_url", "GLODRIK_HOST_REQUEST_URL", "url"),
     Field("date_format", "GLODRIK_DATE_FORMAT", "choice", "iso", choices=("iso", "eu", "uk", "us")),
     Field("oidc_issuer", "GLODRIK_OIDC_ISSUER", "url"),
     Field("oidc_client_id", "GLODRIK_OIDC_CLIENT_ID", "text"),
@@ -298,6 +299,12 @@ class Settings:
     no_worker_timeout_seconds: float = 3600.0
     # Glodrik's address as users open it, for links in notifications (https://glodrik.example.com); none: no links.
     public_url: str | None = None
+    # Host requests (host_requests.py): the address hosts call, on the host request port
+    # (https://glodrik.example.com:8444), for the template page and the jobs that set hosts up; and the secret that
+    # the proxy in front of that port adds to each request, which is how the API knows a request came that way, with
+    # the proxy's word for the client's certificate and address. Without the secret, host requests are refused.
+    host_request_url: str | None = None
+    host_request_secret: str | None = field(default=None, repr=False)
     notification_interval: float = 5.0  # seconds between looks for notifications to send; 0: none sent here
     # Workers keep the commits of jobs that finished within this many days (and always each branch's latest
     # sync, the project's commit and those of unfinished jobs); older ones may go (retention.py). 0 keeps all.
@@ -332,6 +339,9 @@ class Settings:
             raise SettingsError("GLODRIK_SECRET_KEY must be 32 bytes, base64-encoded")
 
         ca = os.environ.get("GLODRIK_CA_KEY")
+        host_request_secret = secret_env("GLODRIK_HOST_REQUEST_SECRET")
+        if host_request_secret is not None and len(host_request_secret) < 32:
+            raise SettingsError("GLODRIK_HOST_REQUEST_SECRET must be at least 32 characters")
         library = os.environ.get("GLODRIK_LIBRARY_DIR")
         base = cls(
             database_url=need_secret("GLODRIK_DATABASE_URL"),
@@ -342,6 +352,7 @@ class Settings:
             library_dir=Path(library) if library else None,
             library_s3=library_s3_from_env(),
             management_ee=os.environ.get("GLODRIK_MANAGEMENT_EE") or None,
+            host_request_secret=host_request_secret,
             valkey_prefix=os.environ.get("GLODRIK_VALKEY_PREFIX", "glodrik"),
             maintenance_interval=float(os.environ.get("GLODRIK_MAINTENANCE_INTERVAL", "5")),
             scheduler_interval=float(os.environ.get("GLODRIK_SCHEDULER_INTERVAL", "15")),

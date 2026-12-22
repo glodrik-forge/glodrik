@@ -22,6 +22,7 @@ import BanIcon from "@patternfly/react-icons/dist/esm/icons/ban-icon";
 import CalendarAltIcon from "@patternfly/react-icons/dist/esm/icons/calendar-alt-icon";
 import CodeBranchIcon from "@patternfly/react-icons/dist/esm/icons/code-branch-icon";
 import ColumnsIcon from "@patternfly/react-icons/dist/esm/icons/columns-icon";
+import DesktopIcon from "@patternfly/react-icons/dist/esm/icons/desktop-icon";
 import DownloadIcon from "@patternfly/react-icons/dist/esm/icons/download-icon";
 import OutlinedClockIcon from "@patternfly/react-icons/dist/esm/icons/outlined-clock-icon";
 import RedoIcon from "@patternfly/react-icons/dist/esm/icons/redo-icon";
@@ -98,6 +99,7 @@ const TRIGGER_OPTIONS: { value: JobTrigger; label: string }[] = [
   { value: "manual", label: "User" },
   { value: "relaunch", label: "Relaunch" },
   { value: "webhook", label: "Webhook" },
+  { value: "host_request", label: "Host request" },
   { value: "launch", label: "Before a launch" },
   { value: "project", label: "After a project sync" },
   { value: "schedule", label: "Schedule" },
@@ -255,6 +257,11 @@ function TriggerCell({ j }: { j: Job }) {
       icon: <CodeBranchIcon />,
       label: "Webhook",
       help: j.launched_by ?? "A push to the repository",
+    },
+    host_request: {
+      icon: <DesktopIcon />,
+      label: j.host_request?.host ?? "Host request",
+      help: "A host asked for a run of itself, for the template's team",
     },
     launch: {
       icon: <SyncAltIcon />,

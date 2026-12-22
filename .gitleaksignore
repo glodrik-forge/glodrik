@@ -3,3 +3,8 @@
 # Findings that aren't secrets, by fingerprint (commit:file:rule:line).
 # dev/showcase.py's made-up NetBox token; made at runtime since.
 0d58ea6f995f1e7c6522dfb6d88dbee68ec973ac:dev/showcase.py:generic-api-key:500
+# api/tests/test_host_requests.py's made-up glodrik_fqdn, and this comment naming it; example.com since.
+a08f0269ab88b224560d86d2ed28a1eb119fd5b3:api/tests/test_host_requests.py:internal-hostname:272
+a08f0269ab88b224560d86d2ed28a1eb119fd5b3:api/tests/test_host_requests.py:internal-hostname:282
+a08f0269ab88b224560d86d2ed28a1eb119fd5b3:api/tests/test_host_requests.py:internal-hostname:284
+00c130c8499f0283f9ada207373dfb1657d81a5e:.gitleaksignore:internal-hostname:6

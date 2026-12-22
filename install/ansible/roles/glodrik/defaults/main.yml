@@ -52,6 +52,25 @@ glodrik_proxy_trusted: []
 # required: false
 glodrik_proxy_protocol: false
 
+# title: HTTPS port for host requests (0 for none)
+# required: false
+# description-lines:
+# Hosts of the inventories ask for runs of templates there.
+# It serves only that, so only the hosts' networks need to reach it.
+# end
+glodrik_host_request_port: 0
+
+# title: Addresses that may connect to the host request port
+# required: false
+# description: IPv4 or IPv6, with or without a prefix length. Empty for everyone.
+glodrik_host_request_sources: []
+
+# title: Address hosts send their requests to
+# required: false
+# description: Defaults to glodrik_name on glodrik_host_request_port; empty without that port.
+glodrik_host_request_url: >-
+  {{ 'https://%s:%s' % (glodrik_name, glodrik_host_request_port) if glodrik_host_request_port | int > 0 else '' }}
+
 # title: Names the worker's jobs reach on this machine
 # required: false
 # description: Mapped to this machine for the worker and its jobs, as rootless podman's containers can't reach
@@ -253,12 +272,17 @@ glodrik_containers:
           {{ '/etc/glodrik/library-s3-ca.pem' if glodrik_library_s3_ca | length > 0 else '' }}
         # The bucket's keys, if any, as an AWS credentials file.
         AWS_SHARED_CREDENTIALS_FILE: /run/secrets/glodrik-library-s3-credentials
+        GLODRIK_HOST_REQUEST_URL: "{{ glodrik_host_request_url }}"
+        # What the proxy adds on the host request port; none without that port, which turns host requests off.
+        GLODRIK_HOST_REQUEST_SECRET_FILE: >-
+          {{ '/run/secrets/glodrik-host-request-secret' if glodrik_host_request_port | int > 0 else '' }}
       Secret:
         - glodrik-database-url,type=env,target=GLODRIK_DATABASE_URL
         - glodrik-valkey-url,type=env,target=GLODRIK_VALKEY_URL
         - glodrik-worker-token,type=env,target=GLODRIK_WORKER_TOKEN
         - glodrik-secret-key,type=env,target=GLODRIK_SECRET_KEY
         - glodrik-library-s3-credentials,uid=65532,gid=65532,mode=0400
+        - glodrik-host-request-secret,uid=65532,gid=65532,mode=0400
       Volume:
         - "%h/.config/glodrik/ca:/etc/glodrik/ca:ro,Z"
         - glodrik-library.volume:/var/lib/glodrik/library:U
@@ -296,9 +320,11 @@ glodrik_containers:
       Entrypoint: /usr/sbin/nginx
       Exec: -e /dev/stderr
       Network: glodrik-web.network
-      # The ports from glodrik-proxy.socket: nginx takes them over instead of opening its own.
+      # The ports from glodrik-proxy.socket, two for each port: nginx takes them over instead of opening its own.
       Environment:
-        NGINX: 3;4;
+        NGINX: "{{ range(3, 3 + 2 * glodrik_proxy_ports | length) | join(';') }};"
+      # The header that tells the API a host request came through the host request port.
+      Secret: glodrik-host-request-header,uid=65532,gid=65532,mode=0400
       Volume:
         - "%h/.config/glodrik/nginx.conf:/etc/nginx/nginx.conf:ro,Z"
         - "%h/.config/glodrik/resolver-glodrik-web.conf:/etc/nginx/glodrik/resolver.conf:ro,z"
@@ -396,6 +422,7 @@ glodrik_compose:
         - glodrik-secret-key
         - glodrik-user-ca
         - glodrik-library-s3-credentials
+        - glodrik-host-request-secret
       volumes:
         - library:/var/lib/glodrik/library
         - ./library-s3-ca.pem:/etc/glodrik/library-s3-ca.pem:ro
@@ -416,9 +443,10 @@ glodrik_compose:
       image: "{{ glodrik_image_ghcr_registry }}/glodrik-frontend:{{ glodrik_version }}"
       entrypoint: [/usr/sbin/nginx, -e, /dev/stderr]
       restart: always
-      ports: ["{{ glodrik_port }}:{{ glodrik_port }}"]
+      ports: "{{ glodrik_proxy_ports | map('string') | map('regex_replace', '^(.*)$', '\\1:\\1') }}"
       # Docker publishes no ports on internal networks, hence ingress.
       networks: [web, ingress]
+      secrets: [glodrik-host-request-header]
       volumes:
         - ./nginx.conf:/etc/nginx/nginx.conf:ro
         - ./resolver-docker.conf:/etc/nginx/glodrik/resolver.conf:ro
@@ -469,6 +497,8 @@ glodrik_compose:
     glodrik-worker-token: {file: ./secrets/glodrik-worker-token}
     glodrik-secret-key: {file: ./secrets/glodrik-secret-key}
     glodrik-library-s3-credentials: {file: ./secrets/glodrik-library-s3-credentials}
+    glodrik-host-request-secret: {file: ./secrets/glodrik-host-request-secret}
+    glodrik-host-request-header: {file: ./secrets/glodrik-host-request-header}
     glodrik-user-ca: {file: ./user_ca}
 
 ...

@@ -775,6 +775,9 @@ class Host(Base):
     gateway: Mapped[Gateway | None] = relationship()
     enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
     groups: Mapped[list[Group]] = relationship(secondary=group_hosts, back_populates="hosts")
+    # Its token for host requests (host_requests.py), encrypted; made by the first job of a template that takes
+    # them, which hands it to the host. Renewing it clears it.
+    request_token: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class Group(Base):
@@ -1070,7 +1073,7 @@ class Template(RunOptions, Base):
     # A machine credential for the job's hosts that get none from their host or groups (it doesn't win
     # over them, unlike in AAP); below it come the team's and the organization's defaults.
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
-    credential: Mapped[Credential | None] = relationship()
+    credential: Mapped[Credential | None] = relationship(foreign_keys=[credential_id])
     vault_credentials: Mapped[list[Credential]] = relationship(
         secondary=template_vault_credentials, order_by="Credential.name"
     )
@@ -1103,6 +1106,20 @@ class Template(RunOptions, Base):
     webhook_secrets: Mapped[list[TemplateWebhookSecret]] = relationship(
         cascade="all, delete-orphan", order_by="TemplateWebhookSecret.name"
     )
+    # Host requests (host_requests.py): a host of the inventory asks for a run of itself, on the host request port.
+    # auth: "token" (each host's own, Host.request_token) or "certificate" (a client certificate that the CA
+    # credential host_request_ca_id signed, naming the host as one of host_request_match's rules says: [{"field":
+    # san_dns | san_ip | subject_cn, "value": text with the host's variables as {{ name }}}]); reported_address:
+    # connect to the address the host reports (else the request's), for that job only. Its jobs run for the
+    # template's team, as webhooks' do.
+    host_requests_enabled: Mapped[bool] = mapped_column(default=False)
+    host_request_auth: Mapped[str] = mapped_column(String(20), default="token")
+    host_request_ca_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    host_request_ca: Mapped[Credential | None] = relationship(foreign_keys=[host_request_ca_id])
+    host_request_match: Mapped[list] = mapped_column(
+        Json, default=lambda: [{"field": "san_dns", "value": "{{ inventory_hostname }}"}]
+    )
+    host_request_reported_address: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = _created()
 
     @property
@@ -1274,6 +1291,10 @@ class Job(RunOptions, Base):
     # not), vars (the extra variables and survey answers its body gave)} and payload, the request's body, which
     # reaches the job as glodrik_webhook_payload.
     webhook: Mapped[dict | None] = mapped_column(Json, deferred=True)
+    # Launched by a host request (trigger "host_request", host_requests.py): {host, address (where it connects, for
+    # this job only; None: the inventory's), auth (token or certificate), vars (the names the request's variables
+    # gave)}. Relaunches keep it.
+    host_request: Mapped[dict | None] = mapped_column(Json)
     if TYPE_CHECKING:  # set for one job's response (routes.get_job)
         commit_status: CommitStatus | None
 

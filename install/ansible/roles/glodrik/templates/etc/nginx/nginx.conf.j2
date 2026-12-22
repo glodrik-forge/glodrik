@@ -25,6 +25,15 @@ http {
     include /etc/nginx/glodrik/resolver.conf;
     include /etc/nginx/glodrik/errors-http.conf;
 
+{% if glodrik_proxy_trusted %}
+    # The client's address as the load balancers in front give it, from them only.
+{% for address in glodrik_proxy_trusted %}
+    set_real_ip_from {{ address }};
+{% endfor %}
+    real_ip_header {{ 'proxy_protocol' if glodrik_proxy_protocol else 'X-Forwarded-For' }};
+    real_ip_recursive on;
+
+{% endif %}
     # One line for each frontend.
     upstream glodrik_frontend {
         zone glodrik_frontend 64k;
@@ -38,14 +47,6 @@ http {
         ssl_certificate     /etc/nginx/tls/tls.crt;
         ssl_certificate_key /etc/nginx/tls/tls.key;
         ssl_protocols TLSv1.2 TLSv1.3;
-{% if glodrik_proxy_trusted %}
-        # The client's address as the load balancers in front give it, from them only.
-{% for address in glodrik_proxy_trusted %}
-        set_real_ip_from {{ address }};
-{% endfor %}
-        real_ip_header {{ 'proxy_protocol' if glodrik_proxy_protocol else 'X-Forwarded-For' }};
-        real_ip_recursive on;
-{% endif %}
         # Plain HTTP on this port is sent to HTTPS.
         error_page 497 =301 https://$http_host$request_uri;
 
@@ -59,6 +60,11 @@ http {
         proxy_send_timeout 600s;
 
         include /etc/nginx/glodrik/errors-server.conf;
+
+        # Host requests come on their own port only.
+        location ^~ /api/host-requests/ {
+            return 404;
+        }
 
         location / {
             # glodrikctl stop and the installer's updates: the maintenance page until Glodrik is back.
@@ -74,4 +80,43 @@ http {
             proxy_set_header X-Forwarded-Proto https;
         }
     }
+{% if glodrik_host_request_port | int > 0 %}
+
+    # Host requests: their endpoint only, with what the API trusts from this port alone: the secret that says the
+    # request came this way (from the secret glodrik-host-request-header), the host's client certificate, if it sent
+    # one, and its address. The client's own headers of these names are replaced.
+    server {
+        listen 0.0.0.0:{{ glodrik_host_request_port }} ssl{{ ' proxy_protocol' if glodrik_proxy_protocol else '' }};
+        listen [::]:{{ glodrik_host_request_port }} ssl{{ ' proxy_protocol' if glodrik_proxy_protocol else '' }} ipv6only=on;
+        ssl_certificate     /etc/nginx/tls/tls.crt;
+        ssl_certificate_key /etc/nginx/tls/tls.key;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        # Any certificate: the API checks it against the template's certificate authority.
+        ssl_verify_client optional_no_ca;
+
+        client_max_body_size 64k;
+        proxy_connect_timeout 2s;
+
+        include /etc/nginx/glodrik/errors-server.conf;
+
+        location ~ ^/api/host-requests/templates/[0-9a-f-]+$ {
+            if (-f /run/glodrik/maintenance) {
+                return 503;
+            }
+            proxy_pass http://glodrik_frontend;
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto https;
+            include /run/secrets/glodrik-host-request-header;
+            proxy_set_header X-Glodrik-Client-Cert $ssl_client_escaped_cert;
+            proxy_set_header X-Glodrik-Host-Request-Address $remote_addr;
+        }
+
+        location / {
+            return 404;
+        }
+    }
+{% endif %}
 }

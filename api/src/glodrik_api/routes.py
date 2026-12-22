@@ -46,6 +46,7 @@ from . import (
     environments,
     frontends,
     gateway_checks,
+    host_requests,
     inventories,
     jobspec,
     library_jobs,
@@ -2411,6 +2412,8 @@ def copy_inventory(id: uuid.UUID, body: s.ObjectCopyIn, session: SessionDep, acc
     group_ids = {x.id: uuid.uuid4() for x in groups}
     inventory_ids = {id: inv.id}
     _copy_rows(session, m.Host.__table__, m.Host.inventory_id == id, {"id": host_ids, "inventory_id": inventory_ids})
+    # Host request tokens are the hosts' own: the copies get theirs when shown or handed by a job.
+    session.execute(update(m.Host).where(m.Host.id.in_(list(host_ids.values()))).values(request_token=None))
     _copy_rows(session, m.Group.__table__, m.Group.inventory_id == id, {"id": group_ids, "inventory_id": inventory_ids})
     in_hosts, in_groups = list(host_ids), list(group_ids)
     _copy_rows(
@@ -2511,6 +2514,7 @@ def _hosts_out(session, hosts: list[m.Host]) -> list[s.HostOut]:
             sources=_source_refs(session, eff[h.id].sources),
             enabled=h.enabled,
             disabled_by=_source_refs(session, eff[h.id].disabled_by),
+            host_request_token=h.request_token is not None,
         )
         for h in hosts
     ]
@@ -2627,6 +2631,18 @@ def host_jobs(
         s.HostJobOut(**s.JobHostOut.model_validate(summary).model_dump(), job=s.JobOut.model_validate(job))
         for summary, job in rows
     ]
+
+
+@admin.post("/inventories/{inv_id}/hosts/{id}/host-request-token", response_model=s.HostRequestToken, status_code=201)
+def new_host_request_token(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, request: Request, acc: AccessDep):
+    """A new token for the host's host requests, in this answer only, to put on the host by other means than a job
+    (an image, device management, IaC); the old one stops working. Jobs of templates that take tokens hand this one
+    to the host from now on. Needs edit on the inventory."""
+    host = _in_inventory(session, acc, m.Host, inv_id, id, EDIT)
+    token = host_requests.new_token()
+    host.request_token = host_requests.encrypt_token(request.app.state.settings.secret_key, host.id, token)
+    commit(session)
+    return s.HostRequestToken(token=token)
 
 
 @admin.delete("/inventories/{inv_id}/hosts/{id}", status_code=204)
@@ -4290,6 +4306,158 @@ def _template_webhook(request: Request, id: uuid.UUID, body: bytes) -> dict:
         return {"result": "launched", "job_id": str(job.id), "number": job.number}
 
 
+# --- host requests (host_requests.py; docs: design/host-requests.md) ---------------------------------------------
+
+
+def _host_requests_out(request: Request, t: m.Template) -> s.HostRequestsOut:
+    settings = request.app.state.settings
+    base = settings.host_request_url
+    return s.HostRequestsOut(
+        url=f"{base.rstrip('/')}/api/host-requests/templates/{t.id}" if base else None,
+        ready=bool(base and settings.host_request_secret),
+        enabled=t.host_requests_enabled,
+        auth=t.host_request_auth,
+        ca_id=t.host_request_ca_id,
+        match=[s.HostMatchRule(**r) for r in t.host_request_match],
+        reported_address=t.host_request_reported_address,
+    )
+
+
+@admin.get("/templates/{id}/host-requests", response_model=s.HostRequestsOut)
+def template_host_requests(id: uuid.UUID, session: SessionDep, request: Request, acc: AccessDep):
+    """Where the template's hosts send their requests, and its settings."""
+    return _host_requests_out(request, _template(session, acc, id, VIEW))
+
+
+@admin.patch("/templates/{id}/host-requests", response_model=s.HostRequestsOut)
+def update_template_host_requests(
+    id: uuid.UUID, body: s.HostRequestsIn, session: SessionDep, request: Request, acc: AccessDep
+):
+    """How hosts prove who they are and where their jobs connect. Needs admin, as webhook secrets: these decide who
+    may launch the template."""
+    t = _template(session, acc, id, ADMIN)
+    _set_host_requests(session, acc, t, body)
+    commit(session)
+    session.refresh(t)
+    return _host_requests_out(request, t)
+
+
+@router.post("/host-requests/templates/{id}", status_code=202)
+async def host_request(id: uuid.UUID, request: Request) -> dict:
+    """A host of the template's inventory asks for a run of itself; no session: its token or client certificate."""
+    if int(request.headers.get("content-length") or 0) > host_requests.MAX_BODY:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "payload too large")
+    body = await request.body()
+    if len(body) > host_requests.MAX_BODY:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "payload too large")
+    try:
+        return await run_in_threadpool(_host_request, request, id, body)
+    except host_requests.HostRequestError as e:
+        raise HTTPException(e.status, e.detail) from None
+
+
+REFUSED = "the host or its token isn't accepted"
+
+
+def _requesting_host(session, request: Request, t: m.Template, call: host_requests.Call) -> tuple[m.Host, str]:
+    """The host of the template's inventory that made the request, and how it proved it: its own token, or a
+    client certificate that the template's CA signed for the host's name."""
+    if call.host is None:
+        raise host_requests.HostRequestError(400, "host: the host's name in the inventory")
+    host = session.scalars(
+        select(m.Host).where(m.Host.inventory_id == t.inventory_id, m.Host.name == call.host)
+    ).first()
+    if t.host_request_auth == "certificate":
+        cert = host_requests.client_certificate(request.headers)
+        if cert is None:
+            raise host_requests.HostRequestError(401, "a client certificate is needed")
+        if t.host_request_ca is None or not t.host_request_ca.certificates:
+            raise host_requests.HostRequestError(500, "the template's CA credential has no certificates")
+        host_requests.verify_certificate(cert, t.host_request_ca.certificates, datetime.now(UTC))
+        if host is not None:
+            variables = inventories.effective_hosts(session, [host])[host.id].vars | {"inventory_hostname": host.name}
+            if host_requests.matches(host_requests.certificate_values(cert), t.host_request_match, variables):
+                return host, "certificate"
+        raise host_requests.HostRequestError(403, f"the client certificate isn't accepted for {call.host}")
+    token = host_requests.bearer(request.headers)
+    if token is None:
+        raise host_requests.HostRequestError(401, "send the host's token (Authorization: Bearer)")
+    if host is None or host.request_token is None:
+        raise host_requests.HostRequestError(401, REFUSED)
+    try:
+        known = host_requests.decrypt_token(request.app.state.settings.secret_key, host.id, host.request_token)
+    except crypto.DecryptError:
+        raise host_requests.HostRequestError(401, REFUSED) from None
+    if not host_requests.same_token(token, known):
+        raise host_requests.HostRequestError(401, REFUSED)
+    return host, "token"
+
+
+def _host_request(request: Request, id: uuid.UUID, body: bytes) -> dict:
+    settings = request.app.state.settings
+    # Only through the proxy's host request port, which adds the secret: without it, the client certificate and
+    # address headers could be anyone's. 404 either way, as for a template without host requests.
+    if not host_requests.from_proxy(request.headers, settings.host_request_secret):
+        raise host_requests.HostRequestError(404, "no host requests here")
+    try:
+        payload = json.loads(body) if body.strip() else None
+    except ValueError:
+        raise host_requests.HostRequestError(400, "the body isn't JSON") from None
+    call = host_requests.parse(payload)
+    with request.app.state.sessions() as session:
+        t = session.get(m.Template, id)
+        if t is None or not t.host_requests_enabled:
+            raise host_requests.HostRequestError(404, "no host requests for this template")
+        host, auth = _requesting_host(session, request, t, call)
+        active = session.scalars(select(m.Host.id).where(m.Host.id == host.id, inventories.active_hosts())).first()
+        if active is None:
+            raise host_requests.HostRequestError(409, f"{host.name} is disabled")
+        address = None
+        if t.host_request_reported_address:
+            source = request.headers.get(host_requests.ADDRESS_HEADER) or (
+                request.client.host if request.client else ""
+            )
+            address = call.address or host_requests.ip_address(source, "the request's address")
+        running = session.scalars(
+            select(m.Job).where(
+                m.Job.template_id == t.id,
+                m.Job.trigger.in_(("host_request", "relaunch")),
+                m.Job.status.in_(("waiting", "pending", "running")),
+            )
+        ).all()
+        if busy := next((j for j in running if (j.host_request or {}).get("host") == host.name), None):
+            raise host_requests.HostRequestError(409, f"job {busy.number} for {host.name} is queued or running")
+        who = f"host request ({host.name})"
+        session.info["reason"] = who
+        session.info["request"] = request_info(request)
+        answers, given = webhook_inputs(t, call.variables)
+        try:
+            # For the template's team, without a user, as a webhook's jobs: the host stands for a run of itself.
+            choices = launch_choices(session, TeamAccess(session, t.team_id, t.team.organization_id), t, {})
+            choices.limit = host.name
+            extra_vars, secrets_ = launch_vars(t, given, answers)
+            job = _start(
+                session,
+                request.app.state,
+                None,
+                t,
+                choices,
+                extra_vars=extra_vars,
+                secrets=secrets_,
+                trigger="host_request",
+                launched_by=who,
+                host_request={
+                    "host": host.name,
+                    "address": address,
+                    "auth": auth,
+                    "vars": sorted((set(answers) | set(given)) - set(secrets_)),
+                },
+            )
+        except HTTPException as e:
+            raise host_requests.HostRequestError(409, f"not launched: {e.detail}") from None
+        return {"result": "launched", "job_id": str(job.id), "number": job.number}
+
+
 def _dispatch(request: Request, session=None, job: m.Job | None = None) -> None:
     """Assigns pending jobs to workers now (dispatch.py); job is reloaded to show its worker."""
     dispatch_now(request.app.state, session, job)
@@ -4591,6 +4759,30 @@ def _check_template(session, acc, t: m.Template, old: dict | None = None) -> Non
         _check_template_refs(session, t)
 
 
+def _set_host_requests(session, acc, t: m.Template, body: s.HostRequestsIn) -> None:
+    """A template's host request settings from what the body gives. A client certificate needs a CA credential (kind
+    ca) of the organization, with use on it unless it's already set; tokens don't take one."""
+    given = body.model_fields_set
+    current = t.host_request_ca_id
+    if "auth" in given and body.auth is not None:
+        t.host_request_auth = body.auth
+    if "ca_id" in given:
+        t.host_request_ca_id = body.ca_id
+    if "match" in given and body.match is not None:
+        t.host_request_match = [r.model_dump() for r in body.match]
+    if "reported_address" in given and body.reported_address is not None:
+        t.host_request_reported_address = body.reported_address
+    if t.host_request_auth != "certificate":
+        t.host_request_ca_id = None
+        return
+    if t.host_request_ca_id is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "ca_id: client certificates need a CA credential")
+    org = t.team.organization_id
+    cred = use_ref(session, acc, "credential", t.host_request_ca_id, "ca_id", org, current)
+    if cred is not None and cred.kind != "ca":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "ca_id: not a CA credential")
+
+
 def _machine_credential(
     session, acc, id: uuid.UUID | None, field: str, organization_id: uuid.UUID, current: uuid.UUID | None
 ) -> None:
@@ -4797,11 +4989,25 @@ def create_template(body: s.TemplateIn, session: SessionDep, acc: AccessDep):
 
 @admin.post("/templates/{id}/copy", response_model=s.TemplateOut, status_code=201)
 def copy_template(id: uuid.UUID, body: s.TemplateCopyIn, session: SessionDep, acc: AccessDep):
-    """A new template in the same team with the original's settings, prompts and survey; its schedules, grants,
-    notifications and webhooks stay its own. Needs view on it and what creating the copy needs."""
+    """A new template in the same team with the original's settings (host request settings too), prompts and survey;
+    its schedules, grants, notifications and webhook secrets stay its own. Needs view on it and what creating the
+    copy needs."""
     t = _template(session, acc, id, VIEW)
     copy = _copy_body(t, s.TemplateIn, name=body.name, folder_id=body.folder_id, team_id=t.team_id)
-    return create_template(copy, session, acc)
+    made = create_template(copy, session, acc)
+    # Host request settings aren't secrets: the copy has them too.
+    new = get_or_404(session, m.Template, made.id)
+    settings = s.HostRequestsIn.model_validate(
+        {
+            "auth": t.host_request_auth,
+            "ca_id": t.host_request_ca_id,
+            "match": t.host_request_match,
+            "reported_address": t.host_request_reported_address,
+        }
+    )
+    _set_host_requests(session, acc, new, settings)
+    commit(session)
+    return _templates_out(session, acc, [new])[0]
 
 
 def _template(session, acc, id: uuid.UUID, cap: str) -> m.Template:
@@ -5043,6 +5249,7 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         "limit",
         "prompts",
         "webhook_enabled",
+        "host_requests_enabled",
         *m.RUN_OPTIONS,
     )
     if "folder_id" in fields or "team_id" in fields:
@@ -5276,6 +5483,7 @@ def _start(
     schedule: m.Schedule | None = None,
     webhook: dict | None = None,
     launched_by: str | None = None,
+    host_request: dict | None = None,
 ) -> m.Job:
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
@@ -5342,6 +5550,8 @@ def _start(
         job.schedule_id, job.schedule_name = schedule.id, schedule.name
     if webhook is not None:
         job.webhook = webhook
+    if host_request is not None:
+        job.host_request = host_request
     if secrets:
         job.secret_vars = crypto.encrypt_vars(state.settings.secret_key, job.id, secrets)
         job.secret_var_names = sorted(secrets)
@@ -5451,7 +5661,8 @@ def relaunch(
                 if t.execution_environment_id is not None
                 else rs.get("execution_environment_id"),
                 "branch": rs.get("branch"),
-                "limit": job.limit,
+                # A host request's limit is its host, set below whether the template prompts for a limit or not.
+                "limit": t.limit if job.host_request else job.limit,
                 "timeout_seconds": job.timeout_seconds,
                 **{option: getattr(job, option) for option in m.PROMPTED_OPTIONS},
             },
@@ -5462,6 +5673,8 @@ def relaunch(
         raise HTTPException(status.HTTP_409_CONFLICT, f"{e.detail}: launch the template anew") from None
     if body.hosts == "failed":
         choices.limit = ",".join(failed_hosts(session, job))
+    elif job.host_request and job.limit:
+        choices.limit = job.limit
     revision = None
     if body.revision == "same" and job.project_revision is not None:
         if t.project_id != job.project_id:
@@ -5494,6 +5707,8 @@ def relaunch(
         trigger="relaunch",
         # A webhook job's variables go along (not its commit's status: that's the first job's).
         webhook={**job.webhook, "status": None, "status_error": None} if job.webhook else None,
+        # A host request's job connects where the host was then.
+        host_request=job.host_request,
     )
 
 
@@ -5547,7 +5762,7 @@ RUN_STATUSES = {
     "running": ("running",),
     "queued": ("pending", "waiting"),
 }
-RUN_TRIGGERS = ("manual", "relaunch", "webhook", "launch", "project", "schedule", "external", "cli")
+RUN_TRIGGERS = ("manual", "relaunch", "webhook", "host_request", "launch", "project", "schedule", "external", "cli")
 MAX_EXPORT = 10000
 
 
@@ -7005,7 +7220,15 @@ def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
     used: set[uuid.UUID] = set()
     try:
         settings = request.app.state.settings
-        spec = jobspec.build(session, job, settings.secret_key, used, settings.public_url)
+        spec = jobspec.build(
+            session,
+            job,
+            settings.secret_key,
+            used,
+            settings.public_url,
+            host_request_url=settings.host_request_url,
+            with_host_requests=True,
+        )
     except jobspec.SpecError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
     spec["mask_patterns"] = list(request.app.state.settings.mask_patterns)  # the worker masks with them too

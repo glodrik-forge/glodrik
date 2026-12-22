@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import set_committed_value
 
-from . import crypto, environments, gateway_checks, inventories, source_types, webhooks
+from . import crypto, environments, gateway_checks, host_requests, inventories, source_types, webhooks
 from . import models as m
 from . import schemas as s
 from .schemas import plain_names
@@ -117,9 +117,11 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
     creds = [*(h.credential for h in hosts), *(g.credential for g in groups), default_credential(planned)[0]]
     ports = {22, 5985, 5986, *(p for v in shared for p in _ports(v))}
     ports |= {p for c in creds if c is not None and (p := (c.connection or {}).get("port"))}
+    reported = requested_address(job)
     allowed = {
-        f"{e.address}:{port}"
-        for e in in_effect.values()
+        f"{reported.get(h.name, in_effect[h.id].address)}:{port}"
+        for h in hosts
+        for e in (in_effect[h.id],)
         for port in ({e.port} if e.port and not e.vars.keys() & PORT_OVERRIDES else ports | {e.port or 22})
         | _ports(e.vars)
     }
@@ -135,6 +137,34 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
     for chain in chains:
         allowed |= {f"{gw.address}:{gw.port}" for gw in chain[:-1]}
     return allowed
+
+
+def requested_address(job: m.Job) -> dict[str, str]:
+    """{host: address} for a host request's job (and its relaunches) that connects to the address the host reported:
+    for that job only, the inventory keeps its own."""
+    r = job.host_request or {}
+    return {r["host"]: r["address"]} if job.kind == "playbook" and r.get("address") else {}
+
+
+def host_request_tokens(session, t: m.Template | None, hosts: list[m.Host], secret_key: bytes) -> dict[str, str]:
+    """{host: token} for a template that takes host requests with tokens: each host's own, made for those without
+    one. The job hands it to the host (glodrik_host_request_token), which sends it with its requests."""
+    if t is None or not t.host_requests_enabled or t.host_request_auth != "token":
+        return {}
+    out = {}
+    for h in hosts:
+        token = None
+        if h.request_token is not None:
+            try:
+                token = host_requests.decrypt_token(secret_key, h.id, h.request_token)
+            except crypto.DecryptError:
+                token = None  # saved with another key: a new one, which the job hands to the host
+        if token is None:
+            token = host_requests.new_token()
+            h.request_token = host_requests.encrypt_token(secret_key, h.id, token)
+        out[h.name] = token
+    session.flush()
+    return out
 
 
 def _note(used: set[uuid.UUID], *creds: m.Credential | None) -> None:
@@ -511,10 +541,20 @@ def vault_spec(vaults: list[m.Credential], secret_key: bytes) -> list[dict]:
     return [{"id": c.username or "default", "password": _secrets(secret_key, c).get("password", "")} for c in vaults]
 
 
+def host_request_vars(t: m.Template | None, url: str | None) -> dict:
+    """glodrik_host_request_url, where a template that takes host requests is called, for the jobs that set hosts up."""
+    if t is None or not t.host_requests_enabled or not url:
+        return {}
+    return {"glodrik_host_request_url": f"{url.rstrip('/')}/api/host-requests/templates/{t.id}"}
+
+
 def job_vars(job: m.Job) -> dict:
     """The job's extra variables. A webhook job's (and its relaunches') also have the request's body
     (glodrik_webhook_payload), the event, the commit and the branch; these and the values its body gave (Job.webhook
     vars) have every string marked as no template, so Ansible never runs a "{{ … }}" a caller sent."""
+    if job.kind == "playbook" and job.host_request:
+        given = set(job.host_request.get("vars") or [])
+        return {k: webhooks.unsafe(v) if k in given else v for k, v in job.extra_vars.items()}
     if job.kind != "playbook" or not job.webhook:
         return job.extra_vars
     w = job.webhook
@@ -550,10 +590,17 @@ def unknown_delegates(
 
 
 def build(
-    session, job: m.Job, secret_key: bytes, used: set[uuid.UUID] | None = None, public_url: str | None = None
+    session,
+    job: m.Job,
+    secret_key: bytes,
+    used: set[uuid.UUID] | None = None,
+    public_url: str | None = None,
+    host_request_url: str | None = None,
+    with_host_requests: bool = False,
 ) -> dict:
     """The job's spec; the credentials it holds are added to used. public_url: Glodrik's address, where jobs
-    reach the organization's Library."""
+    reach the organization's Library. with_host_requests: hand each host its token for host requests if the template
+    takes them (not for a variable preview, which users see), with host_request_url, where hosts send them."""
     used = set() if used is None else used
     if job.kind == "project_sync":
         return build_sync(session, job, secret_key, used, public_url)
@@ -592,11 +639,14 @@ def build(
     # Variables, address, port and priority as in effect, from every layer (docs: design/inventory-sources.md).
     hosts_in_effect = inventories.effective_hosts(session, list(hosts))
     groups_in_effect = inventories.effective_groups(session, list(groups))
+    reported = requested_address(job)
+    tokens = host_request_tokens(session, job.template, list(hosts), secret_key) if with_host_requests else {}
     spec_hosts = {
         h.name: {
-            "address": hosts_in_effect[h.id].address,
+            "address": reported.get(h.name, hosts_in_effect[h.id].address),
             "port": hosts_in_effect[h.id].port,
-            "vars": hosts_in_effect[h.id].vars,
+            "vars": hosts_in_effect[h.id].vars
+            | ({"glodrik_host_request_token": tokens[h.name]} if h.name in tokens else {}),
             "credential": use_cred(h.credential),
             "gateway": use_gateway(h.gateway),
         }
@@ -674,9 +724,11 @@ def build(
         # ansible-playbook's options the job runs with (empty, false or 0: Ansible's default).
         "options": {option: getattr(job, option) for option in m.RUN_OPTIONS},
         "delegate_hosts": list(t.delegate_hosts),
-        "extra_vars": job_vars(job),
+        "extra_vars": job_vars(job) | host_request_vars(job.template, host_request_url if with_host_requests else None),
         # Secret survey answers: extra variables too, masked in the output.
         "secret_vars": secret_vars,
+        # Other values the output never shows: the hosts' tokens for host requests.
+        "masked": sorted(tokens.values()),
         "credentials": spec_creds,
         # Ansible Vault passwords, one --vault-id each (docs: design/vault.md).
         "vaults": vault_spec(vaults, secret_key),

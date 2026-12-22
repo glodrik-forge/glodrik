@@ -109,6 +109,22 @@ glodrik_url: https://glodrik.example.com
 glodrik_proxy_trusted: [192.0.2.10, 192.0.2.11]
 ```
 
+## Host requests
+
+Hosts of your inventories, such as laptops, can ask Glodrik for a run of a template on themselves. They do it on a
+port of their own, which serves nothing else, so only their networks need to reach it. Turn it on with
+`glodrik_host_request_port`; `glodrik_host_request_sources` limits who may connect (empty: everyone), and
+`glodrik_host_request_url` is the address hosts call (default `https://<glodrik_name>:<port>`, behind a load balancer
+its address). The port uses Glodrik's certificate and asks hosts for a client certificate, which templates can require.
+
+```yaml
+glodrik_host_request_port: 8444
+glodrik_host_request_sources: [10.20.0.0/16, 192.0.2.0/24]
+```
+
+A load balancer in front must pass this port on as TCP (with the PROXY protocol if you set
+`glodrik_proxy_protocol`), not end TLS: otherwise the hosts' client certificates don't reach Glodrik.
+
 ## The Library in an S3 bucket
 
 The Library keeps its collections in the volume `glodrik-library`. To keep them in an S3-compatible bucket instead

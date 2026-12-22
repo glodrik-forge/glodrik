@@ -481,6 +481,13 @@ export interface Template extends RunOptions {
   /** Launch by webhook: on or off; who may call is in its secrets. */
   webhook_enabled: boolean;
   webhook_secret_count: number;
+  /** Host requests: a host of the inventory asks for a run of itself, with its own token or a client certificate
+   * that the CA credential signed; reported address: connect to the address the host reports, for that job. */
+  host_requests_enabled: boolean;
+  host_request_auth: "token" | "certificate";
+  host_request_ca_id: string | null;
+  host_request_match: HostMatchRule[];
+  host_request_reported_address: boolean;
   last_job: {
     id: string;
     status: JobStatus;
@@ -526,6 +533,10 @@ export type TemplateInput = Omit<
   | "effective_execution_environment_id"
   | "execution_environment_from"
   | "webhook_secret_count"
+  | "host_request_auth"
+  | "host_request_ca_id"
+  | "host_request_match"
+  | "host_request_reported_address"
 > & { survey?: unknown; survey_source?: string | null };
 
 export interface Named extends Owned {
@@ -589,6 +600,7 @@ export type JobTrigger =
   | "manual"
   | "relaunch"
   | "webhook"
+  | "host_request"
   | "launch"
   | "project"
   | "schedule"
@@ -747,6 +759,9 @@ export interface Job extends RunOptions {
   trigger: JobTrigger;
   /** Launched by its template's webhook. */
   webhook_info?: JobWebhook | null;
+  /** Launched by a host request (relaunches keep it): the host, where it connected (null: the inventory's address),
+   * how it proved who it is, and the variables its request gave. */
+  host_request?: JobHostRequest | null;
   /** One job only: what its commit was last told. */
   commit_status?: CommitStatus | null;
   schedule_id: string | null;
@@ -1055,6 +1070,8 @@ export interface Host {
   enabled: boolean;
   /** The sources whose enabled variable disables it. Jobs leave it out while it's off or any of these. */
   disabled_by: SourceRef[];
+  /** It has a token for host requests, which a job of a template that takes them handed it. */
+  host_request_token: boolean;
 }
 
 /** What a source reads: a path in a project, or an application through its inventory plugin. */
@@ -1367,6 +1384,32 @@ export interface WebhookSecret {
   secret?: string;
   source?: WebhookSource;
   credential_id?: string | null;
+}
+
+export interface JobHostRequest {
+  host: string;
+  address: string | null;
+  auth: "token" | "certificate";
+  vars: string[];
+}
+
+/** A template's host requests: the URL hosts call (null: no host request address, or the API has no secret for the
+ * proxy's port; ready says whether both are there), and its settings. */
+export interface TemplateHostRequests {
+  url: string | null;
+  ready: boolean;
+  enabled: boolean;
+  auth: "token" | "certificate";
+  ca_id: string | null;
+  match: HostMatchRule[];
+  reported_address: boolean;
+}
+
+/** Where a client certificate names its host (a DNS name or IP address of its subject alternative names, or its
+ * subject's common name) and what it must say, with the host's variables as {{ name }}. Any rule may match. */
+export interface HostMatchRule {
+  field: "san_dns" | "san_ip" | "subject_cn";
+  value: string;
 }
 
 /** Who calls a template's webhook with a secret: any system (generic), or a git server (bitbucket: Data Center). */

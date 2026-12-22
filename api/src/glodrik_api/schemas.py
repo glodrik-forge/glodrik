@@ -21,6 +21,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
+from . import host_requests
+
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
 # Hosts: FQDNs as inventory sources report them. Groups: "-" as in NetBox's slugs; Ansible allows it.
 # Same as glodrik-worker's spec.py.
@@ -1313,6 +1315,7 @@ class HostOut(Out):
     sources: list[SourceRef] = []
     enabled: bool = True
     disabled_by: list[SourceRef] = []
+    host_request_token: bool = False  # it has a token for host requests (shown once when made, or handed by a job)
 
 
 class GroupIn(In):
@@ -1627,6 +1630,9 @@ def _prompts(v: list[str]) -> list[str]:
 Prompts = Annotated[list[Prompt], AfterValidator(_prompts)]
 
 
+HostRequestAuth = Literal["token", "certificate"]
+
+
 class TemplateIn(In):
     name: DisplayName
     description: Description = ""
@@ -1666,6 +1672,8 @@ class TemplateIn(In):
     force_handlers: bool = False
     become: bool = False
     webhook_enabled: bool = False  # launch by webhook; its secrets are made apart (webhook-secrets)
+    # Host requests (host_requests.py): on or off; their settings are made apart (host-requests), as webhook secrets.
+    host_requests_enabled: bool = False
 
 
 class TemplatePatch(Patch):
@@ -1703,6 +1711,7 @@ class TemplatePatch(Patch):
     force_handlers: bool | None = None
     become: bool | None = None
     webhook_enabled: bool | None = None
+    host_requests_enabled: bool | None = None
 
 
 class LastJob(Out):
@@ -1758,6 +1767,11 @@ class TemplateOut(RunOptionsOut, Out):
     timeout_seconds: int
     webhook_enabled: bool = False  # launch by webhook
     webhook_secret_count: int = 0
+    host_requests_enabled: bool = False
+    host_request_auth: str = "token"
+    host_request_ca_id: uuid.UUID | None = None
+    host_request_match: list[dict[str, str]] = []
+    host_request_reported_address: bool = False
 
 
 class SurveyCheckIn(In):
@@ -1817,6 +1831,52 @@ class RelaunchIn(In):
     hosts: Literal["all", "failed"] = "all"
 
 
+class HostMatchRule(In):
+    """A rule for client certificates: the field that names the host and the value it must have, with the host's
+    variables as {{ name }} (host_requests.py)."""
+
+    field: Literal["san_dns", "san_ip", "subject_cn"]
+    value: Annotated[str, Field(min_length=1, max_length=253), AfterValidator(host_requests.check_rule_value)]
+
+
+class HostRequestsIn(In):
+    """A template's host request settings; what's left out stays. ca_id goes with certificate."""
+
+    auth: HostRequestAuth | None = None
+    ca_id: uuid.UUID | None = None
+    match: list[HostMatchRule] | None = Field(default=None, min_length=1, max_length=host_requests.MAX_RULES)
+    reported_address: bool | None = None
+
+
+class HostRequestsOut(Out):
+    """Host requests of a template: the URL hosts call (None: the host request address isn't set, or the API has no
+    GLODRIK_HOST_REQUEST_SECRET, so the proxy's port isn't set up: ready says which), and its settings."""
+
+    url: str | None
+    ready: bool
+    enabled: bool
+    auth: str
+    ca_id: uuid.UUID | None
+    match: list[HostMatchRule]
+    reported_address: bool
+
+
+class HostRequestToken(Out):
+    """A host's new token for host requests, in this answer only."""
+
+    token: str
+
+
+class HostRequestInfo(Out):
+    """What a host request's job came from (models.Job.host_request): the host, where it connected (None: the
+    inventory's address), how the host proved who it is, and the variables its request gave."""
+
+    host: str
+    address: str | None = None
+    auth: str
+    vars: list[str] = []
+
+
 class TemplateCopyIn(In):
     """A copy in the same team: its name, and its folder (None: the team's top level)."""
 
@@ -1835,9 +1895,10 @@ class JobOut(RunOptionsOut, Out):
     number: int
     kind: str
     # manual, relaunch, webhook (a push, or its template's webhook), launch (the sync a launch waits for), project
-    # (an inventory sync after its project's sync brought a new commit), schedule
+    # (an inventory sync after its project's sync brought a new commit), schedule, host_request
     trigger: str
     webhook_info: JobWebhookOut | None = None  # launched by its template's webhook
+    host_request: HostRequestInfo | None = None  # launched by a host request (relaunches keep it)
     commit_status: CommitStatusOut | None = None  # one job only: what its commit was last told
     schedule_id: uuid.UUID | None = None
     schedule_name: str | None = None

@@ -20,6 +20,21 @@ glodrik_maintenance_flag: /run/user/{{ glodrik_uid }}/glodrik/maintenance
 # required: false
 glodrik_url_host: "{{ glodrik_url | ansible.builtin.urlsplit('hostname') }}"
 
+# title: The host request port's firewall entry
+# required: false
+glodrik_host_request_listener: >-
+  {{ {'port': glodrik_host_request_port, 'sources': glodrik_host_request_sources}
+  if glodrik_host_request_sources | length > 0 else {'port': glodrik_host_request_port} }}
+
+# title: Ports the proxy opens, with the addresses that may connect
+# required: false
+glodrik_ports: >-
+  {{ [{'port': glodrik_port}] + ([glodrik_host_request_listener] if glodrik_host_request_port | int > 0 else []) }}
+
+# title: Ports the proxy listens on
+# required: false
+glodrik_proxy_ports: "{{ glodrik_ports | map(attribute='port') }}"
+
 # title: Home directory of the Glodrik account
 # required: false
 glodrik_home: /home/{{ glodrik_user }}
