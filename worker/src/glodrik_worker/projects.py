@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Git projects (docs: design/projects.md): sync jobs, the worker's clones, and extracting a commit.
+"""Git projects: sync jobs, the worker's clones, and extracting a commit.
 
 The worker keeps one full clone per project in its project cache:
 
@@ -658,7 +658,7 @@ def fill_lfs(dest: Path, objects: Path, skip: Sequence[Path] = ()) -> list[str]:
     return missing
 
 
-# --- cleanup and retention (docs: design/projects.md, "Cleanup and retention") ----------------------
+# --- cleanup and retention ----------------------
 
 LFS_OID_RE = re.compile(r"^([0-9a-f]{64}) ", re.M)
 
@@ -783,7 +783,7 @@ def prune_lfs(objects: Path, used: set[str]) -> int:
     return removed
 
 
-# --- copying clones between workers (docs: design/projects.md, "Several workers") ----------------
+# --- copying clones between workers ----------------
 
 PULL_ATTEMPTS = 3
 

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""A remote source's sync for the Library (docs: design/library.md#remote-sources-and-syncing), run in the
+"""A remote source's sync for the Library, run in the
 management EE with network by playbooks/library.yml:
 
     python3 library_sync.py <source.json> <out dir> [threads] [batch.json]

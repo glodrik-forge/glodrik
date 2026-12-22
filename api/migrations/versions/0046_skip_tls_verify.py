@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Projects may skip git's TLS certificate check (docs: design/projects.md), off for all existing ones.
+"""Projects may skip git's TLS certificate check, off for all existing ones.
 
 Revision ID: 7a3c5e9b1d24
 Revises: 2e6f9a4c8b13

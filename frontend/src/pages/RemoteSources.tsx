@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Library's remote sources (docs: design/library.md#remote-sources-and-syncing): the Galaxy servers and git
+// The Library's remote sources: the Galaxy servers and git
 // repositories content is synced from, laid out as the projects list (ProjectList.tsx): their states and sync
 // activity, the list with their type (as the inventories list's), what they sync and their last sync; each opens its page (RemoteSource.tsx), the form is a page of its own
 // (RemoteSourceForm.tsx).

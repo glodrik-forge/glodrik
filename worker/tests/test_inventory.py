@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Inventory source syncs: the spec, what the EE directory holds, the result (docs: design/inventory-sources.md)."""
+"""Inventory source syncs: the spec, what the EE directory holds, the result."""
 
 from __future__ import annotations
 

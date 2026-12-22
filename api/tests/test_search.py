@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Search anything (search.py, docs: design/search.md): one endpoint for the UI's search dialog, over templates,
+"""Search anything (search.py): one endpoint for the UI's search dialog, over templates,
 projects, inventories, hosts, credentials, execution environments and jobs, with the lists' visibility."""
 
 from __future__ import annotations

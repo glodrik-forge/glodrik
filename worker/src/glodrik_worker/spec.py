@@ -251,14 +251,14 @@ class JobSpec:
     secret_vars: dict = field(default_factory=dict)
     # Other values the output never shows: the hosts' tokens for host requests, which are in their variables.
     masked: list[str] = field(default_factory=list)
-    # Ansible Vault passwords (docs: design/vault.md); they and what they decrypt are masked in the output.
+    # Ansible Vault passwords; they and what they decrypt are masked in the output.
     vaults: list[Vault] = field(default_factory=list)
     # Application credentials: variables, and files whose path a variable names, in the playbook's environment;
     # masked in the output.
     environment: dict[str, str] = field(default_factory=dict)
     environment_public: list[str] = field(default_factory=list)  # those that aren't masked
     files: dict[str, str] = field(default_factory=dict)
-    # How the image gets here (docs: design/execution-environments.md): "missing", "always" or "never" (a spec
+    # How the image gets here: "missing", "always" or "never" (a spec
     # without one: never, as before execution environments were objects), with its registry's login.
     ee_pull: str = "never"
     ee_registry: Registry | None = None
@@ -371,7 +371,7 @@ class SyncSpec:
 
 @dataclass
 class InventorySyncSpec:
-    """An inventory source's sync (kind "inventory_sync", docs: design/inventory-sources.md): ansible-inventory
+    """An inventory source's sync (kind "inventory_sync"): ansible-inventory
     on path in the project's commit (or a local project's directory), in ee_image (None: GLODRIK_MANAGEMENT_EE),
     with the source credentials' variables and files, the proxy and the extra CAs."""
 
@@ -396,7 +396,7 @@ class InventorySyncSpec:
     mask_patterns: list[str] = field(default_factory=list)  # the admins' own, besides mask.DETECTORS
     ee_pull: str = "never"  # for ee_image; Glodrik's management EE is never pulled
     ee_registry: Registry | None = None
-    # Ansible Vault passwords for the source's vaulted files (docs: design/vault.md): one --vault-id each.
+    # Ansible Vault passwords for the source's vaulted files: one --vault-id each.
     vaults: list[Vault] = field(default_factory=list)
 
     def secrets(self) -> list[str]:
@@ -411,7 +411,7 @@ class InventorySyncSpec:
 
 @dataclass
 class LibraryImportSpec:
-    """The Library's import of a collection or role version (kind "library_import", docs: design/library.md):
+    """The Library's import of a collection or role version (kind "library_import"):
     the tarball the worker fetches from the API, checked in the management EE without network."""
 
     job_id: str
@@ -939,7 +939,7 @@ def _revision(value) -> str | None:
 
 
 def _mask_patterns(data: dict) -> list[str]:
-    """The settings page's masking patterns (docs: design/jobs-and-insights.md): one that doesn't compile fails
+    """The settings page's masking patterns: one that doesn't compile fails
     the job rather than leaving its output unmasked."""
     value = data.get("mask_patterns") or []
     if not isinstance(value, list) or not all(isinstance(x, str) for x in value):

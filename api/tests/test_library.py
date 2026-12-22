@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library (library.py, docs: design/library.md): namespaces owned by an organization or a team, with their
+"""The Library (library.py): namespaces owned by an organization or a team, with their
 collections."""
 
 from __future__ import annotations

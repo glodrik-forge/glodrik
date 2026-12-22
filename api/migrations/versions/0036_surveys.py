@@ -5,7 +5,6 @@
 Revision ID: 5c1e9a7d2f40
 Revises: 2d7f5b9c3e18
 
-Docs: design/surveys.md.
 """
 
 import sqlalchemy as sa

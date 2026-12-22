@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Glodrik's inventory sync, after ansible-inventory (docs: design/inventory-sources.md, "Applying a sync"), run
+"""Glodrik's inventory sync, after ansible-inventory, run
 in the source's EE with Ansible's Python.
 
 ansible-inventory writes variables as they're written, untemplated: an address such as

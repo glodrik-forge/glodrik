@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Search anything (docs: design/search.md): one endpoint behind the UI's search dialog (Ctrl/Cmd+K).
+"""Search anything: one endpoint behind the UI's search dialog (Ctrl/Cmd+K).
 
 GET /api/search?q=…&organization=… finds templates, projects, inventories, hosts, credentials, execution environments,
 the Library's namespaces, collections and roles, and jobs the user can see, by name and a few more fields each,
@@ -199,7 +199,7 @@ def search(
                 ],
             )
 
-        # The Library (docs: design/library.md): namespaces by name and description, collections and roles as the
+        # The Library: namespaces by name and description, collections and roles as the
         # lists' search finds them (names, description, tags, the latest version's modules and plugins).
         if want("namespace"):
             add(

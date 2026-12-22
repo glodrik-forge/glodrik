@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""OpenTelemetry's metrics as points for Glodrik's metrics store (docs: design/observability.md, "Glodrik's metrics
-store"). Kept the same in api/src/glodrik_api/metricpoints.py and worker/src/glodrik_worker/metricpoints.py.
+"""OpenTelemetry's metrics as points for Glodrik's metrics store. Kept the same in
+api/src/glodrik_api/metricpoints.py and worker/src/glodrik_worker/metricpoints.py.
 
 A second reader beside the OTLP one collects every GLODRIK_METRICS_INTERVAL seconds (15) and hands a batch of points
 to a sink: the worker's and the API's push it to Valkey, where the API's metrics store takes it. Each point is a

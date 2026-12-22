@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** A template's dynamic survey as a wizard (docs: design/surveys.md): one step per page whose condition holds,
+/** A template's dynamic survey as a wizard: one step per page whose condition holds,
  * questions and choices appearing as earlier answers allow (src/survey.ts walks it as the API does), then a review
  * of the variables the job gets. For launching, and as the template form's preview, which launches nothing.
  * A launch's prompts (LaunchPrompts.tsx) come first, as a step of their own.

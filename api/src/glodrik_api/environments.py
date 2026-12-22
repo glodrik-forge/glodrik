@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Execution environments (docs: design/execution-environments.md): the images jobs run in, as objects owned by
+"""Execution environments: the images jobs run in, as objects owned by
 an organization or a team like credentials. Templates, inventory sources and test runs pick one (use on it);
 templates without one run in their team's default, else the organization's, else the built-in one.
 

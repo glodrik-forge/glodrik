@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""OpenTelemetry: metrics, traces and logs over OTLP (docs: design/observability.md).
+"""OpenTelemetry: metrics, traces and logs over OTLP.
 
 The providers are set up at start (setup); where they send is set while running (configure): the settings page's
 OTLP endpoint and headers, or the standard variables, which win and lock those fields (OTEL_EXPORTER_OTLP_ENDPOINT,

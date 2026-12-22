@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** The topology's performance graphs (components/PerformanceCharts.tsx, docs: design/observability.md, "In the UI"):
+/** The topology's performance graphs (components/PerformanceCharts.tsx):
  * which figures of the metrics store each component's graphs show, and the store's series as chart lines. */
 
 export type PerfKind =

@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Vault credentials for inventory sources, and a team's and an organization's default vault credentials
-(docs: design/vault.md).
+"""Vault credentials for inventory sources, and a team's and an organization's default vault credentials.
 
 Revision ID: 7e2a9c4d1b58
 Revises: 3f7b2d9c4e18

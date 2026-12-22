@@ -708,7 +708,7 @@ export interface InventoryChanges {
   groups_removed: number;
 }
 
-/** An external run's facts (docs: design/external-runs.md). */
+/** An external run's facts. */
 export interface ExternalInfo {
   controller?: string;
   user?: string;
@@ -907,8 +907,7 @@ export interface PreviewPlay {
   vars: Record<string, PreviewVar>;
   error: string | null;
 }
-/** What a template's playbook gives a host's plays, worked out by Ansible on a worker (docs:
- * design/variables-and-inventory.md, "Variable view"). */
+/** What a template's playbook gives a host's plays, worked out by Ansible on a worker. */
 export interface VariablePreview {
   id: string;
   template_id: string;
@@ -1008,9 +1007,9 @@ export interface SourceSummary {
   sync_started_at: string | null;
 }
 
-/** A jump host jobs reach hosts through (docs: design/credentials-and-jump-hosts.md). */
+/** A jump host jobs reach hosts through. */
 /** A gateway, or a gateway group (kind "group"): members instead of an address, port and via; a job gets one
- * reachable member (docs: design/credentials-and-jump-hosts.md, "Gateway groups"). */
+ * reachable member. */
 export interface Gateway extends Owned {
   id: string;
   name: string;
@@ -1084,7 +1083,7 @@ export const SOURCE_KINDS: Record<SourceKind, string> = {
   checkmk: "Checkmk",
 };
 
-/** An inventory source: ansible-inventory on a path in a project, or a plugin with options (docs: design/inventory-sources.md). Its
+/** An inventory source: ansible-inventory on a path in a project, or a plugin with options. Its
  * permissions are the inventory's: edit to change it, use to sync it. */
 export interface InventorySource {
   id: string;
@@ -1196,7 +1195,7 @@ export const PULL_POLICIES: Record<PullPolicy, string> = {
   never: "Never",
 };
 
-/** An image jobs run in, owned like a credential (docs: design/execution-environments.md). */
+/** An image jobs run in, owned like a credential. */
 export interface ExecutionEnvironment extends Owned {
   id: string;
   name: string;
@@ -1571,7 +1570,7 @@ export interface AuditCheck {
   reason: string | null;
 }
 
-// --- notifications (docs: design/notifications.md) -------------------------------
+// --- notifications -------------------------------
 
 export type NotifyEvent = "started" | "succeeded" | "failed" | "not_started";
 export type SubscriptionScope =
@@ -1650,7 +1649,7 @@ export interface Notification {
   sent_at: string | null;
 }
 
-/** GET /api/overview: the Overview page's figures (docs: design/overview.md). */
+/** GET /api/overview: the Overview page's figures. */
 export interface OverviewFigures {
   completed: number;
   successful: number;
@@ -1696,7 +1695,7 @@ export interface Overview {
   sources: Record<"synced" | "syncing" | "failed" | "never" | "static", number>;
 }
 
-/** GET /api/search (docs: design/search.md). */
+/** GET /api/search. */
 export type SearchKind =
   | "template"
   | "project"
@@ -1728,7 +1727,7 @@ export interface SearchResult {
   groups: SearchGroup[];
 }
 
-/** The Library (docs: design/library.md): namespaces, collections and roles, their versions, remote sources. */
+/** The Library: namespaces, collections and roles, their versions, remote sources. */
 export interface NamespaceLink {
   name: string;
   url: string;

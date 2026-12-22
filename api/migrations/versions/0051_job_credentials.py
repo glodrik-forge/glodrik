@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The credentials each job was given, recorded when its spec is built: a credential's Jobs tab (docs:
-design/credentials-and-jump-hosts.md). Jobs from before have none.
+"""The credentials each job was given, recorded when its spec is built: a credential's Jobs tab.
+Jobs from before have none.
 
 Revision ID: 5d2f7b9e3c61
 Revises: 3b6e8d1f0a27

@@ -5,7 +5,7 @@
 Revision ID: 8e2c4f6a1b37
 Revises: 5a1d7e3c9b62
 
-Docs: design/credentials-and-jump-hosts.md (Scope). By default a job may connect to every host of its inventory
+By default a job may connect to every host of its inventory
 and to hosts added at run time, on demand; with strict scope only to the hosts its plays match and the declared
 delegates. Jobs before connections on demand ran with what strict scope is now.
 """

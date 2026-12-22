@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Schedules: saving them, the scheduler starting their jobs, and what it refuses (docs: design/schedules.md).
+"""Schedules: saving them, the scheduler starting their jobs, and what it refuses.
 The scheduler runs with a chosen "now" (schedules.run_due), so nothing waits for the clock."""
 
 from __future__ import annotations

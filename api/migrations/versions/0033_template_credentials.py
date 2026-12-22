@@ -5,8 +5,8 @@
 Revision ID: 5a1d7e3c9b62
 Revises: 3f6b9d2e8a47
 
-Docs: design/credentials-and-jump-hosts.md (which credential a host gets): host, its groups, the template, the
-team's default, the organization's default.
+Which credential a host gets: its own, its groups', the template's, the team's default, the organization's
+default.
 """
 
 import sqlalchemy as sa

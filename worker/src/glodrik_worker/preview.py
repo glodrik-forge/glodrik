@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Variable previews (docs: design/variables-and-inventory.md, "Variable view"): what a template's playbook gives
+"""Variable previews: what a template's playbook gives
 one host's plays, worked out by Ansible in the template's EE, without network and without running a task.
 
 The EE directory is the job's (jobdir.render_ee: the template's commit, its inventory, extra variables and vault

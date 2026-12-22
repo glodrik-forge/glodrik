@@ -5,7 +5,6 @@
 Revision ID: 7a3d1f5e9b62
 Revises: 5c1e9a7d2f40
 
-Docs: design/schedules.md.
 """
 
 import sqlalchemy as sa

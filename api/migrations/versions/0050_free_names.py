@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Free names: credentials, gateways, environments, inventories, their sources, projects, webhook secrets and
-notifiers are named like templates, up to 127 characters (docs: design/ui-cli-and-tui.md, Names).
+notifiers are named like templates, up to 127 characters.
 
 Revision ID: 3b6e8d1f0a27
 Revises: 7c3a9e5d1b84

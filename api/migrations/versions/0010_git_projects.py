@@ -7,7 +7,7 @@ Revises: 7c1f4b9e2d58
 
 Projects of kind git with URL, branch, credential, the last synced commit and
 its playbooks; jobs get a kind ("playbook" or "project_sync"), their project
-and the commit they ran. See docs: design/projects.md.
+and the commit they ran.
 """
 
 import sqlalchemy as sa

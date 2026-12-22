@@ -5,7 +5,7 @@
 Revision ID: 9d2f5b7e3a61
 Revises: 6c3e1a9d4b28
 
-Docs: design/inventory-sources.md, "Credentials for plugins". A netbox credential is a URL and a token (the
+A netbox credential is a URL and a token (the
 password); an environment credential lists its entries here, their values are in the encrypted secret.
 """
 

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** A project's or an inventory's Details charts (design/ui-cli-and-tui.md), from the same filtered API as Job runs:
+/** A project's or an inventory's Details charts, from the same filtered API as Job runs:
  * its syncs (a git project's, an inventory's sources'), how they ended and how long they took, and the playbook jobs
  * using it, of the last 30 days. A day or Open list opens them on its Jobs tab. */
 import { Alert } from "@patternfly/react-core";

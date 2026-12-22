@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""A Library namespace's icon (docs: design/library.md#namespace-icons): uploaded by an editor, or copied by a
+"""A Library namespace's icon: uploaded by an editor, or copied by a
 remote source's sync from the server's namespace of the same name (Galaxy's avatar_url). An upload wins: a sync
 only replaces an icon a sync brought. Kept in the namespace's row, at most MAX_BYTES; only images a browser shows
 as such (PNG, JPEG, GIF, WebP, SVG), told by their content, not by what the client claims. SVGs are served with a

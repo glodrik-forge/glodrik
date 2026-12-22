@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Host requests, on the template's Permissions tab beside its webhook (docs: design/host-requests.md): where hosts
+// Host requests, on the template's Permissions tab beside its webhook: where hosts
 // send them, how they prove who they are (admins change it, as webhook secrets), and where their jobs connect. Its
 // jobs run for the template's team. Turned on and off in the template's form.
 

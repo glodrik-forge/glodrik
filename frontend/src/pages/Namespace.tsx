@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A namespace's page (docs: design/library.md#namespaces-and-ownership), laid out as an environment's: its
+// A namespace's page, laid out as an environment's: its
 // collections with Recent changes, its permissions, which its collections share, and the notifiers on its imports.
 
 import {

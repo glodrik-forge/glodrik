@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A default execution environment (docs: design/execution-environments.md): the select for a team's or an
+// A default execution environment: the select for a team's or an
 // organization's, and how pages show one that's set or inherited.
 
 import { can, type ExecutionEnvironment, type Organization, type Team } from "../api";

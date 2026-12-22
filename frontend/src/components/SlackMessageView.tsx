@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** A Slack notifier's message, shown roughly as Slack does (docs: design/notifications.md). Only the blocks
+/** A Slack notifier's message, shown roughly as Slack does. Only the blocks
  * Glodrik's messages use (api: slack.py): header, context, section (plain text, or mrkdwn with *bold* and
  * <url|label> links), rich_text (sections with bold and code, preformatted) and divider. Emoji codes show as
  * the few emoji Glodrik uses. */

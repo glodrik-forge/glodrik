@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Commit statuses (docs: design/templates.md, "Launch by webhook").
+"""Commit statuses.
 
 A job a git server's webhook launched (Job.webhook with a status target) reports its state to that commit: pending
 when it's launched, then success, failure, error or canceled when it ends. Collecting works like notifications.py:

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Library's collections, and its roles on the Roles page (docs: design/library.md#in-the-navigation): every one
+// The Library's collections, and its roles on the Roles page: every one
 // the user may see, with its latest version, description and tags, and whether it's published here or synced. The
 // search box asks the API, which also matches the latest version's modules and plugins ("nmcli" finds
 // community.general).

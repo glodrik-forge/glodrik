@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A host's token for host requests (docs: design/host-requests.md), made on its page and shown once, as webhook
+// A host's token for host requests, made on its page and shown once, as webhook
 // secrets are, to put on the host by an image, device management or IaC. Jobs of templates with token
 // authentication hand the same token to the host.
 

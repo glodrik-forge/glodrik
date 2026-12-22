@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Signing in through an OpenID Connect provider such as Keycloak (docs: design/oidc.md).
+"""Signing in through an OpenID Connect provider such as Keycloak.
 
 The authorization code flow with PKCE, as a confidential client:
 

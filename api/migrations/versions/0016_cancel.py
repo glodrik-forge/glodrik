@@ -6,7 +6,7 @@ Revision ID: 4a7c1e9b2d63
 Revises: 8f2d5b1c6e40
 
 A running job's cancel is requested (when, by whom) and confirmed by its worker; waiting and pending
-jobs are canceled at once. See docs: design/jobs-and-insights.md, "Cancelling jobs".
+jobs are canceled at once.
 """
 
 import sqlalchemy as sa

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Creating and editing a remote source (docs: design/library.md#remote-sources-and-syncing), on the project form's
+// Creating and editing a remote source, on the project form's
 // blueprint: the Galaxy server or git repository and its credential, what to sync with its filters, and the
 // project's connection settings (proxy, certificate authorities). A git repository can be a project's instead: the
 // project's URL and connection then, set once for both. A git repository's roles take their versions from its

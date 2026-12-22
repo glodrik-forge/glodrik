@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Personal API tokens and test runs of a working copy, for the glodrik CLI (docs: design/cli-and-test-runs.md).
+"""Personal API tokens and test runs of a working copy, for the glodrik CLI.
 
 Personal API tokens act as their user (with the user's permissions, while the user is enabled) until they expire
 or are revoked; only their SHA-256 hash is stored. The CLI signs in with one.

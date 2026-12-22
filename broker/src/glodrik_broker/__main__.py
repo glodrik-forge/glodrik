@@ -42,7 +42,7 @@ Output, in the shared directory (/cp, read-only for the EE):
 
 And in its own log directory (/broker/log, the worker's to read, not the EE's):
 
-    connections.jsonl  one line per connection attempt, for the worker's figures (docs: design/observability.md):
+    connections.jsonl  one line per connection attempt, for the worker's figures:
                    {"gateway": "<gateway id>" or null, "result": "ok" | "auth_failed" | "unreachable" |
                     "failed", "seconds": <until up or given up>}
 

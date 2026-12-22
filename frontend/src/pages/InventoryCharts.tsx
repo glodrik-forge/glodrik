@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** The charts above an inventory's Hosts and Groups tabs (docs: design/inventory-sources.md, "UI"), as the
+/** The charts above an inventory's Hosts and Groups tabs, as the
  * credentials list's: each counts what the list's other filters leave, and its legend sets its own filter. */
 
 import type { Group } from "../api";

@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Writes the docs repo's design/colors.md from Glodrik's theme.css: every --glodrik-* colour token in both themes,
-its usage, and samples (inline HTML) on the theme's own surface.
+"""Writes Glodrik's palette from theme.css as Markdown: every --glodrik-* colour token in both themes, its usage, and
+samples (inline HTML) on the theme's own surface.
 
-    python3 scripts/palette.py src/theme.css ~/code/sindri/docs/design/colors.md
+    python3 scripts/palette.py src/theme.css colors.md
 
 A token added to theme.css needs its usage in GROUPS below, or this stops and names it."""
 

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Gateway groups (docs: design/credentials-and-jump-hosts.md, "Gateway groups"): a job gets one reachable member
+"""Gateway groups: a job gets one reachable member
 of each group its inventory uses, the one with the fewest running jobs, kept for the job."""
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Installation-wide settings on the settings page (settings.FIELDS, settings_store.py; docs: design/settings.md)."""
+"""Installation-wide settings on the settings page (settings.FIELDS, settings_store.py)."""
 
 import base64
 import os

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Survey editor of a saved template (docs: design/surveys.md). */
+/** Survey editor of a saved template. */
 
 import {
   Alert,

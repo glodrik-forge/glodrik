@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""External runs (docs: design/external-runs.md): a real ansible-playbook with the glodrik.report collection,
+"""External runs: a real ansible-playbook with the glodrik.report collection,
 installed from the system tests' API, reports to it. With the tests' own ansible-core (requirements.txt), and with
 an older one (older-ansible/: the callback API changed in 2.19). Also: Glodrik unreachable (the
 playbook goes on) and an interrupted run.

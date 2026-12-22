@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Launch by webhook (docs: design/templates.md, "Launch by webhook"): a generic caller's or a git server's
+"""Launch by webhook: a generic caller's or a git server's
 request launches the template for its team; a git server's job reports its result to the commit (commit_status.py)."""
 
 from __future__ import annotations

@@ -202,7 +202,7 @@
         msg: "Some LFS files couldn't be fetched; jobs get their pointer files instead: {{ glodrik_lfs_submodules.stderr_lines }}"
       when: (glodrik_lfs | default(false)) and glodrik_lfs_submodules.stderr | length > 0
 
-    # Collections and roles from the requirements files (docs: design/projects.md): installed into a
+    # Collections and roles from the requirements files: installed into a
     # directory beside the clone, then committed on top of the synced commit as .glodrik/, with a temporary
     # index, so the clone's branch, index and working tree stay as they are. The organization's Galaxy
     # servers, the proxy and the CAs come from the environment (env/envvars).

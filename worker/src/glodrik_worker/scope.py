@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Which hosts a job may connect to (docs: design/credentials-and-jump-hosts.md, Scope).
+"""Which hosts a job may connect to.
 
 The planned hosts are every host the playbook's plays match after the limit,
 as `ansible-playbook --list-hosts` reports it in the job's own EE, plus the

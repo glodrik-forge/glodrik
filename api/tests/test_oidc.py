@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Signing in through an OpenID Connect provider (oidc.py, docs: design/oidc.md), against a fake provider."""
+"""Signing in through an OpenID Connect provider (oidc.py), against a fake provider."""
 
 from __future__ import annotations
 

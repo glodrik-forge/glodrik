@@ -7,7 +7,7 @@ Revises: 9d3b6f1a2c48
 
 Projects get track_submodules and lfs, and record the submodule commits synced
 (as do jobs). Credentials get a URL (kind proxy) and certificates (kind ca);
-projects choose a proxy and a CA credential. See docs: design/projects.md.
+projects choose a proxy and a CA credential.
 """
 
 import sqlalchemy as sa

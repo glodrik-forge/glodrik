@@ -391,12 +391,12 @@ class OrganizationIn(In):
 class OrganizationPatch(Patch):
     name: DisplayName | None = None
     description: str | None = None
-    # Galaxy and Automation Hub servers in order: credentials of kind galaxy (docs: design/projects.md), and
-    # "library" for the organization's own Library (docs: design/library.md#installing).
+    # Galaxy and Automation Hub servers in order: credentials of kind galaxy, and
+    # "library" for the organization's own Library.
     galaxy_credential_ids: list[uuid.UUID | Literal["library"]] | None = Field(default=None, max_length=20)
     # The machine credential for hosts that get none from host, groups, template or team (null: none).
     default_credential_id: uuid.UUID | None = None
-    # Vault credentials for every job of the organization, each vault ID once (docs: design/vault.md).
+    # Vault credentials for every job of the organization, each vault ID once.
     default_vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)
     # What templates run in that have no execution environment of their own or their team's (null: the built-in one).
     default_execution_environment_id: uuid.UUID | None = None
@@ -483,7 +483,7 @@ class OwnerOut(Out):
     access: Access = []
 
 
-# --- the Library (docs: design/library.md) -----------------------------------------
+# --- the Library -----------------------------------------
 
 # Galaxy's rule for namespace and collection names: lowercase letters, digits and _, starting with a letter.
 GALAXY_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
@@ -1299,7 +1299,7 @@ class SourceRef(BaseModel):
 
 
 class HostOut(Out):
-    """Address, port and vars as in effect, from all layers (docs: design/inventory-sources.md). manual: made
+    """Address, port and vars as in effect, from all layers. manual: made
     by hand; sources: the sources reporting it, in order. While a source reports it, only credential_id,
     gateway_id and enabled can change. enabled: switched on by hand; disabled_by: the sources whose enabled
     variable disables it. Jobs leave it out unless it's enabled and no source disables it."""
@@ -2365,7 +2365,7 @@ class AttentionItem(BaseModel):
 
 
 class OverviewOut(BaseModel):
-    """The organization's automation over a period (docs: design/overview.md)."""
+    """The organization's automation over a period."""
 
     current: OverviewFigures
     previous: OverviewFigures  # the period of the same length before
@@ -2458,7 +2458,7 @@ class CertificateIn(In):
     public_key: str = Field(min_length=1, max_length=4096)
     destinations: list[str] = Field(max_length=10000)
     # A host the playbook added at run time behind a gateway: a certificate for its one address, any
-    # address (no network restriction for runtime hosts, docs: design/credentials-and-jump-hosts.md).
+    # address (no network restriction for runtime hosts).
     runtime_host: str | None = Field(default=None, min_length=1, max_length=253)
 
 
@@ -2480,7 +2480,7 @@ class ScopeIn(In):
     hosts: list[Annotated[str, Field(max_length=253)]] = Field(max_length=100000)
 
 
-# --- workers and topology (docs: design/workers.md) ----------------------------
+# --- workers and topology ----------------------------
 
 WORKER_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,126}$")
 WorkerName = Annotated[str, AfterValidator(_match(WORKER_NAME_RE, "worker name"))]
@@ -2826,7 +2826,7 @@ class RetainedProject(Out):
 
 
 class RetentionOut(Out):
-    """What workers keep (docs: design/projects.md, "Cleanup and retention"). A clone of a project not
+    """What workers keep. A clone of a project not
     listed goes; with prune, refs/glodrik/<commit> of commits not in keep go too."""
 
     prune: bool

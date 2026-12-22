@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Host requests: a host of a template's inventory asks for a run of itself (docs: design/host-requests.md).
+"""Host requests: a host of a template's inventory asks for a run of itself.
 
 Requests come through the proxy's host request port only. The proxy adds the secret GLODRIK_HOST_REQUEST_SECRET,
 the client's certificate (nginx's $ssl_client_escaped_cert, checked here, not there) and the client's address; with

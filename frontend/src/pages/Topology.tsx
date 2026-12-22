@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Administration › Topology (docs: design/workers.md, "Topology"): every part of this Glodrik and how it's doing,
+// Administration › Topology: every part of this Glodrik and how it's doing,
 // as a diagram (the frontend, API instances, PostgreSQL and Valkey, workers, their connection brokers and the
 // gateways) and as lists in tabs, in the URL. Services report a heartbeat or answer the API; brokers are the
 // running playbook jobs; gateways only forward SSH, so their state comes from their hosts in the last day's jobs.

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Who may do what (docs: design/folders-and-permissions.md, "Roles and grants").
+"""Who may do what.
 
 Grants give a user or a group a role on an organization or one thing in it:
 a team, a folder, a template, or a credential, gateway, inventory or project.
@@ -54,8 +54,8 @@ ROLES: dict[str, frozenset[str]] = {
     "viewer": frozenset({VIEW}),
     "use": frozenset({VIEW, USE}),
     "operator": frozenset({VIEW, RUN}),
-    # Test runs execute uploaded code with the inventory's credentials: a right of its own (docs:
-    # design/cli-and-test-runs.md), in Tester and Admin only.
+    # Test runs execute uploaded code with the inventory's credentials: a right of its own, in
+    # Tester and Admin only.
     "tester": frozenset({VIEW, USE, TEST}),
     "editor": frozenset({VIEW, USE, RUN, EDIT}),
     "admin": frozenset({VIEW, USE, RUN, TEST, EDIT, ADMIN}),

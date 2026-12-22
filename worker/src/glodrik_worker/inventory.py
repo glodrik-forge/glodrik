@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Inventory source syncs (docs: design/inventory-sources.md).
+"""Inventory source syncs.
 
 A sync runs Glodrik's own playbook (playbooks/inventory.yml) with ansible-runner in the source's EE
 (GLODRIK_MANAGEMENT_EE unless the source names another), with network but without a broker: it talks to APIs,
@@ -9,8 +9,8 @@ runs code from the repository (inventory scripts, plugins of the project's own),
 same project would.
 
 The source credentials' variables, their files, the proxy and the CAs reach ansible-inventory only: they're
-written to the job's tmpfs directory and set on that one task. So do the vault passwords, one --vault-id each
-(docs: design/vault.md): as for a playbook job, the project's vaulted content is scanned first and what it
+written to the job's tmpfs directory and set on that one task. So do the vault passwords, one --vault-id each:
+as for a playbook job, the project's vaulted content is scanned first and what it
 decrypts to masked, and the values of whole encrypted vars files, which ansible-inventory writes in plain text,
 are encrypted again before anything leaves the EE directory (vault.seal). The result goes to the API as JSON,
 which applies it; a sync that fails changes nothing.

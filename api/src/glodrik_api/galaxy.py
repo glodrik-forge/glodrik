@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library's Galaxy API (docs: design/library.md#installing): what ansible-galaxy (ansible-core 2.15 and later)
+"""The Library's Galaxy API: what ansible-galaxy (ansible-core 2.15 and later)
 calls, at one URL per organization, /api/library/<organization>/ (its name, or its id):
 
     GET  /                                                  discovery: available_versions v1 (roles) and v3

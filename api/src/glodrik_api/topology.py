@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The topology view (docs: design/workers.md): every component and its state.
+"""The topology view: every component and its state.
 
 Each API instance keeps a heartbeat in Valkey (<prefix>:api:<instance>, expiring), with its version and
 background threads; topology() adds PostgreSQL, Valkey, the workers with their copies, the connection brokers

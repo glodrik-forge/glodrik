@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Getting content into the Library (docs: design/library.md#getting-content-in): publishing and uploading a
+"""Getting content into the Library: publishing and uploading a
 collection or role tarball, the import job that checks it, and a remote source's sync job.
 
 publish() takes a tarball the API received: it reads MANIFEST.json (nothing of the collection runs in the API),

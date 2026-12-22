@@ -5,7 +5,7 @@
 Revision ID: 4a9c2e7f1d36
 Revises: 8b6e2d4a1c73
 
-Glodrik draws its charts itself from the API (docs: design/jobs-and-insights.md, "Charts: Glodrik's own"),
+Glodrik draws its charts itself from the API,
 so the per-organization stats roles of the Grafana sync, their mapping (grafana_orgs) and glodrik_stats_all
 go. The stats views stay as a read-only interface for an operator's own tools: a login role made a member
 of glodrik_stats reads all of them, for every organization. The views are recreated whole, with every

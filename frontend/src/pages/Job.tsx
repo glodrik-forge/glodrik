@@ -590,8 +590,7 @@ function RelaunchMenu({
   );
 }
 
-/** An external run's (or a test run's, from the glodrik CLI) facts: where it came from, from which commit
- * (docs: design/external-runs.md). */
+/** An external run's (or a test run's, from the glodrik CLI) facts: where it came from, from which commit. */
 function ExternalRows({ j, inventory }: { j: Job; inventory?: Inventory | null }) {
   const x = j.external ?? {};
   const testRun = j.trigger === "cli";

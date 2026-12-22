@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library's jobs (docs: design/library.md): importing a collection's or role's version (kind
+"""The Library's jobs: importing a collection's or role's version (kind
 "library_import") and a remote source's sync (kind "library_sync"), from a Galaxy server or a role's git
 repository (its tags, packed with git archive; git connects as for a project sync, projects.git_access).
 

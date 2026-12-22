@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Library's namespaces (docs: design/library.md#namespaces-and-ownership): the organization's, with their owner,
+// The Library's namespaces: the organization's, with their owner,
 // collections, roles and latest publication; each opens its page (Namespace.tsx), the form is a page of its own
 // (NamespaceForm.tsx).
 

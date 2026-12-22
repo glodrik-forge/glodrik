@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Workers in the database, dispatching jobs to workers that have their commit, copies, down, resync,
-self-healing and the topology view (docs: design/workers.md)."""
+self-healing and the topology view."""
 
 from __future__ import annotations
 
@@ -273,7 +273,7 @@ def test_missing_on_the_source_keeps_the_worker_online(api, client, worker, copi
 
 def test_retention(api, client, worker, admin, git_project, setup):
     """Workers keep the project's commits, each branch's latest sync and recent jobs' commits; deleted and
-    local projects aren't listed (docs: design/projects.md, "Cleanup and retention")."""
+    local projects aren't listed."""
     from glodrik_api import models as m
 
     p, t = git_project["project"], git_project["template"]

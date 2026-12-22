@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Inspect a template's saved survey (design/surveys.md). Editing and preview use the template form and wizard. */
+/** Inspect a template's saved survey. Editing and preview use the template form and wizard. */
 
 import {
   Button,

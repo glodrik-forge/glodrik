@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Variable previews (docs: design/variables-and-inventory.md, "Variable view"): asked for on a template, put on a
+"""Variable previews: asked for on a template, put on a
 worker's queue, worked out there, read back with the names they refer to."""
 
 from test_resources import api, setup  # noqa: F401 - fixtures

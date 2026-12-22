@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Application credentials of templates: environment and NetBox credentials whose variables and files go into the
-job's environment, for the playbook's API calls (docs: design/credentials-and-jump-hosts.md, Application credentials).
+job's environment, for the playbook's API calls.
 
 Revision ID: 7c3a9e5d1b84
 Revises: 9e1f4a7c2b56

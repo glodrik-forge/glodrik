@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A remote source's page (docs: design/library.md#remote-sources-and-syncing): the server or git repository and its
+// A remote source's page: the server or git repository and its
 // connection, what it syncs with its filters, the last sync with its counts, and Recent changes; its schedules and
 // notifiers on tabs. Its syncs are jobs; Sync now starts one and the job's page shows it. A source has its owner's
 // permissions, no grants of its own.

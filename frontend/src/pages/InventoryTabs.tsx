@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An inventory's Hosts, Groups and Variables tabs (its Sources tab is InventorySources.tsx). Direct hosts and
 // groups are added and edited on form pages (HostForm.tsx, GroupForm.tsx); sourced ones change only what the
-// design allows (docs: design/inventory-sources.md, "Editing sourced entries").
+// design allows.
 
 import {
   Alert,
@@ -633,7 +633,7 @@ export function GroupsTab({
 /** The inventory's own variables for "all" and those in effect with its sources'. Editing is a dialog: one field. */
 /** The Variables tab, as NetBox shows a device's config contexts: group_vars/all as jobs get it, beside the layers it's
  * made of in the order they apply: the inventory's direct variables first, then each source's group_vars/all, a later
- * one replacing a variable whole (docs: design/inventory-sources.md, "Variables"). The direct ones are edited in the
+ * one replacing a variable whole. The direct ones are edited in the
  * inventory's form. */
 export function VariablesTab({ inventory }: { inventory: Inventory }) {
   const own = inventory.vars;

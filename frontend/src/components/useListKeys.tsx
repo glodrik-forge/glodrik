@@ -12,7 +12,7 @@ const COMMON: KeyHelp[] = [
 ];
 
 /**
- * Keyboard navigation for a list (docs: design/ui-cli-and-tui.md, "Keyboard first"). The rows are the
+ * Keyboard navigation for a list. The rows are the
  * table body's rows in `table`; moving focuses a row's first link (or its `[data-row-focus]`), so Enter
  * opens it as a click would and screen readers announce it, and the focused row is highlighted (app.css).
  * Further keys act on the focused row: `actions[key](index)`, with `index` into the rows as shown.

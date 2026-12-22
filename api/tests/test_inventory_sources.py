@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Inventory sources: their claims, layers in source order, read-only sourced entries (docs:
-design/inventory-sources.md). Syncs are applied directly here, as the API will apply a sync job's result."""
+"""Inventory sources: their claims, layers in source order, read-only sourced entries.
+Syncs are applied directly here, as the API will apply a sync job's result."""
 
 from __future__ import annotations
 

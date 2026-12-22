@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** What this browser saw (docs: design/observability.md, "What's measured"): the page's load, the API calls' times
+/** What this browser saw: the page's load, the API calls' times
  * and the calls that failed (a server error or no answer). Sent to POST /api/browser every minute while signed in
  * and something happened; the API keeps them as its own figures, shown on the topology's Clients graphs. */
 

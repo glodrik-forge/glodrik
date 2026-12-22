@@ -5,7 +5,7 @@
 Revision ID: 6c3e1a9d4b28
 Revises: 4a9c2e7f1d36
 
-Docs: design/inventory-sources.md. Everything that exists is hand-made (manual); host names get 253
+Everything that exists is hand-made (manual); host names get 253
 characters (FQDNs) and group names 255.
 """
 

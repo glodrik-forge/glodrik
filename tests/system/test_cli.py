@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The glodrik CLI against the system tests' API and worker (docs: design/cli-and-test-runs.md): downloaded from
+"""The glodrik CLI against the system tests' API and worker: downloaded from
 the API as glodrik.pyz, signed in with a personal API token, test runs of a working copy in the EE, with their
 output in the terminal; a failed run's exit code; Ctrl-C cancels; no Tester role, no test run; the copy's
 requirements files installed for the run.

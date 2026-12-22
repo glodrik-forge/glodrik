@@ -72,6 +72,7 @@ import { CancelJobsModal } from "../components/CancelJobsModal";
 import { RowActions } from "../components/RowActions";
 import { StatusLabel } from "../components/StatusLabel";
 import { runIcon, toneClass } from "../kindIcons";
+import { runsFor } from "../launchedBy";
 
 const DAY = 864e5;
 const RANGES = [
@@ -261,7 +262,7 @@ function TriggerCell({ j }: { j: Job }) {
     host_request: {
       icon: <DesktopIcon />,
       label: j.host_request?.host ?? "Host request",
-      help: "A host asked for a run of itself, for the template's team",
+      help: `A host asked for a run of itself${runsFor(j)}`,
     },
     launch: {
       icon: <SyncAltIcon />,
@@ -276,7 +277,7 @@ function TriggerCell({ j }: { j: Job }) {
     schedule: {
       icon: <OutlinedClockIcon />,
       label: j.schedule_name ?? "Schedule",
-      help: `Started by a schedule, with ${j.launched_by ?? "its owner"}'s rights`,
+      help: `Started by a schedule${runsFor(j)}`,
     },
     external: {
       icon: <ServerIcon />,

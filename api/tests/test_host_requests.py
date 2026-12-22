@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Host requests (docs: design/host-requests.md): a host of a template's inventory asks for a run of itself, with its
+"""Host requests: a host of a template's inventory asks for a run of itself, with its
 own token or a client certificate, through the proxy's host request port."""
 
 from __future__ import annotations

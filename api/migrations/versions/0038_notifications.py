@@ -5,7 +5,6 @@
 Revision ID: 9e4b2c6a8d13
 Revises: 7a3d1f5e9b62
 
-Docs: design/notifications.md.
 """
 
 import sqlalchemy as sa

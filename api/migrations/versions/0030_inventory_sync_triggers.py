@@ -5,7 +5,6 @@
 Revision ID: 5e8a3c1f7b42
 Revises: 2b7d4f9a6c13
 
-Docs: design/inventory-sources.md (update on launch, sync after the project).
 """
 
 import sqlalchemy as sa

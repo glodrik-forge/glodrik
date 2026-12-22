@@ -7,7 +7,7 @@ Revises: 5d8a2c7e1b94
 
 A successful sync keeps what its commit offers (playbooks with the first play's name, roles,
 collections; the worker's catalog.py), and the project that of its last sync. Projects and templates
-get a description. See docs: design/projects.md, "What a sync shows: automation content".
+get a description.
 """
 
 import sqlalchemy as sa

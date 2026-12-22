@@ -1,15 +1,15 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Finishing jobs: what a worker reports (POST /api/internal/jobs/{id}/finish) and what the API decides
-for jobs whose worker went quiet (timeouts). See docs: design/projects.md.
+for jobs whose worker went quiet (timeouts).
 
 finish() changes the job, and for a sync its project or inventory source and the jobs waiting for it, in
 the caller's transaction; publish() does what has to wait for the commit: announcing a successful sync, so
 workers copy the project's clone. Jobs released from waiting, and inventory syncs a project sync started,
 are dispatched afterwards (dispatch.py).
 
-A launch waits for its project sync (Job.sync_job_id) and its inventory syncs (job_inventory_syncs,
-docs: design/inventory-sources.md#update-on-launch): it goes on the queue when the last of them succeeds,
+A launch waits for its project sync (Job.sync_job_id) and its inventory syncs (job_inventory_syncs):
+it goes on the queue when the last of them succeeds,
 and fails with the first that doesn't. Lock order: the sync's job, its project, the project's sources (or
 the sync's source and its inventory), then the waiting jobs.
 """

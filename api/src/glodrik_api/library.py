@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Library (docs: design/library.md): Glodrik's own place for Ansible collections and roles, installed with
+"""The Library: Glodrik's own place for Ansible collections and roles, installed with
 ansible-galaxy (galaxy.py) and filled by publishing, uploading and syncing from remote sources (library_jobs.py).
 Roles are kept as collections are (LibraryCollection.kind "role"): the endpoints under /collections take kind.
 

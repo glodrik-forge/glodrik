@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The notifiers attached to a job's places while it ran, recorded with its status changes: a notifier's Jobs tab
-(docs: design/notifications.md). Jobs from before have only those it sent something about.
+"""The notifiers attached to a job's places while it ran, recorded with its status changes: a notifier's Jobs tab.
+Jobs from before have only those it sent something about.
 
 Revision ID: 8a4c6e2f9b13
 Revises: 5d2f7b9e3c61

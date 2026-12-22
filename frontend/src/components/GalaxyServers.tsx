@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Organization page's Galaxy servers tab (docs: design/projects.md): the Galaxy and Automation Hub servers syncs
+// The Organization page's Galaxy servers tab: the Galaxy and Automation Hub servers syncs
 // install projects' requirements from, in order, as one list like the other tabs (how they're used beside the
 // toolbar, Add Galaxy server at its end). They're credentials of the type Galaxy the organization owns or is shared;
-// organization admins add, order and remove them. The entry "library" is the organization's own Library (docs:
-// design/library.md#installing), first for new organizations; jobs reach it with a token of their own.
+// organization admins add, order and remove them. The entry "library" is the organization's own Library, first
+// for new organizations; jobs reach it with a token of their own.
 
 import {
   Alert,
