@@ -109,8 +109,11 @@
 .glodrik-warning-text {
   color: var(--pf-t--global--text--color--status--warning--default);
 }
+/* Why calls are refused: as wide as its text, not the card. */
 .glodrik-webhooks .pf-v6-c-alert.pf-m-inline:not(.pf-m-plain) {
   margin-block-end: 1rem;
+  width: fit-content;
+  max-width: 100%;
 }
 .glodrik-webhooks .pf-v6-c-table__td {
   vertical-align: middle;

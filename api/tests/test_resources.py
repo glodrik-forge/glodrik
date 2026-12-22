@@ -37,6 +37,11 @@ def api(client, admin, default_team):
             assert r.status_code == expect, r.text
             return r.json()
 
+        def put(self, path, json, expect=200):
+            r = client.put(f"/api{path}", json=json, headers=admin)
+            assert r.status_code == expect, r.text
+            return r.json()
+
         def get(self, path, expect=200):
             r = client.get(f"/api{path}", headers=admin)
             if expect is None:  # whatever it is: None if it's not there

@@ -1665,6 +1665,7 @@ class TemplateIn(In):
     start_at_task: TaskName = ""
     force_handlers: bool = False
     become: bool = False
+    webhook_enabled: bool = False  # launch by webhook; its secrets are made apart (webhook-secrets)
 
 
 class TemplatePatch(Patch):
@@ -1701,6 +1702,7 @@ class TemplatePatch(Patch):
     start_at_task: TaskName | None = None
     force_handlers: bool | None = None
     become: bool | None = None
+    webhook_enabled: bool | None = None
 
 
 class LastJob(Out):
@@ -1754,6 +1756,8 @@ class TemplateOut(RunOptionsOut, Out):
     survey: dict[str, Any] | None = None
     survey_source: str | None = None
     timeout_seconds: int
+    webhook_enabled: bool = False  # launch by webhook
+    webhook_secret_count: int = 0
 
 
 class SurveyCheckIn(In):
@@ -1830,9 +1834,11 @@ class JobOut(RunOptionsOut, Out):
     id: uuid.UUID
     number: int
     kind: str
-    # manual, relaunch, webhook (a push), launch (the sync a launch waits for), project (an inventory
-    # sync after its project's sync brought a new commit), schedule
+    # manual, relaunch, webhook (a push, or its template's webhook), launch (the sync a launch waits for), project
+    # (an inventory sync after its project's sync brought a new commit), schedule
     trigger: str
+    webhook_info: JobWebhookOut | None = None  # launched by its template's webhook
+    commit_status: CommitStatusOut | None = None  # one job only: what its commit was last told
     schedule_id: uuid.UUID | None = None
     schedule_name: str | None = None
     playbook: str | None = None  # the template's at launch
@@ -2626,6 +2632,60 @@ class WebhooksOut(Out):
     path: str
     sync_on_push: bool
     secrets: list[WebhookSecretOut]
+
+
+WebhookSource = Literal["generic", "github", "gitlab", "gitea", "bitbucket"]  # bitbucket: Data Center
+
+
+class TemplateWebhookSecretIn(In):
+    """A template's webhook secret: who calls with it (generic: any system) and, for a git server, the credential
+    (kind scm) that reports each job's result to the commit (None: not reported)."""
+
+    name: Name
+    source: WebhookSource = "generic"
+    credential_id: uuid.UUID | None = None
+
+
+class TemplateWebhookSecretOut(WebhookSecretOut):
+    source: str
+    credential_id: uuid.UUID | None
+
+
+class TemplateWebhookSecretMade(TemplateWebhookSecretOut):
+    secret: str  # shown once
+
+
+class TemplateWebhookOut(Out):
+    """Launch by webhook of a template: the URL callers use (path; the host is Glodrik's), whether it's on, and its
+    secrets. Its jobs run for the template's team."""
+
+    path: str
+    webhook_enabled: bool
+    secrets: list[TemplateWebhookSecretOut]
+
+
+class CommitStatusOut(Out):
+    """The latest status reported (or to report) to a webhook job's commit."""
+
+    state: str
+    status: str  # pending, sent, failed
+    attempts: int
+    last_error: str | None
+    sent_at: datetime | None
+
+
+class JobWebhookOut(BaseModel):
+    """What launched a job by its template's webhook (models.Job.webhook, without the payload); vars: the extra
+    variables and survey answers its body gave."""
+
+    source: str
+    secret: str | None = None
+    event: str
+    branch: str | None = None
+    commit: str | None = None
+    reports_status: bool = False
+    status_error: str | None = None
+    vars: list[str] = []
 
 
 CatalogText = Annotated[str, Field(max_length=300)]

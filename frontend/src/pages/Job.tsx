@@ -88,6 +88,7 @@ import { useSort } from "../components/useSort";
 import { failedLoad } from "../errorPages";
 import { failedHosts, hostList } from "../relaunch";
 import { optionsText, runOptionsText } from "../runOptions";
+import { commitStatusText, webhookLabel } from "../webhooks";
 
 // The chart library is large; only this page needs it, so it loads separately.
 const ResultsChart = lazy(() => import("../components/ResultsChart"));
@@ -1197,10 +1198,22 @@ export function JobPage() {
                         )}
                         {none(`, with ${j.launched_by ?? "its owner"}'s rights`)}
                       </span>
+                    ) : j.webhook_info ? (
+                      <span>
+                        {webhookLabel(j.webhook_info)}
+                        {none(", for the template's team")}
+                      </span>
                     ) : (
                       (j.launched_by ?? none("unknown"))
                     )}
                   </Row>
+                  {j.webhook_info && j.webhook_info.source !== "generic" && (
+                    <Row term="Result to git server">
+                      {(({ text, muted }) => (muted ? none(text) : text))(
+                        commitStatusText(j.webhook_info, j.commit_status ?? null),
+                      )}
+                    </Row>
+                  )}
                   {(j.sync_job_id || j.inventory_sync_ids.length > 0) && (
                     <Row term={j.status === "waiting" ? "Waiting for" : "Synced first"}>
                       {j.sync_job_id && <Link to={`/jobs/${j.sync_job_id}`}>The project</Link>}

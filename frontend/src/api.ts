@@ -478,6 +478,9 @@ export interface Template extends RunOptions {
   survey_source: string | null;
   /** Seconds a job may run; 0: no limit. */
   timeout_seconds: number;
+  /** Launch by webhook: on or off; who may call is in its secrets. */
+  webhook_enabled: boolean;
+  webhook_secret_count: number;
   last_job: {
     id: string;
     status: JobStatus;
@@ -522,6 +525,7 @@ export type TemplateInput = Omit<
   | "ee_image"
   | "effective_execution_environment_id"
   | "execution_environment_from"
+  | "webhook_secret_count"
 > & { survey?: unknown; survey_source?: string | null };
 
 export interface Named extends Owned {
@@ -738,8 +742,13 @@ export interface Job extends RunOptions {
     | "external"
     | "library_import"
     | "library_sync";
-  /** What started it: a user's launch or sync, a relaunch, a push (webhook), a launch that syncs first. */
+  /** What started it: a user's launch or sync, a relaunch, a push or its template's webhook (webhook), a launch
+   * that syncs first. */
   trigger: JobTrigger;
+  /** Launched by its template's webhook. */
+  webhook_info?: JobWebhook | null;
+  /** One job only: what its commit was last told. */
+  commit_status?: CommitStatus | null;
   schedule_id: string | null;
   schedule_name: string | null;
   /** The template's playbook at launch. */
@@ -1347,7 +1356,8 @@ export interface Project extends Owned {
   sync_started_at?: string | null;
 }
 
-/** A secret git servers sign push webhooks with; the secret itself only when it's made. */
+/** A secret a webhook's caller signs with (or sends); the secret itself only when it's made. A template's also has
+ * its source and, for a git server, the credential that reports each job's result to the commit. */
 export interface WebhookSecret {
   id: string;
   name: string;
@@ -1355,6 +1365,41 @@ export interface WebhookSecret {
   created_at: string;
   last_used_at: string | null;
   secret?: string;
+  source?: WebhookSource;
+  credential_id?: string | null;
+}
+
+/** Who calls a template's webhook with a secret: any system (generic), or a git server (bitbucket: Data Center). */
+export type WebhookSource = "generic" | "github" | "gitlab" | "gitea" | "bitbucket";
+
+/** A template's webhook: the URL's path (the host is Glodrik's), whether it's on, and its secrets. Its jobs run for
+ * the template's team. */
+export interface TemplateWebhook {
+  path: string;
+  webhook_enabled: boolean;
+  secrets: WebhookSecret[];
+}
+
+export interface JobWebhook {
+  source: WebhookSource;
+  /** The secret's name the call came with. */
+  secret: string | null;
+  event: "generic" | "push" | "pull_request";
+  branch: string | null;
+  commit: string | null;
+  reports_status: boolean;
+  /** Why the result isn't reported. */
+  status_error: string | null;
+  /** The survey answers and extra variables its body gave. */
+  vars: string[];
+}
+
+export interface CommitStatus {
+  state: "pending" | "success" | "failure" | "error" | "canceled";
+  status: "pending" | "sent" | "failed";
+  attempts: number;
+  last_error: string | null;
+  sent_at: string | null;
 }
 
 export interface Webhooks {
