@@ -2184,11 +2184,12 @@ def delete_gateway(id: uuid.UUID, session: SessionDep, acc: AccessDep):
 
 
 def _counted(session, invs: list[m.Inventory]) -> list[m.Inventory]:
-    """Sets host_count, group_count, manual_host_count and sources (with when their latest sync started) on
-    each inventory."""
+    """Sets host_count, group_count, manual_host_count, disabled_host_count and sources (with when their latest sync
+    started) on each inventory."""
     ids = [i.id for i in invs]
     hosts: dict[uuid.UUID, int] = {}
     manual: dict[uuid.UUID, int] = {}
+    disabled: dict[uuid.UUID, int] = {}
     groups: dict[uuid.UUID, int] = {}
     sources: dict[uuid.UUID, list[m.InventorySource]] = {}
     started: dict[uuid.UUID, datetime] = {}
@@ -2204,6 +2205,13 @@ def _counted(session, invs: list[m.Inventory]) -> list[m.Inventory]:
             session.execute(
                 select(m.Host.inventory_id, func.count())
                 .where(m.Host.inventory_id.in_(ids), m.Host.manual)
+                .group_by(m.Host.inventory_id)
+            ).all()
+        )
+        disabled = dict(
+            session.execute(
+                select(m.Host.inventory_id, func.count())
+                .where(m.Host.inventory_id.in_(ids), ~inventories.active_hosts())
                 .group_by(m.Host.inventory_id)
             ).all()
         )
@@ -2230,7 +2238,7 @@ def _counted(session, invs: list[m.Inventory]) -> list[m.Inventory]:
             }
     for i in invs:
         i.host_count, i.group_count = hosts.get(i.id, 0), groups.get(i.id, 0)
-        i.manual_host_count = manual.get(i.id, 0)
+        i.manual_host_count, i.disabled_host_count = manual.get(i.id, 0), disabled.get(i.id, 0)
         i.sources = [
             s.SourceSummary(
                 id=x.id,
@@ -2495,12 +2503,14 @@ def _hosts_out(session, hosts: list[m.Host]) -> list[s.HostOut]:
             gateway_id=h.gateway_id,
             manual=h.manual,
             sources=_source_refs(session, eff[h.id].sources),
+            enabled=h.enabled,
+            disabled_by=_source_refs(session, eff[h.id].disabled_by),
         )
         for h in hosts
     ]
 
 
-SOURCED_ONLY = "comes from an inventory source: only credential_id and gateway_id can change"
+SOURCED_ONLY = "comes from an inventory source: only credential_id, gateway_id and enabled can change"
 
 
 @admin.get("/inventories/{inv_id}/hosts", response_model=list[s.HostOut])
@@ -2554,12 +2564,32 @@ def get_host(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessD
 @admin.patch("/inventories/{inv_id}/hosts/{id}", response_model=s.HostOut)
 def update_host(inv_id: uuid.UUID, id: uuid.UUID, body: s.HostPatch, session: SessionDep, acc: AccessDep):
     host = _in_inventory(session, acc, m.Host, inv_id, id, EDIT)
-    if host.claims and body.model_fields_set - {"credential_id", "gateway_id"}:
+    if host.claims and body.model_fields_set - {"credential_id", "gateway_id", "enabled"}:
         raise HTTPException(status.HTTP_409_CONFLICT, SOURCED_ONLY)
+    if "enabled" in body.model_fields_set and body.enabled is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "enabled: true or false")
     _check_refs(session, acc, host.inventory, body, current=host)
     apply(host, body)
     commit(session)
     return _hosts_out(session, [host])[0]
+
+
+@admin.post("/inventories/{inv_id}/hosts/enabled", response_model=list[s.HostOut])
+def set_hosts_enabled(inv_id: uuid.UUID, body: s.HostsEnabledIn, session: SessionDep, acc: AccessDep):
+    """Switches the hosts on or off by hand, sourced ones too; a source's enabled variable still disables a
+    host it reports off."""
+    _owned(session, acc, "inventory", inv_id, EDIT)
+    hosts = list(
+        session.scalars(
+            select(m.Host).where(m.Host.inventory_id == inv_id, m.Host.id.in_(body.ids)).order_by(m.Host.name)
+        )
+    )
+    if missing := set(body.ids) - {h.id for h in hosts}:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"ids: not hosts of the inventory: {len(missing)}")
+    for h in hosts:
+        h.enabled = body.enabled
+    commit(session)
+    return _hosts_out(session, hosts)
 
 
 @admin.get("/inventories/{inv_id}/hosts/{id}/jobs", response_model=list[s.HostJobOut])
@@ -2955,7 +2985,8 @@ def get_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Acces
 
 @admin.patch("/inventories/{inv_id}/sources/{id}", response_model=s.InventorySourceOut)
 def update_source(inv_id: uuid.UUID, id: uuid.UUID, body: s.InventorySourcePatch, session: SessionDep, acc: AccessDep):
-    """A new project or path takes effect with the next sync; what it holds stays until then."""
+    """A new project or path takes effect with the next sync; what it holds stays until then. A new enabled
+    variable or value takes effect at once, from the variables its hosts have."""
     src = _source(session, acc, inv_id, id, EDIT)
     old = {
         "project_id": src.project_id,
@@ -2970,8 +3001,11 @@ def update_source(inv_id: uuid.UUID, id: uuid.UUID, body: s.InventorySourcePatch
     if "path" in body.model_fields_set and body.path is None:
         body.path = ""
     _no_nulls(body, "credential_ids", "vault_credential_ids", "options")
+    before = (src.enabled_var, src.enabled_value)
     apply(src, body, skip=("credential_ids", "vault_credential_ids"))
     _check_source(session, acc, src.inventory, src, body, old)
+    if (src.enabled_var, src.enabled_value) != before:
+        inventories.refresh_enabled(session, src)
     commit(session)
     return _sources_out(session, [src])[0]
 
@@ -4964,6 +4998,10 @@ def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"inventory_id: the template's delegate hosts aren't hosts or groups of it: {missing}",
+        )
+    if disabled := jobspec.unknown_delegates(session, t, inventory_id, active=True):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"delegate_hosts: disabled in the inventory: {disabled}"
         )
     return Choices(
         inventory_id,

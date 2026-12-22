@@ -409,6 +409,9 @@ export function InventoriesPage() {
                         >
                           {inv.host_count}
                         </Link>
+                        {inv.disabled_host_count > 0 && (
+                          <div className="glodrik-muted">{inv.disabled_host_count} disabled</div>
+                        )}
                       </Td>
                       <Td dataLabel="Groups" className="glodrik-number">
                         {inv.group_count}

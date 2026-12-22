@@ -79,6 +79,7 @@ import {
   splitTags,
   VERBOSITY_LABELS,
 } from "../runOptions";
+import { hostState } from "../sources";
 
 export function TemplateFormPage() {
   const { id } = useParams();
@@ -266,17 +267,22 @@ function TemplateForm({
     [form.inventory_id],
   );
   const hostNames = new Set((hosts.data ?? []).map((h) => h.name));
+  const disabledNames = new Set(
+    (hosts.data ?? []).filter((h) => hostState(h) !== "on").map((h) => h.name),
+  );
   const groupNames = new Set((groups.data ?? []).map((g) => g.name));
   const delegateKind = (d: string) =>
     isHostPattern(d)
       ? "pattern"
-      : hostNames.has(d)
-        ? "host"
-        : groupNames.has(d) || IMPLICIT_GROUPS.includes(d)
-          ? "group"
-          : hosts.data && groups.data
-            ? "not in the inventory"
-            : undefined;
+      : disabledNames.has(d)
+        ? "disabled host"
+        : hostNames.has(d)
+          ? "host"
+          : groupNames.has(d) || IMPLICIT_GROUPS.includes(d)
+            ? "group"
+            : hosts.data && groups.data
+              ? "not in the inventory"
+              : undefined;
 
   const extraVars = parseVars(form.extra_vars);
   const valid =

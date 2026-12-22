@@ -631,6 +631,7 @@ class Inventory(Owned, Base):
         host_count: int
         group_count: int
         manual_host_count: int
+        disabled_host_count: int
         sources: list[Any]
         vars_in_effect: Any
         source_vars: list[Any]
@@ -754,7 +755,8 @@ job_notifiers = Table(
 
 class Host(Base):
     """A host. manual: made by hand (the hand-made claim); address, port and vars are that claim's, the
-    first layer. A source's claim is a HostSource; a host without any claim is deleted."""
+    first layer. A source's claim is a HostSource; a host without any claim is deleted. enabled: switched on by
+    hand, also on a sourced host; a job leaves the host out while it's off or a source's claim disables it."""
 
     __tablename__ = "hosts"
     __table_args__ = (UniqueConstraint("inventory_id", "name"),)
@@ -771,6 +773,7 @@ class Host(Base):
     credential: Mapped[Credential | None] = relationship()
     gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
     gateway: Mapped[Gateway | None] = relationship()
+    enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
     groups: Mapped[list[Group]] = relationship(secondary=group_hosts, back_populates="hosts")
 
 
@@ -839,6 +842,10 @@ class InventorySource(Base):
     update_on_launch: Mapped[bool] = mapped_column(default=False)
     update_cache_seconds: Mapped[int] = mapped_column(Integer, default=0)
     timeout_seconds: Mapped[int] = mapped_column(Integer, default=300)  # 0: none
+    # The host variable (a dotted path) that says whether a host is enabled, and the value that means it is
+    # (empty: a true value); "" for none (inventories.enabled_claim).
+    enabled_var: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    enabled_value: Mapped[str] = mapped_column(String(255), default="", server_default="")
     # The source's variables for "all" (group_vars/all), a layer like its hosts' and groups'.
     all_vars: Mapped[dict] = mapped_column(Json, default=dict)
     # The last successful sync: the project commit it read and when; the latest sync whatever its result.
@@ -858,7 +865,7 @@ class InventorySource(Base):
 
 class HostSource(Base):
     """A source's claim on a host, with its layer: variables, and address and port if it set them
-    (ansible_host, ansible_port)."""
+    (ansible_host, ansible_port). enabled: what the source's enabled variable said, None without one."""
 
     __tablename__ = "host_sources"
     host_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("hosts.id", ondelete="CASCADE"), primary_key=True)
@@ -869,6 +876,7 @@ class HostSource(Base):
     vars: Mapped[dict] = mapped_column(Json, default=dict)
     address: Mapped[str | None] = mapped_column(String(253))
     port: Mapped[int | None] = mapped_column(Integer)
+    enabled: Mapped[bool | None] = mapped_column()
 
 
 class GroupSource(Base):

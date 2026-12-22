@@ -51,6 +51,7 @@ import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
 import { environmentOption } from "../environments";
 import { KIND_ICONS } from "../kindIcons";
 import { type Owners, useOwners } from "../owners";
+import { validEnabledVar } from "../sources";
 import "./project-form.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { failedLoad } from "../errorPages";
@@ -124,6 +125,8 @@ function SourceForm({
     execution_environment_id: source?.execution_environment_id ?? "",
     proxy_credential_id: source?.proxy_credential_id ?? "",
     ca_credential_id: source?.ca_credential_id ?? "",
+    enabled_var: source?.enabled_var ?? "",
+    enabled_value: source?.enabled_value ?? "",
   });
   const [credentialIds, setCredentialIds] = useState<string[]>(source?.credential_ids ?? []);
   const [vaultIds, setVaultIds] = useState<string[]>(source?.vault_credential_ids ?? []);
@@ -180,7 +183,9 @@ function SourceForm({
 
   const parsedOptions = ofProject ? {} : parseVars(options);
   const seconds = (v: string) => /^\d+$/.test(v) && Number(v) <= MAX_SECONDS;
+  const enabledVarOk = validEnabledVar(form.enabled_var.trim());
   const valid =
+    enabledVarOk &&
     !!form.name.trim() &&
     (ofProject ? !!form.project_id && !!form.path.trim() : !!loginId && parsedOptions !== null) &&
     seconds(cache) &&
@@ -214,6 +219,8 @@ function SourceForm({
       ...(ofProject ? {} : { sync_after_project: false, keep_if_unread: false }),
       update_cache_seconds: Number(cache),
       timeout_seconds: Number(timeout),
+      enabled_var: form.enabled_var.trim(),
+      enabled_value: form.enabled_var.trim() ? form.enabled_value.trim() : "",
     };
     setBusy(true);
     setError(null);
@@ -603,6 +610,45 @@ function SourceForm({
                       .filter((x) => usable(x, [source?.execution_environment_id ?? ""]))
                       .map((x) => environmentOption(x, owners)),
                   ]}
+                />
+              </FormGroup>
+              <FormGroup
+                label="Enabled variable"
+                fieldId="s-enabled-var"
+                labelHelp={
+                  <FieldHelp label="Enabled variable">
+                    A host variable that says whether a host is enabled, such as status or
+                    runtime.powerState. Jobs leave out the hosts it says are off; a host without it
+                    stays enabled. Empty: the source doesn't disable hosts.
+                  </FieldHelp>
+                }
+              >
+                <TextInput
+                  id="s-enabled-var"
+                  value={form.enabled_var}
+                  onChange={set("enabled_var")}
+                  maxLength={255}
+                  className="glodrik-mono"
+                  validated={enabledVarOk ? "default" : "error"}
+                />
+              </FormGroup>
+              <FormGroup
+                label="Enabled value"
+                fieldId="s-enabled-value"
+                labelHelp={
+                  <FieldHelp label="Enabled value">
+                    The value that means enabled, such as running. Empty: a true value (true, yes,
+                    on or a number other than 0).
+                  </FieldHelp>
+                }
+              >
+                <TextInput
+                  id="s-enabled-value"
+                  value={form.enabled_value}
+                  onChange={set("enabled_value")}
+                  maxLength={255}
+                  isDisabled={!form.enabled_var.trim()}
+                  className="glodrik-mono"
                 />
               </FormGroup>
             </div>

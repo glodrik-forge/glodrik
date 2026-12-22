@@ -109,7 +109,7 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
     """
     planned = plan(session, job)
     inventory_id = planned.inventory_id
-    hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inventory_id)).all()
+    hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inventory_id, inventories.active_hosts())).all()
     groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inventory_id)).all()
     in_effect = inventories.effective_hosts(session, list(hosts))
     shared = [inventories.inventory_vars(session, inventory_id)] if inventory_id else []
@@ -511,14 +511,18 @@ def vault_spec(vaults: list[m.Credential], secret_key: bytes) -> list[dict]:
     return [{"id": c.username or "default", "password": _secrets(secret_key, c).get("password", "")} for c in vaults]
 
 
-def unknown_delegates(session, t: m.Template | Plan, inventory_id: uuid.UUID | None = None) -> list[str]:
+def unknown_delegates(
+    session, t: m.Template | Plan, inventory_id: uuid.UUID | None = None, active: bool = False
+) -> list[str]:
     """The template's delegate entries that are plain names (not patterns) but name no host or group of
-    its inventory (or of inventory_id, one chosen at launch). Patterns are resolved by Ansible in the job's EE."""
+    its inventory (or of inventory_id, one chosen at launch); with active, a disabled host counts as none.
+    Patterns are resolved by Ansible in the job's EE."""
     plain = plain_names(t.delegate_hosts)
     if not plain:
         return []
     inventory_id = inventory_id or t.inventory_id
-    names = set(session.scalars(select(m.Host.name).where(m.Host.inventory_id == inventory_id)))
+    hosts = select(m.Host.name).where(m.Host.inventory_id == inventory_id)
+    names = set(session.scalars(hosts.where(inventories.active_hosts()) if active else hosts))
     names |= set(session.scalars(select(m.Group.name).where(m.Group.inventory_id == inventory_id)))
     return sorted(plain - names - {"all", "ungrouped", "localhost"})
 
@@ -539,11 +543,12 @@ def build(
         return build_inventory_sync(session, job, secret_key, used)
     t = plan(session, job)
     inv = t.inventory
-    hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inv.id)).all()
+    hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inv.id, inventories.active_hosts())).all()
     groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inv.id)).all()
+    active = {h.id for h in hosts}
 
-    if missing := unknown_delegates(session, t):
-        raise SpecError(f"delegate_hosts: no host or group of the inventory: {missing}")
+    if missing := unknown_delegates(session, t, active=True):
+        raise SpecError(f"delegate_hosts: no enabled host or group of the inventory: {missing}")
 
     creds: dict[str, m.Credential] = {}
     gateways: dict[str, m.Gateway] = {}
@@ -577,7 +582,7 @@ def build(
     }
     spec_groups = {
         g.name: {
-            "hosts": sorted(h.name for h in g.hosts),
+            "hosts": sorted(h.name for h in g.hosts if h.id in active),
             "children": sorted(c.name for c in g.children),
             "vars": groups_in_effect[g.id].vars,
             "priority": groups_in_effect[g.id].priority,

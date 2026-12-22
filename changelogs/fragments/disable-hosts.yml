@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Inventories: switch a host off without removing it, on its page, its form or the Hosts tab, where selected
+     hosts go on or off together. Sourced hosts too, and the switch survives syncs. Jobs leave disabled hosts out,
+     as if they weren't in the inventory; they keep their variables, groups and results."
+  - "Inventory sources: an enabled variable, a dotted path such as ``runtime.powerState``, and the value that means
+     enabled (empty: a true value) disable the hosts the source reports off, such as stopped virtual machines. A
+     change applies at once to what the source last synced."
+  - "Templates: a launch whose delegate hosts name a disabled host is refused with the host's name."
+
+...

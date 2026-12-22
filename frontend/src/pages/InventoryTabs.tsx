@@ -10,6 +10,7 @@ import {
   EmptyState,
   EmptyStateBody,
   SearchInput,
+  Switch,
   Toolbar,
   ToolbarContent,
   ToolbarGroup,
@@ -39,7 +40,14 @@ import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
 import { VarsBlock } from "../components/VarsBlock";
-import { LAST_RESULT_LABELS, type LastResult, ORIGIN_LABELS, originOf } from "../sources";
+import {
+  HOST_STATE_LABELS,
+  hostState,
+  LAST_RESULT_LABELS,
+  type LastResult,
+  ORIGIN_LABELS,
+  originOf,
+} from "../sources";
 import { LargestGroupsCard, LastResultCard, OriginCard } from "./InventoryCharts";
 
 const SOURCED = "It comes from a source: remove it there";
@@ -48,6 +56,7 @@ const RESULT_OPTIONS = Object.entries(LAST_RESULT_LABELS).map(([value, label]) =
   value,
   label,
 }));
+const STATE_OPTIONS = Object.entries(HOST_STATE_LABELS).map(([value, label]) => ({ value, label }));
 /** A chart's legend: that one value as the filter, or none when it's the only one chosen (as the credentials list). */
 const pick = (chosen: string[], set: (v: string[]) => void) => (k: string) =>
   set(chosen.length === 1 && chosen[0] === k ? [] : [k]);
@@ -73,6 +82,37 @@ export function Origin({ manual, sources }: { manual: boolean; sources: SourceRe
   );
 }
 
+/** A host's switch (switched on by hand), with the sources that disable it beside it. */
+export function HostSwitch({
+  host,
+  mayEdit,
+  onToggle,
+}: {
+  host: Host;
+  mayEdit: boolean;
+  onToggle: (on: boolean) => void;
+}) {
+  return (
+    <span className="glodrik-host-switch">
+      <Switch
+        id={`host-on-${host.id}`}
+        aria-label={`${host.name} enabled`}
+        isChecked={host.enabled}
+        isDisabled={!mayEdit}
+        onChange={(_e, on) => onToggle(on)}
+      />
+      {host.disabled_by.length > 0 && (
+        <span
+          className="glodrik-tag"
+          title="Its enabled variable says it's off; the source's enabled variable decides"
+        >
+          off in {host.disabled_by.map((x) => x.name).join(", ")}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function HostsTab({
   inventory,
   hosts,
@@ -88,7 +128,31 @@ export function HostsTab({
   const [search, setSearch] = useState("");
   const [origins, setOrigins] = useState<string[]>([]);
   const [lastResults, setLastResults] = useState<string[]>([]);
+  const [states, setStates] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Host | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toggle = (id: string, on: boolean) =>
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  async function setEnabled(ids: string[], enabled: boolean) {
+    setError(null);
+    setBusy(true);
+    try {
+      await api.post(`${base}/enabled`, { ids, enabled });
+      setSelected(new Set());
+      onChange();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   // Each host's latest result on the inventory, again when the hosts are (a sync, live updates).
   const results = useLoad(
     (s) => api.get<HostResult[]>(`/inventories/${inventory.id}/host-results`, s),
@@ -103,6 +167,7 @@ export function HostsTab({
   const q = search.trim().toLowerCase();
   // Every filter, but `except` (a chart counts what the others leave).
   const matches = (h: Host, except?: "origin" | "result") =>
+    (!states.length || states.includes(hostState(h))) &&
     (!q ||
       h.name.toLowerCase().includes(q) ||
       h.address.toLowerCase().includes(q) ||
@@ -117,15 +182,19 @@ export function HostsTab({
       address: (h) => h.address,
       port: (h) => h.port ?? 0,
       from: (h) => [h.manual ? "Direct" : "", ...h.sources.map((x) => x.name)].join(" "),
+      enabled: (h) => Object.keys(HOST_STATE_LABELS).indexOf(hostState(h)),
       result: (h) => Object.keys(LAST_RESULT_LABELS).indexOf(resultOf(h)),
     },
     { key: "name", dir: "asc" },
   );
-  const paging = usePaging(sorted, JSON.stringify([q, origins, lastResults]));
+  const paging = usePaging(sorted, JSON.stringify([q, origins, lastResults, states]));
+  const chosen = all.filter((h) => selected.has(h.id));
+  const allSelected = paging.shown.length > 0 && paging.shown.every((h) => selected.has(h.id));
   const clearFilters = () => {
     setSearch("");
     setOrigins([]);
     setLastResults([]);
+    setStates([]);
   };
   useListKeys({
     table: "table.glodrik-inventory-hosts",
@@ -136,9 +205,14 @@ export function HostsTab({
         const h = paging.shown[i];
         if (h && mayEdit) navigate(`${base}/${h.id}/edit`);
       },
+      x: (i) => {
+        const h = paging.shown[i];
+        if (h && mayEdit) toggle(h.id, !selected.has(h.id));
+      },
     },
     help: [
       { keys: ["e"], label: "Edit the host" },
+      ...(mayEdit ? [{ keys: ["x"], label: "Select the host" }] : []),
       ...(mayEdit ? [{ keys: ["n"], label: "New host" }] : []),
     ],
   });
@@ -159,8 +233,8 @@ export function HostsTab({
           />
         </div>
       )}
-      {results.error && (
-        <Alert variant="danger" isInline title={results.error} className="pf-v6-u-mb-md" />
+      {(results.error || error) && (
+        <Alert variant="danger" isInline title={results.error ?? error} className="pf-v6-u-mb-md" />
       )}
       <div className="glodrik-panel">
         <Toolbar clearAllFilters={clearFilters}>
@@ -187,7 +261,45 @@ export function HostsTab({
                 chosen={origins}
                 onChange={setOrigins}
               />
+              <FilterSelect
+                category="Enabled"
+                options={STATE_OPTIONS}
+                chosen={states}
+                onChange={setStates}
+              />
             </ToolbarGroup>
+            {mayEdit && chosen.length > 0 && (
+              <ToolbarGroup>
+                <ToolbarItem>
+                  <Button
+                    variant="secondary"
+                    isDisabled={busy}
+                    onClick={() =>
+                      void setEnabled(
+                        chosen.map((h) => h.id),
+                        true,
+                      )
+                    }
+                  >
+                    Enable {chosen.length} selected
+                  </Button>
+                </ToolbarItem>
+                <ToolbarItem>
+                  <Button
+                    variant="secondary"
+                    isDisabled={busy}
+                    onClick={() =>
+                      void setEnabled(
+                        chosen.map((h) => h.id),
+                        false,
+                      )
+                    }
+                  >
+                    Disable {chosen.length} selected
+                  </Button>
+                </ToolbarItem>
+              </ToolbarGroup>
+            )}
             {mayEdit && (
               <ToolbarItem align={{ default: "alignEnd" }}>
                 <Button icon={<PlusIcon />} onClick={() => navigate(`${base}/new`)}>
@@ -213,6 +325,18 @@ export function HostsTab({
           <Table aria-label="Hosts" variant="compact" className="glodrik-inventory-hosts">
             <Thead>
               <Tr>
+                {mayEdit && (
+                  <Th
+                    screenReaderText="Select"
+                    className="glodrik-col-select"
+                    select={{
+                      isSelected: allSelected,
+                      onSelect: (_e, on) => {
+                        for (const h of paging.shown) toggle(h.id, on);
+                      },
+                    }}
+                  />
+                )}
                 <Th sort={th("name")}>Host</Th>
                 <Th sort={th("address")}>Address</Th>
                 <Th sort={th("port")} className="glodrik-number">
@@ -220,16 +344,32 @@ export function HostsTab({
                 </Th>
                 <Th sort={th("from")}>From</Th>
                 <Th sort={th("result")}>Last result</Th>
+                <Th sort={th("enabled")}>Enabled</Th>
                 <Th screenReaderText="Actions" />
               </Tr>
             </Thead>
             <Tbody>
-              {paging.shown.map((h) => (
+              {paging.shown.map((h, n) => (
                 <Tr key={h.id}>
+                  {mayEdit && (
+                    <Td
+                      select={{
+                        rowIndex: n,
+                        isSelected: selected.has(h.id),
+                        onSelect: (_e, on) => toggle(h.id, on),
+                      }}
+                    />
+                  )}
                   <Td dataLabel="Host">
                     <KindLink kind="host" to={`${base}/${h.id}`} className="glodrik-name-link">
                       {h.name}
                     </KindLink>
+                    {hostState(h) !== "on" && (
+                      <>
+                        {" "}
+                        <span className="glodrik-tag">Disabled</span>
+                      </>
+                    )}
                   </Td>
                   <Td dataLabel="Address" className="glodrik-mono">
                     {h.address}
@@ -242,6 +382,13 @@ export function HostsTab({
                   </Td>
                   <Td dataLabel="Last result">
                     <LastResultBadge host={h.name} result={resultByName.get(h.name)} />
+                  </Td>
+                  <Td dataLabel="Enabled">
+                    <HostSwitch
+                      host={h}
+                      mayEdit={mayEdit}
+                      onToggle={(on) => void setEnabled([h.id], on)}
+                    />
                   </Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                     {mayEdit && (

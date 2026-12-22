@@ -1256,6 +1256,7 @@ class InventoryOut(OwnerOut):
     host_count: int = 0
     group_count: int = 0
     manual_host_count: int = 0
+    disabled_host_count: int = 0  # left out of jobs: switched off, or disabled by a source
     sources: list[SourceSummary] = []
     vars: dict[str, Any] = {}  # its own, hand-made
     gateway_id: uuid.UUID | None = None
@@ -1270,6 +1271,7 @@ class HostIn(In):
     vars: HostVars = {}
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
+    enabled: bool = True
 
 
 class HostPatch(Patch):
@@ -1279,6 +1281,14 @@ class HostPatch(Patch):
     vars: HostVars | None = None
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
+    enabled: bool | None = None
+
+
+class HostsEnabledIn(In):
+    """Switch these hosts of the inventory on or off by hand."""
+
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=10000)
+    enabled: bool
 
 
 class SourceRef(BaseModel):
@@ -1288,8 +1298,9 @@ class SourceRef(BaseModel):
 
 class HostOut(Out):
     """Address, port and vars as in effect, from all layers (docs: design/inventory-sources.md). manual: made
-    by hand; sources: the sources reporting it, in order. While a source reports it, only credential_id and
-    gateway_id can change."""
+    by hand; sources: the sources reporting it, in order. While a source reports it, only credential_id,
+    gateway_id and enabled can change. enabled: switched on by hand; disabled_by: the sources whose enabled
+    variable disables it. Jobs leave it out unless it's enabled and no source disables it."""
 
     id: uuid.UUID
     name: str
@@ -1300,6 +1311,8 @@ class HostOut(Out):
     gateway_id: uuid.UUID | None
     manual: bool = True
     sources: list[SourceRef] = []
+    enabled: bool = True
+    disabled_by: list[SourceRef] = []
 
 
 class GroupIn(In):
@@ -1345,6 +1358,11 @@ class GroupOut(Out):
 SourceKind = Literal["project", "netbox", "foreman", "aws", "checkmk"]
 
 
+# A host variable, or a dotted path into one (status.power_state), that says whether a host is enabled.
+EnabledVar = Annotated[str, Field(max_length=255, pattern=r"^([A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_-]+)*)?$")]
+EnabledValue = Annotated[str, Field(max_length=255)]
+
+
 class InventorySourceIn(In):
     name: Name
     description: Description = ""
@@ -1364,6 +1382,8 @@ class InventorySourceIn(In):
     update_on_launch: bool = False
     update_cache_seconds: int = Field(default=0, ge=0, le=86400 * 7)
     timeout_seconds: int = Field(default=300, ge=0, le=86400)
+    enabled_var: EnabledVar = ""
+    enabled_value: EnabledValue = ""
 
 
 class InventorySourcePatch(Patch):
@@ -1382,6 +1402,8 @@ class InventorySourcePatch(Patch):
     update_on_launch: bool | None = None
     update_cache_seconds: int | None = Field(default=None, ge=0, le=86400 * 7)
     timeout_seconds: int | None = Field(default=None, ge=0, le=86400)
+    enabled_var: EnabledVar | None = None
+    enabled_value: EnabledValue | None = None
 
 
 class InventorySourceOut(Out):
@@ -1406,6 +1428,8 @@ class InventorySourceOut(Out):
     update_on_launch: bool
     update_cache_seconds: int
     timeout_seconds: int
+    enabled_var: str
+    enabled_value: str
     revision: str | None
     synced_at: datetime | None
     sync_job_id: uuid.UUID | None
