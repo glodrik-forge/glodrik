@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Valkey with Sentinel: ``GLODRIK_VALKEY_URL`` can name Sentinels,
+     ``valkey+sentinel://:password@host:port,host:port/<primary name>/0`` (``valkeys+sentinel://`` with TLS). The API
+     and the workers ask them for the primary, and again after a failover. In the Helm chart, put such a URL in the
+     external Valkey's Secret."
+...

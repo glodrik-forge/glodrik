@@ -63,7 +63,7 @@ both a variable and its file is an error.
 | Variable | Meaning |
 |---|---|
 | `GLODRIK_DATABASE_URL` | `postgresql+psycopg://...` |
-| `GLODRIK_VALKEY_URL` | `redis://:<password>@host:port/0` |
+| `GLODRIK_VALKEY_URL` | `redis://:<password>@host:port/0`, or with Sentinel `valkey+sentinel://:<password>@host:port,host:port/<primary name>/0` (`valkeyurl.py`) |
 | `GLODRIK_WORKER_TOKEN` | Bearer token for the worker's internal endpoints, at least 32 characters |
 | `GLODRIK_SECRET_KEY` | 32 bytes, base64: encrypts stored credentials (AES-256-GCM) |
 | ⚙ `GLODRIK_URL` | Glodrik's address as users open it (the UI), e.g. `https://glodrik.example.com`: the links in notification mails, and where single sign-on sends users back to (`<GLODRIK_URL>/api/oidc/callback`, needed with `GLODRIK_OIDC_ISSUER`). Without it mails have no links and the API warns at start. |

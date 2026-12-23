@@ -50,7 +50,7 @@ The notes at the end show how to get the first admin's generated password, unles
 | `library.s3.bucket`, `.endpoint`, `.region`, `.prefix` | The Library's collections in an S3-compatible bucket instead of a volume (no `ReadWriteMany` needed); without an endpoint, AWS S3 |
 | `library.s3.existingSecret`, `.ca` | A Secret with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, such as an ObjectBucketClaim's (without one, the pod's own identity), and the endpoint's CA (PEM) if it's not publicly trusted |
 | `postgresql.enabled`, `.existingSecret` | Glodrik's own PostgreSQL (one instance), or an external one: `enabled: false` and a Secret with the key `database-url` (`postgresql+psycopg://user:password@host:5432/glodrik?sslmode=verify-full`) |
-| `valkey.enabled`, `.existingSecret` | Glodrik's own Valkey, or an external one: a Secret with the key `valkey-url` (`rediss://...`), in both namespaces |
+| `valkey.enabled`, `.existingSecret` | Glodrik's own Valkey, or an external one: a Secret with the key `valkey-url` (`rediss://...`, or `valkeys+sentinel://...` with Sentinel), in both namespaces |
 | `admin.username`, `admin.password` | The first admin, created once at installation |
 | `expose.type` | `route` (default on OpenShift), `ingress` (default elsewhere) or `none` |
 | `expose.ingress.className`, `.annotations`, `.tlsSecret` | The Ingress. Its controller must keep connections open for 10 minutes (the jobs' live output) |
@@ -60,8 +60,8 @@ The notes at the end show how to get the first admin's generated password, unles
 | `networkPolicies` | The network policies, default on |
 
 For high availability, run more than one of each and use an external PostgreSQL with failover (such as
-CloudNativePG); the chart's own is a single instance. Valkey is a single instance: the chart's own, which Kubernetes
-starts again if it fails, or an external one at one address.
+CloudNativePG); the chart's own is a single instance. So is the chart's own Valkey, which Kubernetes starts again if
+it fails; for failover, an external Valkey with Sentinel.
 
 ## What it creates once
 
