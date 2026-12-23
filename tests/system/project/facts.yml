@@ -1,0 +1,12 @@
+---
+- name: Facts kept between jobs
+  hosts: all
+  gather_facts: true
+  gather_subset:
+    - min
+  tasks:
+    - name: Count the runs in the fact cache
+      ansible.builtin.set_fact:
+        glodrik_test_runs: "{{ (glodrik_test_runs | default(0) | int) + 1 }}"
+        cacheable: true
+...

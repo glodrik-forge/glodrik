@@ -239,6 +239,7 @@ const EVENT_TITLES: Record<string, string> = {
   "project.synced": "Sync started",
   "inventory_source.synced": "Sync started",
   "settings.updated": "Settings changed",
+  "host.facts_cleared": "Facts cleared",
 };
 const PLAIN_VERBS: Record<string, string> = {
   created: "created",

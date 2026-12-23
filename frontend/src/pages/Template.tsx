@@ -156,6 +156,9 @@ function JobCard({
       <Row term="Simultaneous jobs">
         <SettingStatus enabled={t.allow_simultaneous} />
       </Row>
+      <Row term="Fact cache">
+        <SettingStatus enabled={t.fact_cache} />
+      </Row>
       <Row term="Strict scope">
         <SettingStatus enabled={t.strict_scope} />
       </Row>

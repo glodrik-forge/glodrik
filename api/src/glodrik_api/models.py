@@ -786,6 +786,30 @@ class Host(Base):
     request_token: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
+class HostFacts(Base):
+    """A host's facts as its last job with the fact cache stored them (facts.py): Ansible's fact cache, which the
+    next jobs get while they're newer than the settings' fact_cache_hours."""
+
+    __tablename__ = "host_facts"
+    host_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("hosts.id", ondelete="CASCADE"), primary_key=True)
+    facts: Mapped[dict] = mapped_column(Json, default=dict)
+    gathered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")
+
+
+class HostFactChange(Base):
+    """What a job changed in a host's facts: [{path, before, after}] (facts.diff), without the facts that change on
+    every run (the time, free memory, uptime). The newest facts.KEEP_CHANGES of each host are kept."""
+
+    __tablename__ = "host_fact_changes"
+    __table_args__ = (Index("ix_host_fact_changes_host_time", "host_id", "time"),)
+    id: Mapped[uuid.UUID] = _id()
+    host_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("hosts.id", ondelete="CASCADE"))
+    job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")
+    time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    changes: Mapped[list] = mapped_column(Json, default=list)
+
+
 class Group(Base):
     """A group; manual, vars and priority as for hosts. hosts and children are the memberships of every claim
     together; changing them here changes the hand-made claim (routes._set_members)."""
@@ -1105,6 +1129,8 @@ class Template(RunOptions, Base):
     strict_scope: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Its jobs may run at the same time; otherwise a job waits until the one before it is done (dispatch.py).
     allow_simultaneous: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Its jobs get the hosts' stored facts (Ansible's fact cache) and store what they gather (facts.py).
+    fact_cache: Mapped[bool] = mapped_column(default=True, server_default=true())
     extra_vars: Mapped[dict] = mapped_column(Json, default=dict)
     # A dynamic survey, normalized by survey.check, and the YAML the form made it
     # from (for editing only; null if it was set without one).
@@ -1262,6 +1288,7 @@ class Job(RunOptions, Base):
     # Machine credentials' secrets entered at launch ({credential id: {secret: value}}, crypto.encrypt_vars with
     # owner "asked"); removed when the job ends.
     asked_secrets: Mapped[bytes | None] = mapped_column(LargeBinary)
+    fact_cache: Mapped[bool] = mapped_column(default=False, server_default=false())  # the template's, at launch
     rc: Mapped[int | None] = mapped_column(Integer)
     ee_digest: Mapped[str | None] = mapped_column(Text)
     scope: Mapped[list] = mapped_column(Json, default=list)

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 René Koch
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A host's page (/inventories/:inv/hosts/:id), laid out as the template's: a header with its last result and Edit,
-// and the tabs Details (charts, then cards), Groups, Variables, Jobs and Statistics (?tab=; HostTabs.tsx).
+// and the tabs Details (charts, then cards), Groups, Variables, Facts, Jobs and Statistics (?tab=; HostTabs.tsx,
+// HostFacts.tsx).
 
 import {
   Alert,
@@ -43,11 +44,12 @@ import { failedLoad } from "../errorPages";
 import { hostGroups } from "../groups";
 import { hostState } from "../sources";
 import { EntryActivity, EntryJobsTab, EntryStatsTab, groupPage } from "./EntryTabs";
+import { HostFactsTab } from "./HostFacts";
 import { HostRequestTokenModal } from "./HostRequestToken";
 import { HostGroupsTab, HostVariablesTab } from "./HostTabs";
 import { HostSwitch, LastResultBadge, Origin } from "./InventoryTabs";
 
-const TABS = ["details", "groups", "variables", "jobs", "stats"] as const; // the inventory's order, then the template's
+const TABS = ["details", "groups", "variables", "facts", "jobs", "stats"] as const; // the inventory's order, then the template's
 type TabKey = (typeof TABS)[number];
 /** Where jobs connect to, with the port if the host sets one. */
 const hostAddress = (h: Host) => (h.port ? `${h.address}:${h.port}` : h.address);
@@ -221,6 +223,7 @@ export function HostPage() {
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="groups" title={<TabTitleText>Groups</TabTitleText>} />
             <Tab eventKey="variables" title={<TabTitleText>Variables</TabTitleText>} />
+            <Tab eventKey="facts" title={<TabTitleText>Facts</TabTitleText>} />
             <Tab eventKey="jobs" title={<TabTitleText>Jobs</TabTitleText>} />
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
@@ -333,6 +336,9 @@ export function HostPage() {
             )}
             {tab === "variables" && inventory.data && groups.data && (
               <HostVariablesTab inventory={inventory.data} host={h} groups={inGroups} />
+            )}
+            {tab === "facts" && inventory.data && (
+              <HostFactsTab inventory={inventory.data} host={h} />
             )}
             {tab === "jobs" && <EntryJobsTab e={entry!} />}
             {tab === "stats" && <EntryStatsTab e={entry!} />}

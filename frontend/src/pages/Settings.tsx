@@ -165,6 +165,15 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
         help: "A pending job no worker can take for this long ends with an error naming why. 0: it waits.",
       },
       {
+        key: "fact_cache_hours",
+        label: "Facts given to jobs for",
+        kind: "number",
+        unit: "hours",
+        min: 0,
+        max: 8760,
+        help: "Jobs of templates with the fact cache get a host's facts this long after they were gathered. 0: always.",
+      },
+      {
         key: "test_run_max_mb",
         label: "Largest test run upload",
         kind: "number",

@@ -1683,6 +1683,7 @@ class TemplateIn(In):
     delegate_hosts: list[HostPattern] = []
     strict_scope: bool = False
     allow_simultaneous: bool = False  # its jobs may run at the same time
+    fact_cache: bool = True  # its jobs get the hosts' stored facts and store what they gather (facts.py)
     extra_vars: Vars = {}
     # A dynamic survey (survey.check checks it) and the YAML it was made from, for editing.
     survey: dict[str, Any] | None = None
@@ -1725,6 +1726,7 @@ class TemplatePatch(Patch):
     delegate_hosts: list[HostPattern] | None = None
     strict_scope: bool | None = None
     allow_simultaneous: bool | None = None
+    fact_cache: bool | None = None
     extra_vars: Vars | None = None
     survey: dict[str, Any] | None = None  # null: no survey
     survey_source: SurveySource | None = None
@@ -1790,6 +1792,7 @@ class TemplateOut(RunOptionsOut, Out):
     delegate_hosts: list[str]
     strict_scope: bool = False
     allow_simultaneous: bool = False
+    fact_cache: bool = True
     extra_vars: dict[str, Any]
     survey: dict[str, Any] | None = None
     survey_source: str | None = None
@@ -1969,6 +1972,7 @@ class JobOut(RunOptionsOut, Out):
     project_content_revision: str | None
     timeout_seconds: int
     strict_scope: bool | None = None  # a playbook job's scope: true only the planned hosts
+    fact_cache: bool = False  # a playbook job: it got and stored the hosts' facts
     assigned_worker: str | None
     pending_reason: str | None
     no_worker_since: datetime | None = None  # while no worker can take it; it ends after the dispatcher's limit
@@ -2496,6 +2500,35 @@ class HostJobOut(JobHostOut):
     """One job in a host's history."""
 
     job: JobOut
+
+
+class HostFactsOut(BaseModel):
+    """A host's stored facts (facts.py); facts None if none are. expired: older than the settings' fact_cache_hours,
+    so jobs don't get them."""
+
+    facts: dict[str, Any] | None = None
+    gathered_at: datetime | None = None
+    job_id: uuid.UUID | None = None
+    job_number: int | None = None
+    expired: bool = False
+    max_age_hours: float
+
+
+class FactChange(BaseModel):
+    path: str
+    before: Any = None
+    after: Any = None
+    more: int | None = None  # the last entry of a long change: how many more paths changed
+
+
+class HostFactChangeOut(BaseModel):
+    """What a job changed in the host's facts."""
+
+    id: uuid.UUID
+    time: datetime
+    job_id: uuid.UUID | None
+    job_number: int | None
+    changes: list[FactChange]
 
 
 class GroupJobOut(BaseModel):
@@ -3052,6 +3085,8 @@ class FinishIn(In):
     # the Library's import (ok, error, requires_ansible, readme, contents, docs) or sync ({versions: [{name,
     # version, sha256, size, manifest, import}], warnings}): library_jobs.py
     library: dict[str, Any] | None = None
+    # playbook jobs with the fact cache: {host: facts} that the playbook gathered or changed (facts.store)
+    facts: Annotated[dict[str, dict[str, Any]], Field(max_length=100_000)] | None = None
 
 
 # --- audit log ---------------------------------------------------------------------

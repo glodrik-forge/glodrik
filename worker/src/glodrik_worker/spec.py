@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import re
 from dataclasses import dataclass, field, fields
+from datetime import datetime
 from typing import Any
 
 from . import connection
@@ -227,6 +228,17 @@ class RunOptions:
         ]
 
 
+@dataclass(frozen=True)
+class FactCache:
+    """The fact cache of a template that has it on (the API's facts.py): Ansible's jsonfile cache, filled with the
+    hosts' stored facts before the playbook and read back after it (facts.py). timeout: seconds after which Ansible
+    leaves a host's facts out (0: never); facts: {host: facts}; gathered: {host: when they were gathered, epoch}."""
+
+    timeout: int = 0
+    facts: dict[str, dict] = field(default_factory=dict)
+    gathered: dict[str, float] = field(default_factory=dict)
+
+
 @dataclass
 class JobSpec:
     """A playbook job. The project is a local directory (project_dir), a git project's commit
@@ -286,6 +298,7 @@ class JobSpec:
     # "inventory": every host of the inventory and hosts added at run time, connected on demand; "strict":
     # only the hosts the plays match after the limit and the declared delegates.
     scope: str = "inventory"
+    fact_cache: FactCache | None = None  # None: the template doesn't use it
 
     def secrets(self) -> list[str]:
         return (
@@ -1250,7 +1263,34 @@ def parse(data: dict) -> JobSpec:
         default_credential=default_credential,
         default_credential_from=default_from,
         scope=scope,
+        fact_cache=_fact_cache(data.get("fact_cache"), hosts),
     )
+
+
+def _fact_cache(data, hosts: dict) -> FactCache | None:
+    """The spec's fact_cache: {timeout, facts: {host: {facts, gathered_at}}}, for hosts of the inventory."""
+    if data is None:
+        return None
+    if not isinstance(data, dict):
+        raise SpecError("spec: fact_cache must be an object")
+    timeout = data.get("timeout", 0)
+    if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout < 0:
+        raise SpecError("spec: fact_cache timeout must be a whole number of seconds")
+    stored = data.get("facts") or {}
+    if not isinstance(stored, dict):
+        raise SpecError("spec: fact_cache facts must map hosts to their facts")
+    facts, gathered = {}, {}
+    for name, entry in stored.items():
+        if name not in hosts:
+            raise SpecError(f"spec: fact_cache: {name!r} isn't a host of the inventory")
+        if not isinstance(entry, dict) or not isinstance(entry.get("facts"), dict):
+            raise SpecError(f"spec: fact_cache: {name}: facts must be an object")
+        try:
+            gathered[name] = datetime.fromisoformat(str(entry.get("gathered_at"))).timestamp()
+        except ValueError:
+            raise SpecError(f"spec: fact_cache: {name}: gathered_at must be a time") from None
+        facts[name] = entry["facts"]
+    return FactCache(timeout=timeout, facts=facts, gathered=gathered)
 
 
 SCOPES = ("inventory", "strict")

@@ -418,6 +418,53 @@ def test_source_limit_and_verbosity(page, ui, api, resources):
         api.call("DELETE", f"/inventories/{inv['id']}")
 
 
+def test_fact_cache(page, ui, api, resources):
+    """A template with the fact cache (on by default): its second job gets the facts the first stored; the host's
+    Facts tab shows them, finds them, lists what changed and clears them."""
+    n = resources["n"]
+    inv = api.call("POST", "/inventories", {"name": f"facts-{n}", "team_id": resources["team_id"]})
+    host = api.call(
+        "POST",
+        f"/inventories/{inv['id']}/hosts",
+        {"name": f"box-{n}", "address": "192.0.2.43", "vars": {"ansible_connection": "local"}},
+    )
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Facts {n}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "inventory_id": inv["id"],
+            "playbook": "facts.yml",
+            "limit": "all",
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    page.goto(f"{ui}/templates/{t['id']}/edit")
+    expect(page.get_by_role("checkbox", name="Fact cache")).to_be_checked()
+    for _ in range(2):
+        job = api.call("POST", f"/templates/{t['id']}/launch", {})
+        assert api.wait_finished(job["id"])["status"] == "successful"
+
+    page.goto(f"{ui}/inventories/{inv['id']}/hosts/{host['id']}?tab=facts")
+    summary = page.get_by_role("region", name="Summary")
+    expect(summary.get_by_role("link", name=f"Job #{job['number']}")).to_be_visible()
+    expect(summary).to_contain_text("Operating system")
+    facts = page.get_by_role("region", name="All facts")
+    facts.get_by_label("Search facts").fill("glodrik_test_runs")
+    expect(facts).to_contain_text("1 found")
+    expect(facts.get_by_role("treeitem")).to_have_text("glodrik_test_runs: 2")
+    changes = page.get_by_role("region", name="Changes", exact=True)
+    expect(changes.get_by_role("link", name=f"Job #{job['number']}")).to_be_visible()
+    expect(changes.get_by_role("row", name=re.compile(r"glodrik_test_runs\s+1\s+2"))).to_be_visible()
+
+    summary.get_by_role("button", name="Clear facts").click()
+    page.get_by_role("dialog").get_by_role("button", name="Clear facts").click()
+    expect(page.get_by_role("heading", name="No facts")).to_be_visible()
+    expect(changes).to_contain_text("glodrik_test_runs")
+
+
 def test_visual_survey_editor(page, ui, api, resources):
     name = f"Visual survey {resources['n']}"
     saved = api.call(

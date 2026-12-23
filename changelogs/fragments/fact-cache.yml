@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Fact cache: jobs of a template with the new Fact cache switch (on by default, also for existing templates) get
+     the facts that earlier jobs gathered and store what they gather, set_fact with ``cacheable`` included. Facts
+     older than the new setting Facts given to jobs for (``GLODRIK_FACT_CACHE_HOURS``, 4 hours by default) aren't
+     given to jobs. A host's new Facts tab shows its facts with a summary and a search, what jobs changed in them
+     (the newest 50 changes, without facts that change on every run) and Clear facts. In the API, ``fact_cache`` on
+     templates and jobs, ``GET /api/inventories/{id}/hosts/{id}/facts`` and ``fact-changes``, and
+     ``DELETE /api/inventories/{id}/hosts/{id}/facts``."
+...

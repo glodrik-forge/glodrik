@@ -45,6 +45,7 @@ from . import (
     dates,
     dispatch,
     environments,
+    facts,
     frontends,
     gateway_checks,
     host_requests,
@@ -2652,6 +2653,63 @@ def host_jobs(
         s.HostJobOut(**s.JobHostOut.model_validate(summary).model_dump(), job=s.JobOut.model_validate(job))
         for summary, job in rows
     ]
+
+
+@admin.get("/inventories/{inv_id}/hosts/{id}/facts", response_model=s.HostFactsOut)
+def host_facts(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, request: Request, acc: AccessDep):
+    """The host's facts as the last job with the fact cache stored them (facts.py)."""
+    host = _in_inventory(session, acc, m.Host, inv_id, id, VIEW)
+    hours = request.app.state.settings.fact_cache_hours
+    row = session.get(m.HostFacts, host.id)
+    if row is None:
+        return s.HostFactsOut(max_age_hours=hours)
+    job = session.get(m.Job, row.job_id) if row.job_id else None
+    return s.HostFactsOut(
+        facts=row.facts,
+        gathered_at=row.gathered_at,
+        job_id=row.job_id,
+        job_number=job.number if job else None,
+        expired=facts.expired(row, hours),
+        max_age_hours=hours,
+    )
+
+
+@admin.get("/inventories/{inv_id}/hosts/{id}/fact-changes", response_model=list[s.HostFactChangeOut])
+def host_fact_changes(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """What jobs changed in the host's facts, newest first, without the facts that change on every run."""
+    host = _in_inventory(session, acc, m.Host, inv_id, id, VIEW)
+    rows = session.execute(
+        select(m.HostFactChange, m.Job.number)
+        .outerjoin(m.Job, m.Job.id == m.HostFactChange.job_id)
+        .where(m.HostFactChange.host_id == host.id)
+        .order_by(m.HostFactChange.time.desc(), m.HostFactChange.id)
+    ).all()
+    return [
+        s.HostFactChangeOut(id=c.id, time=c.time, job_id=c.job_id, job_number=number, changes=c.changes)
+        for c, number in rows
+    ]
+
+
+@admin.delete("/inventories/{inv_id}/hosts/{id}/facts", status_code=204)
+def clear_host_facts(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """Removes the host's stored facts; the next job gathers them again. What jobs changed in them stays. Needs edit
+    on the inventory."""
+    host = _in_inventory(session, acc, m.Host, inv_id, id, EDIT)
+    row = session.get(m.HostFacts, host.id)
+    if row is not None:
+        session.delete(row)
+        inv = host.inventory
+        audit.record(
+            session,
+            "host.facts_cleared",
+            "host",
+            host.id,
+            host.name,
+            organization_id=inv.organization_id,
+            team_id=inv.team_id,
+            parent=("inventory", inv.id),
+        )
+    commit(session)
 
 
 @admin.post("/inventories/{inv_id}/hosts/{id}/host-request-token", response_model=s.HostRequestToken, status_code=201)
@@ -5315,6 +5373,7 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         "webhook_enabled",
         "host_requests_enabled",
         "survey_enabled",
+        "fact_cache",
         *m.RUN_OPTIONS,
     )
     if "folder_id" in fields or "team_id" in fields:
@@ -5736,6 +5795,7 @@ def _start(
         execution_environment_id=choices.execution_environment.id,
         trigger=trigger,
         strict_scope=t.strict_scope,
+        fact_cache=t.fact_cache,
         run_settings=choices.run_settings or None,
     )
     if schedule is not None:
@@ -7260,6 +7320,7 @@ def finish_job(id: uuid.UUID, body: s.FinishIn, session: SessionDep, request: Re
         inventory=body.inventory,
         inventory_partial=body.inventory_partial,
         library=body.library,
+        reported_facts=body.facts,
         settings=request.app.state.settings,
     )
     if done.sync_again is not None and (project := session.get(m.Project, done.sync_again)) is not None:
@@ -7444,6 +7505,8 @@ def job_spec(id: uuid.UUID, session: SessionDep, request: Request) -> dict:
     except jobspec.SpecError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
     spec["mask_patterns"] = list(request.app.state.settings.mask_patterns)  # the worker masks with them too
+    if (cache := facts.for_spec(session, job, request.app.state.settings.fact_cache_hours)) is not None:
+        spec["fact_cache"] = cache
     if used:
         session.execute(
             pg_insert(m.job_credentials)
