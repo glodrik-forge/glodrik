@@ -337,6 +337,87 @@ def test_survey_switch_and_password_default(page, ui, api, resources):
     assert api.call("GET", f"/templates/{t['id']}")["survey_password_defaults"] == []
 
 
+def test_inventory_and_secrets_at_launch(page, ui, api, resources):
+    """A machine credential that asks its password at launch, on a template without an inventory: the launch wizard
+    asks for both; a relaunch asks for the password again."""
+    n = resources["n"]
+    cred = api.call(
+        "POST",
+        "/credentials",
+        {"name": f"asks-{n}", "username": "deploy", "password": "stored", "team_id": resources["team_id"]},
+    )
+    page.goto(f"{ui}/credentials/{cred['id']}/edit")
+    page.locator("#c-password-ask").check()
+    expect(page.locator("#c-password")).to_have_attribute("placeholder", "Prompt on launch")
+    page.get_by_role("button", name="Save changes").click()
+    page.wait_for_url(lambda url: not url.endswith("/edit"))
+    expect(page.get_by_role("region", name="Login")).to_contain_text("Prompt on launch")
+    got = api.call("GET", f"/credentials/{cred['id']}")
+    assert got["ask_at_launch"] == ["password"] and not got["has_password"]
+
+    t = api.call(
+        "POST",
+        "/templates",
+        {
+            "name": f"Any inventory {n}",
+            "team_id": resources["team_id"],
+            "project_id": resources["project_id"],
+            "playbook": "hello.yml",
+            "limit": "all",
+            "prompts": ["inventory"],
+            "credential_id": cred["id"],
+            "execution_environment_id": api.ee(EE),
+        },
+    )
+    page.goto(f"{ui}/templates/{t['id']}")
+    expect(page.get_by_role("region", name="Job", exact=True)).to_contain_text("chosen at launch")
+    page.get_by_role("button", name="Launch", exact=True).click()
+    wizard = page.get_by_role("dialog")
+    wizard.locator("#launch-inventory").click()
+    page.get_by_role("option", name=re.compile(rf"^{re.escape(resources['inventory'])}\b")).click()
+    wizard.get_by_role("button", name="Next").click()
+    secret = wizard.locator(f"#launch-secret-{cred['id']}-password")
+    expect(secret).to_be_visible()
+    wizard.get_by_role("button", name="Next").click()  # refused while empty
+    expect(secret).to_be_visible()
+    secret.fill("typed-at-launch")
+    wizard.get_by_role("button", name="Next").click()
+    wizard.get_by_role("button", name="Launch", exact=True).click()
+    page.wait_for_url(re.compile(r"/jobs/[0-9a-f-]+$"))
+    first = page.url.rsplit("/", 1)[1]
+    assert api.call("GET", f"/jobs/{first}")["inventory_id"] == resources["inventory_id"]
+
+    page.get_by_role("button", name="Launch again").click()
+    dialog = page.get_by_role("dialog", name=f"Relaunch Any inventory {n} #", exact=False)
+    expect(dialog.get_by_role("button", name="Relaunch")).to_be_disabled()
+    dialog.locator(f"#relaunch-{cred['id']}-password").fill("typed-again")
+    dialog.get_by_role("button", name="Relaunch").click()
+    page.wait_for_url(lambda url: re.search(r"/jobs/[0-9a-f-]+$", url) is not None and not url.endswith(first))
+    assert api.call("GET", f"/jobs/{page.url.rsplit('/', 1)[1]}")["trigger"] == "relaunch"
+
+
+def test_source_limit_and_verbosity(page, ui, api, resources):
+    n = resources["n"]
+    inv = api.call("POST", "/inventories", {"name": f"Limited {n}", "team_id": resources["team_id"]})
+    src = api.call(
+        "POST",
+        f"/inventories/{inv['id']}/sources",
+        {"name": f"limited-{n}", "path": "hosts.yml", "project_id": resources["project_id"]},
+    )
+    try:
+        page.goto(f"{ui}/inventories/{inv['id']}/sources/{src['id']}/edit")
+        page.locator("#s-limit").fill("web:!web3")
+        choose(page, "s-verbosity", "3 (Debug)")
+        page.locator("#s-sync-after").uncheck()
+        page.get_by_role("button", name="Save changes").click()
+        page.wait_for_url(re.compile(rf"/inventories/{inv['id']}\?tab=sources$"))
+        expect(page.get_by_role("grid").get_by_text("web:!web3")).to_be_visible()
+        got = api.call("GET", f"/inventories/{inv['id']}/sources/{src['id']}")
+        assert (got["limit"], got["verbosity"], got["branch"]) == ("web:!web3", 3, None)
+    finally:
+        api.call("DELETE", f"/inventories/{inv['id']}")
+
+
 def test_visual_survey_editor(page, ui, api, resources):
     name = f"Visual survey {resources['n']}"
     saved = api.call(

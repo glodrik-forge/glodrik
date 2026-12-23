@@ -32,8 +32,14 @@ import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import { useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { api, type Job, type Template } from "../api";
+import { type AskedCredential, api, type Job, type Template } from "../api";
 import { capital, launchSurvey, type ShownQuestion, type Survey, summary, walk } from "../survey";
+import {
+  CredentialSecretFields,
+  type SecretValues,
+  secretsBody,
+  secretsProblem,
+} from "./CredentialSecrets";
 import { MenuSelect } from "./FormCard";
 import {
   PromptFields,
@@ -42,12 +48,14 @@ import {
   promptProblem,
   promptValues,
 } from "./LaunchPrompts";
+import { useLoad } from "./useLoad";
 import { VarsView } from "./VarsField";
 
 type Answers = Record<string, unknown>;
 const key = (page: number, index: number) => `${page}.${index}`;
 const REVIEW = "review";
 const SETTINGS = "settings";
+const SECRETS = "secrets";
 const NO_SURVEY: Survey = { pages: [] };
 
 /** A step before the survey's pages: a launch's prompted settings. */
@@ -67,11 +75,15 @@ export function SurveyWizard({
   collect,
   initial,
   settings,
+  secrets,
 }: {
   survey: Survey | null;
   title: string;
   onClose: () => void;
   settings?: SettingsStep;
+  /** Before the review: machine credentials' secrets asked at launch; hidden while none are asked. It's the first
+   * step only when they made the wizard open, so it's never hidden then (but while they load). */
+  secrets?: SettingsStep & { hidden: boolean };
   /** Launches with the answers (by variable); without it, the wizard is a preview. */
   onLaunch?: (answers: Answers) => Promise<void>;
   /** Collects the answers for later (a schedule's): its final button instead of Launch. */
@@ -96,6 +108,7 @@ export function SurveyWizard({
     [pages, answers, initial],
   );
   const shown = new Map(w.pages.map((p) => [p.index, p]));
+  const secretsIssue = secrets && !secrets.hidden ? secrets.problem : null;
   const set = (page: number, index: number, v: unknown) => {
     setAnswers((a) => ({ ...a, [key(page, index)]: v }));
     setTouched((t) => new Set(t).add(key(page, index)));
@@ -135,12 +148,16 @@ export function SurveyWizard({
               problems={(page) =>
                 page === SETTINGS
                   ? Boolean(settings?.problem)
-                  : (shown.get(page as number)?.questions ?? []).some((q) => q.problem)
+                  : page === SECRETS
+                    ? Boolean(secretsIssue)
+                    : (shown.get(page as number)?.questions ?? []).some((q) => q.problem)
               }
               onTried={(page) => setTried((t) => new Set(t).add(page))}
               onLaunch={() => void launch()}
               busy={busy}
-              canLaunch={(w.problems.length === 0 && !settings?.problem) || !onLaunch}
+              canLaunch={
+                (w.problems.length === 0 && !settings?.problem && !secretsIssue) || !onLaunch
+              }
               preview={!onLaunch}
               launchText={collect ?? (onLaunch ? "Launch" : "Done")}
               launchIcon={onLaunch && !collect ? <PlayIcon /> : <CheckIcon />}
@@ -191,6 +208,19 @@ export function SurveyWizard({
                 </WizardStep>
               );
             }),
+            ...(secrets
+              ? [
+                  <WizardStep
+                    key={SECRETS}
+                    id={SECRETS}
+                    name="Secrets"
+                    isHidden={secrets.hidden}
+                    status={tried.has(SECRETS) && secretsIssue ? "error" : "default"}
+                  >
+                    {secrets.content}
+                  </WizardStep>,
+                ]
+              : []),
             <WizardStep key={REVIEW} id={REVIEW} name="Review">
               {error && (
                 <Alert
@@ -201,6 +231,7 @@ export function SurveyWizard({
                 />
               )}
               {settings?.review}
+              {secrets && !secrets.hidden && secrets.review}
               {!survey ? null : w.problems.length > 0 ? (
                 <Alert variant="warning" isInline title="Some answers are missing or wrong">
                   {w.problems.map(([v, m]) => (
@@ -429,7 +460,11 @@ export function useLaunch(onError: (t: Template, message: string) => void) {
       setAsking(t);
       return;
     }
-    post(t, {}).catch((e: unknown) => onError(t, e instanceof Error ? e.message : String(e)));
+    // Without a survey or prompts, at once, unless its machine credentials ask secrets at launch.
+    api
+      .post<AskedCredential[]>(`/templates/${t.id}/asked-credentials`, {})
+      .then((asked) => (asked.length ? setAsking(t) : post(t, {})))
+      .catch((e: unknown) => onError(t, e instanceof Error ? e.message : String(e)));
   };
   const dialog = asking ? (
     <LaunchWizard
@@ -453,6 +488,22 @@ function LaunchWizard({
   const [values, setValues] = useState(() => promptValues(t));
   const body = promptBody(t, values);
   const survey = useMemo(() => launchSurvey(t), [t]);
+  // The secrets asked depend on the inventory and credential chosen: asked again when they change.
+  const [secretValues, setSecretValues] = useState<SecretValues>({});
+  const choices = JSON.stringify(body.choices);
+  const settingsOk = !promptProblem(t, values);
+  const asked = useLoad(
+    (s) =>
+      settingsOk
+        ? api.post<AskedCredential[]>(
+            `/templates/${t.id}/asked-credentials`,
+            JSON.parse(choices),
+            s,
+          )
+        : Promise.resolve([] as AskedCredential[]),
+    [t.id, choices, settingsOk],
+  );
+  const askedNow = asked.data ?? [];
   return (
     <SurveyWizard
       survey={survey}
@@ -471,11 +522,27 @@ function LaunchWizard({
             }
           : undefined
       }
+      secrets={{
+        hidden: askedNow.length === 0,
+        content: (
+          <Form className="glodrik-form-full" onSubmit={(e) => e.preventDefault()}>
+            <CredentialSecretFields
+              asked={askedNow}
+              value={secretValues}
+              onChange={setSecretValues}
+              idPrefix="launch-secret"
+            />
+          </Form>
+        ),
+        problem: secretsProblem(askedNow, secretValues),
+        review: null,
+      }}
       onLaunch={(answers) =>
         onLaunch({
           ...body.choices,
           ...(body.limit !== undefined ? { limit: body.limit } : {}),
           extra_vars: body.extra_vars,
+          ...(askedNow.length ? { credential_secrets: secretsBody(askedNow, secretValues) } : {}),
           ...(survey ? { survey: answers } : {}),
         })
       }

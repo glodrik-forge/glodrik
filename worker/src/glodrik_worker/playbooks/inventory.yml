@@ -30,7 +30,8 @@
 
     - name: Read the inventory
       ansible.builtin.command:
-        # ansible-inventory -i <path> --list --export --output …, and a --vault-id per vault password (inventory.py).
+        # ansible-inventory -i <path> --list --export --output …, a --vault-id per vault password, the source's
+        # --limit and -v (inventory.py).
         argv: "{{ glodrik_inventory_argv }}"
         chdir: /runner/project
       environment: "{{ lookup('ansible.builtin.file', '/runner/secrets/environment.json') | from_json }}"
@@ -41,6 +42,12 @@
       ansible.builtin.debug:
         msg: "{{ glodrik_inventory.stderr_lines }}"
       when: glodrik_inventory.stderr | default('') | length > 0
+
+    # With -v, what ansible-inventory says goes to its standard output (the inventory goes to its file).
+    - name: Output
+      ansible.builtin.debug:
+        msg: "{{ glodrik_inventory.stdout_lines }}"
+      when: glodrik_inventory.stdout | default('') | length > 0
 
     # ansible-inventory writes variables untemplated: addresses and ports that are templates, such as
     # ansible_host: "{{ qemu_vm_ip }}", are rendered with each host's own variables, in Ansible's Python.

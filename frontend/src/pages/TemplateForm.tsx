@@ -287,11 +287,14 @@ function TemplateForm({
               : undefined;
 
   const extraVars = parseVars(form.extra_vars);
+  // Without an inventory the launch chooses one; webhooks and host requests launch with the template's.
+  const inventoryAtLaunch = prompts.includes("inventory");
+  const needsInventory = form.webhook_enabled || form.host_requests_enabled;
   const valid =
     !!place &&
     !!form.name.trim() &&
     !!form.project_id &&
-    !!form.inventory_id &&
+    (!!form.inventory_id || (inventoryAtLaunch && !needsInventory)) &&
     !!form.playbook.trim() &&
     !!form.limit.trim() &&
     extraVars !== null &&
@@ -321,7 +324,7 @@ function TemplateForm({
       project_id: form.project_id,
       playbook: form.playbook.trim(),
       branch: branch || null,
-      inventory_id: form.inventory_id,
+      inventory_id: form.inventory_id || null,
       credential_id: form.credential_id || null,
       vault_credential_ids: vaultIds,
       application_credential_ids: appIds,
@@ -376,11 +379,14 @@ function TemplateForm({
   const projectOptions = (projects.data ?? [])
     .filter((p) => (can(p, "use") && usableBy(p, place?.team_id)) || p.id === template?.project_id)
     .map((p) => ({ value: p.id, label: p.name, badge: owners.ownerTag(p) }));
-  const inventoryOptions = (inventories.data ?? [])
-    .filter(
-      (i) => (can(i, "use") && usableBy(i, place?.team_id)) || i.id === template?.inventory_id,
-    )
-    .map((i) => ({ value: i.id, label: i.name, badge: owners.ownerTag(i) }));
+  const inventoryOptions = [
+    ...(prompts.includes("inventory") ? [{ value: "", label: "None: chosen at launch" }] : []),
+    ...(inventories.data ?? [])
+      .filter(
+        (i) => (can(i, "use") && usableBy(i, place?.team_id)) || i.id === template?.inventory_id,
+      )
+      .map((i) => ({ value: i.id, label: i.name, badge: owners.ownerTag(i) })),
+  ];
   const eeOptions = [
     defaultEe
       ? { value: "", label: eeName(defaultEe.id), badge: inheritedTag(defaultEe.from) }
@@ -629,11 +635,12 @@ function TemplateForm({
             <div className="glodrik-form-grid">
               <FormGroup
                 label="Inventory"
-                isRequired
+                isRequired={!inventoryAtLaunch}
                 fieldId="t-inventory"
                 labelHelp={
                   <FieldHelp label="Inventory">
-                    The organization's inventories you may use.
+                    The organization's inventories you may use. With its prompt on, it may be left
+                    empty: each launch and schedule chooses one.
                   </FieldHelp>
                 }
               >
@@ -784,6 +791,13 @@ function TemplateForm({
                   help="A host of the inventory asks for a run of itself, such as a laptop that comes online, on the host request port; the job runs for the template's team on that host only. How hosts prove who they are is on the Permissions tab."
                 />
               </div>
+              {!form.inventory_id && needsInventory && (
+                <div className="glodrik-form-wide">
+                  <Helper variant="error">
+                    Webhooks and host requests launch with the template's inventory: choose one.
+                  </Helper>
+                </div>
+              )}
               {template && form.webhook_enabled && template.webhook_secret_count === 0 && (
                 <div className="glodrik-form-wide">
                   <Helper variant="warning">

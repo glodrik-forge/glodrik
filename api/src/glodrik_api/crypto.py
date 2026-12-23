@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from typing import Any
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -69,12 +70,13 @@ def _vars_aad(owner: str, id: uuid.UUID) -> bytes:
     return f"glodrik-{owner}-vars:".encode() + id.bytes
 
 
-def encrypt_vars(key: bytes, id: uuid.UUID, values: dict[str, str], owner: str = "job") -> bytes:
-    """Secret survey answers of a job (or a schedule, owner "schedule"); its id is the associated data."""
+def encrypt_vars(key: bytes, id: uuid.UUID, values: dict[str, Any], owner: str = "job") -> bytes:
+    """Secret survey answers of a job (or a schedule, owner "schedule"), or a job's secrets asked at launch (owner
+    "asked"); its id is the associated data."""
     nonce = os.urandom(12)
     return VERSION + nonce + AESGCM(key).encrypt(nonce, json.dumps(values).encode(), _vars_aad(owner, id))
 
 
-def decrypt_vars(key: bytes, id: uuid.UUID, blob: bytes, owner: str = "job") -> dict[str, str]:
+def decrypt_vars(key: bytes, id: uuid.UUID, blob: bytes, owner: str = "job") -> dict[str, Any]:
     """Raises DecryptError when it doesn't decrypt."""
     return json.loads(_open(key, blob, _vars_aad(owner, id)))

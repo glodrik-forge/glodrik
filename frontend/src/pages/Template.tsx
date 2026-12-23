@@ -138,7 +138,9 @@ function JobCard({
         )}
       </Row>
       <Row term="Inventory">
-        {inventory ? (
+        {!t.inventory_id ? (
+          none("chosen at launch")
+        ) : inventory ? (
           <KindLink kind="inventory" to={`/inventories/${inventory.id}`}>
             {inventory.name}
           </KindLink>
@@ -348,7 +350,7 @@ export function TemplatePage() {
   );
   const inventory = useLoad(
     (s) =>
-      t
+      t?.inventory_id
         ? api.get<Named>(`/inventories/${t.inventory_id}`, s).catch(() => null)
         : Promise.resolve(undefined),
     [t?.inventory_id],

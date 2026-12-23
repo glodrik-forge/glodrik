@@ -184,7 +184,7 @@ export function promptValues(
 ): PromptValues {
   const c = stored?.choices ?? {};
   return {
-    inventory_id: c.inventory_id ?? t.inventory_id,
+    inventory_id: c.inventory_id ?? t.inventory_id ?? "",
     credential_id: c.credential_id ?? t.credential_id ?? "",
     vault_credential_ids: c.vault_credential_ids ?? t.vault_credential_ids,
     application_credential_ids: c.application_credential_ids ?? t.application_credential_ids,
@@ -206,6 +206,7 @@ export function promptValues(
 
 /** What's wrong with the values, if anything: an empty limit or unreadable extra variables. */
 export function promptProblem(t: Template, v: PromptValues): string | null {
+  if (t.prompts.includes("inventory") && !v.inventory_id) return "Inventory: choose one.";
   if (t.prompts.includes("limit") && !v.limit.trim()) return 'Limit: "all" for every host.';
   if (t.prompts.includes("extra_vars") && parseVars(v.extra_vars) === null)
     return "Extra variables: not valid YAML or JSON.";
@@ -223,7 +224,7 @@ export function promptBody(t: Template, v: PromptValues, changed = false) {
   const has = (p: Prompt, k?: keyof PromptValues) =>
     t.prompts.includes(p) && (!changed || !k || JSON.stringify(v[k]) !== JSON.stringify(own[k]));
   const choices: LaunchChoices = {
-    ...(has("inventory", "inventory_id") ? { inventory_id: v.inventory_id } : {}),
+    ...(has("inventory", "inventory_id") && v.inventory_id ? { inventory_id: v.inventory_id } : {}),
     ...(has("credential", "credential_id") && v.credential_id
       ? { credential_id: v.credential_id }
       : {}),
@@ -349,6 +350,7 @@ export function PromptFields({
               badge: owners.ownerTag(i),
             }))}
             filter={(inventories.data?.length ?? 0) > 10}
+            placeholder="Select an inventory"
           />
         </FormGroup>
       )}

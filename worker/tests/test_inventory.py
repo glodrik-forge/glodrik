@@ -67,6 +67,9 @@ def test_parse():
         {"project_id": None},
         {"ca_certificates": "nope"},
         {"proxy": {"url": "ftp://x"}},
+        {"limit": "web\nall"},
+        {"verbosity": 6},
+        {"verbosity": True},
     ],
 )
 def test_bad_specs_rejected(bad):
@@ -77,6 +80,20 @@ def test_bad_specs_rejected(bad):
 def test_the_platform_collections_connection_is_allowed():
     given = {"GLODRIK_URL": "https://glodrik.example.com", "GLODRIK_TOKEN": "t"}
     assert parse_any(spec(environment=given)).environment == given
+
+
+def test_limit_and_verbosity_reach_ansible_inventory(tmp_path):
+    s = parse_any(spec(limit="!web", verbosity=3))
+
+    def fill(dest):
+        (dest / "inventory").mkdir(parents=True)
+        (dest / "inventory" / "netbox_inventory.yml").write_text("plugin: netbox.netbox.nb_inventory\n")
+
+    inventory.render(s, tmp_path / "ee", fill)
+    argv = json.loads((tmp_path / "ee" / "env" / "extravars").read_text())["glodrik_inventory_argv"]
+    # One argument each: a pattern that starts with "!" or "-" stays the limit's value.
+    assert argv[-2:] == ["--limit=!web", "-vvv"]
+    assert parse_any(spec()).limit is None and parse_any(spec()).verbosity == 0
 
 
 def test_render_keeps_secrets_to_the_task(tmp_path, monkeypatch):

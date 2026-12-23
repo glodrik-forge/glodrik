@@ -69,6 +69,7 @@ import { sortHeader } from "../components/useSort";
 import { branchLabel } from "../projects";
 import "./job-runs.css";
 import { CancelJobsModal } from "../components/CancelJobsModal";
+import { useRelaunch } from "../components/CredentialSecrets";
 import { RowActions } from "../components/RowActions";
 import { StatusLabel } from "../components/StatusLabel";
 import { runIcon, toneClass } from "../kindIcons";
@@ -615,8 +616,11 @@ export function JobRunsTab({
       setError(e instanceof Error ? e.message : String(e));
     }
   }
-  const relaunch = (j: Job, revision: "same" | "latest" = "same") =>
-    act(() => api.post<Job>(`/jobs/${j.id}/relaunch`, { revision }));
+  const relauncher = useRelaunch(() => runs.reload(), setError);
+  const relaunch = (j: Job, revision: "same" | "latest" = "same") => {
+    setError(null);
+    void relauncher.relaunch(j, { revision });
+  };
   const exportCsv = (ids?: string[]) =>
     act(async () => {
       const qs = new URLSearchParams(query);
@@ -994,6 +998,7 @@ export function JobRunsTab({
           }}
         />
       )}
+      {relauncher.dialog}
     </div>
   );
 }

@@ -215,7 +215,10 @@ export function TemplateVariables({ t }: { t: Template }) {
   const [error, setError] = useState<string | null>(null);
   const mayRun = can(t, "run");
   const hosts = useLoad(
-    (s) => api.get<Host[]>(`/inventories/${t.inventory_id}/hosts`, s),
+    (s) =>
+      t.inventory_id
+        ? api.get<Host[]>(`/inventories/${t.inventory_id}/hosts`, s)
+        : Promise.resolve([] as Host[]),
     [t.inventory_id],
   );
   const preview = useLoad(
@@ -258,6 +261,15 @@ export function TemplateVariables({ t }: { t: Template }) {
         <EmptyStateBody>
           Working out a playbook's variables runs Ansible with the template's credentials, as a
           launch does.
+        </EmptyStateBody>
+      </EmptyState>
+    );
+  }
+  if (!t.inventory_id) {
+    return (
+      <EmptyState titleText="No inventory" headingLevel="h2">
+        <EmptyStateBody>
+          Each launch chooses the inventory, so there are no hosts to work out variables for.
         </EmptyStateBody>
       </EmptyState>
     );

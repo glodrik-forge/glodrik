@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Templates: with the inventory prompt on, a template may have no inventory; each launch and schedule chooses one.
+     Webhooks and host requests need the template's own inventory, and the Variables tab needs one too. In the API,
+     ``inventory_id`` on templates may be null."
+  - "Machine credentials: the password, the become password and the SSH key passphrase can be asked at launch
+     instead of stored (``ask_at_launch``). A launch whose credentials ask for secrets shows a Secrets step, a
+     relaunch asks again, and the job keeps them encrypted only until it ends. Schedules, webhooks, host requests
+     and test runs can't enter them, so they can't launch such jobs. In the API, ``credential_secrets`` on launches
+     and relaunches, ``POST /api/templates/{id}/asked-credentials`` and ``GET /api/jobs/{id}/asked-credentials``."
+  - "Inventory sources: a branch, tag or commit of their own (for a project that allows a branch per template;
+     each sync syncs it first), a limit and a verbosity, passed to ansible-inventory as ``--limit`` and ``-v``."
+...

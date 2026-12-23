@@ -352,6 +352,10 @@ class Owned:
         return UniqueConstraint("organization_id", "team_id", "name", postgresql_nulls_not_distinct=True)
 
 
+# A machine credential's secrets that may be asked at launch instead of stored.
+ASKABLE = ("password", "become_password", "ssh_key_passphrase")
+
+
 class Credential(Owned, Base):
     __tablename__ = "credentials"
     __table_args__ = (Owned._owner_unique(),)
@@ -386,6 +390,8 @@ class Credential(Owned, Base):
     has_become_password: Mapped[bool] = mapped_column(default=False)
     has_ssh_key_passphrase: Mapped[bool] = mapped_column(default=False)
     has_client_certificate: Mapped[bool] = mapped_column(default=False)
+    # ssh: the secrets (ASKABLE) a launch enters instead of storing them; those aren't in secret.
+    ask_at_launch: Mapped[list] = mapped_column(Json, default=list, server_default=text("'[]'::jsonb"))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -824,6 +830,10 @@ class InventorySource(Base):
     project_id: Mapped[uuid.UUID | None] = _fk("projects.id")
     project: Mapped[Project | None] = relationship()
     path: Mapped[str] = mapped_column(Text, default="")
+    # A branch, tag or commit of its own (the project must allow it): each sync syncs it first, as a template's.
+    branch: Mapped[str | None] = mapped_column(String(255))
+    limit: Mapped[str] = mapped_column(Text, default="", server_default="")  # ansible-inventory --limit; "": none
+    verbosity: Mapped[int] = mapped_column(default=0, server_default="0")  # -v to -vvvvv
     # None: the worker's GLODRIK_MANAGEMENT_EE.
     execution_environment_id: Mapped[uuid.UUID | None] = _fk("execution_environments.id")
     execution_environment: Mapped[ExecutionEnvironment | None] = relationship()
@@ -1068,8 +1078,9 @@ class Template(RunOptions, Base):
     playbook: Mapped[str] = mapped_column(Text)
     # A branch, tag or commit of its own (the project must allow it); every launch syncs it first.
     branch: Mapped[str | None] = mapped_column(String(255))
-    inventory_id: Mapped[uuid.UUID] = _fk("inventories.id", nullable=False)
-    inventory: Mapped[Inventory] = relationship()
+    # None only if the launch chooses one (the inventory prompt).
+    inventory_id: Mapped[uuid.UUID | None] = _fk("inventories.id")
+    inventory: Mapped[Inventory | None] = relationship()
     # A machine credential for the job's hosts that get none from their host or groups (it doesn't win
     # over them, unlike in AAP); below it come the team's and the organization's defaults.
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
@@ -1248,6 +1259,9 @@ class Job(RunOptions, Base):
     # their names to show; they're not in extra_vars, and the worker masks them in the output.
     secret_vars: Mapped[bytes | None] = mapped_column(LargeBinary)
     secret_var_names: Mapped[list] = mapped_column(Json, default=list)
+    # Machine credentials' secrets entered at launch ({credential id: {secret: value}}, crypto.encrypt_vars with
+    # owner "asked"); removed when the job ends.
+    asked_secrets: Mapped[bytes | None] = mapped_column(LargeBinary)
     rc: Mapped[int | None] = mapped_column(Integer)
     ee_digest: Mapped[str | None] = mapped_column(Text)
     scope: Mapped[list] = mapped_column(Json, default=list)

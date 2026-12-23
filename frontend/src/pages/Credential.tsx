@@ -274,7 +274,11 @@ function KindRows({ c }: { c: Credential }) {
       {shown.includes("auth") && <Row term="Login method">{connectionLabel(settings, "auth")}</Row>}
       {secretFields(c.kind, c.platform, settings).map((f) => (
         <Row key={f} term={secretLabel(c.kind, f)}>
-          <SettingStatus enabled={isSet(c, f)}>{isSet(c, f) ? "Set" : "Not set"}</SettingStatus>
+          {c.ask_at_launch.includes(f) ? (
+            <SettingStatus enabled>Prompt on launch</SettingStatus>
+          ) : (
+            <SettingStatus enabled={isSet(c, f)}>{isSet(c, f) ? "Set" : "Not set"}</SettingStatus>
+          )}
         </Row>
       ))}
       {shown.includes("protocol") && (

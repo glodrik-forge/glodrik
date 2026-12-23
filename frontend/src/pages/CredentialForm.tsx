@@ -43,6 +43,7 @@ import { OwnerSelect, ownerFields, useOwner } from "../components/OwnerSelect";
 import { SecretInput } from "../components/SecretInput";
 import { useLoad } from "../components/useLoad";
 import {
+  ASKABLE,
   CONNECTION_OPTIONS,
   type ConnectionMenu,
   connectionFields,
@@ -141,6 +142,10 @@ function CredentialForm({ source, owners }: { source?: Credential; owners: Owner
     })),
   );
   const [secrets, setSecrets] = useState<Partial<Record<SecretField, string>>>({});
+  // Machine credentials: secrets each launch enters; they count as set.
+  const [asked, setAsked] = useState<Set<SecretField>>(
+    () => new Set((source?.ask_at_launch ?? []) as SecretField[]),
+  );
   // Stored secrets unlocked for a new value; one left empty is removed on saving.
   const [unlocked, setUnlocked] = useState<Set<SecretField>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -152,10 +157,11 @@ function CredentialForm({ source, owners }: { source?: Credential; owners: Owner
       : [{ label: "New credential" }],
   );
 
-  const has = (f: SecretField) =>
-    Boolean(secrets[f] || (source && isSet(source, f) && !unlocked.has(f)));
-  const u = username.trim();
   const machine = kind === "ssh";
+  const isAsked = (f: SecretField) => machine && asked.has(f);
+  const has = (f: SecretField) =>
+    isAsked(f) || Boolean(secrets[f] || (source && isSet(source, f) && !unlocked.has(f)));
+  const u = username.trim();
   const windows = machine && platform === "windows";
   const settings = machine ? connectionFields(platform, connection) : [];
   const shownSecrets = secretFields(kind, platform, connection);
@@ -243,9 +249,11 @@ function CredentialForm({ source, owners }: { source?: Credential; owners: Owner
       body.certificates = withCertificates && certificates.trim() ? certificates : null;
     }
     for (const f of shownSecrets) {
+      if (isAsked(f)) continue; // the API drops a stored one
       if (secrets[f]) body[f] = secrets[f];
       else if (unlocked.has(f)) body[f] = null;
     }
+    if (machine) body.ask_at_launch = ASKABLE.filter((f) => isAsked(f) && shownSecrets.includes(f));
     // Stored, but not of the platform or connection chosen now.
     if (source)
       for (const f of Object.keys(SECRETS) as SecretField[])
@@ -565,11 +573,21 @@ function CredentialForm({ source, owners }: { source?: Credential; owners: Owner
                   }
                   label={secretLabel(kind, f)}
                   required={
-                    secretRequired(kind, f) ||
-                    (windows &&
-                      connection.type !== "ssh" &&
-                      !!connection.auth &&
-                      f !== "become_password")
+                    !isAsked(f) &&
+                    (secretRequired(kind, f) ||
+                      (windows &&
+                        connection.type !== "ssh" &&
+                        !!connection.auth &&
+                        f !== "become_password"))
+                  }
+                  asked={machine && ASKABLE.includes(f) ? asked.has(f) : undefined}
+                  onAsk={(on) =>
+                    setAsked((c) => {
+                      const n = new Set(c);
+                      if (on) n.add(f);
+                      else n.delete(f);
+                      return n;
+                    })
                   }
                   value={secrets[f] ?? ""}
                   onChange={(v) => setSecrets((x) => ({ ...x, [f]: v }))}
@@ -703,6 +721,8 @@ function SecretGroup({
   stored,
   unlocked,
   onUnlock,
+  asked,
+  onAsk,
 }: {
   field: SecretField;
   label: string;
@@ -713,9 +733,28 @@ function SecretGroup({
   stored: boolean;
   unlocked: boolean;
   onUnlock: (on: boolean) => void;
+  /** Whether each launch enters it instead; undefined: it can't be asked. */
+  asked?: boolean;
+  onAsk: (on: boolean) => void;
 }) {
   const id = `c-${field}`;
   const multiline = field === "ssh_private_key" || field === "client_certificate";
+  const askBox = asked !== undefined && (
+    <HelpCheckbox
+      id={`${id}-ask`}
+      label="Prompt on launch"
+      isChecked={asked}
+      onChange={(_e, on) => onAsk(on)}
+      help="Each launch by hand enters it, and the job keeps it only until it ends; a stored value is removed. Schedules, webhooks, host requests and test runs can't enter it, so they can't launch jobs that use this credential."
+    />
+  );
+  if (asked)
+    return (
+      <FormGroup label={label} fieldId={id}>
+        <TextInput id={id} value="" placeholder="Prompt on launch" isDisabled />
+        {askBox}
+      </FormGroup>
+    );
   return (
     <FormGroup
       label={label}
@@ -734,6 +773,7 @@ function SecretGroup({
         onUnlock={onUnlock}
         multiline={multiline ? 4 : undefined}
       />
+      {askBox}
       {stored && unlocked && !value && !required && (
         <FormHelperText>
           <HelperText>

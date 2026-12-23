@@ -15,7 +15,7 @@ import re
 import secrets
 import time
 import uuid
-from collections.abc import Callable, Sequence, Set
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, NoReturn, TypeVar, overload
@@ -1684,9 +1684,21 @@ def _check_machine(cred: m.Credential, secrets: dict, refuse: Callable[[str], No
         refuse("connection: certificate logins need HTTPS")
 
 
+ASKED = "(asked at launch)"  # a secret asked at launch, while _store_secrets checks the others
+
+
 def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
-    """Checks the credential's fields for its kind, then stores the secrets encrypted."""
+    """Checks the credential's fields for its kind, then stores the secrets encrypted. Those asked at launch count as
+    set for the checks, and aren't stored."""
     secrets = {k: v for k, v in secrets.items() if v}
+    asked = set(cred.ask_at_launch or ())
+    if asked and cred.kind != "ssh":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "ask_at_launch: only for machine credentials")
+    if both := sorted(asked & set(secrets)):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"{', '.join(both)}: asked at launch, so not stored here"
+        )
+    secrets |= dict.fromkeys(asked, ASKED)
 
     def refuse(detail: str) -> NoReturn:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
@@ -1797,6 +1809,7 @@ def _store_secrets(cred: m.Credential, key: bytes, secrets: dict) -> None:
     if "ssh_private_key" in secrets and "ssh_key_passphrase" not in secrets:
         if _needs_passphrase(secrets["ssh_private_key"]):
             refuse("ssh_key_passphrase: the SSH key has a passphrase, enter it too")
+    secrets = {k: v for k, v in secrets.items() if k not in asked}
     cred.secret = crypto.encrypt(key, cred.id, secrets)
     cred.has_ssh_private_key = "ssh_private_key" in secrets
     cred.has_password = "password" in secrets
@@ -1883,6 +1896,7 @@ def create_credential(body: s.CredentialIn, session: SessionDep, request: Reques
         certificates=body.certificates,
         platform=body.platform,
         connection=body.connection.model_dump(exclude_none=True) if body.connection else None,
+        ask_at_launch=sorted(set(body.ask_at_launch)),
         **_owner(session, acc, body),
     )
     key = request.app.state.settings.secret_key
@@ -1939,12 +1953,16 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
     _move_owner(session, acc, cred, body)
     _no_nulls(body, "username")
     _no_nulls(body, "environment")
+    _no_nulls(body, "ask_at_launch")
     servers = _servers(cred)
-    apply(cred, body, skip=(*crypto.SECRET_FIELDS, "team_id", "environment", "connection"))
+    apply(cred, body, skip=(*crypto.SECRET_FIELDS, "team_id", "environment", "connection", "ask_at_launch"))
     if "connection" in body.model_fields_set:
         cred.connection = body.connection.model_dump(exclude_none=True) if body.connection else None
+    if body.ask_at_launch is not None:
+        cred.ask_at_launch = sorted(set(body.ask_at_launch))
     changed = body.model_fields_set & set(crypto.SECRET_FIELDS)
     if changed or body.model_fields_set & {
+        "ask_at_launch",
         "username",
         "url",
         "auth_url",
@@ -1965,6 +1983,8 @@ def update_credential(id: uuid.UUID, body: s.CredentialPatch, session: SessionDe
         _keep_server(servers, _servers(cred), secrets, changed)
         for field in changed:
             secrets[field] = getattr(body, field)  # None clears it
+        for field in set(cred.ask_at_launch) - changed:  # asked from now on: the stored one goes
+            secrets.pop(field, None)
         if body.environment is not None:
             secrets["environment"] = _environment(cred, body.environment, secrets.get("environment", {}))
         _store_secrets(cred, key, secrets)
@@ -2968,6 +2988,12 @@ def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, 
         )
     if src.kind != source_types.PROJECT and sum(c.kind == src.kind for c in src.credentials) != 1:
         refuse(f"credential_ids: one {src.kind} credential is needed")
+    if src.branch is not None:
+        project = session.get(m.Project, src.project_id) if src.project_id else None
+        if project is None or project.kind != "git" or not project.allow_branch_override:
+            refuse("branch: needs a git project that allows a branch per template")
+        if src.sync_after_project:
+            refuse("sync_after_project: the project's syncs are of its own branch, not the source's")
     if body.vault_credential_ids is not None and (
         "vault_credential_ids" in body.model_fields_set or isinstance(body, s.In)
     ):
@@ -3023,7 +3049,7 @@ def update_source(inv_id: uuid.UUID, id: uuid.UUID, body: s.InventorySourcePatch
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "name: can't be empty")
     if "path" in body.model_fields_set and body.path is None:
         body.path = ""
-    _no_nulls(body, "credential_ids", "vault_credential_ids", "options")
+    _no_nulls(body, "credential_ids", "vault_credential_ids", "options", "limit", "verbosity")
     before = (src.enabled_var, src.enabled_value)
     apply(src, body, skip=("credential_ids", "vault_credential_ids"))
     _check_source(session, acc, src.inventory, src, body, old)
@@ -3060,13 +3086,30 @@ def delete_source(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Ac
 def _inventory_sync_job(
     session, src: m.InventorySource, user: m.User | None, trigger: str = "manual", launched_by: str | None = None
 ) -> m.Job:
-    """lifecycle.inventory_sync_job, refused for a git project that was never synced."""
+    """lifecycle.inventory_sync_job, refused for a git project that was never synced. A source with a branch of its own
+    reads that branch: the sync waits for a sync of it (a pending or running one, or one within the project's cache time
+    with update on launch, as a template's branch), which _launch_sync starts."""
     project = session.get(m.Project, src.project_id) if src.project_id else None
-    if project is not None and project.kind == "git" and project.revision is None:
+    if src.branch is None or project is None:
+        if project is not None and project.kind == "git" and project.revision is None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, f"project {project.name} of inventory source {src.name} has never been synced"
+            )
+        return lifecycle.inventory_sync_job(session, src, user, launched_by=launched_by, trigger=trigger)
+    if project.kind != "git" or not project.allow_branch_override:
         raise HTTPException(
-            status.HTTP_409_CONFLICT, f"project {project.name} of inventory source {src.name} has never been synced"
+            status.HTTP_409_CONFLICT,
+            f"project {project.name} doesn't allow a branch per template any more: edit inventory source {src.name}",
         )
-    return lifecycle.inventory_sync_job(session, src, user, launched_by=launched_by, trigger=trigger)
+    cached, sync, _new = _launch_sync(session, project, user, src.branch, launched_by=launched_by)
+    job = lifecycle.inventory_sync_job(session, src, user, launched_by=launched_by, trigger=trigger)
+    job.project_branch = src.branch
+    if cached is not None:
+        job.project_revision, job.project_submodules, job.project_content_revision = cached
+    else:
+        job.project_revision, job.project_submodules, job.project_content_revision = None, [], None
+        job.sync_job_id, job.status = sync.id if sync else None, "waiting"
+    return job
 
 
 def _launch_inventory_syncs(
@@ -4879,7 +4922,18 @@ def _check_template_refs(session, t: m.Template) -> None:
         and t.playbook not in project.playbooks
     ):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "playbook: not found in the project's last sync")
-    if missing := jobspec.unknown_delegates(session, t):
+    if t.inventory_id is None:
+        # The launch chooses one; webhooks and host requests launch with the template's.
+        if "inventory" not in t.prompts:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "inventory_id: required unless the launch prompts for it"
+            )
+        if t.webhook_enabled or t.host_requests_enabled:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "inventory_id: webhooks and host requests launch with the template's inventory, set one",
+            )
+    elif missing := jobspec.unknown_delegates(session, t):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"delegate_hosts: no host or group of the inventory: {missing}"
         )
@@ -5113,6 +5167,8 @@ def create_variable_preview(
     EE and nothing run (scripts/vars_preview.py in the worker). Needs run on the template, as a launch. Poll it
     with GET; it fails at once when no worker can take it."""
     t = _template(session, acc, id, RUN)
+    if t.inventory_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the template has no inventory: its launches choose one")
     if (
         session.scalars(
             select(m.Host.id).where(m.Host.inventory_id == t.inventory_id, m.Host.name == body.host)
@@ -5396,7 +5452,75 @@ def launch(
     t = _template(session, acc, id, RUN)
     choices = launch_choices(session, acc, t, body.model_dump())
     extra_vars, secrets = launch_vars(t, body.extra_vars, body.survey, request.app.state.settings.secret_key)
-    return _start(session, request.app.state, found.user, t, choices, extra_vars=extra_vars, secrets=secrets)
+    return _start(
+        session,
+        request.app.state,
+        found.user,
+        t,
+        choices,
+        extra_vars=extra_vars,
+        secrets=secrets,
+        credential_secrets=body.credential_secrets,
+    )
+
+
+@admin.post("/templates/{id}/asked-credentials", response_model=list[s.AskedCredential])
+def asked_credentials(id: uuid.UUID, body: s.Choices, session: SessionDep, acc: AccessDep):
+    """The machine credentials whose secrets a launch with these choices must enter (credential_secrets): those the
+    job may use (its inventory's hosts' and groups', and the one for hosts without any) that ask at launch. Needs run
+    on the template, as a launch."""
+    t = _template(session, acc, id, RUN)
+    return _asking(session, t, launch_choices(session, acc, t, body.model_dump()))
+
+
+def _asking(session, t: m.Template, choices: Choices) -> list[m.Credential]:
+    """The machine credentials of a launch with choices that ask secrets at launch (jobspec.asking_credentials); the
+    one for hosts without any is the launch's, else the template's, the team's or the organization's default."""
+    team = t.team
+    chosen = choices.run_settings.get("credential_id")
+    default = (
+        (session.get(m.Credential, uuid.UUID(chosen)) if chosen else t.credential)
+        or team.default_credential
+        or team.organization.default_credential
+    )
+    return jobspec.asking_credentials(session, choices.inventory_id, default)
+
+
+def _asked_secrets(
+    session, t: m.Template, choices: Choices, given: Mapping[uuid.UUID, Mapping[Any, str]] | None
+) -> dict[str, dict[str, str]]:
+    """What the launch entered for its machine credentials' secrets asked at launch: each of them, nothing else.
+    given None: a launch that can't ask (a schedule, a webhook, a host request)."""
+    asking = _asking(session, t, choices)
+    if given is None:
+        if asking:
+            names = ", ".join(c.name for c in asking)
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"machine credentials ask for secrets at launch, so launch it by hand: {names}",
+            )
+        return {}
+    wanted = {c.id for c in asking}
+    if others := sorted(str(k) for k in given if k not in wanted):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"credential_secrets: not asked for this launch: {', '.join(others)}"
+        )
+    out, missing = {}, []
+    for c in asking:
+        values = given.get(c.id) or {}
+        if extra := sorted(set(values) - set(c.ask_at_launch)):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"credential_secrets: {c.name} doesn't ask for {', '.join(extra)}",
+            )
+        if lacking := [f for f in c.ask_at_launch if not values.get(f)]:
+            missing.append(f"{c.name} ({', '.join(lacking)})")
+        out[str(c.id)] = {f: values[f] for f in c.ask_at_launch if values.get(f)}
+    if missing:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"credential_secrets: asked at launch: {'; '.join(missing)}"
+        )
+    return out
 
 
 # Prompt on launch: each prompt and the launch's field that chooses instead of the template's setting.
@@ -5491,6 +5615,8 @@ def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
                 )
             settings["branch"] = chosen["branch"]
     inventory_id = chosen.get("inventory_id", t.inventory_id)
+    if inventory_id is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "inventory_id: the template has none, choose one")
     if inventory_id != t.inventory_id and (missing := jobspec.unknown_delegates(session, t, inventory_id)):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -5547,6 +5673,7 @@ def _start(
     webhook: dict | None = None,
     launched_by: str | None = None,
     host_request: dict | None = None,
+    credential_secrets: Mapping[uuid.UUID, Mapping[Any, str]] | None = None,
 ) -> m.Job:
     """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
@@ -5556,7 +5683,9 @@ def _start(
     A git server's webhook launch (webhook: Job.webhook, a push or pull request) always syncs first, without the
     cache time, to run what was pushed (a relaunch keeps webhook for its variables). Without user (a webhook's job,
     for the template's team), launched_by says what launched it.
-    Pending jobs are dispatched (dispatch.py)."""
+    Pending jobs are dispatched (dispatch.py). credential_secrets: what a launch by hand entered for the machine
+    credentials that ask at launch (_asked_secrets); the job keeps them until it ends."""
+    asked = _asked_secrets(session, t, choices, credential_secrets)
     project = t.project
     sync = None
     again = revision is not None
@@ -5618,6 +5747,8 @@ def _start(
     if secrets:
         job.secret_vars = crypto.encrypt_vars(state.settings.secret_key, job.id, secrets)
         job.secret_var_names = sorted(secrets)
+    if asked:
+        job.asked_secrets = crypto.encrypt_vars(state.settings.secret_key, job.id, asked, "asked")
     session.add(job)
     session.flush()
     if inventory_syncs:
@@ -5707,33 +5838,7 @@ def relaunch(
         commit(session)
         _dispatch(request, session, sync)
         return sync
-    if job.template_id is None or (t := session.get(m.Template, job.template_id)) is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "the template no longer exists")
-    need(acc.template(t), RUN, "template")
-    rs = job.run_settings or {}
-    try:
-        choices = launch_choices(
-            session,
-            acc,
-            t,
-            {
-                **s.Choices.model_validate({k: v for k, v in rs.items() if k != "branch"}).model_dump(),
-                "inventory_id": job.inventory_id,
-                # With a default, the job's own choice only: the default may be another by now.
-                "execution_environment_id": job.execution_environment_id
-                if t.execution_environment_id is not None
-                else rs.get("execution_environment_id"),
-                "branch": rs.get("branch"),
-                # A host request's limit is its host, set below whether the template prompts for a limit or not.
-                "limit": t.limit if job.host_request else job.limit,
-                "timeout_seconds": job.timeout_seconds,
-                **{option: getattr(job, option) for option in m.PROMPTED_OPTIONS},
-            },
-        )
-    except HTTPException as e:
-        if e.status_code != status.HTTP_422_UNPROCESSABLE_CONTENT:
-            raise
-        raise HTTPException(status.HTTP_409_CONFLICT, f"{e.detail}: launch the template anew") from None
+    t, choices = _relaunch_choices(session, acc, job)
     if body.hosts == "failed":
         choices.limit = ",".join(failed_hosts(session, job))
     elif job.host_request and job.limit:
@@ -5768,11 +5873,55 @@ def relaunch(
         submodules=job.project_submodules if revision else None,
         content=job.project_content_revision if revision else None,
         trigger="relaunch",
+        credential_secrets=body.credential_secrets,
         # A webhook job's variables go along (not its commit's status: that's the first job's).
         webhook={**job.webhook, "status": None, "status_error": None} if job.webhook else None,
         # A host request's job connects where the host was then.
         host_request=job.host_request,
     )
+
+
+def _relaunch_choices(session, acc, job: m.Job) -> tuple[m.Template, Choices]:
+    """A relaunch's template (run on it is needed) and what the job was launched with, checked again."""
+    if job.template_id is None or (t := session.get(m.Template, job.template_id)) is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the template no longer exists")
+    need(acc.template(t), RUN, "template")
+    rs = job.run_settings or {}
+    try:
+        choices = launch_choices(
+            session,
+            acc,
+            t,
+            {
+                **s.Choices.model_validate({k: v for k, v in rs.items() if k != "branch"}).model_dump(),
+                "inventory_id": job.inventory_id,
+                # With a default, the job's own choice only: the default may be another by now.
+                "execution_environment_id": job.execution_environment_id
+                if t.execution_environment_id is not None
+                else rs.get("execution_environment_id"),
+                "branch": rs.get("branch"),
+                # A host request's limit is its host, set below whether the template prompts for a limit or not.
+                "limit": t.limit if job.host_request else job.limit,
+                "timeout_seconds": job.timeout_seconds,
+                **{option: getattr(job, option) for option in m.PROMPTED_OPTIONS},
+            },
+        )
+    except HTTPException as e:
+        if e.status_code != status.HTTP_422_UNPROCESSABLE_CONTENT:
+            raise
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{e.detail}: launch the template anew") from None
+    return t, choices
+
+
+@admin.get("/jobs/{id}/asked-credentials", response_model=list[s.AskedCredential])
+def relaunch_asked_credentials(id: uuid.UUID, session: SessionDep, acc: AccessDep):
+    """The machine credentials whose secrets a relaunch of the template's job must enter (credential_secrets), as for
+    a launch: they're never kept after a job."""
+    job = _job(session, acc, id)
+    if job.kind != "playbook" or job.trigger == "cli":
+        return []
+    t, choices = _relaunch_choices(session, acc, job)
+    return _asking(session, t, choices)
 
 
 @admin.post("/jobs/{id}/cancel", response_model=s.JobOut)
