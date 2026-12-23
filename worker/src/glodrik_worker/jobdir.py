@@ -12,6 +12,7 @@ EE directory, mounted at /runner in the EE (ansible-runner's private data dir):
     plugins/become/       Glodrik's sudo, su and runas: the become password from the broker
     env/envvars, env/extravars
     env/cmdline           ansible-playbook's arguments: each vault's --vault-id, the job's options (--tags, --check, …)
+    artifacts/<job>/fact_cache/  the fact cache, if the template uses it (facts.py)
     vault/<n>             Ansible Vault passwords, mode 0600 (vault.py)
     secrets/file-<VAR>    application credentials' files, mode 0600; env/envvars has their variables
 
@@ -53,6 +54,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import connection
+from . import facts as facts_mod
 from .spec import (
     NAME_RE,
     RESERVED_GATEWAY_PREFIX,
@@ -372,9 +374,21 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
         for name, content in spec.files.items():
             _write(eedir / "secrets" / f"file-{name}", content)
     app_env = {**spec.environment, **{name: f"{EE_ROOT}/secrets/file-{name}" for name in spec.files}}
+    cache_env = {}
+    if spec.fact_cache is not None:
+        facts_mod.write(eedir, spec.job_id, spec.fact_cache)
+        cache_env = facts_mod.env(spec.fact_cache)
     _write(
         eedir / "env" / "envvars",
-        json.dumps({**app_env, **EE_ENVVARS, **content_paths(eedir / "project"), **callbacks_env(eedir / "project")}),
+        json.dumps(
+            {
+                **app_env,
+                **EE_ENVVARS,
+                **cache_env,
+                **content_paths(eedir / "project"),
+                **callbacks_env(eedir / "project"),
+            }
+        ),
     )
     write_vaults(eedir, spec.vaults)
     if args := [*vault_args(spec.vaults), *spec.options.args()]:

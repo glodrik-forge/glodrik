@@ -472,6 +472,8 @@ export interface Template extends RunOptions {
   strict_scope: boolean;
   /** Its jobs may run at the same time; otherwise one waits for the one before it. */
   allow_simultaneous: boolean;
+  /** Its jobs get the hosts' stored facts and store what they gather. */
+  fact_cache: boolean;
   extra_vars: Record<string, unknown>;
   /** A dynamic survey, in the API's normal form, and the YAML it was made from. */
   survey: Survey | null;
@@ -790,6 +792,8 @@ export interface Job extends RunOptions {
   timeout_seconds: number;
   /** A playbook job's scope: true only the planned hosts; false every inventory host and hosts added at run time. */
   strict_scope?: boolean | null;
+  /** A playbook job: it got and stored the hosts' facts (its template's fact cache). */
+  fact_cache?: boolean;
   /** The worker the API dispatched the job to, and why a pending job has none yet. */
   assigned_worker: string | null;
   pending_reason: string | null;
@@ -1056,6 +1060,34 @@ export interface HostResult {
 export interface SourceRef {
   id: string;
   name: string;
+}
+
+/** A host's facts as the last job with the fact cache stored them; facts null if none are. expired: older than the
+ * settings' fact cache hours, so jobs don't get them. */
+export interface HostFacts {
+  facts: Record<string, unknown> | null;
+  gathered_at: string | null;
+  job_id: string | null;
+  job_number: number | null;
+  expired: boolean;
+  max_age_hours: number;
+}
+
+/** One changed fact; the last of a long change only counts how many more changed. A value null: it didn't exist. */
+export interface FactChange {
+  path: string;
+  before?: unknown;
+  after?: unknown;
+  more?: number | null;
+}
+
+/** What a job changed in a host's facts. */
+export interface HostFactChange {
+  id: string;
+  time: string;
+  job_id: string | null;
+  job_number: number | null;
+  changes: FactChange[];
 }
 
 export interface Host {

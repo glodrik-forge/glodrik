@@ -178,6 +178,7 @@ FIELDS: tuple[Field, ...] = (
     Field("cert_validity_hours", "GLODRIK_CERT_VALIDITY_HOURS", "number", 8.0, 0.25, 168),
     Field("worker_offline_seconds", "GLODRIK_WORKER_OFFLINE_SECONDS", "number", 60.0, 30, 86400),
     Field("no_worker_timeout_seconds", "GLODRIK_NO_WORKER_TIMEOUT_SECONDS", "number", 3600.0, 0, 30 * 86400),
+    Field("fact_cache_hours", "GLODRIK_FACT_CACHE_HOURS", "number", 4.0, 0, 8760),
     Field("test_run_max_mb", "GLODRIK_TEST_RUN_MAX_MB", "number", 50.0, 1, 1024),
     Field("library_max_mb", "GLODRIK_LIBRARY_MAX_MB", "number", 100.0, 1, 10240),
     Field("event_retention_days", "GLODRIK_EVENT_RETENTION_DAYS", "integer", 90, 0, 3650),
@@ -309,6 +310,8 @@ class Settings:
     # Workers keep the commits of jobs that finished within this many days (and always each branch's latest
     # sync, the project's commit and those of unfinished jobs); older ones may go (retention.py). 0 keeps all.
     commit_retention_days: int = 90
+    # Jobs get a host's stored facts while they're no older than this (facts.py); 0: always.
+    fact_cache_hours: float = 4.0
     test_run_max_mb: float = 50.0  # the largest working copy a test run may upload (compressed)
     # The Library: the largest collection tarball, and where its tarballs are stored, by
     # SHA-256, shared by every API instance: an S3-compatible bucket, else a directory (with a bucket, the directory

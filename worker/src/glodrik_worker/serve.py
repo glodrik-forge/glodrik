@@ -614,6 +614,7 @@ class Worker:
                 event_count=sent,
                 error=result.error,
                 warnings=result.warnings,
+                **({"facts": result.facts} if result.facts else {}),
             )
             log.info("job %s: %s (rc %s, %d events)", job_id, status, result.rc, sent)
         except Exception as e:  # noqa: BLE001 - reported to the API

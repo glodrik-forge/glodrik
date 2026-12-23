@@ -35,6 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import containers, gatecheck, projects, telemetry
+from . import facts as facts_mod
 from . import images as images_mod
 from . import requirements as requirements_mod
 from . import scope as scope_mod
@@ -84,6 +85,7 @@ class JobResult:
     broker_status: dict
     error: str | None = None  # e.g. the timeout
     warnings: list[str] = field(default_factory=list)  # e.g. LFS files that stayed pointer files
+    facts: dict[str, dict] = field(default_factory=dict)  # the fact cache's: what the playbook gathered or changed
 
 
 def lfs_warning(missing: list[str], shown: int = 10) -> str:
@@ -508,7 +510,7 @@ def run(
             label=label,
             mounts=(Mount(eedir, EE_ROOT), Mount(shared, SHARED_ROOT, read_only=True)),
             env=(("ANSIBLE_FORCE_COLOR", "0"),),
-            follow=(f"{EE_ROOT}/artifacts",),
+            follow=(f"{EE_ROOT}/artifacts",),  # with the fact cache's files (facts.py)
         )
         # 0. The images: the execution environment's as its pull policy says, and Glodrik's own (images.py).
         images_mod.ensure(spec.ee_image, spec.ee_pull, spec.ee_registry, jobdir, on_step)
@@ -626,6 +628,9 @@ def run(
         status = status_file.read_text().strip() if status_file.exists() else "error"
         rc = int(rc_file.read_text().strip()) if rc_file.exists() else proc.returncode or 1
         status, rc = stopper.status(status, rc)
+        gathered = {}
+        if spec.fact_cache is not None:
+            gathered = facts_mod.read(eedir, spec.job_id, spec.fact_cache, set(spec.hosts), masker.value)
         try:  # the connections as they ended up, opened at once or on demand
             broker_status = json.loads((shared / "status.json").read_text())
         except OSError, ValueError:
@@ -640,6 +645,7 @@ def run(
             error=stopper.error(spec.timeout)
             or (None if status_file.exists() else containers.failure(jobdir, proc.returncode, masker)),
             warnings=warnings,
+            facts=gathered,
         )
     finally:
         if job_pod is not None:

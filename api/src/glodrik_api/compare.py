@@ -125,6 +125,7 @@ def differences(session, a: m.Job, b: m.Job) -> list[dict]:
         ("start_at_task", "Start at task", lambda j: j.start_at_task or None),
         ("force_handlers", "Force handlers", lambda j: _on(j.force_handlers)),
         ("become", "Become", lambda j: _on(j.become)),
+        ("fact_cache", "Fact cache", lambda j: _on(j.fact_cache)),
         ("secret_vars", "Secret survey answers", lambda j: ", ".join(sorted(j.secret_var_names or [])) or None),
         ("launched_by", "Launched by", lambda j: j.launched_by),
         ("trigger", "Trigger", lambda j: j.trigger),

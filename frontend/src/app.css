@@ -698,6 +698,29 @@ a:hover > .glodrik-badge {
 .glodrik-tree .pf-m-current .pf-v6-c-tree-view__node-text {
   font-weight: 600;
 }
+/* A host's facts (HostFacts.tsx): the folder tree's look, denser, long values wrapping. */
+.glodrik-facts {
+  display: grid;
+  gap: var(--pf-t--global--spacer--sm);
+}
+.glodrik-facts-tree {
+  max-height: 40rem;
+  overflow: auto;
+}
+.glodrik-tree.glodrik-facts-tree .pf-v6-c-tree-view__node {
+  min-height: 1.75rem;
+}
+.glodrik-tree.glodrik-facts-tree .pf-v6-c-tree-view__node-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.glodrik-fact-changes {
+  display: grid;
+  gap: var(--pf-t--global--spacer--md);
+}
+.glodrik-fact-changes .glodrik-mono {
+  overflow-wrap: anywhere;
+}
 .glodrik-tree .pf-v6-c-tree-view__action {
   padding-inline-end: var(--pf-t--global--spacer--sm);
 }

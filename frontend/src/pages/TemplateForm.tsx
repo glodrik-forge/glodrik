@@ -194,6 +194,7 @@ function TemplateForm({
     credential_id: template?.credential_id ?? "",
     strict_scope: template?.strict_scope ?? false,
     allow_simultaneous: template?.allow_simultaneous ?? false,
+    fact_cache: template?.fact_cache ?? true,
     webhook_enabled: template?.webhook_enabled ?? false,
     host_requests_enabled: template?.host_requests_enabled ?? false,
     execution_environment_id: template?.execution_environment_id ?? "",
@@ -330,6 +331,7 @@ function TemplateForm({
       application_credential_ids: appIds,
       strict_scope: form.strict_scope,
       allow_simultaneous: form.allow_simultaneous,
+      fact_cache: form.fact_cache,
       webhook_enabled: form.webhook_enabled,
       host_requests_enabled: form.host_requests_enabled,
       execution_environment_id: form.execution_environment_id || null,
@@ -775,6 +777,13 @@ function TemplateForm({
                   isChecked={form.allow_simultaneous}
                   onChange={(_e, on) => setForm((f) => ({ ...f, allow_simultaneous: on }))}
                   help="Jobs of this template may run at the same time, such as for different hosts. Off: a job waits until the one before it is done."
+                />
+                <HelpCheckbox
+                  id="t-fact-cache"
+                  label="Fact cache"
+                  isChecked={form.fact_cache}
+                  onChange={(_e, on) => setForm((f) => ({ ...f, fact_cache: on }))}
+                  help="Jobs get the facts that earlier jobs gathered, while they're newer than the time on the Settings page, and store what they gather; the host page shows them."
                 />
                 <HelpCheckbox
                   id="t-webhook"

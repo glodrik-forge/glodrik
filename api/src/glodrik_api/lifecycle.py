@@ -26,7 +26,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
-from . import environments, inventories, library_jobs, queue, telemetry
+from . import environments, facts, inventories, library_jobs, queue, telemetry
 from . import models as m
 
 log = logging.getLogger("glodrik.lifecycle")
@@ -65,9 +65,11 @@ def finish(
     inventory: dict | None = None,
     inventory_partial: bool = False,
     library: dict | None = None,
+    reported_facts: dict | None = None,
     settings=None,
 ) -> Finished:
-    """job is locked by the caller and still pending or running."""
+    """job is locked by the caller and still pending or running. reported_facts: a playbook job's facts that its
+    hosts gathered or changed, stored if it uses the fact cache (facts.store)."""
     done = Finished()
     job.status, job.rc, job.ee_digest, job.error = status, rc, ee_digest, error
     job.asked_secrets = None  # only for its run
@@ -94,6 +96,8 @@ def finish(
     if job.kind == "library_sync":
         done.files = library_jobs.finish_sync(session, settings, job, library)
         return done
+    if job.kind == "playbook" and reported_facts:
+        job.warnings = [*job.warnings, *facts.store(session, job, reported_facts)][:50]
     if job.kind != "project_sync":
         return done
     submodules = submodules or []
