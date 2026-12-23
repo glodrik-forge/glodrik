@@ -751,7 +751,7 @@ def test_search_kept_going_back(page, ui, api, resources):
 def test_projects_list(page, resources):
     """Counts by status, search, a status filter and its removable label."""
     name = resources["project"]
-    page.get_by_role("link", name="Projects", exact=True).click()
+    page.get_by_role("region", name="Workspace").get_by_role("link", name="Projects", exact=True).click()
     expect(page.get_by_role("heading", name="Projects", level=1)).to_be_visible()
     # Source status: the projects by state, its legend filters the list; sync activity of the last 7 days.
     health = page.get_by_role("region", name="Project source status")
@@ -832,7 +832,7 @@ def test_projects_list(page, resources):
 def test_project_page(page, resources, api):
     """A project's page: header, the source and settings cards, and the Permissions and Jobs tabs."""
     name = resources["project"]
-    page.get_by_role("link", name="Projects", exact=True).click()
+    page.get_by_role("region", name="Workspace").get_by_role("link", name="Projects", exact=True).click()
     page.get_by_role("textbox", name="Find a project").fill(name)
     page.get_by_role("link", name=name, exact=True).click()
     expect(page.get_by_role("heading", name=name, level=1)).to_be_visible()
