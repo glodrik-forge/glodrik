@@ -75,7 +75,10 @@ def test_folders_and_templates(page, resources, api):
     page.get_by_role("option", name=team, exact=True).click()
     page.get_by_role("dialog").get_by_role("button", name="Cancel").click()
     page.get_by_role("treeitem", name=re.compile(re.escape(team))).click()
-    expect(page.get_by_text("No templates here")).to_be_visible()
+    # A new team has its Run commands template only.
+    expect(
+        page.get_by_role("grid", name="Templates").get_by_role("link", name="Run commands", exact=True)
+    ).to_be_visible()
 
     page.get_by_role("button", name="New folder").click()
     expect(page.get_by_role("dialog").get_by_role("list", name="Where")).to_have_text(team)
@@ -90,6 +93,7 @@ def test_folders_and_templates(page, resources, api):
     page.get_by_role("button", name="Create folder").click()
     page.get_by_role("treeitem", name=re.compile(rf"^{sub}")).click()
     expect(page.get_by_role("navigation", name="Breadcrumb")).to_contain_text(sub)
+    expect(page.get_by_text("No templates here")).to_be_visible()
 
     # A template is made on a page of its own, preset to the open folder, and opens on its page.
     ee = api.ee()  # the organization's execution environment with the EE's image, there before the form loads
