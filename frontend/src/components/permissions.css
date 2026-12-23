@@ -240,9 +240,3 @@
 .glodrik-role-choices .pf-v6-c-radio__description {
   font-size: inherit;
 } /* one size in the list */
-
-/* What a grant takes away ("Without Run", "No access"): dashed in red. */
-.glodrik-role.glodrik-role-removal {
-  border-style: dashed;
-  border-color: var(--pf-t--global--border--color--status--danger--default);
-}

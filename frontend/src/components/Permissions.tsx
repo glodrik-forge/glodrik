@@ -18,7 +18,6 @@ import {
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
-import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import KeyIcon from "@patternfly/react-icons/dist/esm/icons/key-icon";
 import LockIcon from "@patternfly/react-icons/dist/esm/icons/lock-icon";
 import OutlinedQuestionCircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-question-circle-icon";
@@ -35,10 +34,10 @@ import { KIND_ICONS, scopeTone, toneClass } from "../kindIcons";
 const GroupIcon = KIND_ICONS.group;
 const TeamIcon = KIND_ICONS.team;
 
-import { assignmentPermissions, principalOf } from "../removals";
+import { assignmentPermissions } from "../removals";
 import {
-  CAPABILITY_LABELS,
   GrantRole,
+  PermissionLabels,
   principalName,
   ROLE_LABELS,
   type Scope,
@@ -124,13 +123,11 @@ function GrantRow({
   g,
   label,
   tone,
-  grants,
   permissions,
 }: {
   g: Grant;
   label: string;
   tone: string;
-  grants: Grant[];
   permissions?: ReturnType<typeof assignmentPermissions>;
 }) {
   const name = who(g);
@@ -151,8 +148,8 @@ function GrantRow({
       }
       detail={g.user_id && g.username !== name ? g.username : undefined}
       chip={
-        permissions ? (
-          <AccessTags grants={grants} g={g} access={permissions} />
+        permissions?.restricted ? (
+          <PermissionLabels permissions={permissions.effective} />
         ) : (
           <GrantRole g={g} />
         )
@@ -222,39 +219,6 @@ const SOURCE_OPTIONS = [
 const EMPTY_GRANTS: Grant[] = [];
 const ALL_ROLES: Role[] = ["viewer", "use", "operator", "tester", "editor", "admin"];
 const CUSTOM_PERMISSIONS = { value: "custom", label: "Custom permissions" };
-/** A user's or group's roles here, and what's taken away from them: "Operator" "Without Run", or "No access". */
-function AccessTags({
-  grants,
-  g,
-  access,
-}: {
-  grants: Grant[];
-  g: Grant;
-  access: ReturnType<typeof assignmentPermissions>;
-}) {
-  if (!access.restricted) return <GrantRole g={g} />;
-  const roles = ALL_ROLES.filter((r) =>
-    grants.some((x) => x.role === r && principalOf(x) === principalOf(g)),
-  );
-  const gone = access.available.filter((p) => !access.effective.includes(p));
-  return (
-    <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }}>
-      {access.effective.length > 0 &&
-        roles.map((r) => (
-          <span className="glodrik-role" key={r}>
-            {ROLE_LABELS[r]}
-          </span>
-        ))}
-      {(gone.length > 0 || !access.effective.length) && (
-        <span className="glodrik-role glodrik-role-removal">
-          {access.effective.length
-            ? `Without ${gone.map((p) => CAPABILITY_LABELS[p]).join(", ")}`
-            : "No access"}
-        </span>
-      )}
-    </Flex>
-  );
-}
 const isRole = (g: Grant): g is Grant & { role: Role } => g.role !== "removal";
 /** The overview's tiles: each sets its filter to itself, or clears it. */
 const TILES = [
@@ -296,11 +260,8 @@ export function PermissionsView({
   const [chosenRoles, setChosenRoles] = useState<string[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [editing, setEditing] = useState<Grant | null>(null);
-  // Stop sharing, remove a direct role (delete), take all access away (block) or delete a removal (restore).
-  const [removing, setRemoving] = useState<{
-    g: Grant;
-    kind: "share" | "delete" | "block" | "restore";
-  } | null>(null);
+  const [removing, setRemoving] = useState<Grant | null>(null);
+  const [deleting, setDeleting] = useState<Grant | null>(null);
   // The grant access page replaces the list while ?grant=new is in the URL.
   const [params, setParams] = useSearchParams();
   const granting = params.get("grant") === "new" && scope.canAdmin;
@@ -336,6 +297,7 @@ export function PermissionsView({
   const refresh = () => {
     setEditing(null);
     setRemoving(null);
+    setDeleting(null);
     grants.reload();
   };
 
@@ -563,49 +525,46 @@ export function PermissionsView({
                 const access = permissions.get(g.id);
                 if (!access) return null;
                 const manage = scope.canAdmin && !g.grantee_team_id && access.canonical === g;
-                const direct = access.direct;
-                const directRole = !!direct && isRole(direct);
                 const canEdit =
-                  manage && (directRole || (!access.admin && access.available.length > 0));
-                // A direct role goes as before; otherwise access is taken away with a removal of view.
-                const canBlock =
-                  manage && !directRole && !access.admin && access.effective.length > 0;
-                const canRestore = manage && !!direct && !directRole;
+                  manage && (!!access.direct || (!access.admin && access.available.length > 0));
+                const canRemove = manage && !access.admin && access.effective.length > 0;
+                const canDelete =
+                  manage && access.direct === g && access.restricted && !access.effective.length;
                 return (
                   <Tr key={g.id}>
                     <Td dataLabel="Principal">
                       <Principal g={g} tone={toneIcon} />
                     </Td>
                     <Td dataLabel="Role or permissions">
-                      <AccessTags grants={all} g={g} access={access} />
+                      {access.restricted ? (
+                        <PermissionLabels permissions={access.effective} />
+                      ) : (
+                        <GrantRole g={g} />
+                      )}
                     </Td>
                     <Td dataLabel="Access source">{source(g)}</Td>
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                       <RowActions
                         name={who(g)}
                         edit={canEdit && (() => setEditing(g))}
+                        remove={
+                          canDelete &&
+                          (access.hasInherited
+                            ? { disabled: "This restriction blocks inherited access." }
+                            : () => setDeleting(g))
+                        }
                         more={[
                           scope.canAdmin &&
                             !!g.grantee_team_id &&
                             !g.inherited && {
                               label: "Stop sharing",
                               danger: true,
-                              onClick: () => setRemoving({ g, kind: "share" }),
+                              onClick: () => setRemoving(g),
                             },
-                          canRestore && {
-                            label: "Give permissions back",
-                            onClick: () => setRemoving({ g, kind: "restore" }),
-                          },
-                          manage &&
-                            directRole && {
-                              label: "Remove access",
-                              danger: true,
-                              onClick: () => setRemoving({ g, kind: "delete" }),
-                            },
-                          canBlock && {
-                            label: "Remove access",
+                          canRemove && {
+                            label: "Remove",
                             danger: true,
-                            onClick: () => setRemoving({ g, kind: "block" }),
+                            onClick: () => setRemoving(g),
                           },
                         ]}
                       />
@@ -634,63 +593,50 @@ export function PermissionsView({
         <TableFooter {...paging.footer} />
       </div>
       {children}
+      {deleting && (
+        <ConfirmModal
+          title="Delete assignment?"
+          confirm="Delete assignment"
+          icon={<TrashIcon />}
+          action={() => api.delete(`/grants/${deleting.id}`)}
+          onClose={() => setDeleting(null)}
+          onDone={refresh}
+        >
+          <GrantRow
+            g={deleting}
+            label="Assignment"
+            tone={toneIcon}
+            permissions={permissions.get(deleting.id)}
+          />
+          <p>
+            This deletes the assignment on {scope.name}. Any other grants can apply once this
+            restriction is gone.
+          </p>
+        </ConfirmModal>
+      )}
       {removing && (
         <ConfirmModal
-          title={
-            {
-              share: "Stop sharing?",
-              delete: "Remove access?",
-              block: "Remove access?",
-              restore: "Give permissions back?",
-            }[removing.kind]
+          title={removing.grantee_team_id ? "Stop sharing?" : "Remove permissions?"}
+          confirm={removing.grantee_team_id ? "Stop sharing" : "Remove"}
+          icon={<TrashIcon />}
+          action={() =>
+            removing.grantee_team_id
+              ? api.delete(`/grants/${removing.id}`)
+              : savePermissions(scope, removing, permissions.get(removing.id)?.direct, ["view"])
           }
-          confirm={
-            {
-              share: "Stop sharing",
-              delete: "Remove access",
-              block: "Remove access",
-              restore: "Give back",
-            }[removing.kind]
-          }
-          icon={removing.kind === "restore" ? <CheckIcon /> : <TrashIcon />}
-          action={() => {
-            const direct = permissions.get(removing.g.id)?.direct;
-            if (removing.kind === "block")
-              return savePermissions(scope, removing.g, direct, ["view"]);
-            return api.delete(
-              `/grants/${(removing.kind === "share" ? removing.g : (direct ?? removing.g)).id}`,
-            );
-          }}
           onClose={() => setRemoving(null)}
           onDone={refresh}
         >
           <GrantRow
-            g={removing.g}
-            label={removing.g.grantee_team_id ? "Team" : "Assignment"}
+            g={removing}
+            label={removing.grantee_team_id ? "Team" : "Assignment"}
             tone={toneIcon}
-            grants={all}
-            permissions={permissions.get(removing.g.id)}
+            permissions={permissions.get(removing.id)}
           />
           <p>
-            {removing.kind === "share" ? (
-              <>Its objects can't use {scope.name} anymore; while one does, it stays shared.</>
-            ) : removing.kind === "restore" ? (
-              <>Their roles apply on {scope.name} again.</>
-            ) : removing.kind === "block" ? (
-              <>
-                {removing.g.group_id ? "All its members lose" : "They lose"} all access to{" "}
-                {scope.name} and what's in it, whatever roles they have there.
-              </>
-            ) : removing.g.group_id ? (
-              <>
-                All its members lose this role on {scope.name}; their roles from the organization, a
-                team or another group stay.
-              </>
-            ) : (
-              <>
-                The role on {scope.name} goes; roles from the organization, a team or a group stay.
-              </>
-            )}
+            {removing.grantee_team_id
+              ? `The team’s objects will lose access to ${scope.name}.`
+              : `This removes all permissions on ${scope.name} and the resources below it.`}
           </p>
         </ConfirmModal>
       )}
@@ -703,7 +649,6 @@ export function PermissionsView({
           assignment={
             <GrantRow
               g={editing}
-              grants={all}
               label="Assignment"
               tone={toneIcon}
               permissions={permissions.get(editing.id)}

@@ -64,6 +64,8 @@ export function EditPermissionsModal({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const current = assignmentPermissions(grants, principal, scope, role);
+  const canClearOverride =
+    original.direct?.role === "removal" && (!current.available.length || current.admin);
   const checked = current.available.filter(
     (p) => current.admin || (!removes.includes("view") && !removes.includes(p)),
   );
@@ -114,25 +116,38 @@ export function EditPermissionsModal({
         {assignment}
         <Form id="edit-permissions-form" onSubmit={(event) => void submit(event)}>
           <FormGroup label="Permissions" role="group">
-            <ul className="glodrik-panel glodrik-dialog-list glodrik-role-choices">
-              {current.available.map((permission) => (
-                <li
-                  key={permission}
-                  className={checked.includes(permission) ? "glodrik-role-chosen" : undefined}
-                >
-                  <Checkbox
-                    id={`edit-permission-${permission}`}
-                    label={CAPABILITY_LABELS[permission]}
-                    isChecked={checked.includes(permission)}
-                    isDisabled={
-                      busy || current.admin || (permission !== "view" && !checked.includes("view"))
-                    }
-                    onChange={(_event, on) => toggle(permission, on)}
-                  />
-                </li>
-              ))}
-            </ul>
-            {!current.available.length && <p>No permissions available at this scope.</p>}
+            {canClearOverride ? (
+              <Checkbox
+                id="edit-permission-inherit"
+                label="Use inherited permissions"
+                isChecked={!removes.length}
+                isDisabled={busy}
+                onChange={(_event, on) => setRemoves(on ? [] : (original.direct?.removes ?? []))}
+              />
+            ) : current.available.length > 0 ? (
+              <ul className="glodrik-panel glodrik-dialog-list glodrik-role-choices">
+                {current.available.map((permission) => (
+                  <li
+                    key={permission}
+                    className={checked.includes(permission) ? "glodrik-role-chosen" : undefined}
+                  >
+                    <Checkbox
+                      id={`edit-permission-${permission}`}
+                      label={CAPABILITY_LABELS[permission]}
+                      isChecked={checked.includes(permission)}
+                      isDisabled={
+                        busy ||
+                        current.admin ||
+                        (permission !== "view" && !checked.includes("view"))
+                      }
+                      onChange={(_event, on) => toggle(permission, on)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No permissions available at this scope.</p>
+            )}
           </FormGroup>
           {originalRole && (
             <details>

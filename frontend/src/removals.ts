@@ -25,8 +25,16 @@ const ROLE_PERMISSIONS: Record<Role, Removable[]> = {
 };
 
 /** The grant's user or group (null: a team's share). */
-export function principalOf(g: Grant) {
+function principalOf(g: Grant) {
   return g.group_id ? `group:${g.group_id}` : g.user_id ? `user:${g.user_id}` : null;
+}
+
+export function rolePermissions(role: Role, removes: Removable[], scope?: ScopeType | "system") {
+  const permissions =
+    scope && scope !== "system" ? SCOPE_PERMISSIONS[scope] : ROLE_PERMISSIONS[role];
+  return permissions.filter(
+    (p) => ROLE_PERMISSIONS[role].includes(p) && !removes.includes("view") && !removes.includes(p),
+  );
 }
 
 export function assignmentPermissions(
@@ -62,6 +70,7 @@ export function assignmentPermissions(
   return {
     direct,
     canonical,
+    hasInherited: related.some((g) => g.inherited),
     available,
     effective,
     admin,

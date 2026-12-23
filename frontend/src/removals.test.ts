@@ -79,9 +79,11 @@ describe("permission assignments", () => {
 describe("what a grant takes away", () => {
   it("names the role and what's gone", () => {
     expect(roleText({ role: "operator", removes: null })).toBe("Operator");
-    expect(roleText({ role: "editor", removes: ["run", "edit"] })).toBe("Editor without Run, Edit");
-    expect(roleText({ role: "removal", removes: ["run"] })).toBe("Removed: Run");
-    expect(roleText({ role: "removal", removes: ["view"] })).toBe("No access");
+    expect(roleText({ role: "editor", removes: ["run", "edit"], scope_type: "template" })).toBe(
+      "View",
+    );
+    expect(roleText({ role: "removal", removes: ["run"] })).toBe("Permission override");
+    expect(roleText({ role: "removal", removes: ["view"] })).toBe("No permissions");
     expect(roleText({ role: "admin", removes: ["view"] })).toBe("Admin");
   });
 });

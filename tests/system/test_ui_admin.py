@@ -507,8 +507,7 @@ def test_run_commands(page, ui, api, resources):
 
 
 def test_remove_permissions(page, ui, api, resources):
-    """The team's operators lose run on its Run commands (Edit on the row of their inherited role), then all access
-    (Remove access), and get it back; a removal left without a role goes with Give permissions back."""
+    """Edit and remove inherited permissions, then clear the overrides through Edit."""
     n = resources["n"]
     group = api.call("POST", "/groups", {"organization_id": api.team["organization_id"], "name": f"Operators {n}"})
     grant = {"group_id": group["id"], "role": "operator", "scope_type": "team", "scope_id": resources["team_id"]}
@@ -522,16 +521,22 @@ def test_remove_permissions(page, ui, api, resources):
     expect(dialog.get_by_label("Run", exact=True)).to_be_checked()
     dialog.get_by_label("Run", exact=True).uncheck()
     dialog.get_by_role("button", name="Save").click()
-    expect(assignment.get_by_text("Without Run", exact=True)).to_be_visible()
+    expect(assignment.get_by_role("gridcell", name="View", exact=True)).to_be_visible()
+    expect(assignment.get_by_text("Operator", exact=True)).to_have_count(0)
     [removal] = [
         g for g in api.call("GET", f"/grants?scope_type=template&scope_id={t['id']}") if g["group_id"] == group["id"]
     ]
     assert (removal["role"], removal["removes"]) == ("removal", ["run"])
 
     assignment.get_by_role("button", name=f"More actions for Operators {n}").click()
-    page.get_by_role("menuitem", name="Remove access", exact=True).click()
-    page.get_by_role("dialog", name="Remove access?").get_by_role("button", name="Remove access").click()
-    expect(assignment.get_by_text("No access", exact=True)).to_be_visible()
+    page.get_by_role("menuitem", name="Remove", exact=True).click()
+    page.get_by_role("dialog", name="Remove permissions?").get_by_role("button", name="Remove", exact=True).click()
+    expect(assignment.get_by_text("No permissions", exact=True)).to_be_visible()
+    assignment.get_by_role("button", name=f"More actions for Operators {n}").click()
+    delete = page.get_by_role("menuitem", name=re.compile(r"^Delete"))
+    expect(delete).to_be_disabled()
+    expect(delete).to_contain_text("This restriction blocks inherited access.")
+    page.keyboard.press("Escape")
 
     assignment.get_by_role("button", name=f"Edit Operators {n}").click()
     dialog = page.get_by_role("dialog", name="Edit permissions")
@@ -540,7 +545,7 @@ def test_remove_permissions(page, ui, api, resources):
     dialog.get_by_role("button", name="Save").click()
     expect(assignment.get_by_text("Operator", exact=True)).to_be_visible()
 
-    # A removal that's all there is (the role on the team went): Give permissions back deletes it.
+    # A local override can still be cleared through Edit after its inherited role is gone.
     api.call(
         "POST",
         "/grants",
@@ -553,9 +558,14 @@ def test_remove_permissions(page, ui, api, resources):
     ]
     api.call("DELETE", f"/grants/{role['id']}")
     page.reload()
+    expect(assignment.get_by_text("No permissions", exact=True)).to_be_visible()
     assignment.get_by_role("button", name=f"More actions for Operators {n}").click()
-    page.get_by_role("menuitem", name="Give permissions back").click()
-    page.get_by_role("dialog", name="Give permissions back?").get_by_role("button", name="Give back").click()
+    expect(page.get_by_role("menuitem", name="Delete", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    assignment.get_by_role("button", name=f"Edit Operators {n}").click()
+    dialog = page.get_by_role("dialog", name="Edit permissions")
+    dialog.get_by_label("Use inherited permissions").check()
+    dialog.get_by_role("button", name="Save").click()
     expect(assignment).to_have_count(0)
 
 
