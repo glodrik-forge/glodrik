@@ -123,9 +123,7 @@ export function HostFactsTab({ inventory, host }: { inventory: Inventory; host: 
         </div>
       ) : (
         <EmptyState titleText="No facts" headingLevel="h2">
-          <EmptyStateBody>
-            Enable facts gathering in templates
-          </EmptyStateBody>
+          <EmptyStateBody>Enable facts gathering in templates</EmptyStateBody>
         </EmptyState>
       )}
       <Card
