@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Run commands
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Run the module
+      ansible.builtin.include_tasks: "tasks/{{ run_module }}.yml"
+...

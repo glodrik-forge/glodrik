@@ -20,12 +20,15 @@ import base64
 import re
 from dataclasses import dataclass, field, fields
 from datetime import datetime
+from importlib import resources
 from typing import Any
 
 from . import connection
 from .mask import check_pattern
 
 SPEC_VERSION = 1
+# The templates of Glodrik's with their playbooks in built_in/<name>/ (the API's commands.py).
+BUILT_IN = ("run_commands",)
 
 # Names end up in SSH config Host lines, file names and inventory keys.
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
@@ -1172,6 +1175,12 @@ def parse(data: dict) -> JobSpec:
     inventory_gateway = gw_ref(inv.get("gateway"), "inventory")
 
     project_dir = _optional_str(data, "project_dir", "spec")
+    # A template of Glodrik's (Run commands): its playbook comes with the worker, as a local project.
+    built_in = _optional_str(data, "built_in", "spec")
+    if built_in is not None:
+        if built_in not in BUILT_IN or project_dir is not None:
+            raise SpecError(f"spec: unknown built_in {built_in!r}, or with project_dir")
+        project_dir = str(resources.files(__package__).joinpath("built_in", built_in))
     project_id = _optional_str(data, "project_id", "spec")
     project_revision = _optional_str(data, "project_revision", "spec")
     # A test run's working copy, uploaded with the CLI: fetched from the API (upload.py).

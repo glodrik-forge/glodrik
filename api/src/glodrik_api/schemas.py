@@ -1777,6 +1777,8 @@ class TemplateOut(RunOptionsOut, Out):
     access: Access = []
     project_id: uuid.UUID
     playbook: str
+    # A template that comes with Glodrik ("run_commands"; commands.py), None for the others.
+    built_in: str | None = None
     branch: str | None
     inventory_id: uuid.UUID | None
     credential_id: uuid.UUID | None = None

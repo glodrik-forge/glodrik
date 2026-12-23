@@ -38,6 +38,7 @@ import { ErrorPage } from "../components/ErrorPage";
 import { formatAgo, formatTime } from "../components/format";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
+import { RunCommandsButton, useRunCommands } from "../components/RunCommands";
 import { useLoad } from "../components/useLoad";
 import { type Entry, outcomeOf } from "../entryRuns";
 import { failedLoad } from "../errorPages";
@@ -62,6 +63,7 @@ export function HostPage() {
     : "details";
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
   const inventory = useLoad((s) => api.get<Inventory>(`/inventories/${inv}`, s), [inv]);
+  const runCommands = useRunCommands();
   const host = useLoad((s) => api.get<Host>(`/inventories/${inv}/hosts/${id}`, s), [inv, id]);
   const last = useLoad(
     (s) => api.get<HostJob[]>(`/inventories/${inv}/hosts/${id}/jobs?limit=1`, s),
@@ -186,6 +188,14 @@ export function HostPage() {
                 gap={{ default: "gapSm" }}
                 justifyContent={{ default: "justifyContentFlexEnd" }}
               >
+                {inventory.data && (
+                  <RunCommandsButton
+                    inventories={[inventory.data]}
+                    names={[h.name]}
+                    runCommands={runCommands}
+                    variant="primary"
+                  />
+                )}
                 {edit && (
                   <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>
                     Edit host
@@ -228,6 +238,7 @@ export function HostPage() {
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
+        {runCommands.dialog}
       </PageSection>
       {h && (
         <ChartTone tone="infra">

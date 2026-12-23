@@ -152,7 +152,7 @@ def test_team_switcher(page, ui, api, resources):
     page.get_by_role("menuitem", name=team, exact=True).click()
     rows = page.get_by_role("grid").get_by_role("row")
     expect(rows.filter(has_text=resources["project"])).to_have_count(1)
-    expect(rows).to_have_count(2)  # the header and the team's one project
+    expect(rows).to_have_count(3)  # the header, the team's one project and the organization's built-in one
     page.goto(f"{ui}/inventories/new")
     expect(page.locator("#i-owner")).to_have_text(team)
     page.get_by_role("button", name="Team", exact=True).click()
@@ -463,6 +463,47 @@ def test_fact_cache(page, ui, api, resources):
     page.get_by_role("dialog").get_by_role("button", name="Clear facts").click()
     expect(page.get_by_role("heading", name="No facts")).to_be_visible()
     expect(changes).to_contain_text("glodrik_test_runs")
+
+
+def test_run_commands(page, ui, api, resources):
+    """Every team's Run commands: a host selected on the inventory's Hosts tab, the wizard with the limit filled in,
+    the module and the command, then the job with the command's output. Its fixed fields stay locked on the form."""
+    n = resources["n"]
+    inv = api.call("POST", "/inventories", {"name": f"commands-{n}", "team_id": resources["team_id"]})
+    for name in (f"one-{n}", f"two-{n}"):
+        api.call(
+            "POST",
+            f"/inventories/{inv['id']}/hosts",
+            {"name": name, "address": "192.0.2.44", "vars": {"ansible_connection": "local"}},
+        )
+    [t] = api.call("GET", f"/templates?team={resources['team_id']}&built_in=run_commands")
+    api.call("PATCH", f"/templates/{t['id']}", {"execution_environment_id": api.ee(EE)})
+
+    page.goto(f"{ui}/templates/{t['id']}/edit")
+    expect(page.locator("#t-name")).to_be_disabled()
+    expect(page.locator("#t-playbook")).to_be_disabled()
+    expect(page.get_by_role("button", name="Inventory: prompt on launch")).to_have_attribute("aria-pressed", "true")
+
+    # Always there: in the list and its rows, before anything is selected.
+    page.goto(f"{ui}/inventories?q=commands-{n}")
+    expect(page.locator(".glodrik-panel").get_by_role("button", name="Run commands", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name=f"Run commands commands-{n}")).to_be_visible()
+    page.goto(f"{ui}/inventories/{inv['id']}?tab=hosts")
+    expect(page.locator(".glodrik-panel").get_by_role("button", name="Run commands", exact=True)).to_be_visible()
+    page.get_by_role("row", name=re.compile(f"one-{n}")).get_by_role("checkbox").check()
+    page.get_by_role("button", name="Run commands on 1 selected").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.locator("#launch-limit")).to_have_value(f"one-{n}")
+    dialog.get_by_role("button", name="Next").click()
+    dialog.locator("#survey-0-0").click()
+    page.get_by_role("option", name="shell", exact=True).click()
+    dialog.locator("#survey-0-1").fill("echo ran-$((20 + 3))")
+    dialog.get_by_role("button", name="Next").click()
+    dialog.get_by_role("button", name="Launch").click()
+    page.wait_for_url(re.compile(r"/jobs/[0-9a-f-]+$"))
+    expect(page.get_by_text("successful", exact=True)).to_be_visible(timeout=120000)
+    expect(page.locator(".pf-v6-c-log-viewer")).to_contain_text("ran-23", timeout=30000)
+    assert [h["host"] for h in api.call("GET", f"/jobs/{page.url.rsplit('/', 1)[1]}/hosts")] == [f"one-{n}"]
 
 
 def test_visual_survey_editor(page, ui, api, resources):

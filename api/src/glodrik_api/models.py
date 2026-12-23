@@ -935,10 +935,15 @@ class Project(Owned, Base):
         sync_started_at: datetime | None
 
     __tablename__ = "projects"
-    __table_args__ = (Owned._owner_unique(),)
+    __table_args__ = (
+        Owned._owner_unique(),
+        # One built-in project per organization (commands.py).
+        Index("ix_projects_built_in", "organization_id", unique=True, postgresql_where=text("kind = 'built_in'")),
+    )
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(127))
-    # "git" or "local", a directory on the worker for the lab and tests.
+    # "git", "local" (a directory on the worker for the lab and tests) or "built_in" (playbooks that come with the
+    # worker, for built-in templates only: commands.py).
     kind: Mapped[str] = mapped_column(String(20), default="local")
     path: Mapped[str | None] = mapped_column(Text)  # local
     url: Mapped[str | None] = mapped_column(Text)  # git
@@ -1090,7 +1095,12 @@ class RunOptions:
 
 class Template(RunOptions, Base):
     __tablename__ = "templates"
-    __table_args__ = (UniqueConstraint("team_id", "folder_id", "name", postgresql_nulls_not_distinct=True),)
+    __table_args__ = (
+        UniqueConstraint("team_id", "folder_id", "name", postgresql_nulls_not_distinct=True),
+        Index(
+            "ix_templates_built_in", "team_id", "built_in", unique=True, postgresql_where=text("built_in IS NOT NULL")
+        ),
+    )
     id: Mapped[uuid.UUID] = _id()
     team_id: Mapped[uuid.UUID] = _fk("teams.id", nullable=False)
     team: Mapped[Team] = relationship()
@@ -1100,6 +1110,9 @@ class Template(RunOptions, Base):
     project_id: Mapped[uuid.UUID] = _fk("projects.id", nullable=False)
     project: Mapped[Project] = relationship()
     playbook: Mapped[str] = mapped_column(Text)
+    # Which template that comes with Glodrik it is ("run_commands"), or None for the others (commands.py): every team
+    # has one, with the built-in project, its playbook and its survey fixed.
+    built_in: Mapped[str | None] = mapped_column(String(20))
     # A branch, tag or commit of its own (the project must allow it); every launch syncs it first.
     branch: Mapped[str | None] = mapped_column(String(255))
     # None only if the launch chooses one (the inventory prompt).

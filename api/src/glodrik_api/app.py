@@ -49,7 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     commit_status.install()
     engine = create_engine(settings.database_url, pool_pre_ping=True)
 
-    from . import environments, galaxy, library
+    from . import commands, environments, galaxy, library
     from .dispatch import Dispatcher
     from .events import EventStore
     from .lifecycle import Reaper
@@ -62,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         ensure_groups(app.state.valkey, app.state.keys)
         environments.ensure_all_built_in(app.state.sessions, settings.management_ee)
+        commands.ensure_all(app.state.sessions)
         store = EventStore(app.state.valkey, app.state.keys, app.state.sessions)
         store.start()
         threads: list = [store]

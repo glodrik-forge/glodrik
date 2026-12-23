@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Run commands: every team has a new template, Run commands, that runs ping, setup, command or shell on the hosts
+     you choose and shows the output. Its name, project, playbook and survey come with Glodrik; credentials,
+     execution environment, run options, prompts, schedules and notifications are the team's to set. It asks for the
+     inventory and the limit at every launch, and needs run or use on the inventory. The new Run commands button, always
+     there on inventory, host and group pages, in the rows and above the lists of inventories, hosts and groups,
+     opens its launch with them filled in; above a list it takes the selected rows (several inventories: a job
+     each); with several teams' Run commands to choose from, the
+     launch asks for the team. Organizations get a project for it, Glodrik built-in, which can't be changed. In the API,
+     ``built_in`` on templates and the ``built_in`` filter of ``GET /api/templates``."
+...

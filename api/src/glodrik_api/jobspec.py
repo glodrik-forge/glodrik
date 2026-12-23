@@ -699,6 +699,8 @@ def build(
         project = _commit(session, job)
     elif job.template is not None and job.template.project.kind == "local":
         project = {"project_dir": job.template.project.path}
+    elif job.template is not None and job.template.project.kind == "built_in":
+        project = {"built_in": job.template.built_in}  # its playbook comes with the worker
     else:
         raise SpecError("the job has no commit of its git project")
 

@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Gather facts
+  ansible.builtin.setup:
+    filter: "{{ run_filter | default('', true) | split(',') | map('trim') | select | list }}"
+  register: run_commands_facts
+
+- name: Show facts
+  ansible.builtin.debug:
+    msg: "{{ run_commands_facts.ansible_facts }}"
+...

@@ -448,6 +448,9 @@ export interface Template extends RunOptions {
   folder_path: string[];
   project_id: string;
   playbook: string;
+  /** A template of Glodrik's ("run_commands", every team has one): its name, project, playbook and survey are fixed,
+   * the inventory and limit always prompted; it can't be copied or deleted. */
+  built_in: string | null;
   /** A branch, tag or commit of its own; every launch syncs it first. */
   branch: string | null;
   inventory_id: string | null; // null: each launch chooses one (the inventory prompt)
@@ -530,6 +533,7 @@ export interface LaunchChoices extends Partial<Omit<RunOptions, "force_handlers"
 export type TemplateInput = Omit<
   Template,
   | "id"
+  | "built_in"
   | "folder_path"
   | "last_job"
   | "access"
@@ -1379,7 +1383,8 @@ export interface Project extends Owned {
   id: string;
   name: string;
   description: string;
-  kind: "git" | "local";
+  /** built_in: the playbooks of Glodrik's own templates (Run commands), coming with the worker; can't be changed. */
+  kind: "git" | "local" | "built_in";
   path: string | null;
   url: string | null;
   branch: string | null;

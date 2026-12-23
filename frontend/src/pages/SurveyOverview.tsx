@@ -56,7 +56,8 @@ export function SurveyOverview({
   onChange: () => void;
 }) {
   const { survey, name } = t;
-  const edit = can(t, "edit");
+  // Run commands' survey comes with Glodrik.
+  const edit = can(t, "edit") && !t.built_in;
   const [preview, setPreview] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);

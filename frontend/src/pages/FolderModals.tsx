@@ -309,6 +309,9 @@ export function MoveModal({
               value={target}
               onChange={setTarget}
               exclude={exclude}
+              teamId={
+                !isFolder && what.templates.some((t) => t.built_in) ? current.team_id : undefined
+              }
             />
           </FormGroup>
           {isFolder && target.team_id !== current.team_id && (

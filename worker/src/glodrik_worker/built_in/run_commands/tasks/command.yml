@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Run command
+  ansible.builtin.command:
+    cmd: "{{ run_arguments }}"
+  register: run_commands_output
+  changed_when: true
+
+- name: Show output
+  ansible.builtin.debug:
+    msg: "{{ run_commands_output.stdout_lines }}"
+...

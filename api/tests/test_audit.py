@@ -292,11 +292,11 @@ def test_result_actors_and_activity(api, client, admin, tmp_path):
     days = api.get(f"/audit/activity?organization={org['id']}&tz=Europe/Vienna")["days"]
     assert len(days) == 1
     assert {k: v for k, v in days[0].items() if k != "day"} == {
-        "configuration": 3,
+        "configuration": 5,
         "access": 1,
         "authentication": 0,
         "runs": 0,
-    }  # organization, team, group; grant
+    }  # organization, team, its Run commands and the built-in project, group; grant
     assert client.get("/api/audit/activity?tz=Nowhere/Else", headers=admin).status_code == 422
 
 

@@ -39,6 +39,7 @@ from . import (
     audit,
     auth,
     certs,
+    commands,
     commit_status,
     compare,
     crypto,
@@ -533,7 +534,10 @@ def delete_user(id: uuid.UUID, session: SessionDep, current: AdminUser):
 
 
 def with_access(obj, caps):
-    """Sets what the user may do with obj, for its response (schemas.Access)."""
+    """Sets what the user may do with obj, for its response (schemas.Access). The built-in project can't be changed
+    (commands.py)."""
+    if isinstance(obj, m.Project) and obj.kind == "built_in":
+        caps = set(caps) - {EDIT}
     obj.access = sorted(caps)
     return obj
 
@@ -931,11 +935,14 @@ def update_organization(id: uuid.UUID, body: s.OrganizationPatch, session: Sessi
 
 @admin.delete("/organizations/{id}", status_code=204)
 def delete_organization(id: uuid.UUID, session: SessionDep, _: AdminUser):
-    """Only empty organizations (no teams, no objects of their own but the built-in execution environment); their
-    jobs go with them."""
+    """Only empty organizations (no teams, no objects of their own but the built-in execution environment and
+    project); their jobs go with them."""
     org = get_or_404(session, m.Organization, id)
     E = m.ExecutionEnvironment
     built_in = session.scalars(select(E).where(E.organization_id == id, E.built_in)).all()
+    P = m.Project
+    for p in session.scalars(select(P).where(P.organization_id == id, P.kind == "built_in")).all():
+        session.delete(p)
     if built_in:
         try:
             if org.default_execution_environment_id in {ee.id for ee in built_in}:
@@ -966,6 +973,8 @@ def create_team(body: s.TeamIn, session: SessionDep, acc: AccessDep):
     _need_org(acc, body.organization_id, ADMIN)
     team = m.Team(id=uuid.uuid4(), **body.model_dump())
     session.add(team)
+    commit(session)
+    commands.ensure_team(session, team)
     commit(session)
     acc._team_orgs = None
     return with_access(team, acc.team(team.id))
@@ -1047,6 +1056,9 @@ def delete_team(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     team = get_or_404(session, m.Team, id)
     _need_team(acc, id, VIEW)
     _need_org(acc, team.organization_id, ADMIN)
+    # Its Run commands goes with it; if the team isn't empty, delete() rolls that back too.
+    for t in session.scalars(select(m.Template).where(m.Template.team_id == id, m.Template.built_in.is_not(None))):
+        session.delete(t)
     return delete(session, team, "team is not empty")
 
 
@@ -1559,21 +1571,23 @@ def use_ref(
     field: str,
     organization_id: uuid.UUID,
     current: uuid.UUID | None = None,
+    caps: tuple[str, ...] = (USE,),
 ):
-    """A reference to an owned object: in the organization, and with use on it. Keeping a reference
+    """A reference to an owned object: in the organization, and with use on it (or one of caps). Keeping a reference
     that's already there (current) needs no use, so editing other fields stays possible."""
     obj = ref_in(session, OWNED_KINDS[kind], id, field, organization_id)
     if obj is not None and id != current:
-        caps = acc.owned(kind, obj)
-        if VIEW not in caps:
+        has = acc.owned(kind, obj)
+        if VIEW not in has:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: not found")
-        if USE not in caps and isinstance(acc, TeamAccess):
+        if any(c in has for c in caps):
+            return obj
+        if isinstance(acc, TeamAccess):
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"{field}: the template's team may not use it: share it with the team",
             )
-        if USE not in caps:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, f"not allowed: needs use on {field}")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"not allowed: needs {' or '.join(caps)} on {field}")
     return obj
 
 
@@ -3513,6 +3527,7 @@ def copy_project(id: uuid.UUID, body: s.ObjectCopyIn, session: SessionDep, acc: 
     """A new project with the same source and settings, of the same owner, not synced yet. Its webhook secrets,
     schedules, grants and notifications stay the original's. Needs view on it and what creating the copy needs."""
     project = _owned(session, acc, "project", id, VIEW)
+    commands.unchangeable(project, "copied")
     return create_project(_copy_body(project, s.ProjectIn, name=body.name), session, acc)
 
 
@@ -3614,6 +3629,7 @@ def branch_playbooks(id: uuid.UUID, session: SessionDep, acc: AccessDep, branch:
 @admin.patch("/projects/{id}", response_model=s.ProjectOut)
 def update_project(id: uuid.UUID, body: s.ProjectPatch, session: SessionDep, acc: AccessDep):
     project = _owned(session, acc, "project", id, EDIT)
+    commands.unchangeable(project, "changed")
     old = {
         "credential_id": project.credential_id,
         "proxy_credential_id": project.proxy_credential_id,
@@ -4648,7 +4664,9 @@ def _launch_sync(
 
 @admin.delete("/projects/{id}", status_code=204)
 def delete_project(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return delete(session, _owned(session, acc, "project", id, EDIT))
+    project = _owned(session, acc, "project", id, EDIT)
+    commands.unchangeable(project, "deleted")
+    return delete(session, project)
 
 
 # --- folders ---------------------------------------------------------------------
@@ -4792,6 +4810,11 @@ def update_folder(id: uuid.UUID, body: s.FolderPatch, session: SessionDep, acc: 
             if old.organization_id != new.organization_id:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "team_id: in another organization")
             subtree = _subtree(_folders(session), f.id)
+            T = m.Template
+            if session.scalar(select(T.id).where(T.folder_id.in_(subtree), T.built_in.is_not(None)).limit(1)):
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT, f"team_id: {commands.NAME} in it stays with its team: move it out first"
+                )
             session.execute(update(m.Folder).where(m.Folder.id.in_(subtree)).values(team_id=team_id))
             session.execute(update(m.Template).where(m.Template.folder_id.in_(subtree)).values(team_id=team_id))
         f.team_id, f.parent_id = team_id, parent.id if parent else None
@@ -4963,6 +4986,10 @@ def _check_template_refs(session, t: m.Template) -> None:
     """The playbook is in the project's last sync, unless the template has a branch of its own, which
     the project must allow."""
     project = session.get(m.Project, t.project_id)
+    if project is not None and (project.kind == "built_in") != (t.built_in is not None):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "project_id: the built-in project is only for templates of Glodrik"
+        )
     if t.branch is not None and (project is None or not project.allow_branch_override):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "branch: the project doesn't allow a branch per template"
@@ -5007,6 +5034,7 @@ def list_templates(
     organization: uuid.UUID | None = None,
     team: uuid.UUID | None = None,
     project: uuid.UUID | None = None,
+    built_in: str | None = None,
 ):
     """Templates, by name. Without filters, all of them.
 
@@ -5014,8 +5042,11 @@ def list_templates(
     team: at that team's top level); recursive: also those in its subfolders.
     q: name or playbook contains q, case-insensitive. organization, team: only
     those of the organization's teams or of the team. project: those using the project.
+    built_in: only the teams' templates of Glodrik of that kind ("run_commands").
     """
     templates = _templates_in(session, acc, folder, recursive, q, organization, team, project)
+    if built_in is not None:
+        templates = [t for t in templates if t.built_in == built_in]
     out = _templates_out(session, acc, templates)
     return sorted(out, key=lambda t: ([n.casefold() for n in t.folder_path], t.name.casefold()))
 
@@ -5107,6 +5138,7 @@ def copy_template(id: uuid.UUID, body: s.TemplateCopyIn, session: SessionDep, re
     its schedules, grants, notifications and webhook secrets stay its own. Needs view on it and what creating the
     copy needs. The defaults of password questions go along only with edit on it, as a credential's secrets do."""
     t = _template(session, acc, id, VIEW)
+    commands.unchangeable(t, "copied")
     copy = _copy_body(t, s.TemplateIn, name=body.name, folder_id=body.folder_id, team_id=t.team_id)
     made = create_template(copy, session, acc)
     # Host request settings aren't secrets: the copy has them too.
@@ -5355,6 +5387,7 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
     """folder_id moves the template into that folder (and its team); folder_id null to its team's top
     level; team_id alone (or with folder_id null) to another team's top level."""
     t = _template(session, acc, id, EDIT)
+    before = {f: getattr(t, f) for f in commands.LOCKED}
     old = {
         "project_id": t.project_id,
         "inventory_id": t.inventory_id,
@@ -5392,6 +5425,7 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
         skip=("folder_id", "team_id", "survey", "survey_source", "vault_credential_ids", "application_credential_ids"),
     )
     _set_survey(t, body, fields)
+    commands.check_change(t, before)
     _check_template(session, acc, t, old)
     with session.no_autoflush:  # a conflicting change reaches the database in commit(), as a 409
         org = get_or_404(session, m.Team, t.team_id).organization_id
@@ -5499,7 +5533,9 @@ def check_survey(body: s.SurveyCheckIn):
 
 @admin.delete("/templates/{id}", status_code=204)
 def delete_template(id: uuid.UUID, session: SessionDep, acc: AccessDep):
-    return delete(session, _template(session, acc, id, EDIT))
+    t = _template(session, acc, id, EDIT)
+    commands.unchangeable(t, "deleted")
+    return delete(session, t)
 
 
 @admin.post("/templates/{id}/launch", response_model=s.JobOut, status_code=201)
@@ -5635,7 +5671,9 @@ def launch_choices(session, acc, t: m.Template, given: dict) -> Choices:
     settings: dict[str, Any] = {}
     with session.no_autoflush:
         if "inventory_id" in chosen:
-            use_ref(session, acc, "inventory", chosen["inventory_id"], "inventory_id", org)
+            # Run commands: run on the inventory is enough, so operators reach their team's.
+            caps = (USE, RUN) if t.built_in else (USE,)
+            use_ref(session, acc, "inventory", chosen["inventory_id"], "inventory_id", org, caps=caps)
         if "credential_id" in chosen:
             _machine_credential(session, acc, chosen["credential_id"], "credential_id", org, None)
             settings["credential_id"] = str(chosen["credential_id"])
@@ -6513,7 +6551,7 @@ def overview(
     ).all()
     projects = dict.fromkeys(("synced", "syncing", "failed", "never", "local"), 0)
     for p in _list_owned(session, acc, "project", organization, None):
-        projects["local" if p.kind == "local" else _sync_state(p.sync_status, p.synced_at)] += 1
+        projects["local" if p.kind in ("local", "built_in") else _sync_state(p.sync_status, p.synced_at)] += 1
     sources = dict.fromkeys(("synced", "syncing", "failed", "never", "static"), 0)
     for inv in _list_owned(session, acc, "inventory", organization, None):
         srcs = session.scalars(select(m.InventorySource).where(m.InventorySource.inventory_id == inv.id)).all()
