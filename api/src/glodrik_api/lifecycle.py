@@ -10,7 +10,8 @@ are dispatched afterwards (dispatch.py).
 
 A launch waits for its project sync (Job.sync_job_id) and its inventory syncs (job_inventory_syncs):
 it goes on the queue when the last of them succeeds,
-and fails with the first that doesn't. Lock order: the sync's job, its project, the project's sources (or
+and fails with the first that doesn't. An inventory source's sync waits for the project's sync of the source's own
+branch the same way. Lock order: the sync's job, its project, the project's sources (or
 the sync's source and its inventory), then the waiting jobs.
 """
 
@@ -69,6 +70,7 @@ def finish(
     """job is locked by the caller and still pending or running."""
     done = Finished()
     job.status, job.rc, job.ee_digest, job.error = status, rc, ee_digest, error
+    job.asked_secrets = None  # only for its run
     if status == "canceled":
         job.cancel_requested_at = job.cancel_requested_at or datetime.now(UTC)
     job.scope, job.event_count = scope or [], event_count
@@ -129,6 +131,8 @@ def finish(
             w.project_revision, w.project_submodules = revision, submodules
             w.project_content_revision = job.project_content_revision
         _settle(session, w, job, ok, "the project sync", done)
+        if w.kind == "inventory_sync" and not ok:  # a source's branch: the source and its launches learn it
+            _finish_inventory_sync(session, w, None, False, done)
     if ok and job.project_id is not None:
         done.synced = {"project_id": str(job.project_id), "revision": revision, "source": source or ""}
     return done
@@ -142,6 +146,7 @@ def _settle(session, w: m.Job, sync: m.Job, ok: bool, what: str, done: Finished,
     others are read after w's lock, so two syncs finishing together don't both leave it waiting), canceled
     or failed with the first that didn't. reason: with the sync's error, for those who can't see the sync."""
     if not ok:
+        w.asked_secrets = None
         why = f": {sync.error}" if reason and sync.error else ""
         if sync.status == "canceled":
             w.status, w.finished_at = "canceled", sync.finished_at
@@ -199,6 +204,8 @@ def inventory_sync_job(
         organization_id=inv.organization_id,
         team_id=inv.team_id,
         timeout_seconds=src.timeout_seconds,
+        limit=src.limit or None,
+        verbosity=src.verbosity,
         ee_image=src.execution_environment.image if src.execution_environment else None,
         execution_environment_id=src.execution_environment_id,
         launched_by_id=user.id if user else launched_by_id,

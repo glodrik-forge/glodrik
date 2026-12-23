@@ -673,6 +673,50 @@ def test_sync_after_the_project(api, inv, client, worker):
     _cancel(api, third)  # no worker has C2
 
 
+def test_branch_limit_and_verbosity(api, inv, client, worker):
+    project = api.post("/projects", {"name": f"git-{uid()}", "url": "https://git.example.com/inv.git"})
+    body = {"name": "feature", "project_id": project["id"], "path": "hosts.yml", "branch": "feature"}
+    out = api.post(f"/inventories/{inv['id']}/sources", body, expect=422)
+    assert out["detail"] == "branch: needs a git project that allows a branch per template"
+    api.patch(f"/projects/{project['id']}", {"allow_branch_override": True})
+    out = api.post(f"/inventories/{inv['id']}/sources", {**body, "sync_after_project": True}, expect=422)
+    assert out["detail"].startswith("sync_after_project:")
+    src = api.post(f"/inventories/{inv['id']}/sources", {**body, "limit": " !web ", "verbosity": 2})
+    assert (src["branch"], src["limit"], src["verbosity"]) == ("feature", "!web", 2)
+    api.patch(f"/inventories/{inv['id']}/sources/{src['id']}", {"verbosity": 6}, expect=422)
+    api.patch(f"/inventories/{inv['id']}/sources/{src['id']}", {"limit": None}, expect=422)
+
+    # The project was never synced: the source's branch is, first; the source's sync waits for it.
+    job = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})
+    assert (job["status"], job["project_branch"], job["limit"], job["verbosity"]) == ("waiting", "feature", "!web", 2)
+    branch_sync = api.get(f"/jobs/{job['sync_job_id']}")
+    assert (branch_sync["kind"], branch_sync["project_branch"]) == ("project_sync", "feature")
+    _start(client, worker, branch_sync)
+    _finish(client, worker, branch_sync, event_count=0, project_revision=C1, playbooks=["site.yml"])
+    job = api.get(f"/jobs/{job['id']}")
+    assert (job["status"], job["project_revision"]) == ("pending", C1)
+    assert api.get(f"/projects/{project['id']}")["revision"] is None  # a branch's sync leaves the project alone
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert (spec["project_revision"], spec["limit"], spec["verbosity"]) == (C1, "!web", 2)
+    assert _worker_spec().parse_any(spec).limit == "!web"
+    _cancel(api, job)  # no worker has C1
+
+    # The branch's sync fails: so does the source's, and the source says so.
+    job = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {})
+    branch_sync = api.get(f"/jobs/{job['sync_job_id']}")
+    _start(client, worker, branch_sync)
+    _finish(client, worker, branch_sync, status="failed", rc=128, error="Remote branch feature not found")
+    job = api.get(f"/jobs/{job['id']}")
+    assert job["status"] == "error" and job["error"].startswith("the project sync before this job ended failed")
+    out = api.get(f"/inventories/{inv['id']}/sources/{src['id']}")
+    assert out["sync_status"] == "error" and out["sync_job_id"] == job["id"]
+
+    # The project stops allowing branches: the source's next sync is refused.
+    api.patch(f"/projects/{project['id']}", {"allow_branch_override": False})
+    out = api.post(f"/inventories/{inv['id']}/sources/{src['id']}/sync", {}, expect=409)
+    assert "doesn't allow a branch per template any more" in out["detail"]
+
+
 def test_update_on_launch(api, inv, client, worker):
     src = add_source(api, inv, "onlaunch", update_on_launch=True)
     add_source(api, inv, "manual-only")

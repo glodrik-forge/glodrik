@@ -61,6 +61,7 @@ import {
 } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { CancelJobsModal } from "../components/CancelJobsModal";
+import { useRelaunch } from "../components/CredentialSecrets";
 import { Card, KindLink, Row, SettingStatus } from "../components/DetailCard";
 import { MenuSelect } from "../components/FormCard";
 import { formatBytes, formatDuration, formatSeconds, formatTime } from "../components/format";
@@ -771,15 +772,11 @@ export function JobPage() {
   const [canceling, setCanceling] = useState(false);
   const me = useContext(MeContext);
 
+  const relauncher = useRelaunch((next) => navigate(`/jobs/${next.id}`), setRelaunchError);
   /** Same limit and extra variables; a git job with its own commit (same) or the latest synced one. */
   async function relaunch(revision: "same" | "latest" = "same", hosts: Hosts = "all") {
     setRelaunchError(null);
-    try {
-      const next = await api.post<Job>(`/jobs/${id}/relaunch`, { revision, hosts });
-      navigate(`/jobs/${next.id}`);
-    } catch (e) {
-      setRelaunchError(e instanceof Error ? e.message : String(e));
-    }
+    if (job.data) await relauncher.relaunch(job.data, { revision, hosts });
   }
 
   const j = job.data;
@@ -1294,6 +1291,7 @@ export function JobPage() {
         {canceling && j && (
           <CancelJobsModal jobs={[j]} onClose={() => setCanceling(false)} onDone={refresh} />
         )}
+        {relauncher.dialog}
       </PageSection>
       <PageSection isFilled>
         <Tabs

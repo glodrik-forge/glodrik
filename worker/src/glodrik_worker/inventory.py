@@ -186,7 +186,19 @@ def render(spec: InventorySyncSpec, eedir: Path, fill_project: Callable[[Path], 
         _write(eedir / "files" / "source-ca.pem", spec.ca_certificates)
     _write(eedir / "secrets" / "environment.json", json.dumps(environment(spec, eedir / "project")))
     write_vaults(eedir, spec.vaults)
-    argv = ["ansible-inventory", "-i", spec.path, "--list", "--export", "--output", OUTPUT, *vault_args(spec.vaults)]
+    argv = [
+        "ansible-inventory",
+        "-i",
+        spec.path,
+        "--list",
+        "--export",
+        "--output",
+        OUTPUT,
+        *vault_args(spec.vaults),
+        # One argument: a pattern such as "!web" or "-x" stays the value.
+        *([f"--limit={spec.limit}"] if spec.limit else []),
+        *([f"-{'v' * spec.verbosity}"] if spec.verbosity else []),
+    ]
     _write(
         eedir / "env" / "extravars",
         json.dumps(

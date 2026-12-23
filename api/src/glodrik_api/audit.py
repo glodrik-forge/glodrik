@@ -139,7 +139,7 @@ SPECS: dict[type, Spec] = {
     m.Schedule: Spec(
         "schedule",
         users_only=True,
-        secret=frozenset({"secret_vars"}),
+        secret=frozenset({"secret_vars", "asked_secrets"}),
         ignore=frozenset({"next_run_at", "last_run_at", "last_job_id", "last_error", "owner_id"}),
     ),
     m.Template: Spec(

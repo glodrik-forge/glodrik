@@ -37,6 +37,9 @@ export const SECRETS = {
 } as const;
 export type SecretField = keyof typeof SECRETS;
 
+/** A machine credential's secrets a launch may enter instead of storing them. */
+export const ASKABLE: SecretField[] = ["password", "become_password", "ssh_key_passphrase"];
+
 /** Each kind's secrets, in the form's order; a machine credential's depend on its connection (secretFields). */
 export const SECRET_FIELDS: Record<CredentialKind, SecretField[]> = {
   ssh: ["ssh_private_key", "ssh_key_passphrase", "password", "become_password"],

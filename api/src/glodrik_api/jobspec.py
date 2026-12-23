@@ -432,6 +432,9 @@ def build_inventory_sync(session, job: m.Job, secret_key: bytes, used: set[uuid.
         "timeout": job.timeout_seconds,
         **_environment(session, job, secret_key, used, required=False),
         "path": "." if source.path == "/" else source.path,  # "/": the whole project
+        # The source's, recorded on the job: ansible-inventory --limit and -v.
+        "limit": job.limit or None,
+        "verbosity": job.verbosity,
         **commit,
         **variables,
         "proxy": proxy,
@@ -491,7 +494,7 @@ def plan(session, job: m.Job) -> Plan:
     # The template's settings, or what the launch's prompts chose instead (the job's inventory, run_settings).
     rs = job.run_settings or {}
     inv = t.inventory
-    if job.inventory_id != t.inventory_id:
+    if job.inventory_id != t.inventory_id or inv is None:
         if job.inventory_id is None or (inv := session.get(m.Inventory, job.inventory_id)) is None:
             raise SpecError("the inventory the job was launched with no longer exists")
     cred = t.credential
@@ -571,6 +574,21 @@ def job_vars(job: m.Job) -> dict:
             }.items()
         },
     }
+
+
+def asking_credentials(session, inventory_id: uuid.UUID, default: m.Credential | None) -> list[m.Credential]:
+    """The machine credentials a job on the inventory may use that ask secrets at launch, by name: its enabled hosts',
+    its groups', and default, for hosts with none of their own. The whole inventory: hosts outside the limit may be
+    delegated to or added at run time."""
+    hosts = select(m.Host.credential_id).where(
+        m.Host.inventory_id == inventory_id, inventories.active_hosts(), m.Host.credential_id.is_not(None)
+    )
+    groups = select(m.Group.credential_id).where(
+        m.Group.inventory_id == inventory_id, m.Group.credential_id.is_not(None)
+    )
+    ids = {*session.scalars(hosts), *session.scalars(groups), *([default.id] if default is not None else [])}
+    found = session.scalars(select(m.Credential).where(m.Credential.id.in_(ids))).all() if ids else []
+    return sorted((c for c in found if c.ask_at_launch), key=lambda c: (c.name.casefold(), str(c.id)))
 
 
 def unknown_delegates(
@@ -689,9 +707,14 @@ def build(
     default, default_from = default_credential(t)
     default_name = use_cred(default)
 
+    try:
+        asked = crypto.decrypt_vars(secret_key, job.id, job.asked_secrets, "asked") if job.asked_secrets else {}
+    except crypto.DecryptError as e:
+        raise SpecError(f"the secrets entered at launch {e}: launch it again") from None
     spec_creds = {}
     for name, c in creds.items():
-        secrets = _secrets(secret_key, c)
+        # Secrets asked at launch: what the launch entered; one that wasn't asked then stays missing.
+        secrets = _secrets(secret_key, c) | asked.get(name, {})
         spec_creds[name] = {"kind": c.kind, "label": c.name, "username": c.username, **secrets}
         if c.kind == "ssh":
             connection = dict(c.connection or {})

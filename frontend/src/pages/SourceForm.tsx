@@ -50,6 +50,8 @@ import { ENVIRONMENT_KINDS, vaultDefaults } from "../credentials";
 import { environmentOption } from "../environments";
 import { KIND_ICONS } from "../kindIcons";
 import { type Owners, useOwners } from "../owners";
+import { branchLabel } from "../projects";
+import { RUN_OPTION_LABELS, VERBOSITY_LABELS } from "../runOptions";
 import { validEnabledVar } from "../sources";
 import "./project-form.css";
 import { ErrorPage } from "../components/ErrorPage";
@@ -121,6 +123,9 @@ function SourceForm({
     description: source?.description ?? "",
     project_id: source?.project_id ?? "",
     path: source?.path ?? "",
+    branch: source?.branch ?? "",
+    limit: source?.limit ?? "",
+    verbosity: String(source?.verbosity ?? 0),
     execution_environment_id: source?.execution_environment_id ?? "",
     proxy_credential_id: source?.proxy_credential_id ?? "",
     ca_credential_id: source?.ca_credential_id ?? "",
@@ -179,6 +184,12 @@ function SourceForm({
   const proxies = ofKind("proxy", source?.proxy_credential_id);
   const cas = ofKind("ca", source?.ca_credential_id);
   const project = projects.data?.find((p) => p.id === form.project_id);
+  // A branch of the source's own, if the project allows it (or to take away one it no longer allows), as templates'.
+  const branchField =
+    ofProject &&
+    project?.kind === "git" &&
+    (project.allow_branch_override || Boolean(form.branch.trim()));
+  const branch = branchField ? form.branch.trim() : "";
 
   const parsedOptions = ofProject ? {} : parseVars(options);
   const seconds = (v: string) => /^\d+$/.test(v) && Number(v) <= MAX_SECONDS;
@@ -187,6 +198,7 @@ function SourceForm({
     enabledVarOk &&
     !!form.name.trim() &&
     (ofProject ? !!form.project_id && !!form.path.trim() : !!loginId && parsedOptions !== null) &&
+    (!branch || !!project?.allow_branch_override) &&
     seconds(cache) &&
     seconds(timeout);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) =>
@@ -207,8 +219,10 @@ function SourceForm({
       name: form.name.trim(),
       description: form.description.trim(),
       ...(ofProject
-        ? { project_id: form.project_id, path: form.path.trim() }
+        ? { project_id: form.project_id, path: form.path.trim(), branch: branch || null }
         : { options: parsedOptions }),
+      limit: form.limit.trim(),
+      verbosity: Number(form.verbosity),
       execution_environment_id: form.execution_environment_id || null,
       credential_ids: ofProject ? credentialIds : [loginId, ...others],
       vault_credential_ids: ofProject ? vaultIds : [],
@@ -216,6 +230,8 @@ function SourceForm({
       ca_credential_id: form.ca_credential_id || null,
       ...flags,
       ...(ofProject ? {} : { sync_after_project: false, keep_if_unread: false }),
+      // The project's syncs are of its own branch.
+      ...(branch ? { sync_after_project: false } : {}),
       update_cache_seconds: Number(cache),
       timeout_seconds: Number(timeout),
       enabled_var: form.enabled_var.trim(),
@@ -328,9 +344,34 @@ function SourceForm({
                       badge: owners.ownerTag(p),
                     }))}
                   />
-                  {project?.kind === "git" && !project.revision && (
+                  {project?.kind === "git" && !project.revision && !branch && (
                     <Helper variant="warning">
                       Not synced yet: sync the project before the source.
+                    </Helper>
+                  )}
+                </FormGroup>
+              )}
+              {branchField && (
+                <FormGroup
+                  label="Branch, tag or commit"
+                  fieldId="s-branch"
+                  labelHelp={
+                    <FieldHelp label="Branch, tag or commit">
+                      Optional: every sync of the source syncs it first and reads the commit
+                      fetched. Empty: the project's{project ? `, ${branchLabel(project)}` : ""}.
+                    </FieldHelp>
+                  }
+                >
+                  <TextInput
+                    id="s-branch"
+                    value={form.branch}
+                    onChange={set("branch")}
+                    className="glodrik-mono"
+                    validated={project?.allow_branch_override || !branch ? "default" : "error"}
+                  />
+                  {!project?.allow_branch_override && (
+                    <Helper variant="warning">
+                      The project no longer allows a branch per template: clear this field.
                     </Helper>
                   )}
                 </FormGroup>
@@ -521,7 +562,7 @@ function SourceForm({
           <Section title="Sync behavior">
             <div className="glodrik-form-sync">
               <div className="glodrik-form-checks" role="group" aria-label="Sync options">
-                {ofProject && (
+                {ofProject && !branch && (
                   <HelpCheckbox
                     id="s-after-project"
                     label="Sync after the project"
@@ -588,6 +629,40 @@ function SourceForm({
               </div>
             </div>
             <div className="glodrik-form-grid">
+              <FormGroup
+                label="Limit"
+                fieldId="s-limit"
+                labelHelp={
+                  <FieldHelp label="Limit">
+                    Only these hosts, as Ansible's --limit takes them, such as webservers:!web3; the
+                    sync removes the others it held. Empty: every host it reports.
+                  </FieldHelp>
+                }
+              >
+                <TextInput
+                  id="s-limit"
+                  value={form.limit}
+                  onChange={set("limit")}
+                  className="glodrik-mono"
+                />
+              </FormGroup>
+              <FormGroup
+                label={RUN_OPTION_LABELS.verbosity}
+                fieldId="s-verbosity"
+                labelHelp={
+                  <FieldHelp label="Verbosity">
+                    How much the sync's output shows of what ansible-inventory and the plugin do, as
+                    -v to -vvvvv.
+                  </FieldHelp>
+                }
+              >
+                <MenuSelect
+                  id="s-verbosity"
+                  value={form.verbosity}
+                  onChange={pick("verbosity")}
+                  options={VERBOSITY_LABELS.map((label, n) => ({ value: String(n), label }))}
+                />
+              </FormGroup>
               <FormGroup
                 label="Execution environment"
                 fieldId="s-ee"

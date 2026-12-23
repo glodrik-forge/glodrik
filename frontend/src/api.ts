@@ -450,7 +450,7 @@ export interface Template extends RunOptions {
   playbook: string;
   /** A branch, tag or commit of its own; every launch syncs it first. */
   branch: string | null;
-  inventory_id: string;
+  inventory_id: string | null; // null: each launch chooses one (the inventory prompt)
   /** A machine credential for the hosts that get none from their host or groups (it doesn't win over them). */
   credential_id: string | null;
   /** Ansible Vault passwords, one --vault-id each; what they decrypt is masked in the output. */
@@ -1103,6 +1103,11 @@ export interface InventorySource {
   options: Record<string, unknown>;
   project_id: string | null;
   path: string;
+  /** A branch, tag or commit of its own (the project must allow a branch per template); null: the project's. */
+  branch: string | null;
+  /** ansible-inventory's --limit: the hosts it holds; "": all. */
+  limit: string;
+  verbosity: number;
   /** null: Glodrik's management EE. */
   execution_environment_id: string | null;
   credential_ids: string[];
@@ -1300,10 +1305,19 @@ export interface Credential extends Owned {
   has_become_password: boolean;
   has_ssh_key_passphrase: boolean;
   has_client_certificate: boolean;
+  /** A machine credential's secrets each launch enters instead of storing them (ASKABLE). */
+  ask_at_launch: string[];
   created_at: string;
   updated_at: string;
   /** In the list: how many places it's set, seen or not. */
   use_count?: number | null;
+}
+
+/** A machine credential that asks secrets at launch, and which (POST /templates/{id}/asked-credentials). */
+export interface AskedCredential {
+  id: string;
+  name: string;
+  ask_at_launch: string[];
 }
 
 /** Where a credential is set (GET /credentials/{id}/usage), as what (role). */

@@ -959,6 +959,9 @@ class ConnectionSettings(In):
 Platform = Literal["unix", "windows"]
 
 
+Askable = Literal["password", "become_password", "ssh_key_passphrase"]  # models.ASKABLE
+
+
 class CredentialIn(OwnerIn, In):
     name: Name
     kind: str = Field(default="ssh", pattern=CREDENTIAL_KINDS)
@@ -974,6 +977,8 @@ class CredentialIn(OwnerIn, In):
     become_password: Secret | None = None
     ssh_key_passphrase: Secret | None = None
     client_certificate: Secret | None = None  # Windows: PEM, the certificate and its private key
+    # Machine credentials: secrets each launch enters instead of storing them.
+    ask_at_launch: list[Askable] = Field(default=[], max_length=3)
 
 
 class CredentialPatch(OwnerPatch, Patch):
@@ -990,6 +995,7 @@ class CredentialPatch(OwnerPatch, Patch):
     become_password: Secret | None = None
     ssh_key_passphrase: Secret | None = None
     client_certificate: Secret | None = None
+    ask_at_launch: list[Askable] | None = Field(default=None, max_length=3)  # a stored secret named here goes
 
 
 class CredentialOut(OwnerOut):
@@ -1008,6 +1014,7 @@ class CredentialOut(OwnerOut):
     has_become_password: bool
     has_ssh_key_passphrase: bool
     has_client_certificate: bool
+    ask_at_launch: list[str]
     created_at: datetime
     updated_at: datetime
     use_count: int | None = None  # in the list: how many places it's set (GET /credentials/{id}/usage), seen or not
@@ -1366,6 +1373,24 @@ EnabledVar = Annotated[str, Field(max_length=255, pattern=r"^([A-Za-z_][A-Za-z0-
 EnabledValue = Annotated[str, Field(max_length=255)]
 
 
+# Same rules as glodrik-worker's spec.py: https, http, ssh or scp-like user@host:path, never an option.
+GIT_URL_RE = re.compile(r"^(https?://|ssh://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)[^\s]+$")
+GIT_REF_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$")
+GitUrl = Annotated[str, Field(max_length=2048), AfterValidator(_match(GIT_URL_RE, "git URL"))]
+GitRef = Annotated[str, AfterValidator(_match(GIT_REF_RE, "branch, tag or commit"))]
+
+
+def _source_limit(v: str) -> str:
+    """ansible-inventory's --limit: empty for none."""
+    v = v.strip()
+    if len(v) > 10_000 or any(ord(c) < 32 for c in v):
+        raise ValueError("invalid limit")
+    return v
+
+
+SourceLimit = Annotated[str, AfterValidator(_source_limit)]
+
+
 class InventorySourceIn(In):
     name: Name
     description: Description = ""
@@ -1374,6 +1399,9 @@ class InventorySourceIn(In):
     options: Vars = {}
     project_id: uuid.UUID | None = None
     path: SourcePath | None = None  # a file, a directory, a plugin configuration, or "/" for the whole project
+    branch: GitRef | None = None  # of a git project that allows a branch per template; None: the project's
+    limit: SourceLimit = ""  # the hosts it holds, as an Ansible pattern; "": all
+    verbosity: Verbosity = 0
     execution_environment_id: uuid.UUID | None = None  # None: Glodrik's management EE
     credential_ids: list[uuid.UUID] = Field(default=[], max_length=20)
     # For the project's vaulted files ansible-inventory reads (group_vars beside the path, say).
@@ -1395,6 +1423,9 @@ class InventorySourcePatch(Patch):
     project_id: uuid.UUID | None = None
     path: SourcePath | None = None
     options: Vars | None = None
+    branch: GitRef | None = None
+    limit: SourceLimit | None = None
+    verbosity: Verbosity | None = None
     execution_environment_id: uuid.UUID | None = None
     credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
     vault_credential_ids: list[uuid.UUID] | None = Field(default=None, max_length=VAULTS_MAX)
@@ -1421,6 +1452,9 @@ class InventorySourceOut(Out):
     options: dict[str, Any]
     project_id: uuid.UUID | None
     path: str
+    branch: str | None
+    limit: str
+    verbosity: int
     execution_environment_id: uuid.UUID | None
     credential_ids: list[uuid.UUID]
     vault_credential_ids: list[uuid.UUID]
@@ -1451,13 +1485,6 @@ class SourceOrderIn(In):
 
 
 # --- projects ----------------------------------------------------
-
-
-# Same rules as glodrik-worker's spec.py: https, http, ssh or scp-like user@host:path, never an option.
-GIT_URL_RE = re.compile(r"^(https?://|ssh://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)[^\s]+$")
-GIT_REF_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$")
-GitUrl = Annotated[str, Field(max_length=2048), AfterValidator(_match(GIT_URL_RE, "git URL"))]
-GitRef = Annotated[str, AfterValidator(_match(GIT_REF_RE, "branch, tag or commit"))]
 
 
 CacheSeconds = Annotated[int, Field(ge=0, le=86400)]
@@ -1641,7 +1668,7 @@ class TemplateIn(In):
     project_id: uuid.UUID
     playbook: Playbook
     branch: GitRef | None = None  # the project must allow a branch per template
-    inventory_id: uuid.UUID
+    inventory_id: uuid.UUID | None = None  # None: the launch chooses one (the inventory prompt)
     # A machine credential for the hosts that get none from their host or groups.
     credential_id: uuid.UUID | None = None
     # Vault credentials, each a --vault-id for Ansible; their decrypted values are masked in the output.
@@ -1749,7 +1776,7 @@ class TemplateOut(RunOptionsOut, Out):
     project_id: uuid.UUID
     playbook: str
     branch: str | None
-    inventory_id: uuid.UUID
+    inventory_id: uuid.UUID | None
     credential_id: uuid.UUID | None = None
     vault_credential_ids: list[uuid.UUID] = []
     application_credential_ids: list[uuid.UUID] = []
@@ -1828,6 +1855,19 @@ class Choices(In):
     start_at_task: TaskName | None = None
 
 
+# Machine credentials' secrets asked at launch: {credential id: {secret: value}}
+# (POST /templates/{id}/asked-credentials).
+CredentialSecrets = Annotated[dict[uuid.UUID, dict[Askable, Secret]], Field(max_length=100)]
+
+
+class AskedCredential(Out):
+    """A machine credential that asks secrets at launch, and which."""
+
+    id: uuid.UUID
+    name: str
+    ask_at_launch: list[str]
+
+
 class LaunchIn(Choices):
     """limit and extra_vars only if the template prompts for them; survey: the answers if it has a survey (they
     win over extra_vars)."""
@@ -1835,6 +1875,7 @@ class LaunchIn(Choices):
     limit: Limit | None = None
     extra_vars: Vars = {}
     survey: dict[str, Any] = {}
+    credential_secrets: CredentialSecrets = {}
 
 
 class RelaunchIn(In):
@@ -1844,6 +1885,7 @@ class RelaunchIn(In):
     revision: str = Field(default="same", pattern="^(same|latest)$")
     # failed: only on the hosts that failed or were unreachable in the job (a playbook job's), as its limit.
     hosts: Literal["all", "failed"] = "all"
+    credential_secrets: CredentialSecrets = {}  # entered again: a job doesn't keep them
 
 
 class HostMatchRule(In):

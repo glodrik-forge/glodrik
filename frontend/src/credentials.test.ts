@@ -33,6 +33,7 @@ const cred = (patch: Partial<Credential>): Credential => ({
   has_become_password: false,
   has_ssh_key_passphrase: false,
   has_client_certificate: false,
+  ask_at_launch: [],
   platform: null,
   connection: null,
   created_at: "",

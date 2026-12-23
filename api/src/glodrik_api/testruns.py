@@ -37,7 +37,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
-from . import audit, auth
+from . import audit, auth, jobspec
 from . import models as m
 from . import schemas as s
 from .access import TEST, USE
@@ -123,6 +123,7 @@ def create_test_run(body: s.TestRunIn, request: Request, found: CurrentSession, 
         raise HTTPException(status.HTTP_404_NOT_FOUND, "team not found")
     if TEST not in acc.team(team_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not allowed: test runs need the Tester role on the team")
+    cred = None
     if body.credential_id is not None:
         cred = _owned(session, acc, "credential", body.credential_id, USE)
         if cred.kind != "ssh" or cred.organization_id != inv.organization_id:
@@ -130,6 +131,13 @@ def create_test_run(body: s.TestRunIn, request: Request, found: CurrentSession, 
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 "credential_id: a machine credential of the inventory's organization",
             )
+    default = cred or team.default_credential or team.organization.default_credential
+    if asking := jobspec.asking_credentials(session, inv.id, default):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "machine credentials ask for secrets at launch, which a test run can't enter: "
+            + ", ".join(c.name for c in asking),
+        )
     vaults = vault_credentials(session, acc, body.vault_credential_ids, inv.organization_id)
     ee = use_ref(
         session,

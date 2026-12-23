@@ -398,6 +398,8 @@ class InventorySyncSpec:
     ee_registry: Registry | None = None
     # Ansible Vault passwords for the source's vaulted files: one --vault-id each.
     vaults: list[Vault] = field(default_factory=list)
+    limit: str | None = None  # ansible-inventory --limit
+    verbosity: int = 0  # -v to -vvvvv
 
     def secrets(self) -> list[str]:
         out = [v for k, v in self.environment.items() if k not in self.environment_public]
@@ -689,9 +691,25 @@ def parse_inventory_sync(data: dict) -> InventorySyncSpec:
         timeout=_timeout(data),
         mask_patterns=_mask_patterns(data),
         vaults=parse_vaults(data.get("vaults") or []),
+        limit=_source_limit(data),
+        verbosity=_verbosity(data),
         **_pull(data),
         **project,
     )
+
+
+def _source_limit(data: dict) -> str | None:
+    value = _optional_str(data, "limit", "spec")
+    if value is not None and any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise SpecError("spec: limit must be a string of one line")
+    return value
+
+
+def _verbosity(data: dict) -> int:
+    value = data.get("verbosity", 0)
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 5:
+        raise SpecError("spec: verbosity must be a number from 0 to 5")
+    return value
 
 
 def parse_sync(data: dict) -> SyncSpec:

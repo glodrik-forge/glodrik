@@ -210,6 +210,19 @@ export function SourcesTab({
                       >
                         {x.path}
                       </div>
+                      {x.branch && (
+                        <div className="glodrik-muted glodrik-small glodrik-ellipsis">
+                          Branch <span className="glodrik-mono">{x.branch}</span>
+                        </div>
+                      )}
+                      {x.limit && (
+                        <div
+                          className="glodrik-muted glodrik-small glodrik-ellipsis"
+                          title={x.limit}
+                        >
+                          Limit <span className="glodrik-mono">{x.limit}</span>
+                        </div>
+                      )}
                     </Td>
                     <Td dataLabel="Last sync" modifier="nowrap">
                       {x.synced_at ? (
