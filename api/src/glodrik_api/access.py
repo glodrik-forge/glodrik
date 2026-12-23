@@ -13,9 +13,12 @@ A role is a set of capabilities:
     edit   create, change, move and delete
     admin  manage grants on it; on an organization also teams and groups
 
-Grants only add; there's nothing that takes a capability away. They're
-inherited downwards: organization → team → folder → subfolders → templates,
-and organization → team → the team's objects. Objects owned by the
+Grants add up and are inherited downwards: organization → team → folder →
+subfolders → templates, and organization → team → the team's objects. A
+grant's removals take capabilities away from a user or group on its scope
+and everything below it, regardless of grants on those scopes. Without view,
+nothing is left. A grant with only removals uses the role "removal".
+Removals don't affect admins or a team's own runs (TeamAccess). Objects owned by the
 organization itself can be seen and used by every member of the
 organization; changing them needs edit on the organization. Inventory hosts
 and groups count as their inventory.
@@ -60,6 +63,9 @@ ROLES: dict[str, frozenset[str]] = {
     "editor": frozenset({VIEW, USE, RUN, EDIT}),
     "admin": frozenset({VIEW, USE, RUN, TEST, EDIT, ADMIN}),
 }
+REMOVAL = "removal"
+REMOVABLE = (VIEW, USE, RUN, TEST, EDIT)
+Granted = tuple[frozenset[str], list[tuple[str, uuid.UUID]]]  # capabilities and the scopes they come through
 ALL = ROLES["admin"]
 NONE: frozenset[str] = frozenset()
 MEMBER = frozenset({VIEW, USE})  # on objects owned by the organization
@@ -97,10 +103,14 @@ class Access:
             conditions.append(m.Grant.group_id.in_(group_ids))
         self.grants = list(session.scalars(select(m.Grant).where(or_(*conditions))))
         self.by_scope: dict[tuple[str, uuid.UUID], frozenset[str]] = defaultdict(frozenset)
+        self.removed: dict[tuple[str, uuid.UUID], frozenset[str]] = defaultdict(frozenset)
         for g in self.grants:
             key = g.scope
-            self.by_scope[key] = self.by_scope[key] | ROLES[g.role]
-        self.member_orgs = self.group_orgs | {g.organization_id for g in self.grants}
+            if g.removes:
+                self.removed[key] = self.removed[key] | frozenset(g.removes)
+            if g.role != REMOVAL:
+                self.by_scope[key] = self.by_scope[key] | ROLES[g.role]
+        self.member_orgs = self.group_orgs | {g.organization_id for g in self.grants if g.role != REMOVAL}
         self.shares = team_shares(session)
         self._folders: dict[uuid.UUID, m.Folder] | None = None
         self._team_orgs: dict[uuid.UUID, uuid.UUID] | None = None
@@ -124,42 +134,71 @@ class Access:
 
     # --- capabilities ------------------------------------------------------------------
 
-    def org(self, org_id: uuid.UUID) -> frozenset[str]:
-        return ALL if self.system else self.by_scope.get(("organization", org_id), NONE)
+    # Each place's grants (_*_granted) with the scopes they come through, from the top: _cut takes the removals
+    # on any of them away.
+    def _cut(self, caps: frozenset[str], scopes: list[tuple[str, uuid.UUID]]) -> frozenset[str]:
+        if ADMIN in caps or not self.removed:
+            return caps
+        gone = frozenset().union(*(self.removed.get(key, NONE) for key in scopes))
+        return NONE if VIEW in gone else caps - gone
 
-    def team(self, team_id: uuid.UUID) -> frozenset[str]:
+    def _org_granted(self, org_id: uuid.UUID) -> Granted:
+        return ALL if self.system else self.by_scope.get(("organization", org_id), NONE), [("organization", org_id)]
+
+    def _team_granted(self, team_id: uuid.UUID) -> Granted:
         org = self.team_org(team_id)
-        return self.org(org) | self.by_scope.get(("team", team_id), NONE) if org else NONE
+        if org is None:
+            return NONE, []
+        caps, scopes = self._org_granted(org)
+        return caps | self.by_scope.get(("team", team_id), NONE), [*scopes, ("team", team_id)]
 
-    def folder(self, folder_id: uuid.UUID) -> frozenset[str]:
+    def _folder_granted(self, folder_id: uuid.UUID) -> Granted:
         f = self.folders.get(folder_id)
         if f is None:
-            return NONE
-        caps = self.team(f.team_id)
-        seen = set()
-        while f is not None and f.id not in seen:
-            seen.add(f.id)
+            return NONE, []
+        caps, scopes = self._team_granted(f.team_id)
+        seen: list[tuple[str, uuid.UUID]] = []
+        while f is not None and ("folder", f.id) not in seen:
+            seen.append(("folder", f.id))
             caps = caps | self.by_scope.get(("folder", f.id), NONE)
             f = self.folders.get(f.parent_id) if f.parent_id else None
-        return caps
+        return caps, scopes + seen[::-1]
+
+    def _place_granted(self, team_id: uuid.UUID, folder_id: uuid.UUID | None) -> Granted:
+        return self._folder_granted(folder_id) if folder_id else self._team_granted(team_id)
+
+    def _template_granted(self, t: m.Template) -> Granted:
+        caps, scopes = self._place_granted(t.team_id, t.folder_id)
+        return caps | self.by_scope.get(("template", t.id), NONE), [*scopes, ("template", t.id)]
+
+    def org(self, org_id: uuid.UUID) -> frozenset[str]:
+        return self._cut(*self._org_granted(org_id))
+
+    def team(self, team_id: uuid.UUID) -> frozenset[str]:
+        return self._cut(*self._team_granted(team_id))
+
+    def folder(self, folder_id: uuid.UUID) -> frozenset[str]:
+        return self._cut(*self._folder_granted(folder_id))
 
     def place(self, team_id: uuid.UUID, folder_id: uuid.UUID | None) -> frozenset[str]:
         """A team's top level, or a folder."""
-        return self.folder(folder_id) if folder_id else self.team(team_id)
+        return self._cut(*self._place_granted(team_id, folder_id))
 
     def template(self, t: m.Template) -> frozenset[str]:
-        return self.place(t.team_id, t.folder_id) | self.by_scope.get(("template", t.id), NONE)
+        return self._cut(*self._template_granted(t))
 
     def owned(self, kind: str, obj) -> frozenset[str]:
         """A credential, gateway, inventory, project, notifier, execution environment or Library namespace."""
-        caps = self.org(obj.organization_id) | self.by_scope.get((kind, obj.id), NONE)
+        caps, scopes = self._org_granted(obj.organization_id)
+        caps |= self.by_scope.get((kind, obj.id), NONE)
         if obj.team_id is not None:
             caps |= self.by_scope.get(("team", obj.team_id), NONE)
+            scopes.append(("team", obj.team_id))
         elif obj.organization_id in self.member_orgs:
             caps |= MEMBER
         for team_id in self.shares.get((kind, obj.id), ()):  # shared with a team: what its people have, up to use
             caps |= self.team(team_id) & MEMBER
-        return caps
+        return self._cut(caps, [*scopes, (kind, obj.id)])
 
     def job(self, job: m.Job) -> frozenset[str]:
         """A job counts for the team it was launched in (or its organization) and for its template where
@@ -167,7 +206,8 @@ class Access:
         for the project, an inventory sync for the inventory."""
         caps = self.team(job.team_id) if job.team_id else self.org(job.organization_id)
         if job.template_id is not None and (t := self.session.get(m.Template, job.template_id)) is not None:
-            caps |= self.template(t)
+            granted, scopes = self._template_granted(t)
+            caps = self._cut(caps | granted, scopes)  # a removal on the template counts for its jobs, too
         if (
             job.kind == "project_sync"
             and job.project_id is not None
@@ -218,11 +258,21 @@ class Access:
         for (kind, id), caps in self.by_scope.items():
             if VIEW not in caps:
                 continue
-            if kind == "folder" and (f := self.folders.get(id)) and f.team_id == team_id:
+            if kind == "folder" and (f := self.folders.get(id)) and f.team_id == team_id and VIEW in self.folder(id):
                 return True
-            if kind == "template" and (t := self.session.get(m.Template, id)) and t.team_id == team_id:
+            if (
+                kind == "template"
+                and (t := self.session.get(m.Template, id))
+                and t.team_id == team_id
+                and VIEW in self.template(t)
+            ):
                 return True
-            if kind in OWNED_KINDS and (o := self.session.get(OWNED_KINDS[kind], id)) and o.team_id == team_id:
+            if (
+                kind in OWNED_KINDS
+                and (o := self.session.get(OWNED_KINDS[kind], id))
+                and o.team_id == team_id
+                and VIEW in self.owned(kind, o)
+            ):
                 return True
         return False
 
@@ -305,7 +355,21 @@ class Access:
         )
         if folders:
             conditions.append(m.Job.template_id.in_(select(m.Template.id).where(m.Template.folder_id.in_(folders))))
+        hidden = self._hidden_templates()
+        if hidden:  # a removal of view on the template hides its jobs, as job() does
+            return and_(or_(*conditions), or_(m.Job.template_id.is_(None), m.Job.template_id.not_in(hidden)))
         return or_(*conditions)
+
+    def _hidden_templates(self) -> list[uuid.UUID]:
+        """The templates of the user's organizations they don't see because of a removal."""
+        if self.system or not any(VIEW in gone for gone in self.removed.values()):
+            return []
+        templates = self.session.scalars(
+            select(m.Template)
+            .join(m.Team, m.Team.id == m.Template.team_id)
+            .where(m.Team.organization_id.in_(self.member_orgs))
+        )
+        return [t.id for t in templates if VIEW not in self.template(t)]
 
 
 def team_shares(session: Session) -> dict[tuple[str, uuid.UUID], set[uuid.UUID]]:

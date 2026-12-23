@@ -30,7 +30,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, can, type Grant, type Member, type UserGroup } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
-import { ROLE_LABELS } from "../components/Access";
+import { GrantRole, roleText } from "../components/Access";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { Card, KindLink, Row } from "../components/DetailCard";
 import { History, useAuditLink } from "../components/History";
@@ -365,7 +365,7 @@ function Roles({ roles, error }: { roles?: Grant[]; error: string | null }) {
   const { sorted, th } = useSort(roles ?? [], {
     where: (r) => r.scope_name ?? r.scope_id,
     kind: (r) => SCOPE_LABELS[r.scope_type as keyof typeof SCOPE_LABELS] ?? r.scope_type,
-    role: (r) => ROLE_LABELS[r.role],
+    role: (r) => roleText(r),
   });
   const paging = usePaging(sorted);
   return (
@@ -401,7 +401,7 @@ function Roles({ roles, error }: { roles?: Grant[]; error: string | null }) {
                     {SCOPE_LABELS[r.scope_type as keyof typeof SCOPE_LABELS] ?? r.scope_type}
                   </Td>
                   <Td dataLabel="Role">
-                    <span className="glodrik-role">{ROLE_LABELS[r.role]}</span>
+                    <GrantRole g={r} />
                   </Td>
                 </Tr>
               );

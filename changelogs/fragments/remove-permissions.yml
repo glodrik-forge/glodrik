@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Permissions: admins can now take permissions away. Edit in a user's or group's row of a Permissions view, also
+     for a role they inherit, chooses what they keep: view, use, run, test or edit, depending on the object. What's
+     unchecked is gone on that object and everything below it, also where they have a role further down; without
+     view nothing is left. Remove access in the row's menu takes all access away (a role granted on the object itself
+     is removed, as before). The row shows the role with what's taken away, such as Operator Without Run, or No
+     access; Give permissions back undoes it. Admins there keep everything; schedules and webhooks aren't affected.
+     For example, uncheck run for a team's operators on its Run commands. In the API, ``removes`` on grants, alone
+     with role ``removal``."
+...

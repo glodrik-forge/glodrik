@@ -217,8 +217,7 @@
   align-self: flex-start;
 }
 
-/* Edit role (Permissions.tsx RoleModal): the roles as rows of the bordered list, the whole row choosing, the chosen
-   one marked. */
+/* Edit permissions: choices in a bordered list, with selected permissions marked. */
 .glodrik-role-choices {
   max-block-size: none;
 } /* a few roles: all of them, no scrolling */
@@ -226,7 +225,8 @@
   display: block;
   padding: 0;
 }
-.glodrik-role-choices .pf-v6-c-radio {
+.glodrik-role-choices .pf-v6-c-radio,
+.glodrik-role-choices .pf-v6-c-check {
   padding: 0.75rem 1rem;
   cursor: pointer;
 }
@@ -240,3 +240,9 @@
 .glodrik-role-choices .pf-v6-c-radio__description {
   font-size: inherit;
 } /* one size in the list */
+
+/* What a grant takes away ("Without Run", "No access"): dashed in red. */
+.glodrik-role.glodrik-role-removal {
+  border-style: dashed;
+  border-color: var(--pf-t--global--border--color--status--danger--default);
+}

@@ -346,6 +346,8 @@ export interface OrgMember {
 
 export const ROLES = ["viewer", "use", "operator", "tester", "editor", "admin"] as const;
 export type Role = (typeof ROLES)[number];
+/** What a removal can take away (a grant with role "removal"). */
+export type Removable = Exclude<Capability, "admin">;
 export type ScopeType =
   | "organization"
   | "team"
@@ -361,7 +363,9 @@ export type ScopeType =
 export interface Grant {
   id: string;
   organization_id: string;
-  role: Role;
+  /** A "removal" grant restricts capabilities without assigning a role. */
+  role: Role | "removal";
+  removes?: Removable[] | null;
   /** "system": a system admin, who has every role everywhere without a grant. */
   scope_type: ScopeType | "system";
   scope_id: string;

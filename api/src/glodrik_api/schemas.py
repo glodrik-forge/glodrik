@@ -761,7 +761,8 @@ class RemoteSourceOut(OwnerOut):
 
 # --- groups and grants ------------------------------------------------------------
 
-ROLE_PATTERN = "^(viewer|use|operator|tester|editor|admin)$"
+ROLE_PATTERN = "^(viewer|use|operator|tester|editor|admin|removal)$"
+Removes = Annotated[list[Annotated[str, Field(pattern="^(view|use|run|test|edit)$")]], Field(max_length=5)]
 SCOPE_PATTERN = (
     "^(organization|team|folder|template|credential|gateway|inventory|project|execution_environment|namespace)$"
 )
@@ -825,9 +826,10 @@ class OrgMemberOut(BaseModel):
 
 class GrantIn(In):
     """A role for a user (user_id or username) or a group on a scope, or sharing it with a team (grantee_team_id,
-    role "use")."""
+    role "use"); role "removal" takes the capabilities in removes away from the user or group instead."""
 
     role: str = Field(pattern=ROLE_PATTERN)
+    removes: Removes | None = None
     scope_type: str = Field(pattern=SCOPE_PATTERN)
     scope_id: uuid.UUID
     user_id: uuid.UUID | None = None
@@ -840,6 +842,7 @@ class GrantItem(In):
     """One grant of a batch: a user (user_id or username), a group or a team, and the role."""
 
     role: str = Field(pattern=ROLE_PATTERN)
+    removes: Removes | None = None
     user_id: uuid.UUID | None = None
     username: Annotated[str | None, BeforeValidator(_lower), Field(max_length=63)] = None
     group_id: uuid.UUID | None = None
@@ -862,12 +865,14 @@ class UserBrief(Out):
 
 class GrantPatch(Patch):
     role: str | None = Field(default=None, pattern=ROLE_PATTERN)
+    removes: Removes | None = None  # empty clears a role's restrictions
 
 
 class GrantOut(BaseModel):
     id: uuid.UUID
     organization_id: uuid.UUID
     role: str
+    removes: list[str] | None = None  # the capabilities taken away
     scope_type: str
     scope_id: uuid.UUID
     user_id: uuid.UUID | None

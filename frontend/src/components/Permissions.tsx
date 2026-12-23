@@ -7,13 +7,10 @@ import {
   EmptyState,
   EmptyStateBody,
   Flex,
-  Form,
   Modal,
   ModalBody,
-  ModalFooter,
   ModalHeader,
   Popover,
-  Radio,
   SearchInput,
   Toolbar,
   ToolbarContent,
@@ -38,8 +35,17 @@ import { KIND_ICONS, scopeTone, toneClass } from "../kindIcons";
 const GroupIcon = KIND_ICONS.group;
 const TeamIcon = KIND_ICONS.team;
 
-import { principalName, ROLE_LABELS, type Scope, shareable } from "./Access";
-import { ConfirmModal } from "./ConfirmModal";
+import { assignmentPermissions, principalOf } from "../removals";
+import {
+  CAPABILITY_LABELS,
+  GrantRole,
+  principalName,
+  ROLE_LABELS,
+  type Scope,
+  shareable,
+} from "./Access";
+import { ConfirmModal, DialogObject } from "./ConfirmModal";
+import { EditPermissionsModal, savePermissions } from "./EditPermissions";
 import { FilterSelect } from "./FilterSelect";
 import { GrantAccessModal, initials } from "./GrantAccess";
 import { RowActions } from "./RowActions";
@@ -84,10 +90,6 @@ export const SCOPE_LABELS: Record<ScopeType, string> = {
 
 const who = principalName;
 
-function RoleTag({ role }: { role: Role }) {
-  return <span className="glodrik-role">{ROLE_LABELS[role]}</span>;
-}
-
 /** tone: the object's kind's colour class (toneClass), as the tiles. */
 function Principal({ g, tone }: { g: Grant; tone: string }) {
   const sub = g.grantee_team_id
@@ -118,124 +120,44 @@ function Principal({ g, tone }: { g: Grant; tone: string }) {
   );
 }
 
-/** A dialog's grant (Remove access, Edit role): who, as a bordered row, with the role at the right. */
-function GrantRow({ g, label, tone }: { g: Grant; label: string; tone: string }) {
+function GrantRow({
+  g,
+  label,
+  tone,
+  grants,
+  permissions,
+}: {
+  g: Grant;
+  label: string;
+  tone: string;
+  grants: Grant[];
+  permissions?: ReturnType<typeof assignmentPermissions>;
+}) {
+  const name = who(g);
   return (
-    <ul className="glodrik-panel glodrik-dialog-list" aria-label={label}>
-      <li>
-        {g.group_id || g.grantee_team_id ? (
+    <DialogObject
+      label={label}
+      name={name}
+      icon={
+        g.group_id || g.grantee_team_id ? (
           <span className={`glodrik-principal-icon glodrik-group-icon ${tone}`} aria-hidden>
             {g.group_id ? <GroupIcon /> : <TeamIcon />}
           </span>
         ) : (
           <span className="glodrik-avatar" aria-hidden>
-            {initials(who(g))}
+            {initials(name)}
           </span>
-        )}
-        <span className="glodrik-break">
-          <span className="glodrik-strong">{who(g)}</span>
-          {g.user_id && g.username !== who(g) && (
-            <span className="glodrik-muted"> · {g.username}</span>
-          )}
-          {g.group_id && (
-            <span className="glodrik-muted">
-              {" "}
-              · {g.group_member_count ?? 0} member{g.group_member_count === 1 ? "" : "s"}
-            </span>
-          )}
-        </span>
-        <span className="glodrik-dialog-chip">
-          <RoleTag role={g.role} />
-        </span>
-      </li>
-    </ul>
-  );
-}
-
-/** Change the role of a direct grant, after the dialog blueprint: the grant, then the roles to choose from. */
-function RoleModal({
-  roles,
-  grant,
-  tone,
-  onClose,
-  onDone,
-}: {
-  roles: { role: Role; help: string }[];
-  grant: Grant;
-  tone: string;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const [role, setRole] = useState<Role>(grant.role);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      await api.patch(`/grants/${grant.id}`, { role });
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setBusy(false);
-    }
-  }
-  // A role outside the type's list (e.g. operator given before) stays choosable while it's the grant's.
-  const choices = !roles.some((r) => r.role === grant.role)
-    ? [
-        { role: grant.role, help: "As given; on this type it adds nothing to the role below it." },
-        ...roles,
-      ]
-    : roles;
-  return (
-    <Modal
-      isOpen
-      onClose={busy ? undefined : onClose}
-      variant="small"
-      aria-labelledby="grant-title"
-    >
-      <ModalHeader labelId="grant-title" title="Edit role" />
-      <ModalBody className="glodrik-dialog-body">
-        {error && <Alert variant="danger" isInline isPlain title={error} />}
-        <GrantRow g={grant} label="Assignment" tone={tone} />
-        <Form id="grant-form" onSubmit={(e) => void submit(e)}>
-          <ul
-            className="glodrik-panel glodrik-dialog-list glodrik-role-choices"
-            // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA listbox and radiogroup patterns on a list
-            role="radiogroup"
-            aria-label="Role"
-          >
-            {choices.map((r) => (
-              <li key={r.role} className={role === r.role ? "glodrik-role-chosen" : undefined}>
-                <Radio
-                  id={`grant-role-${r.role}`}
-                  name="grant-role"
-                  label={ROLE_LABELS[r.role]}
-                  description={r.help}
-                  isChecked={role === r.role}
-                  onChange={() => setRole(r.role)}
-                />
-              </li>
-            ))}
-          </ul>
-        </Form>
-      </ModalBody>
-      <ModalFooter className="glodrik-dialog-footer">
-        <Button variant="secondary" onClick={onClose} isDisabled={busy}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          form="grant-form"
-          icon={<CheckIcon />}
-          isLoading={busy}
-          isDisabled={busy || role === grant.role}
-        >
-          Save
-        </Button>
-      </ModalFooter>
-    </Modal>
+        )
+      }
+      detail={g.user_id && g.username !== name ? g.username : undefined}
+      chip={
+        permissions ? (
+          <AccessTags grants={grants} g={g} access={permissions} />
+        ) : (
+          <GrantRole g={g} />
+        )
+      }
+    />
   );
 }
 
@@ -270,6 +192,10 @@ function RolesHelp({
             here, too, and is changed there.
           </p>
           <p>
+            Removed permissions are gone here and below, also where a role is given further down.
+            Admins keep everything.
+          </p>
+          <p>
             Organization admins have access through{" "}
             <Link to="/organization">{organizationName ?? "the organization"}</Link>, and system
             admins everywhere.
@@ -293,7 +219,43 @@ const SOURCE_OPTIONS = [
   { value: "direct", label: "Direct" },
   { value: "inherited", label: "Inherited" },
 ];
+const EMPTY_GRANTS: Grant[] = [];
 const ALL_ROLES: Role[] = ["viewer", "use", "operator", "tester", "editor", "admin"];
+const CUSTOM_PERMISSIONS = { value: "custom", label: "Custom permissions" };
+/** A user's or group's roles here, and what's taken away from them: "Operator" "Without Run", or "No access". */
+function AccessTags({
+  grants,
+  g,
+  access,
+}: {
+  grants: Grant[];
+  g: Grant;
+  access: ReturnType<typeof assignmentPermissions>;
+}) {
+  if (!access.restricted) return <GrantRole g={g} />;
+  const roles = ALL_ROLES.filter((r) =>
+    grants.some((x) => x.role === r && principalOf(x) === principalOf(g)),
+  );
+  const gone = access.available.filter((p) => !access.effective.includes(p));
+  return (
+    <Flex gap={{ default: "gapXs" }} flexWrap={{ default: "nowrap" }}>
+      {access.effective.length > 0 &&
+        roles.map((r) => (
+          <span className="glodrik-role" key={r}>
+            {ROLE_LABELS[r]}
+          </span>
+        ))}
+      {(gone.length > 0 || !access.effective.length) && (
+        <span className="glodrik-role glodrik-role-removal">
+          {access.effective.length
+            ? `Without ${gone.map((p) => CAPABILITY_LABELS[p]).join(", ")}`
+            : "No access"}
+        </span>
+      )}
+    </Flex>
+  );
+}
+const isRole = (g: Grant): g is Grant & { role: Role } => g.role !== "removal";
 /** The overview's tiles: each sets its filter to itself, or clears it. */
 const TILES = [
   { value: "direct", label: "Direct", icon: KeyIcon, filter: "source" },
@@ -334,7 +296,11 @@ export function PermissionsView({
   const [chosenRoles, setChosenRoles] = useState<string[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [editing, setEditing] = useState<Grant | null>(null);
-  const [removing, setRemoving] = useState<Grant | null>(null);
+  // Stop sharing, remove a direct role (delete), take all access away (block) or delete a removal (restore).
+  const [removing, setRemoving] = useState<{
+    g: Grant;
+    kind: "share" | "delete" | "block" | "restore";
+  } | null>(null);
   // The grant access page replaces the list while ?grant=new is in the URL.
   const [params, setParams] = useSearchParams();
   const granting = params.get("grant") === "new" && scope.canAdmin;
@@ -349,30 +315,46 @@ export function PermissionsView({
   // In the object's colour: teal on infrastructure, blue on automation, silver on the organization and its teams.
   const tone = scopeTone(scope.type);
   const toneIcon = toneClass(tone);
-  const all = grants.data ?? [];
+  const all = grants.data ?? EMPTY_GRANTS;
   const canShare = shareable(scope);
+  const permissions = useMemo(
+    () =>
+      new Map(
+        all.map((g) => [
+          g.id,
+          assignmentPermissions(all, g, { type: scope.type, ownerTeam: scope.ownerTeam }),
+        ]),
+      ),
+    [all, scope.type, scope.ownerTeam],
+  );
+  const assignments = all.filter((g) => {
+    const access = permissions.get(g.id);
+    return access?.restricted ? access.canonical === g : isRole(g);
+  });
+  const permissionRole = (g: Grant) =>
+    permissions.get(g.id)?.restricted ? CUSTOM_PERMISSIONS.value : g.role;
+  const refresh = () => {
+    setEditing(null);
+    setRemoving(null);
+    grants.reload();
+  };
 
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (
-      all
-        .filter(
-          (g) =>
-            (!q ||
-              [g.group_name, g.username, g.user_display_name].some((x) =>
-                x?.toLowerCase().includes(q),
-              )) &&
-            (!types.length || types.includes(typeOf(g))) &&
-            (!chosenRoles.length || chosenRoles.includes(g.role)) &&
-            (!sources.length || sources.includes(sourceOf(g))),
-        )
-        // Direct first, then inherited from the nearest; by name within.
-        .sort((a, b) => Number(a.inherited) - Number(b.inherited) || who(a).localeCompare(who(b)))
-    );
-  }, [all, search, types, chosenRoles, sources]);
+  const query = search.trim().toLowerCase();
+  const rows = assignments
+    .filter(
+      (g) =>
+        (!query ||
+          [g.group_name, g.username, g.user_display_name].some((x) =>
+            x?.toLowerCase().includes(query),
+          )) &&
+        (!types.length || types.includes(typeOf(g))) &&
+        (!chosenRoles.length || chosenRoles.includes(permissionRole(g))) &&
+        (!sources.length || sources.includes(sourceOf(g))),
+    )
+    .sort((a, b) => Number(a.inherited) - Number(b.inherited) || who(a).localeCompare(who(b)));
   const { sorted, th } = useSort(rows, {
     principal: (g) => who(g),
-    role: (g) => ALL_ROLES.indexOf(g.role),
+    role: (g) => (permissions.get(g.id)?.restricted || !isRole(g) ? -1 : ALL_ROLES.indexOf(g.role)),
     source: (g) => (g.inherited ? `${g.scope_type} ${g.scope_name ?? ""}` : ""),
   });
   const paging = usePaging(sorted, JSON.stringify([search, types, chosenRoles, sources]));
@@ -388,9 +370,12 @@ export function PermissionsView({
   const shownRoles = ALL_ROLES.filter(
     (r) => roles.some((x) => x.role === r) || all.some((g) => g.role === r),
   );
-  const roleOptions = shownRoles.map((r) => ({ value: r, label: ROLE_LABELS[r] }));
+  const roleOptions = [
+    ...shownRoles.map((r) => ({ value: r, label: ROLE_LABELS[r] })),
+    ...(assignments.some((g) => permissions.get(g.id)?.restricted) ? [CUSTOM_PERMISSIONS] : []),
+  ];
   const pickRole = (i: number) => {
-    const r = shownRoles[i];
+    const r = roleOptions[i]?.value;
     if (r) setChosenRoles(chosenRoles.length === 1 && chosenRoles[0] === r ? [] : [r]);
   };
 
@@ -457,7 +442,7 @@ export function PermissionsView({
             aria-label="Assignments"
           >
             {(canShare ? [...TILES, TEAM_TILE] : TILES).map((x) => {
-              const n = all.filter(
+              const n = assignments.filter(
                 (g) => (x.filter === "type" ? typeOf(g) : sourceOf(g)) === x.value,
               ).length;
               const [chosen, set] = x.filter === "type" ? [types, setTypes] : [sources, setSources];
@@ -481,11 +466,11 @@ export function PermissionsView({
           </section>
           <ChartCard
             title="Assignments by role"
-            subtitle={`${all.length} assignment${all.length === 1 ? "" : "s"}`}
+            subtitle={`${assignments.length} assignment${assignments.length === 1 ? "" : "s"}`}
           >
             <HBars
               label="Assignments per role; select one to filter the list"
-              categories={shownRoles.map((r) => ROLE_LABELS[r])}
+              categories={roleOptions.map((option) => option.label)}
               series={[
                 {
                   key: "assignments",
@@ -493,12 +478,16 @@ export function PermissionsView({
                   color: { automation: t.blue, infra: t.teal, library: t.library, admin: t.admin }[
                     tone
                   ],
-                  data: shownRoles.map((r) => all.filter((g) => g.role === r).length),
+                  data: roleOptions.map(
+                    ({ value }) => assignments.filter((g) => permissionRole(g) === value).length,
+                  ),
                 },
               ]}
-              height={Math.max(80, shownRoles.length * 26)}
+              height={Math.max(80, roleOptions.length * 26)}
               onBarClick={pickRole}
-              chosen={shownRoles.flatMap((r, i) => (chosenRoles.includes(r) ? [i] : []))}
+              chosen={roleOptions.flatMap(({ value }, i) =>
+                chosenRoles.includes(value) ? [i] : [],
+              )}
             />
           </ChartCard>
         </div>
@@ -540,11 +529,17 @@ export function PermissionsView({
                 <RolesHelp label={label} roles={roles} organizationName={organizationName} />
               </ToolbarItem>
               {scope.canAdmin && (
-                <ToolbarItem align={{ default: "alignEnd" }}>
-                  <Button variant="secondary" icon={<PlusIcon />} onClick={() => setGranting(true)}>
-                    Grant access
-                  </Button>
-                </ToolbarItem>
+                <ToolbarGroup align={{ default: "alignEnd" }}>
+                  <ToolbarItem>
+                    <Button
+                      variant="secondary"
+                      icon={<PlusIcon />}
+                      onClick={() => setGranting(true)}
+                    >
+                      Grant access
+                    </Button>
+                  </ToolbarItem>
+                </ToolbarGroup>
               )}
             </ToolbarContent>
           </Toolbar>
@@ -558,38 +553,66 @@ export function PermissionsView({
                 <Th sort={th("principal")} width={40}>
                   Principal
                 </Th>
-                <Th sort={th("role")}>Role</Th>
+                <Th sort={th("role")}>Role or permissions</Th>
                 <Th sort={th("source")}>Access source</Th>
                 <Th screenReaderText="Actions" />
               </Tr>
             </Thead>
             <Tbody>
-              {paging.shown.map((g) => (
-                <Tr key={g.id}>
-                  <Td dataLabel="Principal">
-                    <Principal g={g} tone={toneIcon} />
-                  </Td>
-                  <Td dataLabel="Role">
-                    <RoleTag role={g.role} />
-                  </Td>
-                  <Td dataLabel="Access source">{source(g)}</Td>
-                  <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                    {!g.inherited && scope.canAdmin && (
+              {paging.shown.map((g) => {
+                const access = permissions.get(g.id);
+                if (!access) return null;
+                const manage = scope.canAdmin && !g.grantee_team_id && access.canonical === g;
+                const direct = access.direct;
+                const directRole = !!direct && isRole(direct);
+                const canEdit =
+                  manage && (directRole || (!access.admin && access.available.length > 0));
+                // A direct role goes as before; otherwise access is taken away with a removal of view.
+                const canBlock =
+                  manage && !directRole && !access.admin && access.effective.length > 0;
+                const canRestore = manage && !!direct && !directRole;
+                return (
+                  <Tr key={g.id}>
+                    <Td dataLabel="Principal">
+                      <Principal g={g} tone={toneIcon} />
+                    </Td>
+                    <Td dataLabel="Role or permissions">
+                      <AccessTags grants={all} g={g} access={access} />
+                    </Td>
+                    <Td dataLabel="Access source">{source(g)}</Td>
+                    <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                       <RowActions
                         name={who(g)}
-                        edit={!g.grantee_team_id && (() => setEditing(g))}
+                        edit={canEdit && (() => setEditing(g))}
                         more={[
-                          {
-                            label: g.grantee_team_id ? "Stop sharing" : "Remove access",
+                          scope.canAdmin &&
+                            !!g.grantee_team_id &&
+                            !g.inherited && {
+                              label: "Stop sharing",
+                              danger: true,
+                              onClick: () => setRemoving({ g, kind: "share" }),
+                            },
+                          canRestore && {
+                            label: "Give permissions back",
+                            onClick: () => setRemoving({ g, kind: "restore" }),
+                          },
+                          manage &&
+                            directRole && {
+                              label: "Remove access",
+                              danger: true,
+                              onClick: () => setRemoving({ g, kind: "delete" }),
+                            },
+                          canBlock && {
+                            label: "Remove access",
                             danger: true,
-                            onClick: () => setRemoving(g),
+                            onClick: () => setRemoving({ g, kind: "block" }),
                           },
                         ]}
                       />
-                    )}
-                  </Td>
-                </Tr>
-              ))}
+                    </Td>
+                  </Tr>
+                );
+              })}
             </Tbody>
           </Table>
           {grants.data && !rows.length && (
@@ -613,25 +636,52 @@ export function PermissionsView({
       {children}
       {removing && (
         <ConfirmModal
-          title={removing.grantee_team_id ? "Stop sharing?" : "Remove access?"}
-          confirm={removing.grantee_team_id ? "Stop sharing" : "Remove access"}
-          icon={<TrashIcon />}
-          action={() => api.delete(`/grants/${removing.id}`)}
-          onClose={() => setRemoving(null)}
-          onDone={() => {
-            setRemoving(null);
-            grants.reload();
+          title={
+            {
+              share: "Stop sharing?",
+              delete: "Remove access?",
+              block: "Remove access?",
+              restore: "Give permissions back?",
+            }[removing.kind]
+          }
+          confirm={
+            {
+              share: "Stop sharing",
+              delete: "Remove access",
+              block: "Remove access",
+              restore: "Give back",
+            }[removing.kind]
+          }
+          icon={removing.kind === "restore" ? <CheckIcon /> : <TrashIcon />}
+          action={() => {
+            const direct = permissions.get(removing.g.id)?.direct;
+            if (removing.kind === "block")
+              return savePermissions(scope, removing.g, direct, ["view"]);
+            return api.delete(
+              `/grants/${(removing.kind === "share" ? removing.g : (direct ?? removing.g)).id}`,
+            );
           }}
+          onClose={() => setRemoving(null)}
+          onDone={refresh}
         >
           <GrantRow
-            g={removing}
-            label={removing.grantee_team_id ? "Team" : "Assignment"}
+            g={removing.g}
+            label={removing.g.grantee_team_id ? "Team" : "Assignment"}
             tone={toneIcon}
+            grants={all}
+            permissions={permissions.get(removing.g.id)}
           />
           <p>
-            {removing.grantee_team_id ? (
+            {removing.kind === "share" ? (
               <>Its objects can't use {scope.name} anymore; while one does, it stays shared.</>
-            ) : removing.group_id ? (
+            ) : removing.kind === "restore" ? (
+              <>Their roles apply on {scope.name} again.</>
+            ) : removing.kind === "block" ? (
+              <>
+                {removing.g.group_id ? "All its members lose" : "They lose"} all access to{" "}
+                {scope.name} and what's in it, whatever roles they have there.
+              </>
+            ) : removing.g.group_id ? (
               <>
                 All its members lose this role on {scope.name}; their roles from the organization, a
                 team or another group stay.
@@ -645,15 +695,22 @@ export function PermissionsView({
         </ConfirmModal>
       )}
       {editing && (
-        <RoleModal
+        <EditPermissionsModal
+          scope={scope}
+          principal={editing}
+          grants={all}
           roles={roles}
-          grant={editing}
-          tone={toneIcon}
+          assignment={
+            <GrantRow
+              g={editing}
+              grants={all}
+              label="Assignment"
+              tone={toneIcon}
+              permissions={permissions.get(editing.id)}
+            />
+          }
           onClose={() => setEditing(null)}
-          onDone={() => {
-            setEditing(null);
-            grants.reload();
-          }}
+          onDone={refresh}
         />
       )}
     </div>

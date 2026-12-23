@@ -270,7 +270,8 @@ GRANT_SCOPES = (
 class Grant(Base):
     """A role for a user or a group on the organization or one thing in it (access.py), or a team's use of
     another team's credential, gateway, inventory, project or execution environment (grantee_team_id: sharing,
-    role "use" only), so the team's objects may refer to it.
+    role "use" only), so the team's objects may refer to it. A user or group grant can also restrict
+    capabilities through removes. Role "removal" carries only the restriction.
 
     Exactly one of user_id, group_id and grantee_team_id; at most one scope column, none meaning
     the whole organization. Deleting the user, group, team or scope deletes the grant.
@@ -280,6 +281,11 @@ class Grant(Base):
     __table_args__ = (
         CheckConstraint("num_nonnulls(user_id, group_id, grantee_team_id) = 1", name="grants_one_principal"),
         CheckConstraint("grantee_team_id IS NULL OR role = 'use'", name="grants_team_use_only"),
+        CheckConstraint(
+            "(role <> 'removal' OR removes IS NOT NULL) AND "
+            "(removes IS NULL OR (grantee_team_id IS NULL AND jsonb_array_length(removes) > 0))",
+            name="grants_removal",
+        ),
         CheckConstraint(f"num_nonnulls({', '.join(f'{x}_id' for x in GRANT_SCOPES)}) <= 1", name="grants_one_scope"),
         UniqueConstraint(
             "user_id",
@@ -300,6 +306,8 @@ class Grant(Base):
     grantee_team_id: Mapped[uuid.UUID | None] = _fk("teams.id", ondelete="CASCADE")
     grantee_team: Mapped[Team | None] = relationship(foreign_keys=[grantee_team_id])
     role: Mapped[str] = mapped_column(String(20))
+    # Capabilities taken away here and below (access.py), e.g. ["run"].
+    removes: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     team_id: Mapped[uuid.UUID | None] = _fk("teams.id", ondelete="CASCADE")
     folder_id: Mapped[uuid.UUID | None] = _fk("folders.id", ondelete="CASCADE")
     template_id: Mapped[uuid.UUID | None] = _fk("templates.id", ondelete="CASCADE")

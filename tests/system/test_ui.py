@@ -859,6 +859,7 @@ def test_project_page(page, resources, api):
     expect(direct).to_contain_text("Use")
     expect(page.get_by_role("button", name="Direct: 1")).to_be_visible()
     direct.get_by_role("button", name=f"Edit {group}").click()
+    page.get_by_role("dialog").get_by_text("Change role", exact=True).click()
     page.get_by_role("dialog").get_by_label("Editor", exact=True).check()
     page.get_by_role("dialog").get_by_role("button", name="Save").click()
     expect(direct).to_contain_text("Editor")
