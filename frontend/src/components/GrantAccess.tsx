@@ -65,7 +65,7 @@ function Picker<T>({
   search: (q: string, signal: AbortSignal) => Promise<T[]>;
   keyOf: (t: T) => string;
   render: (t: T) => React.ReactNode;
-  roleOf: (t: T) => Role | undefined;
+  roleOf: (t: T) => Grant["role"] | undefined;
   onPick: (t: T) => void;
 }) {
   const [q, setQ] = useState("");
@@ -168,7 +168,9 @@ function Picker<T>({
                   {render(t)}
                   {has && (
                     <span className="glodrik-muted glodrik-picker-note">
-                      Has {ROLE_LABELS[has]} here
+                      {has === "removal"
+                        ? "Has removed permissions here"
+                        : `Has ${ROLE_LABELS[has]} here`}
                     </span>
                   )}
                 </button>

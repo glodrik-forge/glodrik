@@ -26,7 +26,7 @@ import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useMemo, useState } from "react";
 import { api, can, type Organization, type OrgMember, type UserGroup } from "../api";
-import { ROLE_LABELS } from "../components/Access";
+import { GrantRole } from "../components/Access";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { KindLink } from "../components/DetailCard";
 import { FilterSelect } from "../components/FilterSelect";
@@ -185,7 +185,7 @@ export function MembersTab({ org, groups }: { org: Organization; groups: UserGro
                           const name = r.scope_name ?? r.scope_id;
                           return (
                             <div key={r.id} className="glodrik-member-role">
-                              <span className="glodrik-role">{ROLE_LABELS[r.role]}</span>
+                              <GrantRole g={r} />
                               {to && r.scope_type in KIND_ICONS ? (
                                 <KindLink kind={r.scope_type as IconKind} to={to}>
                                   {name}

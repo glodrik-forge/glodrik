@@ -71,7 +71,7 @@ from . import (
 from . import models as m
 from . import schemas as s
 from . import survey as survey_mod
-from .access import ADMIN, EDIT, OWNED_KINDS, RUN, TEST, USE, VIEW, Access, TeamAccess, need
+from .access import ADMIN, EDIT, OWNED_KINDS, REMOVABLE, REMOVAL, RUN, TEST, USE, VIEW, Access, TeamAccess, need
 from .access import ALL as ALL_CAPS
 from .app import AccessDep, AdminUser, CurrentSession, SessionDep, SignedIn, Worker, health, request_info
 
@@ -750,7 +750,9 @@ def _member_ids(org_id: uuid.UUID):
         .join(m.UserGroup, m.UserGroup.id == m.user_group_members.c.user_group_id)
         .where(m.UserGroup.organization_id == org_id)
     )
-    with_roles = select(m.Grant.user_id).where(m.Grant.organization_id == org_id, m.Grant.user_id.is_not(None))
+    with_roles = select(m.Grant.user_id).where(
+        m.Grant.organization_id == org_id, m.Grant.user_id.is_not(None), m.Grant.role != REMOVAL
+    )
     return in_groups.union(with_roles)
 
 
@@ -1291,6 +1293,7 @@ def _grant_out(g: m.Grant, inherited: bool = False) -> s.GrantOut:
         id=g.id,
         organization_id=g.organization_id,
         role=g.role,
+        removes=g.removes,
         scope_type=kind,
         scope_id=id,
         user_id=g.user_id,
@@ -1366,8 +1369,10 @@ def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID,
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "one of user_id, username, group_id or grantee_team_id"
         )
-    grant = m.Grant(id=uuid.uuid4(), organization_id=org_id, role=body.role)
+    grant = m.Grant(id=uuid.uuid4(), organization_id=org_id, role=body.role, removes=_removes(body.role, body.removes))
     if body.grantee_team_id is not None:
+        if grant.removes:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "removes: only for users or groups")
         _share_check(session, org_id, scope_type, scope_id, body.grantee_team_id, body.role)
         grant.grantee_team_id = body.grantee_team_id
     elif body.group_id is not None:
@@ -1393,7 +1398,16 @@ def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID,
     return grant
 
 
-DUPLICATE_GRANT = "this user, group or team already has a role here; change that one"
+DUPLICATE_GRANT = "this user, group or team already has a role or removal here; change that one"
+
+
+def _removes(role: str, removes: list[str] | None) -> list[str] | None:
+    """The restricted capabilities in their usual order."""
+    if role == REMOVAL and not removes:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "removes: the capabilities to take away")
+    return [c for c in REMOVABLE if c in removes] if removes else None
+
+
 LIBRARY_SERVER = "library"  # the organization's own Library in its Galaxy servers (galaxy_credential_ids)
 SHAREABLE = ("credential", "gateway", "inventory", "project", "execution_environment", "namespace")
 
@@ -1504,11 +1518,19 @@ def _grant(session, acc, id: uuid.UUID) -> m.Grant:
 @admin.patch("/grants/{id}", response_model=s.GrantOut)
 def update_grant(id: uuid.UUID, body: s.GrantPatch, session: SessionDep, acc: AccessDep):
     g = _grant(session, acc, id)
-    _no_nulls(body, "role")
+    _no_nulls(body, "role", "removes")
+    if body.role is not None and (body.role == REMOVAL) != (g.role == REMOVAL):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "role: a removal stays a removal, a role a role; delete it instead"
+        )
     if body.role is not None:
         if g.grantee_team_id is not None and body.role != "use":
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "role: a team gets use, nothing else")
         g.role = body.role
+    if body.removes is not None:
+        if g.grantee_team_id is not None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "removes: only for users or groups")
+        g.removes = _removes(g.role, body.removes)
     commit(session)
     return _grant_out(g)
 

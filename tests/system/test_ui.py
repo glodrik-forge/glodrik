@@ -751,7 +751,7 @@ def test_search_kept_going_back(page, ui, api, resources):
 def test_projects_list(page, resources):
     """Counts by status, search, a status filter and its removable label."""
     name = resources["project"]
-    page.get_by_role("link", name="Projects", exact=True).click()
+    page.get_by_role("region", name="Workspace").get_by_role("link", name="Projects", exact=True).click()
     expect(page.get_by_role("heading", name="Projects", level=1)).to_be_visible()
     # Source status: the projects by state, its legend filters the list; sync activity of the last 7 days.
     health = page.get_by_role("region", name="Project source status")
@@ -832,6 +832,7 @@ def test_projects_list(page, resources):
 def test_project_page(page, resources, api):
     """A project's page: header, the source and settings cards, and the Permissions and Jobs tabs."""
     name = resources["project"]
+    page.get_by_role("region", name="Workspace").get_by_role("link", name="Projects", exact=True).click()
     page.get_by_role("textbox", name="Find a project").fill(name)
     page.get_by_role("link", name=name, exact=True).click()
     expect(page.get_by_role("heading", name=name, level=1)).to_be_visible()
@@ -843,32 +844,41 @@ def test_project_page(page, resources, api):
     page.get_by_role("button", name="About project roles").click()
     expect(page.get_by_role("dialog")).to_contain_text("Viewer")
     page.keyboard.press("Escape")
-    # Grant a user Use on the grant access page, change it to Editor, then remove it.
+    # Grant a user Use, change it to Editor, then remove their permissions.
+    username = f"project-viewer-{resources['n']}"
+    user = api.call("POST", "/users", {"username": username, "password": "project member password!"})
     page.get_by_role("button", name="Grant access").click()
     expect(page.get_by_role("region", name="Users", exact=True)).to_be_visible()  # a card per kind, as a form
     expect(page.get_by_role("button", name="Grant access")).to_be_disabled()
-    page.get_by_label("Find a user", exact=True).fill(api.username)
-    page.get_by_role("option", name=re.compile(api.username)).click()
-    page.get_by_role("button", name=f"Role of {api.username}").click()
+    page.get_by_label("Find a user", exact=True).fill(username)
+    page.get_by_role("option", name=re.compile(username)).click()
+    page.get_by_role("button", name=f"Role of {username}").click()
     page.get_by_role("option", name=re.compile(r"^Use")).click()  # each role with what it allows
     expect(page.get_by_text("1 new assignment")).to_be_visible()
     page.get_by_role("button", name="Grant access").click()
-    group = api.username
     access = page.get_by_role("grid", name=f"Access to {name}")
-    direct = access.get_by_role("row").filter(has_text=group).filter(has_text="Direct")
+    direct = access.get_by_role("row").filter(has_text=username).filter(has_text="Direct")
     expect(direct).to_contain_text("Use")
     expect(page.get_by_role("button", name="Direct: 1")).to_be_visible()
-    direct.get_by_role("button", name=f"Edit {group}").click()
+    direct.get_by_role("button", name=f"Edit {username}").click()
+    page.get_by_role("dialog").get_by_text("Change role", exact=True).click()
     page.get_by_role("dialog").get_by_label("Editor", exact=True).check()
     page.get_by_role("dialog").get_by_role("button", name="Save").click()
     expect(direct).to_contain_text("Editor")
-    direct.get_by_role("button", name=f"More actions for {group}").click()
-    page.get_by_role("menuitem", name="Remove access").click()
+    direct.get_by_role("button", name=f"More actions for {username}").click()
+    page.get_by_role("menuitem", name="Remove", exact=True).click()
     confirm = page.get_by_role("dialog")
-    expect(confirm.get_by_role("list", name="Assignment")).to_contain_text(group)  # the one it's about, with its role
+    expect(confirm.get_by_role("list", name="Assignment")).to_contain_text(username)
     expect(confirm).to_contain_text("Editor")
-    confirm.get_by_role("button", name="Remove access").click()
-    expect(direct).to_have_count(0)
+    confirm.get_by_role("button", name="Remove", exact=True).click()
+    expect(direct.get_by_text("No permissions", exact=True)).to_be_visible()
+    direct.get_by_role("button", name=f"More actions for {username}").click()
+    page.get_by_role("menuitem", name="Delete", exact=True).click()
+    deleting = page.get_by_role("dialog", name="Delete assignment?")
+    expect(deleting.get_by_role("list", name="Assignment")).to_contain_text(username)
+    deleting.get_by_role("button", name="Delete assignment", exact=True).click()
+    expect(access.get_by_role("row").filter(has_text=username)).to_have_count(0)
+    api.call("DELETE", f"/users/{user['id']}")
     # Sharing with another team: on the grant access page, for use; its objects may then refer to the project.
     org = api.call("GET", f"/teams/{resources['team_id']}")["organization_id"]
     other = api.call("POST", "/teams", {"organization_id": org, "name": f"Share {resources['n']}"})
@@ -2166,7 +2176,7 @@ def test_operator_sees_and_launches(page, ui, api, resources):
 def test_managing_groups_and_access(page, ui, api, resources):
     """In the UI: an organization admin creates a group on its form page, adds a member on its page, and gives
     the group Editor on a team through the team's Permissions tab; the member sees the team and may create there,
-    and the group's Roles tab shows it. Then the role is removed."""
+    and the group's Roles tab shows it. Then all permissions on the team are removed."""
     n = uuid.uuid4().hex[:6]
     member = api.call("POST", "/users", {"username": f"member-{n}", "password": "member password!"})
     group = f"editors {n}"
@@ -2214,6 +2224,8 @@ def test_managing_groups_and_access(page, ui, api, resources):
     grant.get_by_role("button", name="Cancel").click()
     expect(grant).to_have_count(0)
 
+    folder = f"Group access {n}"
+    api.call("POST", "/folders", {"name": folder, "team_id": resources["team_id"]})
     ctx = page.context.browser.new_context()
     try:
         other = ctx.new_page()
@@ -2224,17 +2236,17 @@ def test_managing_groups_and_access(page, ui, api, resources):
         expect(other.get_by_role("button", name="New folder")).to_be_visible()  # Editor: may create
         expect(other.get_by_role("link", name="Organization")).to_be_visible()
         # The folder inherits the team's roles, shown as such.
-        other.get_by_role("treeitem", name=re.compile("Deploys")).click()
-        other.get_by_role("button", name=re.compile("^More actions for Deploys")).click()
+        other.get_by_role("treeitem", name=re.compile(re.escape(folder))).click()
+        other.get_by_role("button", name=f"More actions for {folder}", exact=True).click()
         other.get_by_role("menuitem", name="Access").click()
         expect(row(other.get_by_role("dialog"), group)).to_contain_text(f"Team · {resources['team']}")
         expect(other.get_by_role("dialog").get_by_role("button", name="Grant access")).to_have_count(0)
         other.get_by_role("dialog").get_by_role("button", name="Close").click()
 
         row(dialog, group).get_by_role("button", name=f"More actions for {group}").click()
-        page.get_by_role("menuitem", name="Remove access").click()
-        page.get_by_role("dialog", name="Remove access?").get_by_role("button", name="Remove access").click()
-        expect(row(dialog, group)).to_have_count(0)
+        page.get_by_role("menuitem", name="Remove", exact=True).click()
+        page.get_by_role("dialog", name="Remove permissions?").get_by_role("button", name="Remove", exact=True).click()
+        expect(row(dialog, group).get_by_text("No permissions", exact=True)).to_be_visible()
         other.reload()
         expect(other.get_by_role("heading", name="No access yet")).to_be_visible()
 

@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Permissions: use Edit in a user’s or group’s row to choose which permissions they keep.
+     Use Remove in the row’s menu to revoke all access at that scope and below.
+     The row lists the remaining permissions or shows No permissions. Edit can re-enable permissions.
+     Admins keep their access. Schedules and webhooks continue to run for the team."
+...

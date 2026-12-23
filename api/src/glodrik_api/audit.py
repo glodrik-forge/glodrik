@@ -386,7 +386,11 @@ def _grant_name(session: Session, r: Record) -> None:
             principal = f"group {grp.name}" if grp else "a deleted group"
         kind, scope_id = g.scope
         target = session.get(SCOPES[kind], scope_id)
-    r.object_name = f"{g.role} for {principal} on {kind} {_name(target) if target else '(deleted)'}"
+    what = g.role
+    if g.removes:
+        gone = ", ".join(g.removes)
+        what = f"removal of {gone}" if g.role == "removal" else f"{g.role} with {gone} removed"
+    r.object_name = f"{what} for {principal} on {kind} {_name(target) if target else '(deleted)'}"
 
 
 def _place(session: Session, obj, r: Record) -> None:
