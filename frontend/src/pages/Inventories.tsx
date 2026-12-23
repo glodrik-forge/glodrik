@@ -51,6 +51,7 @@ import { GatewayLink } from "../components/GatewayLink";
 import { KindTitle } from "../components/KindTitle";
 import { LiveUpdates } from "../components/LiveUpdates";
 import { SyncStatus } from "../components/ProjectStatus";
+import { RunCommandsButton, useRunCommands } from "../components/RunCommands";
 import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/useLiveRefresh";
 import { failedLoad } from "../errorPages";
 import { INVENTORY_STATE_LABELS, inventorySyncState } from "../sources";
@@ -81,6 +82,7 @@ export function InventoryPage() {
   const [deleting, setDeleting] = useState(false);
   const [copying, setCopying] = useState(false);
   const [live, setLive] = useState(true);
+  const runCommands = useRunCommands();
   const hosts = useLoad((s) => api.get<Host[]>(`/inventories/${id}/hosts`, s), [id]);
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${id}/groups`, s), [id]);
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
@@ -142,70 +144,74 @@ export function InventoryPage() {
                 Owner: {owners.ownerLabel(inv)}
               </div>
             </div>
-            {(can(inv, "edit") || showLive) && (
-              <Flex
-                gap={{ default: "gapSm" }}
-                alignItems={{ default: "alignItemsCenter" }}
-                flexWrap={{ default: "wrap" }}
-              >
-                {showLive && (
-                  <LiveUpdates
-                    active={live}
-                    interval={tab === "jobs" ? JOBS_LIVE_MS : interval}
-                    onToggle={() => setLive((v) => !v)}
-                  />
-                )}
-                {can(inv, "edit") && (
-                  <>
-                    <Button
-                      icon={<PencilAltIcon />}
-                      onClick={() => navigate(`/inventories/${inv.id}/edit`)}
-                    >
-                      Edit inventory
-                    </Button>
-                    <Dropdown
-                      isOpen={menu}
-                      onOpenChange={setMenu}
-                      popperProps={{ position: "end" }}
-                      toggle={(ref) => (
-                        <MenuToggle
-                          ref={ref}
-                          variant="plain"
-                          className="glodrik-kebab"
-                          aria-label="More actions"
-                          isExpanded={menu}
-                          onClick={() => setMenu((o) => !o)}
-                        >
-                          <EllipsisVIcon />
-                        </MenuToggle>
-                      )}
-                    >
-                      <DropdownList>
-                        <DropdownItem
-                          onClick={() => {
-                            setMenu(false);
-                            setCopying(true);
-                          }}
-                        >
-                          Copy inventory
-                        </DropdownItem>
-                        <DropdownItem
-                          isDanger
-                          onClick={() => {
-                            setMenu(false);
-                            setDeleting(true);
-                          }}
-                        >
-                          Delete inventory
-                        </DropdownItem>
-                      </DropdownList>
-                    </Dropdown>
-                  </>
-                )}
-              </Flex>
-            )}
+            <Flex
+              gap={{ default: "gapSm" }}
+              alignItems={{ default: "alignItemsCenter" }}
+              flexWrap={{ default: "wrap" }}
+            >
+              {showLive && (
+                <LiveUpdates
+                  active={live}
+                  interval={tab === "jobs" ? JOBS_LIVE_MS : interval}
+                  onToggle={() => setLive((v) => !v)}
+                />
+              )}
+              <RunCommandsButton
+                inventories={[inv]}
+                runCommands={runCommands}
+                variant={can(inv, "edit") ? "secondary" : "primary"}
+              />
+              {can(inv, "edit") && (
+                <>
+                  <Button
+                    icon={<PencilAltIcon />}
+                    onClick={() => navigate(`/inventories/${inv.id}/edit`)}
+                  >
+                    Edit inventory
+                  </Button>
+                  <Dropdown
+                    isOpen={menu}
+                    onOpenChange={setMenu}
+                    popperProps={{ position: "end" }}
+                    toggle={(ref) => (
+                      <MenuToggle
+                        ref={ref}
+                        variant="plain"
+                        className="glodrik-kebab"
+                        aria-label="More actions"
+                        isExpanded={menu}
+                        onClick={() => setMenu((o) => !o)}
+                      >
+                        <EllipsisVIcon />
+                      </MenuToggle>
+                    )}
+                  >
+                    <DropdownList>
+                      <DropdownItem
+                        onClick={() => {
+                          setMenu(false);
+                          setCopying(true);
+                        }}
+                      >
+                        Copy inventory
+                      </DropdownItem>
+                      <DropdownItem
+                        isDanger
+                        onClick={() => {
+                          setMenu(false);
+                          setDeleting(true);
+                        }}
+                      >
+                        Delete inventory
+                      </DropdownItem>
+                    </DropdownList>
+                  </Dropdown>
+                </>
+              )}
+            </Flex>
           </Flex>
         )}
+        {runCommands.dialog}
         {copying && inv && (
           <CopyModal kind="inventory" item={inv} onClose={() => setCopying(false)} />
         )}
@@ -243,10 +249,20 @@ export function InventoryPage() {
             <InventoryDetails inventory={inv} auditLink={auditLink} now={now} />
           )}
           {inv && tab === "hosts" && (
-            <HostsTab inventory={inv} hosts={hosts.data} onChange={onChange} />
+            <HostsTab
+              inventory={inv}
+              hosts={hosts.data}
+              onChange={onChange}
+              runCommands={runCommands}
+            />
           )}
           {inv && tab === "groups" && (
-            <GroupsTab inventory={inv} groups={groups.data} onChange={onChange} />
+            <GroupsTab
+              inventory={inv}
+              groups={groups.data}
+              onChange={onChange}
+              runCommands={runCommands}
+            />
           )}
           {inv && tab === "variables" && <VariablesTab inventory={inv} />}
           {inv && tab === "sources" && (

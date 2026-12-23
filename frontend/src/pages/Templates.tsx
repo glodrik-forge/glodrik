@@ -582,7 +582,9 @@ export function TemplatesPage() {
                           <Button
                             variant="secondary"
                             isDanger
-                            isDisabled={editable.length !== chosen.length}
+                            isDisabled={
+                              editable.length !== chosen.length || chosen.some((t) => t.built_in)
+                            }
                             onClick={() =>
                               setDialog({ kind: "deleteTemplates", templates: chosen })
                             }
@@ -747,14 +749,18 @@ export function TemplatesPage() {
                                 }
                                 edit={can(t, "edit") && `/templates/${t.id}/edit`}
                                 more={[
-                                  can(t, "edit") && {
-                                    label: "Copy",
-                                    onClick: () => setDialog({ kind: "copyTemplate", template: t }),
-                                  },
+                                  can(t, "edit") &&
+                                    !t.built_in && {
+                                      label: "Copy",
+                                      onClick: () =>
+                                        setDialog({ kind: "copyTemplate", template: t }),
+                                    },
                                 ]}
                                 remove={
                                   can(t, "edit") &&
-                                  (() => setDialog({ kind: "deleteTemplates", templates: [t] }))
+                                  (t.built_in
+                                    ? { disabled: "Pre-defined templates can't be deleted" }
+                                    : () => setDialog({ kind: "deleteTemplates", templates: [t] }))
                                 }
                               />
                             </Td>

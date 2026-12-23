@@ -39,6 +39,7 @@ import { GatewayLink } from "../components/GatewayLink";
 import { History, useAuditLink } from "../components/History";
 import { KindTitle } from "../components/KindTitle";
 import { RowMenu } from "../components/RowMenu";
+import { RunCommandsButton, useRunCommands } from "../components/RunCommands";
 import { usePaging } from "../components/TableFooter";
 import { useLoad } from "../components/useLoad";
 import { useSort } from "../components/useSort";
@@ -88,6 +89,7 @@ export function InventoryGroupPage() {
   const setTab = (k: TabKey) => setParams(k === "details" ? {} : { tab: k }, { replace: true });
   const navigate = useNavigate();
   const inventory = useLoad((s) => api.get<Inventory>(`/inventories/${inv}`, s), [inv]);
+  const runCommands = useRunCommands();
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
   const hosts = useLoad((s) => api.get<Host[]>(`/inventories/${inv}/hosts`, s), [inv]);
   const last = useLoad(
@@ -184,6 +186,14 @@ export function InventoryGroupPage() {
                 gap={{ default: "gapSm" }}
                 justifyContent={{ default: "justifyContentFlexEnd" }}
               >
+                {inventory.data && (
+                  <RunCommandsButton
+                    inventories={[inventory.data]}
+                    names={[g.name]}
+                    runCommands={runCommands}
+                    variant="primary"
+                  />
+                )}
                 {edit && (
                   <Button variant="secondary" icon={<PencilAltIcon />} onClick={edit}>
                     Edit group
@@ -222,6 +232,7 @@ export function InventoryGroupPage() {
             <Tab eventKey="stats" title={<TabTitleText>Statistics</TabTitleText>} />
           </Tabs>
         )}
+        {runCommands.dialog}
       </PageSection>
       {g && all && inventory.data && entry && (
         <ChartTone tone="infra">

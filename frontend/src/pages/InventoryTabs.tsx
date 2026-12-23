@@ -35,6 +35,7 @@ import { CreateFirst } from "../components/CreateFirst";
 import { KindLink } from "../components/DetailCard";
 import { FilterSelect } from "../components/FilterSelect";
 import { RowActions } from "../components/RowActions";
+import { RunCommandsButton, type useRunCommands } from "../components/RunCommands";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
@@ -117,14 +118,18 @@ export function HostsTab({
   inventory,
   hosts,
   onChange,
+  runCommands,
 }: {
   inventory: Inventory;
   hosts: Host[] | undefined;
   onChange: () => void;
+  runCommands: ReturnType<typeof useRunCommands>;
 }) {
   const navigate = useNavigate();
   const base = `/inventories/${inventory.id}/hosts`;
   const mayEdit = can(inventory, "edit");
+  // Selected hosts: enabled or disabled, or Run commands on them.
+  const maySelect = mayEdit || !runCommands.problem([inventory]);
   const [search, setSearch] = useState("");
   const [origins, setOrigins] = useState<string[]>([]);
   const [lastResults, setLastResults] = useState<string[]>([]);
@@ -207,12 +212,12 @@ export function HostsTab({
       },
       x: (i) => {
         const h = paging.shown[i];
-        if (h && mayEdit) toggle(h.id, !selected.has(h.id));
+        if (h && maySelect) toggle(h.id, !selected.has(h.id));
       },
     },
     help: [
       { keys: ["e"], label: "Edit the host" },
-      ...(mayEdit ? [{ keys: ["x"], label: "Select the host" }] : []),
+      ...(maySelect ? [{ keys: ["x"], label: "Select the host" }] : []),
       ...(mayEdit ? [{ keys: ["n"], label: "New host" }] : []),
     ],
   });
@@ -268,6 +273,14 @@ export function HostsTab({
                 onChange={setStates}
               />
             </ToolbarGroup>
+            <ToolbarItem>
+              <RunCommandsButton
+                inventories={[inventory]}
+                names={chosen.map((h) => h.name)}
+                runCommands={runCommands}
+                selected={chosen.length}
+              />
+            </ToolbarItem>
             {mayEdit && chosen.length > 0 && (
               <ToolbarGroup>
                 <ToolbarItem>
@@ -325,7 +338,7 @@ export function HostsTab({
           <Table aria-label="Hosts" variant="compact" className="glodrik-inventory-hosts">
             <Thead>
               <Tr>
-                {mayEdit && (
+                {maySelect && (
                   <Th
                     screenReaderText="Select"
                     className="glodrik-col-select"
@@ -351,7 +364,7 @@ export function HostsTab({
             <Tbody>
               {paging.shown.map((h, n) => (
                 <Tr key={h.id}>
-                  {mayEdit && (
+                  {maySelect && (
                     <Td
                       select={{
                         rowIndex: n,
@@ -391,13 +404,15 @@ export function HostsTab({
                     />
                   </Td>
                   <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                    {mayEdit && (
-                      <RowActions
-                        name={h.name}
-                        edit={`${base}/${h.id}/edit`}
-                        remove={h.sources.length > 0 ? { disabled: SOURCED } : () => setDeleting(h)}
-                      />
-                    )}
+                    <RowActions
+                      name={h.name}
+                      main={runCommands.rowAction(inventory, h.name)}
+                      edit={mayEdit && `${base}/${h.id}/edit`}
+                      remove={
+                        mayEdit &&
+                        (h.sources.length > 0 ? { disabled: SOURCED } : () => setDeleting(h))
+                      }
+                    />
                   </Td>
                 </Tr>
               ))}
@@ -430,17 +445,29 @@ export function GroupsTab({
   inventory,
   groups,
   onChange,
+  runCommands,
 }: {
   inventory: Inventory;
   groups: Group[] | undefined;
   onChange: () => void;
+  runCommands: ReturnType<typeof useRunCommands>;
 }) {
   const navigate = useNavigate();
   const base = `/inventories/${inventory.id}/groups`;
   const mayEdit = can(inventory, "edit");
+  // Selected groups: Run commands on their hosts.
+  const maySelect = !runCommands.problem([inventory]);
   const [search, setSearch] = useState("");
   const [origins, setOrigins] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Group | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggle = (id: string, on: boolean) =>
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   const all = groups ?? [];
   const q = search.trim().toLowerCase();
   const matches = (g: Group, except?: "origin") =>
@@ -468,6 +495,8 @@ export function GroupsTab({
     { key: "name", dir: "asc" },
   );
   const paging = usePaging(sorted, JSON.stringify([q, origins]));
+  const chosen = all.filter((g) => selected.has(g.id));
+  const allSelected = paging.shown.length > 0 && paging.shown.every((g) => selected.has(g.id));
   useListKeys({
     table: "table.glodrik-inventory-groups",
     search: "input[aria-label='Find a group']",
@@ -477,9 +506,14 @@ export function GroupsTab({
         const g = paging.shown[i];
         if (g && mayEdit) navigate(`${base}/${g.id}/edit`);
       },
+      x: (i) => {
+        const g = paging.shown[i];
+        if (g && maySelect) toggle(g.id, !selected.has(g.id));
+      },
     },
     help: [
       { keys: ["e"], label: "Edit the group" },
+      ...(maySelect ? [{ keys: ["x"], label: "Select the group" }] : []),
       ...(mayEdit ? [{ keys: ["n"], label: "New group" }] : []),
     ],
   });
@@ -521,6 +555,14 @@ export function GroupsTab({
                 onChange={setOrigins}
               />
             </ToolbarGroup>
+            <ToolbarItem>
+              <RunCommandsButton
+                inventories={[inventory]}
+                names={chosen.map((g) => g.name)}
+                runCommands={runCommands}
+                selected={chosen.length}
+              />
+            </ToolbarItem>
             {mayEdit && (
               <ToolbarItem align={{ default: "alignEnd" }}>
                 <Button icon={<PlusIcon />} onClick={() => navigate(`${base}/new`)}>
@@ -546,6 +588,18 @@ export function GroupsTab({
           <Table aria-label="Groups" variant="compact" className="glodrik-inventory-groups">
             <Thead>
               <Tr>
+                {maySelect && (
+                  <Th
+                    screenReaderText="Select"
+                    className="glodrik-col-select"
+                    select={{
+                      isSelected: allSelected,
+                      onSelect: (_e, on) => {
+                        for (const g of paging.shown) toggle(g.id, on);
+                      },
+                    }}
+                  />
+                )}
                 <Th sort={th("name")}>Group</Th>
                 <Th sort={th("hosts")} className="glodrik-number">
                   Hosts
@@ -560,10 +614,19 @@ export function GroupsTab({
               </Tr>
             </Thead>
             <Tbody>
-              {paging.shown.map((g) => {
+              {paging.shown.map((g, n) => {
                 const inGroups = parents(g);
                 return (
                   <Tr key={g.id}>
+                    {maySelect && (
+                      <Td
+                        select={{
+                          rowIndex: n,
+                          isSelected: selected.has(g.id),
+                          onSelect: (_e, on) => toggle(g.id, on),
+                        }}
+                      />
+                    )}
                     <Td dataLabel="Group">
                       <KindLink
                         kind="inventory"
@@ -589,15 +652,15 @@ export function GroupsTab({
                       <Origin manual={g.manual} sources={g.sources} />
                     </Td>
                     <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
-                      {mayEdit && (
-                        <RowActions
-                          name={g.name}
-                          edit={`${base}/${g.id}/edit`}
-                          remove={
-                            g.sources.length > 0 ? { disabled: SOURCED } : () => setDeleting(g)
-                          }
-                        />
-                      )}
+                      <RowActions
+                        name={g.name}
+                        main={runCommands.rowAction(inventory, g.name)}
+                        edit={mayEdit && `${base}/${g.id}/edit`}
+                        remove={
+                          mayEdit &&
+                          (g.sources.length > 0 ? { disabled: SOURCED } : () => setDeleting(g))
+                        }
+                      />
                     </Td>
                   </Tr>
                 );

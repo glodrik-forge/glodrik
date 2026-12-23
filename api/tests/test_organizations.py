@@ -123,7 +123,7 @@ def test_list_filters(api, org, other):
     project(api, {"organization_id": org["org"]["id"]}, name="shared-p")
     project(api, {"team_id": other["team"]["id"]}, name="other-p")
     in_org = {p["name"] for p in api.get(f"/projects?organization={org['org']['id']}")}
-    assert in_org == {"linux-p", "shared-p"}
+    assert in_org == {"linux-p", "shared-p", "Glodrik built-in"}
     assert [p["name"] for p in api.get(f"/projects?team={org['linux']['id']}")] == ["linux-p"]
 
 
@@ -280,9 +280,9 @@ def test_folder_and_template_filters(api, tree):
     assert api.get(f"/folders?team={tree['network']['id']}") == []
     assert len(api.get(f"/folders?organization={tree['org']['id']}")) == 2
     top = api.get(f"/templates?folder=top&team={tree['linux']['id']}")
-    assert [t["name"] for t in top] == ["Top"]
-    assert len(api.get(f"/templates?organization={tree['org']['id']}")) == 3
-    assert api.get(f"/templates?team={tree['network']['id']}") == []
+    assert [t["name"] for t in top] == ["Run commands", "Top"]
+    assert len(api.get(f"/templates?organization={tree['org']['id']}")) == 5  # with each team's Run commands
+    assert [t["name"] for t in api.get(f"/templates?team={tree['network']['id']}")] == ["Run commands"]
 
 
 # --- jobs ------------------------------------------------------------------------------
@@ -309,7 +309,7 @@ def test_summaries_and_histories(api, org):
     project(api, {"organization_id": o["id"]}, name="shared")
     api.post("/folders", {"team_id": linux["id"], "name": "web"})
     summary = api.get(f"/organizations/{o['id']}/summary")
-    assert (summary["teams"], summary["projects"], summary["folders"], summary["groups"]) == (2, 2, 1, 0)
+    assert (summary["teams"], summary["projects"], summary["folders"], summary["groups"]) == (2, 3, 1, 0)
     team = api.get(f"/teams/{linux['id']}/summary")
     assert (team["projects"], team["folders"], team["teams"]) == (1, 1, None)
     api.patch(f"/teams/{linux['id']}", {"description": "the Linux people"})

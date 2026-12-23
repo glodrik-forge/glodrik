@@ -224,6 +224,8 @@ function TemplateForm({
   const forksValid = validCount(form.forks, MAX_FORKS);
 
   const project = projects.data?.find((p) => p.id === form.project_id);
+  // Run commands: its name, project, playbook and survey come with Glodrik; the inventory and limit are always asked.
+  const builtIn = Boolean(template?.built_in);
   // A branch of the template's own, if the project allows it (or to take away one it no longer allows).
   const branchField =
     project?.kind === "git" && (project.allow_branch_override || Boolean(form.branch));
@@ -379,7 +381,11 @@ function TemplateForm({
   const inheritedTag = (from: "team" | "organization" | "built_in") =>
     owners.inheritedTag(from, team?.id, organizationId ?? "");
   const projectOptions = (projects.data ?? [])
-    .filter((p) => (can(p, "use") && usableBy(p, place?.team_id)) || p.id === template?.project_id)
+    .filter(
+      (p) =>
+        (can(p, "use") && usableBy(p, place?.team_id) && p.kind !== "built_in") ||
+        p.id === template?.project_id,
+    )
     .map((p) => ({ value: p.id, label: p.name, badge: owners.ownerTag(p) }));
   const inventoryOptions = [
     ...(prompts.includes("inventory") ? [{ value: "", label: "None: chosen at launch" }] : []),
@@ -438,6 +444,7 @@ function TemplateForm({
                   isRequired
                   autoFocus={!template}
                   maxLength={127}
+                  isDisabled={builtIn}
                 />
               </FormGroup>
               <FormGroup
@@ -459,6 +466,7 @@ function TemplateForm({
                   organizationId={
                     template ? owners.team(template.team_id)?.organization_id : undefined
                   }
+                  teamId={builtIn ? template?.team_id : undefined}
                   onChange={(v) => {
                     // Another organization has other projects and inventories.
                     if (owners.team(v.team_id)?.organization_id !== organizationId) {
@@ -498,7 +506,7 @@ function TemplateForm({
                   onChange={choose("project_id")}
                   options={projectOptions}
                   filter={projectOptions.length > 10}
-                  isDisabled={!place}
+                  isDisabled={!place || builtIn}
                   placeholder={place ? "Select a project" : "Choose the folder first"}
                 />
               </FormGroup>
@@ -532,6 +540,7 @@ function TemplateForm({
                       value={form.playbook}
                       onChange={set("playbook")}
                       isRequired
+                      isDisabled={builtIn}
                       className="glodrik-mono"
                       list={suggestions ? "t-playbooks" : undefined}
                       validated={notInBranch ? "warning" : "default"}
@@ -646,7 +655,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="inventory" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="inventory"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={builtIn}
+                >
                   <MenuSelect
                     id="t-inventory"
                     value={form.inventory_id}
@@ -669,7 +683,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="limit" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="limit"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={builtIn}
+                >
                   <TextInput
                     id="t-limit"
                     value={form.limit}

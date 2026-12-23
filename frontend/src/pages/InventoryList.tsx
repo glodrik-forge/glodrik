@@ -35,6 +35,7 @@ import { FilterSelect } from "../components/FilterSelect";
 import { formatAgo, formatTime } from "../components/format";
 import { SyncStatus } from "../components/ProjectStatus";
 import { RowActions } from "../components/RowActions";
+import { RunCommandsButton, useRunCommands } from "../components/RunCommands";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
 import { useLoad } from "../components/useLoad";
@@ -106,6 +107,7 @@ export function InventoriesPage() {
   const [tick, setTick] = useState(0);
   const [deleting, setDeleting] = useState<Inventory | null>(null);
   const [copying, setCopying] = useState<Inventory | null>(null);
+  const runCommands = useRunCommands();
 
   const all = useMemo(() => inventories.data ?? [], [inventories.data]);
   const ownerOptions = useMemo(
@@ -153,8 +155,12 @@ export function InventoriesPage() {
     setStates([]);
   };
   const maySync = (i: Inventory) => can(i, "use") && i.sources.length > 0;
+  const mayRun = (i: Inventory) => !runCommands.problem([i]);
+  const maySelect = (i: Inventory) => maySync(i) || mayRun(i);
   const chosen = all.filter((i) => selected.has(i.id) && maySync(i));
-  const selectable = rows.filter(maySync);
+  // Run commands on the selected: a job on each.
+  const chosenRun = all.filter((i) => selected.has(i.id) && mayRun(i));
+  const selectable = rows.filter(maySelect);
   const allSelected = selectable.length > 0 && selectable.every((i) => selected.has(i.id));
   const toggle = (id: string, on: boolean) =>
     setSelected((cur) => {
@@ -198,7 +204,7 @@ export function InventoriesPage() {
       },
       x: (i) => {
         const inv = rows[i];
-        if (inv && maySync(inv)) toggle(inv.id, !selected.has(inv.id));
+        if (inv && maySelect(inv)) toggle(inv.id, !selected.has(inv.id));
       },
     },
     help: [
@@ -314,6 +320,13 @@ export function InventoriesPage() {
                     </Button>
                   </ToolbarItem>
                 )}
+                <ToolbarItem>
+                  <RunCommandsButton
+                    inventories={chosenRun}
+                    runCommands={runCommands}
+                    selected={chosenRun.length}
+                  />
+                </ToolbarItem>
               </ToolbarContent>
             </Toolbar>
             <Table
@@ -366,7 +379,7 @@ export function InventoriesPage() {
                         select={{
                           rowIndex: n,
                           isSelected: selected.has(inv.id),
-                          isDisabled: !maySync(inv),
+                          isDisabled: !maySelect(inv),
                           onSelect: (_e, on) => toggle(inv.id, on),
                         }}
                       />
@@ -458,22 +471,26 @@ export function InventoriesPage() {
                       <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
                         <RowActions
                           name={inv.name}
-                          main={
-                            maySync(inv) &&
-                            (state === "failed"
-                              ? {
-                                  label: "Retry sync",
-                                  icon: <RedoIcon />,
-                                  onClick: () => void sync([inv], true),
-                                  disabled: busy,
-                                }
-                              : {
-                                  label: "Sync",
-                                  icon: <SyncIcon />,
-                                  onClick: () => void sync([inv]),
-                                  disabled: busy || state === "syncing",
-                                })
-                          }
+                          main={[
+                            ...(maySync(inv)
+                              ? [
+                                  state === "failed"
+                                    ? {
+                                        label: "Retry sync",
+                                        icon: <RedoIcon />,
+                                        onClick: () => void sync([inv], true),
+                                        disabled: busy,
+                                      }
+                                    : {
+                                        label: "Sync",
+                                        icon: <SyncIcon />,
+                                        onClick: () => void sync([inv]),
+                                        disabled: busy || state === "syncing",
+                                      },
+                                ]
+                              : []),
+                            runCommands.rowAction(inv),
+                          ]}
                           edit={can(inv, "edit") && `/inventories/${inv.id}/edit`}
                           more={[
                             can(inv, "edit") && { label: "Copy", onClick: () => setCopying(inv) },
@@ -502,6 +519,7 @@ export function InventoriesPage() {
         {all.length > 0 && <TableFooter {...paging.footer} />}
       </PageSection>
       {copying && <CopyModal kind="inventory" item={copying} onClose={() => setCopying(null)} />}
+      {runCommands.dialog}
       {deleting && (
         <DeleteInventoryModal
           inventory={deleting}

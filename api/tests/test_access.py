@@ -129,7 +129,13 @@ def names(items):
 def test_viewers_see_their_team(world):
     ro = world["as"]["ro"]
     assert names(ro.get("/teams")) == ["Linux"]
-    assert names(ro.get(f"/templates?organization={world['org']}")) == ["Harden", "Monthly", "Patch", "Top"]
+    assert names(ro.get(f"/templates?organization={world['org']}")) == [
+        "Harden",
+        "Monthly",
+        "Patch",
+        "Run commands",
+        "Top",
+    ]
     assert names(ro.get("/folders")) == ["Hardening", "Monthly", "Patching"]
     assert names(ro.get("/inventories")) == ["inv", "shared"]  # the team's, and the organization's
     assert ro.get("/gateways")[0]["access"] == ["use", "view"]  # organization-owned: members may use
@@ -144,7 +150,7 @@ def test_viewers_see_their_team(world):
 def test_auditors_see_the_whole_organization_but_change_nothing(world):
     auditor = world["as"]["auditor"]
     assert names(auditor.get("/teams")) == ["Linux", "Network"]
-    assert len(auditor.get(f"/templates?organization={world['org']}")) == 5
+    assert len(auditor.get(f"/templates?organization={world['org']}")) == 7  # with the teams' Run commands
     assert auditor("POST", f"/templates/{world['t_net']}/launch", {})[0] == 403
     assert auditor("PATCH", f"/templates/{world['t_net']}", {"name": "x"})[0] == 403
     assert auditor("POST", "/folders", {"name": "x", "team_id": world["network"]})[0] == 403

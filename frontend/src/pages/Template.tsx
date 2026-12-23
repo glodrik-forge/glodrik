@@ -471,14 +471,16 @@ export function TemplatePage() {
                     )}
                   >
                     <DropdownList>
-                      <DropdownItem
-                        onClick={() => {
-                          setMenu(false);
-                          setDialog("copy");
-                        }}
-                      >
-                        Copy template
-                      </DropdownItem>
+                      {!t.built_in && (
+                        <DropdownItem
+                          onClick={() => {
+                            setMenu(false);
+                            setDialog("copy");
+                          }}
+                        >
+                          Copy template
+                        </DropdownItem>
+                      )}
                       <DropdownItem
                         onClick={() => {
                           setMenu(false);
@@ -489,6 +491,12 @@ export function TemplatePage() {
                       </DropdownItem>
                       <DropdownItem
                         isDanger
+                        isAriaDisabled={Boolean(t.built_in)}
+                        tooltipProps={
+                          t.built_in
+                            ? { content: "Pre-defined templates can't be deleted" }
+                            : undefined
+                        }
                         onClick={() => {
                           setMenu(false);
                           setDialog("delete");
@@ -583,7 +591,9 @@ export function TemplatePage() {
             <SurveyOverview
               key={t.id}
               t={t}
-              onEdit={edit && (() => navigate(`/templates/${t.id}/survey/edit`))}
+              onEdit={
+                edit && !t.built_in ? () => navigate(`/templates/${t.id}/survey/edit`) : undefined
+              }
               onChange={template.reload}
             />
           )}

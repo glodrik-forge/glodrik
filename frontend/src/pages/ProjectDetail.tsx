@@ -98,6 +98,13 @@ function SourceCard({ p, onEdit }: { p: Project; onEdit?: () => void }) {
   const content = useProjectContent(p);
   const ca = useLoad(load(p.ca_credential_id), [p.ca_credential_id]);
   const hidden = <span className="glodrik-muted">not visible to you</span>;
+  if (p.kind === "built_in") {
+    return (
+      <Card title="Source control">
+        <Row term="Source type">Built in</Row>
+      </Card>
+    );
+  }
   if (p.kind !== "git") {
     return (
       <Card title="Source control" onEdit={onEdit}>

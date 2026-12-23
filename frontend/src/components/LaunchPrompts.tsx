@@ -308,14 +308,17 @@ export function PromptFields({
   value: v,
   onChange,
   idPrefix = "launch",
+  hide,
 }: {
   template: Template;
   value: PromptValues;
   onChange: (v: PromptValues) => void;
   idPrefix?: string;
+  /** Prompts whose fields the caller shows otherwise (Run commands' several inventories). */
+  hide?: Prompt[];
 }) {
   const { owners, org, inventories, ees, creds, tags } = useChoices(t);
-  const has = (p: Prompt) => t.prompts.includes(p);
+  const has = (p: Prompt) => t.prompts.includes(p) && !hide?.includes(p);
   const set = <K extends keyof PromptValues>(k: K, x: PromptValues[K]) =>
     onChange({ ...v, [k]: x });
   const usable = <T extends { id: string; team_id: string | null; access?: Capability[] }>(
@@ -344,7 +347,15 @@ export function PromptFields({
             id={id("inventory")}
             value={v.inventory_id}
             onChange={(x) => set("inventory_id", x)}
-            options={usable(inventories.data ?? [], t.inventory_id).map((i) => ({
+            options={usable(
+              // Run commands: run on an inventory is enough (operators on their team's).
+              (inventories.data ?? []).map((i) =>
+                t.built_in && can(i, "run")
+                  ? { ...i, access: [...(i.access ?? []), "use" as const] }
+                  : i,
+              ),
+              t.inventory_id,
+            ).map((i) => ({
               value: i.id,
               label: i.name,
               badge: owners.ownerTag(i),
@@ -611,12 +622,14 @@ function optionValue(o: keyof RunOptions, value: RunOptions[keyof RunOptions] | 
 export function PromptReview({
   template: t,
   body,
+  hide,
 }: {
   template: Template;
   body: ReturnType<typeof promptBody>;
+  hide?: Prompt[];
 }) {
   const { owners, inventories, ees, creds } = useChoices(t);
-  const has = (p: Prompt) => t.prompts.includes(p);
+  const has = (p: Prompt) => t.prompts.includes(p) && !hide?.includes(p);
   const c = body.choices;
   const credName = (id: string) => {
     const x = creds.data?.find((y) => y.id === id);

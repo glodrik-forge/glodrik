@@ -579,3 +579,14 @@ def test_application_credentials_in_the_ee(tmp_path):
 def test_application_credentials_cant_set_glodriks_variables(environment):
     with pytest.raises(SpecError):
         spec(lambda d: d.update(environment=environment))
+
+
+def test_built_in_playbooks_come_with_the_worker(tmp_path):
+    """Run commands (the API's commands.py): its playbook is copied like a local project's."""
+    s = spec(lambda d: (d.pop("project_dir"), d.update(built_in="run_commands", playbook="run_commands.yml")))
+    out = tmp_path / "ee"
+    jobdir.render_ee(s, out)
+    assert "ansible.builtin.shell" in (out / "project/tasks/shell.yml").read_text()
+    for bad in ({"built_in": "../etc"}, {"built_in": "run_commands", "project_dir": "/srv/x"}):
+        with pytest.raises(SpecError):
+            spec(lambda d, bad=bad: d.update(bad))

@@ -32,7 +32,7 @@ import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
 import { useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { type AskedCredential, api, type Job, type Template } from "../api";
+import { type AskedCredential, api, type Job, type Named, type Template } from "../api";
 import { capital, launchSurvey, type ShownQuestion, type Survey, summary, walk } from "../survey";
 import {
   CredentialSecretFields,
@@ -40,10 +40,12 @@ import {
   secretsBody,
   secretsProblem,
 } from "./CredentialSecrets";
+import { Row } from "./DetailCard";
 import { MenuSelect } from "./FormCard";
 import {
   PromptFields,
   PromptReview,
+  type PromptValues,
   promptBody,
   promptProblem,
   promptValues,
@@ -470,55 +472,113 @@ export function useLaunch(onError: (t: Template, message: string) => void) {
     <LaunchWizard
       template={asking}
       onClose={() => setAsking(null)}
-      onLaunch={(body) => post(asking, body)}
+      onLaunch={([body]) => post(asking, body ?? {})}
     />
   ) : null;
   return { launch, dialog };
 }
 
-function LaunchWizard({
+/** The launch's wizard. initial: prompted values to start from (Run commands' limit). inventories: launch once on each
+ * of these (Run commands on several inventories), the inventory field hidden; onLaunch gets a body per inventory,
+ * each with the secrets its own machine credentials ask. before: fields above the prompts (Run commands' team). */
+export function LaunchWizard({
   template: t,
   onClose,
   onLaunch,
+  initial,
+  inventories,
+  before,
+  title,
 }: {
   template: Template;
   onClose: () => void;
-  onLaunch: (body: object) => Promise<void>;
+  onLaunch: (bodies: object[]) => Promise<void>;
+  initial?: Partial<PromptValues>;
+  inventories?: Named[];
+  before?: React.ReactNode;
+  title?: string;
 }) {
-  const [values, setValues] = useState(() => promptValues(t));
+  const several = inventories ?? [];
+  const [values, setValues] = useState(() => ({
+    ...promptValues(t),
+    ...initial,
+    ...(several[0] ? { inventory_id: several[0].id } : {}),
+  }));
   const body = promptBody(t, values);
   const survey = useMemo(() => launchSurvey(t), [t]);
   // The secrets asked depend on the inventory and credential chosen: asked again when they change.
   const [secretValues, setSecretValues] = useState<SecretValues>({});
   const choices = JSON.stringify(body.choices);
+  const targets = several.length ? several.map((i) => i.id) : [null];
   const settingsOk = !promptProblem(t, values);
   const asked = useLoad(
     (s) =>
-      settingsOk
-        ? api.post<AskedCredential[]>(
-            `/templates/${t.id}/asked-credentials`,
-            JSON.parse(choices),
-            s,
-          )
-        : Promise.resolve([] as AskedCredential[]),
-    [t.id, choices, settingsOk],
+      Promise.all(
+        targets.map((inventory) =>
+          settingsOk
+            ? api.post<AskedCredential[]>(
+                `/templates/${t.id}/asked-credentials`,
+                { ...JSON.parse(choices), ...(inventory ? { inventory_id: inventory } : {}) },
+                s,
+              )
+            : Promise.resolve([] as AskedCredential[]),
+        ),
+      ),
+    [t.id, choices, settingsOk, targets.join()],
   );
-  const askedNow = asked.data ?? [];
+  const askedEach = asked.data ?? [];
+  // Each credential once, though several inventories may ask for it.
+  const askedNow = [...new Map(askedEach.flat().map((c) => [c.id, c] as const)).values()];
   return (
     <SurveyWizard
       survey={survey}
-      title={t.name}
+      title={title ?? t.name}
       onClose={onClose}
       settings={
-        t.prompts.length
+        t.prompts.length || before
           ? {
               content: (
                 <Form className="glodrik-form-full" onSubmit={(e) => e.preventDefault()}>
-                  <PromptFields template={t} value={values} onChange={setValues} />
+                  {before}
+                  {several.length > 0 && (
+                    <FormGroup label="Inventories" fieldId="launch-inventories">
+                      <div id="launch-inventories" className="glodrik-tags">
+                        {several.map((i) => (
+                          <span key={i.id} className="glodrik-tag">
+                            {i.name}
+                          </span>
+                        ))}
+                      </div>
+                      <FormHelperText>
+                        <HelperText>
+                          <HelperTextItem>A job on each.</HelperTextItem>
+                        </HelperText>
+                      </FormHelperText>
+                    </FormGroup>
+                  )}
+                  <PromptFields
+                    template={t}
+                    value={values}
+                    onChange={setValues}
+                    hide={several.length ? ["inventory"] : undefined}
+                  />
                 </Form>
               ),
               problem: promptProblem(t, values),
-              review: <PromptReview template={t} body={body} />,
+              review: (
+                <>
+                  {several.length > 0 && (
+                    <dl className="glodrik-card-rows">
+                      <Row term="Inventories">{several.map((i) => i.name).join(", ")}</Row>
+                    </dl>
+                  )}
+                  <PromptReview
+                    template={t}
+                    body={body}
+                    hide={several.length ? ["inventory"] : undefined}
+                  />
+                </>
+              ),
             }
           : undefined
       }
@@ -538,13 +598,19 @@ function LaunchWizard({
         review: null,
       }}
       onLaunch={(answers) =>
-        onLaunch({
-          ...body.choices,
-          ...(body.limit !== undefined ? { limit: body.limit } : {}),
-          extra_vars: body.extra_vars,
-          ...(askedNow.length ? { credential_secrets: secretsBody(askedNow, secretValues) } : {}),
-          ...(survey ? { survey: answers } : {}),
-        })
+        onLaunch(
+          targets.map((inventory, i) => {
+            const own = askedEach[i] ?? [];
+            return {
+              ...body.choices,
+              ...(inventory ? { inventory_id: inventory } : {}),
+              ...(body.limit !== undefined ? { limit: body.limit } : {}),
+              extra_vars: body.extra_vars,
+              ...(own.length ? { credential_secrets: secretsBody(own, secretValues) } : {}),
+              ...(survey ? { survey: answers } : {}),
+            };
+          }),
+        )
       }
     />
   );
