@@ -7,7 +7,7 @@ export interface WorkerState {
   online: boolean;
   state: "online" | "down" | "disabled";
   version: string | null;
-  /** Not the API's version: it gets no work until it's updated (dispatch.py). */
+  /** Too old for the API's version: it gets no work until it's updated (dispatch.py). */
   other_version?: boolean;
   down_reason: string | null;
   copies: { status: string }[];
@@ -26,12 +26,12 @@ export function workerHealth(w: WorkerState): WorkerHealth {
 
 export function workerWord(w: WorkerState): string {
   if (!w.online) return "offline";
-  return outdated(w) ? "other version" : w.state;
+  return outdated(w) ? "too old" : w.state;
 }
 
 export function workerWhy(w: WorkerState): string | null {
   if (w.state === "down") return w.down_reason;
   if (outdated(w))
-    return `It runs ${w.version ?? "an unknown version"}, not Glodrik's: it gets no jobs until it's updated.`;
+    return `It runs ${w.version ?? "an unknown version"}, too old for this Glodrik: it gets no jobs until it's updated.`;
   return null;
 }

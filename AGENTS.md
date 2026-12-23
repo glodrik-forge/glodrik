@@ -47,6 +47,19 @@ adds the rules of that part; read it before changing something there.
 - Don't commit generated files: `.venv/`, `__pycache__/`, `node_modules/`, `frontend/dist/`, `.js` files next to
   `.ts` sources.
 
+## Rolling updates
+
+Hosts may run the previous release and this one for days (`api/src/glodrik_api/versions.py`). So:
+
+- **Migrations keep the previous release working.** Add tables, nullable columns, columns with a server default,
+  indexes, wider checks. Dropping or renaming what the previous release uses, changing its type, NOT NULL without a
+  server default and narrower checks wait for the next release: expand now, contract one release later.
+- **A change the previous release can't read waits for the level.** A new value in an existing column, a new
+  meaning of a field: `versions.require(session, "<this release>", "<feature>")` refuses it until every host runs
+  this release, and the UI shows why. Reading and showing need no level.
+- **The job spec and the internal API stay readable for the previous release's worker.** New fields only when the
+  level allows them; workers ignore fields they don't know.
+
 ## Checks
 
 The linters CI runs on the whole repository, from `requirements-lint.txt`:

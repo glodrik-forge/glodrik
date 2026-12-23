@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import urllib.error
 import urllib.request
 import uuid
@@ -1554,6 +1555,28 @@ def test_topology(page, ui, ui_name, api, resources):
                 if g["name"] == name:
                     api.call("DELETE", f"/gateways/{g['id']}")
         api.call("DELETE", f"/gateways/{gw['id']}")
+
+
+def test_rolling_update(page, ui, api):
+    """An API host on an older version, offline: the topology names the update under way; forgotten, it's gone."""
+    name = f"old-api-{uuid.uuid4().hex[:6]}"
+    subprocess.run(
+        [
+            *("podman", "exec", "glodrik-dev-postgres", "psql", "-q", "-U", "glodrik", "-d", api.db, "-c"),
+            f"INSERT INTO api_hosts (name, version, seen_at) VALUES ('{name}', '0.0.1', now() - interval '1 hour')",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    page.goto(f"{ui}/topology")
+    notice = page.get_by_text(re.compile(r"Rolling update: Glodrik .* 0\.0\.1 on " + name))
+    expect(notice).to_be_visible()
+    expect(page.get_by_text(f"available once {name} runs it")).to_be_visible()
+    page.get_by_role("button", name=f"Forget {name}").click()
+    dialog = page.get_by_role("dialog", name="Forget API host?")
+    expect(dialog).to_contain_text(name)
+    dialog.get_by_role("button", name="Forget API host").click()
+    expect(notice).to_have_count(0)
 
 
 def test_external_runs(page, ui, api):

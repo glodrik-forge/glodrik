@@ -66,6 +66,7 @@ from . import (
     teams,
     telemetry,
     topology,
+    versions,
     webhooks,
 )
 from . import models as m
@@ -154,10 +155,11 @@ def get_health(request: Request, response: Response) -> dict:
 
 
 @admin.get("/about")
-def about() -> dict:
+def about(session: SessionDep) -> dict:
     """Glodrik's version, as this API instance runs it, for the About page (every signed-in user; the other
-    components' versions are the topology's, for system admins)."""
-    return {"version": topology.version()}
+    components' versions are the topology's, for system admins), and the level: the oldest release among the hosts,
+    whose features every host has (versions.py)."""
+    return {"version": topology.version(), "level": versions.text(versions.level(session))}
 
 
 # --- sessions and users (auth.py) --------------------------------------------------
@@ -697,6 +699,18 @@ def delete_worker(id: uuid.UUID, session: SessionDep, request: Request, _: Admin
     session.delete(worker)
     commit(session)
     request.app.state.dispatcher.wake()
+    return Response(status_code=204)
+
+
+@admin.delete("/api-hosts/{name}", status_code=204)
+def delete_api_host(name: str, session: SessionDep, _: AdminUser):
+    """Forgets an API host that's gone for good, so its version no longer holds Glodrik's level back; it's known
+    again if it comes back."""
+    host = session.get(m.ApiHost, name)
+    if host is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "API host not found")
+    session.delete(host)
+    commit(session)
     return Response(status_code=204)
 
 
@@ -7437,6 +7451,7 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
         telemetry={"endpoint": settings.otlp_endpoint, "headers": settings.otlp_headers},
         gateways=gateway_checks.targets(session) if body.role in dispatch.PLAYBOOKS else [],
         version=topology.version(),
+        compatible=versions.compatible(body.version),
     )
 
 

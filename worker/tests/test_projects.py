@@ -419,17 +419,26 @@ def test_heartbeat_resync_and_self_heal(monkeypatch):
     assert copier.all_requested.is_set()
 
 
-def test_heartbeat_warns_of_another_api_version(caplog):
+def test_heartbeat_names_another_api_version(caplog):
+    """During a rolling update the API may run another version: the worker says so once, and warns when the API
+    finds it too old to get jobs."""
+    import logging
+
     from glodrik_worker.serve import Heartbeat, Worker, version
 
+    caplog.set_level(logging.INFO, logger="glodrik")
     api = FakeApi({"state": "online", "version": version()})
     hb = Heartbeat(Worker(api, None, "p", "w2", "playbooks"), None)
     hb.beat()
+    assert "Glodrik is" not in caplog.text
+    api.answer = {"state": "online", "version": "9.9.9", "compatible": True}
+    hb.beat()
+    hb.beat()
+    assert caplog.text.count("Glodrik is 9.9.9, this worker") == 1
     assert "gets no jobs" not in caplog.text
-    api.answer = {"state": "online", "version": "0.0.1"}
+    api.answer = {"state": "online", "version": "9.10.0", "compatible": False}
     hb.beat()
-    hb.beat()
-    assert caplog.text.count("Glodrik is 0.0.1") == 1
+    assert "Glodrik is 9.10.0, this worker" in caplog.text and "too old, it gets no jobs" in caplog.text
 
 
 def test_copier_reports(monkeypatch, tmp_path):

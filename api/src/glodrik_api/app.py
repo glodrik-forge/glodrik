@@ -111,7 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         )
         threads[-1].start()
-        heartbeat = Heartbeat(app.state.valkey, app.state.keys, list(threads))
+        heartbeat = Heartbeat(app.state.valkey, app.state.keys, list(threads), app.state.sessions)
         heartbeat.start()
         threads.append(heartbeat)
         yield
@@ -143,10 +143,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def request_id(request: Request, call_next):
-        """An id per request: the audit log's entries of one request share it; the response names it."""
+        """An id per request: the audit log's entries of one request share it; the response names it, and the version
+        of the API instance that answered (the web UI offers to reload when it's another than its own)."""
         request.state.request_id = uuid.uuid4().hex
         response = await call_next(request)
         response.headers["X-Request-Id"] = request.state.request_id
+        response.headers["X-Glodrik-Version"] = topology.version()
         return response
 
     from . import external, routes, search, settings_routes, testruns

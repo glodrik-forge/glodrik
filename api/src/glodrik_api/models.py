@@ -1539,6 +1539,16 @@ class SettingValue(Base):
     )
 
 
+class ApiHost(Base):
+    """A host with API instances, by its name in the topology (GLODRIK_API_NAME), and the version it last ran: for
+    Glodrik's level during a rolling update (versions.py). Kept up by the instances' heartbeats."""
+
+    __tablename__ = "api_hosts"
+    name: Mapped[str] = mapped_column(String(127), primary_key=True)
+    version: Mapped[str] = mapped_column(String(63))
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Worker(Base):
     """A worker, as it registers with its heartbeat."""
 

@@ -68,6 +68,7 @@ import {
   type WorkerCapacity,
   type WorkerLibrary,
 } from "../library";
+import { names, rollingUpdate, type VersionHost } from "../rollingUpdate";
 import { workerHealth, workerWhy, workerWord } from "../workerState";
 import "./topology.css";
 import { useSort } from "../components/useSort";
@@ -154,6 +155,9 @@ export interface Topology {
   workers: Worker[];
   brokers: Broker[];
   gateways: Gateway[];
+  /** The oldest release among the hosts, and the hosts; missing from an API older than the UI. */
+  level?: string;
+  hosts?: VersionHost[];
 }
 
 /** ok, warning, down; off: not in use, not configured or not checked; idle: nothing running (brokers). */
@@ -622,6 +626,59 @@ function Diagram({
   );
 }
 
+/** Hosts on different releases: the newest release's features wait for the last of them. */
+function RollingUpdateNotice({ hosts, onChange }: { hosts: VersionHost[]; onChange: () => void }) {
+  const [forgetting, setForgetting] = useState<VersionHost | null>(null);
+  const update = rollingUpdate(hosts);
+  if (!update) return null;
+  const on = update.releases.map((r) => `${r.release} on ${names(r.names)}`).join(", ");
+  return (
+    <>
+      <Alert
+        variant="info"
+        isInline
+        title={`Rolling update: Glodrik ${on}`}
+        className="pf-v6-u-mt-md"
+      >
+        <p>
+          The features of {update.newest} are available once {names(update.behind)}{" "}
+          {update.behind.length > 1 ? "run" : "runs"} it.
+        </p>
+        {update.forgettable.map((h) => (
+          <p key={h.name}>
+            {h.name} is offline since {formatTime(h.seen_at)}.{" "}
+            <Button variant="link" isInline onClick={() => setForgetting(h)}>
+              Forget {h.name}
+            </Button>
+          </p>
+        ))}
+      </Alert>
+      {forgetting && (
+        <ConfirmModal
+          title="Forget API host?"
+          confirm="Forget API host"
+          icon={<TrashIcon />}
+          action={() => api.delete(`/api-hosts/${encodeURIComponent(forgetting.name)}`)}
+          onClose={() => setForgetting(null)}
+          onDone={() => {
+            setForgetting(null);
+            onChange();
+          }}
+        >
+          <DialogObject
+            label="API host"
+            icon={<ExchangeAltIcon className="glodrik-tone-admin" aria-hidden />}
+            name={forgetting.name}
+          />
+          <p>
+            Its version no longer holds the newest features back. It's known again if it comes back.
+          </p>
+        </ConfirmModal>
+      )}
+    </>
+  );
+}
+
 export function TopologyPage() {
   const topo = useLoad((s) => api.get<Topology>("/topology", s), []);
   const [params, setParams] = useSearchParams();
@@ -661,6 +718,7 @@ export function TopologyPage() {
         {(topo.error || error) && (
           <Alert variant="danger" isInline title={topo.error ?? error} className="pf-v6-u-mt-md" />
         )}
+        {t && <RollingUpdateNotice hosts={t.hosts ?? []} onChange={topo.reload} />}
         {t && (
           <div className="glodrik-panel glodrik-topology-panel">
             <Diagram t={t} svc={svc} onOpen={setTab} />

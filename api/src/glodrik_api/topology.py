@@ -22,8 +22,9 @@ from datetime import UTC, datetime, timedelta
 from importlib import metadata
 
 from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import insert
 
-from . import frontends, gateway_checks, queue
+from . import frontends, gateway_checks, queue, versions
 from . import models as m
 from . import schemas as s
 
@@ -45,17 +46,17 @@ def version() -> str:
 
 
 def current(worker: m.Worker) -> bool:
-    """The worker runs the API's version. Only those get work (dispatch.py): the job spec and the internal API may
-    change with any release."""
-    return worker.version == version()
+    """The worker's version works with this API's (versions.py). Only those get work (dispatch.py)."""
+    return versions.compatible(worker.version)
 
 
 class Heartbeat(threading.Thread):
-    """This API instance's entry in Valkey, with the state of its background threads."""
+    """This API instance's entry in Valkey, with the state of its background threads, and its host's version in the
+    database (api_hosts, for the level: versions.py)."""
 
-    def __init__(self, v, keys: queue.Keys, threads: list[threading.Thread]) -> None:
+    def __init__(self, v, keys: queue.Keys, threads: list[threading.Thread], sessions=None) -> None:
         super().__init__(name="glodrik-api-heartbeat", daemon=True)
-        self.v, self.keys, self.threads = v, keys, threads
+        self.v, self.keys, self.threads, self.sessions = v, keys, threads, sessions
         self.instance = INSTANCE
         self.started = datetime.now(UTC).isoformat()
         self.stopping = threading.Event()
@@ -75,12 +76,25 @@ class Heartbeat(threading.Thread):
         )
         self.v.expire(key, HEARTBEAT_SECONDS * 4)
 
+    def record(self) -> None:
+        """This host's version in api_hosts."""
+        if self.sessions is None:
+            return
+        row = {"name": HOST, "version": version(), "seen_at": datetime.now(UTC)}
+        with self.sessions() as session:
+            session.execute(insert(m.ApiHost).values(row).on_conflict_do_update(index_elements=["name"], set_=row))
+            session.commit()
+
     def run(self) -> None:
         while not self.stopping.is_set():
             try:
                 self.beat()
             except Exception:  # noqa: BLE001 - Valkey may be down; the topology shows that
                 log.warning("API heartbeat failed", exc_info=True)
+            try:
+                self.record()
+            except Exception:  # noqa: BLE001 - PostgreSQL may be down; the topology shows that
+                log.warning("API heartbeat couldn't record the version", exc_info=True)
             self.stopping.wait(HEARTBEAT_SECONDS)
 
     def stop(self) -> None:
@@ -158,7 +172,11 @@ def _valkey(v, keys: queue.Keys, workers: list[m.Worker]) -> s.ComponentOut:
 
 def _seen(w: m.Worker, offline_seconds: float, now: datetime) -> bool:
     """A heartbeat within offline_seconds: the worker is online, whatever its state."""
-    return w.last_seen_at >= now - timedelta(seconds=offline_seconds)
+    return _seen_at(w.last_seen_at, offline_seconds, now)
+
+
+def _seen_at(seen_at: datetime, offline_seconds: float, now: datetime) -> bool:
+    return seen_at >= now - timedelta(seconds=offline_seconds)
 
 
 def workers(session, offline_seconds: float, now: datetime | None = None) -> list[s.WorkerOut]:
@@ -318,5 +336,20 @@ def topology(session, v, keys: queue.Keys, settings, metrics_engine=None) -> s.T
             _connections(metrics_engine),
         ),
     )
+    online_api = {c.details.get("host") for c in api}
+    known = versions.hosts(session, now)
+    out.level = versions.text(min(h.release for h in known))
+    out.hosts = [
+        s.VersionHostOut(
+            kind=h.kind,
+            name=h.name,
+            version=h.version,
+            online=h.name in online_api
+            if h.kind == "api"
+            else _seen_at(h.seen_at, settings.worker_offline_seconds, now),
+            seen_at=h.seen_at,
+        )
+        for h in known
+    ]
     log.debug("topology in %.3f s", time.monotonic() - started)
     return out

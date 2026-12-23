@@ -2638,8 +2638,9 @@ class HeartbeatOut(Out):
     telemetry: dict[str, str | None] = {}
     # The gateways to check before the next heartbeat (workers that take playbooks).
     gateways: list[GatewayTarget] = []
-    # The API's version: a worker of another gets no work.
+    # The API's version, and whether this worker's works with it (versions.py): one too old gets no work.
     version: str | None = None
+    compatible: bool = True
 
 
 class CopyTarget(Out):
@@ -3035,6 +3036,16 @@ class GatewayStateOut(Out):
     checks: list[GatewayCheckOut] = []
 
 
+class VersionHostOut(Out):
+    """An API host or a worker that counts for the level (versions.py), with the version it runs."""
+
+    kind: str  # api or worker
+    name: str
+    version: str
+    online: bool
+    seen_at: datetime
+
+
 class TopologyOut(Out):
     api: list[ComponentOut]
     frontends: list[ComponentOut] = []
@@ -3043,6 +3054,10 @@ class TopologyOut(Out):
     workers: list[WorkerOut]
     brokers: list[BrokerOut] = []
     gateways: list[GatewayStateOut] = []
+    # The oldest release among the hosts, and the hosts: during a rolling update, the features of a newer release
+    # wait for the last host.
+    level: str = ""
+    hosts: list[VersionHostOut] = []
 
 
 class FrontendPointIn(BaseModel):

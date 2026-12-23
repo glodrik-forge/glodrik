@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Rolling updates: from 0.3.0, Glodrik works on two releases at once, the previous one and the new one, while
+     its hosts or pods are updated one by one, also over days. Workers of the previous release keep getting jobs;
+     features new in the update wait until every API and worker runs it (``GET /api/about``'s ``level``). The
+     Topology page names the update under way, and an API host that's gone for good can be forgotten there
+     (``DELETE /api/api-hosts/{name}``)."
+  - "When the API answers with another version than the page in the browser, after an update or on another host,
+     the page offers to reload. Every API answer names its version in ``X-Glodrik-Version``."
+  - "Jobs whose queue entry got lost, as in a Valkey failover, go on their worker's queue again after a minute."
+...
