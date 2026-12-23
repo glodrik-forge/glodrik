@@ -15,7 +15,6 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-import valkey
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -33,6 +32,7 @@ from . import (
     settings_store,
     telemetry,
     topology,
+    valkeyurl,
 )
 from .access import Access
 from .auth import find_session
@@ -125,7 +125,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.metrics_engine = metrics_store.engine_for(engine)
     app.state.sessions = sessionmaker(engine, expire_on_commit=False)
-    app.state.valkey = valkey.Valkey.from_url(settings.valkey_url)
+    app.state.valkey = valkeyurl.connect(settings.valkey_url)
     app.state.keys = Keys(settings.valkey_prefix)
     app.state.dispatcher = Dispatcher(
         app.state.sessions,

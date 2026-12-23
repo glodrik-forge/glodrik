@@ -65,7 +65,7 @@ from typing import Any
 
 import valkey
 
-from . import containers, gatecheck, images, metricpoints, preview, projects, runner, telemetry
+from . import containers, gatecheck, images, metricpoints, preview, projects, runner, telemetry, valkeyurl
 from .mask import Masker
 from .spec import InventorySyncSpec, JobSpec, LibraryImportSpec, LibrarySyncSpec, Registry, SyncSpec, parse_any
 
@@ -1064,7 +1064,7 @@ def main() -> None:
     valkey_url = secret_env("GLODRIK_VALKEY_URL", env)
     worker = Worker(
         Api(env["GLODRIK_API_URL"], secret_env("GLODRIK_WORKER_TOKEN", env)),
-        valkey.Valkey.from_url(valkey_url),
+        valkeyurl.connect(valkey_url),
         prefix,
         # Stable across restarts: the API knows the worker, its copies and its queue by this name.
         env.get("GLODRIK_WORKER_NAME") or socket.gethostname(),
@@ -1083,11 +1083,11 @@ def main() -> None:
     )
     copier = None
     if worker.role == "playbooks":
-        copier = Copier(worker, valkey.Valkey.from_url(valkey_url), prefix)
+        copier = Copier(worker, valkeyurl.connect(valkey_url), prefix)
         copier.request_all()  # everything, at start
     inspector = Inspector(worker) if worker.role in images_roles() else None
     # Variable previews run in a template's EE, so on the workers that run playbooks.
-    previewer = Previewer(worker, valkey.Valkey.from_url(valkey_url)) if worker.role in images_roles() else None
+    previewer = Previewer(worker, valkeyurl.connect(valkey_url)) if worker.role in images_roles() else None
     heartbeat = Heartbeat(worker, copier, inspector)
     try:
         heartbeat.beat()  # registered before copying and taking jobs
