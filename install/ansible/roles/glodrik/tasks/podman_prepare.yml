@@ -13,6 +13,7 @@
     glodrik_runtime_user: "{{ glodrik_user }}"
     glodrik_runtime_uid: "{{ glodrik_uid }}"
     glodrik_runtime_networks: "{{ glodrik_container_networks }}"
+    glodrik_runtime_containers: "{{ glodrik_host_container_settings }}"
 
 - name: Configure persistent storage for Glodrik
   ansible.builtin.include_role:
@@ -25,6 +26,7 @@
     glodrik_runtime_uid: "{{ glodrik_uid }}"
     glodrik_runtime_volumes: "{{ glodrik_container_volumes }}"
     glodrik_runtime_volumes_recreate: "{{ glodrik_container_volumes_recreate }}"
+    glodrik_runtime_containers: "{{ glodrik_host_container_settings }}"
 
 - name: Read the container network settings
   containers.podman.podman_network_info: {}
@@ -41,6 +43,7 @@
   loop_control:
     label: "{{ item['name'] }}"
   register: _glodrik_resolvers
+  when: glodrik_runs_app
 
 - name: Configure the Glodrik HTTPS listener
   ansible.builtin.template:
@@ -50,6 +53,7 @@
     group: "{{ glodrik_user }}"
     mode: "0644"
   register: _glodrik_socket
+  when: glodrik_runs_app
 
 - name: Configure the Glodrik containers
   ansible.builtin.include_role:
@@ -60,7 +64,7 @@
     glodrik_runtime_engine: "{{ glodrik_container_engine }}"
     glodrik_runtime_user: "{{ glodrik_user }}"
     glodrik_runtime_uid: "{{ glodrik_uid }}"
-    glodrik_runtime_containers: "{{ glodrik_containers }}"
+    glodrik_runtime_containers: "{{ glodrik_host_container_settings }}"
     glodrik_runtime_units_changed: "{{ _glodrik_socket is changed }}"
 
 - name: Note whether the container configuration has changed

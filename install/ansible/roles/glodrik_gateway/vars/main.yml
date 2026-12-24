@@ -3,6 +3,10 @@
 
 ---
 
+# title: Glodrik machines (inventory names) whose jobs use the gateway
+# required: false
+glodrik_gateway_glodrik_hosts: "{{ groups['glodrik'] | default([glodrik_gateway_glodrik_host]) }}"
+
 # title: Home directory of the gateway account
 # required: false
 glodrik_gateway_home: /home/{{ glodrik_gateway_user }}

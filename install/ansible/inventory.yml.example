@@ -38,6 +38,18 @@ glodrik:
     # first; the worker uses that login too. Another credentials file, for the playbook's downloads only:
     # glodrik_image_auth_file: /etc/glodrik/auth.json
 
+# Several machines (README.md, "On several machines"): list them all under glodrik.hosts with the names they reach
+# each other by, set glodrik_url to the load balancer, and add a database and the Library's shared storage:
+#   glodrik_url: https://glodrik.example.com
+#   glodrik_library_dir: /srv/glodrik-library    # an NFS mount on each, or glodrik_library_s3_bucket
+#   glodrik_database_url: postgresql+psycopg://...  # an external PostgreSQL, or the group glodrik_database:
+# glodrik_database:
+#   hosts:
+#     db.example.com:
+#   vars:
+#     # The same container engine, user and registries as glodrik, if those aren't the defaults.
+#     glodrik_container_engine: podman
+
 # glodrik_gateways:
 #   hosts:
 #     gateway.example.com:

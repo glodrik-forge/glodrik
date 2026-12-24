@@ -84,6 +84,12 @@ def level(session, now: datetime | None = None) -> Release:
     return min(h.release for h in hosts(session, now))
 
 
+def incompatible(session, replaced: set[str]) -> list[Host]:
+    """The other hosts this release can't run beside: the installer refuses an update while there are any
+    (check-update). replaced: the names of the host being updated, which go away with it."""
+    return [h for h in hosts(session)[1:] if h.name not in replaced and not compatible(h.version)]
+
+
 def require(session, since: str, feature: str) -> None:
     """Refuses the feature (409) while a host runs a release older than since."""
     needed = release(since)

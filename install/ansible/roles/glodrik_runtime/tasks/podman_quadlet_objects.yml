@@ -3,6 +3,10 @@
 
 ---
 
+- name: Stop and remove the containers no longer configured, which may use what goes
+  ansible.builtin.include_tasks:
+    file: podman_containers_retired.yml
+
 - name: "Find existing definitions for container {{ _glodrik_runtime_kind ~ 's' }}"
   ansible.builtin.find:
     paths: "{{ glodrik_runtime_quadlet_dir }}"
@@ -83,6 +87,7 @@
     _glodrik_runtime_units_changed:
       - "{{ _glodrik_runtime_quadlet_files is changed }}"
       - "{{ _glodrik_runtime_quadlets_obsolete | length > 0 }}"
+      - "{{ _glodrik_runtime_containers_obsolete | length > 0 }}"
 
 - name: Check which container networks are available
   containers.podman.podman_network_info: {}

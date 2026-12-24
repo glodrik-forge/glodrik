@@ -28,7 +28,7 @@ argument_specs:
       glodrik_gateway_glodrik_host:
         type: "str"
         required: false
-        description: "Glodrik host (inventory name) whose jobs may use the gateway"
+        description: "Glodrik machine (inventory name) that registers the gateway and has the key it trusts"
       glodrik_gateway_allow_from:
         type: "list"
         required: false
@@ -86,6 +86,10 @@ argument_specs:
         required: false
         description: "Compose project of the gateway (Docker only)"
       # vars/main.yml
+      glodrik_gateway_glodrik_hosts:
+        type: "str"
+        required: false
+        description: "Glodrik machines (inventory names) whose jobs use the gateway"
       glodrik_gateway_home:
         type: "str"
         required: false

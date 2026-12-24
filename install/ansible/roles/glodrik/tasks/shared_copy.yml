@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Create the directories of the files that the machines share
+  ansible.builtin.include_tasks:
+    file: shared_dirs.yml
+
+- name: Copy the files that the machines share
+  ansible.builtin.copy:
+    content: "{{ hostvars[_glodrik_source]['_glodrik_shared_files'][item['path']] | b64decode }}"
+    dest: "{{ glodrik_home }}/.config/glodrik/{{ item['path'] }}"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "{{ item['mode'] }}"
+  loop: "{{ glodrik_host_shared_files }}"
+  loop_control:
+    label: "{{ item['path'] }}"
+  register: _glodrik_shared_copied
+  no_log: true
+
+- name: Create this machine's key for the connections between the machines
+  community.crypto.openssl_privatekey:
+    path: "{{ glodrik_internal_dir }}/private/tls.key"
+    type: ECC
+    curve: secp256r1
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0600"
+    state: present
+  register: _glodrik_internal_key_file
+  when: glodrik_multi_host
+
+- name: Prepare this machine's certificate for the connections between the machines
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ glodrik_internal_dir }}/private/tls.key"
+    common_name: "{{ glodrik_name }}"
+    subject_alt_name: "{{ glodrik_internal_subject_alt_name }}"
+    create_subject_key_identifier: true
+    extended_key_usage:
+      - serverAuth
+      - clientAuth
+  register: _glodrik_internal_csr
+  changed_when: false
+  when: glodrik_multi_host
+
+- name: Sign this machine's certificate for the connections between the machines
+  community.crypto.x509_certificate:
+    path: "{{ glodrik_internal_dir }}/tls.crt"
+    csr_content: "{{ _glodrik_internal_csr['csr'] }}"
+    provider: ownca
+    ownca_path: "{{ glodrik_internal_dir }}/ca.crt"
+    ownca_privatekey_path: "{{ glodrik_internal_dir }}/private/ca.key"
+    ownca_not_after: +3650d
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+    state: present
+  register: _glodrik_internal_cert
+  when: glodrik_multi_host
+
+- name: Read this machine's key for the connections between the machines
+  ansible.builtin.slurp:
+    src: "{{ glodrik_internal_dir }}/private/tls.key"
+  register: _glodrik_internal_key
+  when: glodrik_multi_host
+  no_log: true
+
+- name: Note whether the shared files or the certificates changed
+  ansible.builtin.set_fact:
+    _glodrik_shared_new: "{{ _glodrik_shared_changes is any }}"
+  vars:
+    _glodrik_shared_changes:
+      - "{{ _glodrik_shared_copied is changed }}"
+      - "{{ _glodrik_internal_key_file is changed }}"
+      - "{{ _glodrik_internal_cert is changed }}"
+
+...

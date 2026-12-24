@@ -3,9 +3,9 @@ automation_kind: null
 category: Ansible
 critical: null
 description: null
-dt_dev: 2026-12-15
+dt_dev: 2026-12-24
 dt_prod: 2026-12-20
-dt_update: 2026-12-20
+dt_update: 2026-12-24
 git_repo: https://github.com/glodrik-forge/glodrik
 requester: null
 requirements: null

@@ -9,6 +9,7 @@
     scope: user
     state: started
   loop: "{{ glodrik_app_services | reverse }}"
+  when: glodrik_runs_app
 
 - name: Enable the HTTPS listener at boot, with its current ports
   ansible.builtin.systemd_service:
@@ -16,12 +17,14 @@
     scope: user
     enabled: true
     state: "{{ 'restarted' if _glodrik_socket is changed else 'started' }}"
+  when: glodrik_runs_app
 
 - name: Start the proxy
   ansible.builtin.systemd_service:
     name: glodrik-proxy
     scope: user
     state: started
+  when: glodrik_runs_app
 
 - name: Download the container images the worker needs
   containers.podman.podman_container_exec:
@@ -29,6 +32,8 @@
     argv: [podman, pull, -q, "{{ item }}"]
   loop: "{{ glodrik_images_worker }}"
   changed_when: false
-  when: glodrik_pull | bool
+  when:
+    - glodrik_runs_app
+    - glodrik_pull | bool
 
 ...

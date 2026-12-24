@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Create the directories of the files that the machines share
+  ansible.builtin.file:
+    path: "{{ glodrik_home }}/.config/glodrik/{{ item['path'] }}"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "{{ item['mode'] }}"
+    state: directory
+  loop: "{{ glodrik_shared_dirs }}"
+  loop_control:
+    label: "{{ item['path'] }}"
+
+...

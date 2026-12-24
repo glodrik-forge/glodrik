@@ -7,15 +7,31 @@
   ansible.builtin.include_tasks:
     file: "{{ glodrik_container_engine }}_prepare.yml"
 
+- name: Check for an update that an earlier run left unfinished
+  ansible.builtin.stat:
+    path: "{{ glodrik_update_flag }}"
+  register: _glodrik_update_pending
+
 - name: Check whether the changes require a Glodrik restart
   ansible.builtin.set_fact:
     _glodrik_update: "{{ _glodrik_changes is any }}"
   vars:
     _glodrik_changes:
+      - "{{ _glodrik_update_pending['stat']['exists'] }}"
       - "{{ _glodrik_runtime_images_new }}"
-      - "{{ _glodrik_settings_new }}"
+      - "{{ _glodrik_settings_new | default(false) }}"
+      - "{{ _glodrik_shared_new }}"
       - "{{ _glodrik_secrets_created is changed }}"
       - "{{ _glodrik_containers_new }}"
+
+- name: Keep the update pending until this run finishes it
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ glodrik_update_flag }}"
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0600"
+  when: _glodrik_update
 
 - name: Start and update the database
   ansible.builtin.include_tasks:
@@ -24,7 +40,11 @@
 - name: Create the initial admin account
   ansible.builtin.include_tasks:
     file: "{{ glodrik_container_engine }}_admin.yml"
-  when: not _glodrik_admin['stat']['exists']
+  # The other machines share its database.
+  when:
+    - glodrik_runs_app
+    - inventory_hostname == _glodrik_source
+    - not _glodrik_admin['stat']['exists']
 
 - name: Record that the initial admin setup is complete
   ansible.builtin.copy:
@@ -33,15 +53,31 @@
     owner: "{{ glodrik_user }}"
     group: "{{ glodrik_user }}"
     mode: "0600"
+  when: glodrik_runs_app
 
 - name: Start Glodrik
   ansible.builtin.include_tasks:
     file: "{{ glodrik_container_engine }}_start.yml"
 
+- name: Make a new machine's job queue a replica of the primary
+  ansible.builtin.include_tasks:
+    file: valkey_join.yml
+  when:
+    - glodrik_ha
+    - glodrik_runs_valkey
+    - not _glodrik_has_secrets
+    - _glodrik_primary != glodrik_name
+
+- name: Make the Sentinel forget machines that left
+  ansible.builtin.include_tasks:
+    file: sentinel_forget.yml
+  when: glodrik_runs_sentinel
+
 - name: End the maintenance page
   ansible.builtin.file:
     path: "{{ glodrik_maintenance_flag }}"
     state: absent
+  when: glodrik_runs_app
 
 - name: Wait for Glodrik to respond over HTTPS
   ansible.builtin.uri:
@@ -51,7 +87,9 @@
   until: _glodrik_health['status'] == 200
   retries: 60
   delay: 2
-  when: not glodrik_proxy_protocol
+  when:
+    - glodrik_runs_app
+    - not glodrik_proxy_protocol
 
 - name: Wait for Glodrik to respond over HTTPS with the PROXY protocol
   ansible.builtin.script:
@@ -62,7 +100,14 @@
   retries: 60
   delay: 2
   changed_when: false
-  when: glodrik_proxy_protocol
+  when:
+    - glodrik_runs_app
+    - glodrik_proxy_protocol
+
+- name: Finish the pending update
+  ansible.builtin.file:
+    path: "{{ glodrik_update_flag }}"
+    state: absent
 
 - name: Record the container images of this successful installation
   ansible.builtin.include_role:

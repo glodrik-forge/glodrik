@@ -3,17 +3,88 @@
 
 ---
 
-- name: Check whether the initial admin account was already set up
-  ansible.builtin.stat:
-    path: "{{ glodrik_home }}/.config/glodrik/admin-created"
-  register: _glodrik_admin
+- name: Read the installed Glodrik version
+  ansible.builtin.slurp:
+    src: "{{ glodrik_home }}/.config/glodrik/version"
+  register: _glodrik_installed_version
+  failed_when: false
 
-- name: Validate the password for the initial admin account
+- name: Make sure this installer isn't older than the installed Glodrik
   ansible.builtin.assert:
-    that: glodrik_admin_password | length >= 12
-    fail_msg: Set glodrik_admin_password (or GLODRIK_ADMIN_PASSWORD), at least 12 characters, for the first admin.
+    that: >-
+      _glodrik_installed in ['', 'latest'] or glodrik_version == 'latest'
+      or glodrik_version is version(_glodrik_installed, '>=', version_type='pep440')
+    fail_msg: >-
+      Glodrik {{ _glodrik_installed }} is installed, and its database can't go back to {{ glodrik_version }}.
+      Use the installer of {{ _glodrik_installed }} or newer.
     quiet: true
-  when: not _glodrik_admin['stat']['exists']
+  vars:
+    _glodrik_installed: "{{ _glodrik_installed_version['content'] | default('') | b64decode | trim }}"
+
+- name: Allow one machine for the database
+  ansible.builtin.assert:
+    that: groups['glodrik_database'] | default([]) | length <= 1
+    fail_msg: The group glodrik_database has one machine at most (PostgreSQL there has no failover).
+    quiet: true
+
+- name: Use either the installer's PostgreSQL or an external one
+  ansible.builtin.assert:
+    that: glodrik_database_host | length == 0 or glodrik_database_url | length == 0
+    fail_msg: Set glodrik_database_url or put a machine in glodrik_database, not both.
+    quiet: true
+  when: glodrik_runs_app
+
+- name: Require a database that all Glodrik machines reach
+  ansible.builtin.assert:
+    that: glodrik_database_host | length > 0 or glodrik_database_url | length > 0
+    fail_msg: >-
+      Several machines run Glodrik: put one in the group glodrik_database for the installer's PostgreSQL, or set
+      glodrik_database_url to an external one.
+    quiet: true
+  when:
+    - glodrik_ha
+    - glodrik_runs_app
+
+- name: Require storage for the Library that all Glodrik machines share
+  ansible.builtin.assert:
+    that: glodrik_library_dir | length > 0 or glodrik_library_s3_bucket | length > 0
+    fail_msg: >-
+      Several machines run Glodrik: set glodrik_library_dir (such as an NFS mount) or glodrik_library_s3_bucket.
+    quiet: true
+  when:
+    - glodrik_ha
+    - glodrik_runs_app
+
+- name: Require three Sentinels
+  ansible.builtin.assert:
+    that: glodrik_sentinel_hosts | length >= 3
+    fail_msg: >-
+      Two machines run Glodrik, and Valkey's failover needs a third Sentinel: put a machine of its own in the group
+      glodrik_database, add a third Glodrik machine, or set glodrik_valkey_url to an external Valkey.
+    quiet: true
+  when:
+    - glodrik_ha
+    - glodrik_runs_app
+    - glodrik_valkey_url | length == 0
+
+- name: Require the load balancer's address, the same for all Glodrik machines
+  ansible.builtin.assert:
+    that:
+      - glodrik_app_hosts | map('extract', hostvars) | selectattr('glodrik_url', 'undefined') | length == 0
+      - glodrik_app_hosts | map('extract', hostvars) | map(attribute='glodrik_url') | unique | length == 1
+    fail_msg: >-
+      Several machines run Glodrik: set glodrik_url to the load balancer's address, the same for all of them.
+    quiet: true
+  when:
+    - glodrik_ha
+    - glodrik_runs_app
+
+- name: Require names the other machines reach this one by
+  ansible.builtin.assert:
+    that: glodrik_name not in ['localhost', '127.0.0.1', '::1']
+    fail_msg: "{{ inventory_hostname }}: with several machines, set glodrik_name to one the others reach it by."
+    quiet: true
+  when: glodrik_multi_host
 
 - name: Require both keys for the Library's bucket or neither
   ansible.builtin.assert:

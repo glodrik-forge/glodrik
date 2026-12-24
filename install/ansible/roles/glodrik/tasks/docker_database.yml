@@ -3,10 +3,44 @@
 
 ---
 
+- name: Start the database and job queue
+  community.docker.docker_compose_v2:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    services: "{{ glodrik_compose_backend_services }}"
+    dependencies: false
+    remove_orphans: true
+    wait: true
+    state: present
+  # Without services, Compose would start all of them.
+  when: glodrik_compose_backend_services | length > 0
+
+- name: Check that the other machines run a release this one works beside
+  community.docker.docker_compose_v2_run:
+    project_src: "{{ glodrik_home }}/.config/glodrik"
+    service: api
+    argv: "{{ glodrik_update_check_command }}"
+    no_deps: true
+    cleanup: true
+  register: _glodrik_update_check
+  changed_when: false
+  failed_when: false
+  when:
+    - glodrik_ha
+    - glodrik_runs_app
+    - _glodrik_update | bool
+
+- name: Refuse the update while another machine runs a release too old
+  ansible.builtin.assert:
+    that: _glodrik_update_check['rc'] | default(0) == 0
+    fail_msg: "{{ _glodrik_update_check['stderr'] | default('') | trim }}"
+    quiet: true
+
 - name: Show the maintenance page during the update
   ansible.builtin.include_tasks:
     file: maintenance.yml
-  when: _glodrik_update | bool
+  when:
+    - glodrik_runs_app
+    - _glodrik_update | bool
 
 - name: Restart the proxy with its new settings for the maintenance page
   community.docker.docker_compose_v2:
@@ -16,23 +50,30 @@
     recreate: always
     dependencies: false
     state: present
-  when: _glodrik_update | bool
+  when:
+    - glodrik_runs_app
+    - _glodrik_update | bool
 
 - name: Stop Glodrik services before applying the changes
   community.docker.docker_compose_v2:
     project_src: "{{ glodrik_home }}/.config/glodrik"
     services: "{{ glodrik_compose_app_services }}"
     state: stopped
-  when: _glodrik_update | bool
+  when:
+    - glodrik_runs_app
+    - _glodrik_update | bool
 
-- name: Start the database and job queue
+- name: Restart the database and job queue with their changes
   community.docker.docker_compose_v2:
     project_src: "{{ glodrik_home }}/.config/glodrik"
-    services:
-      - postgres
-      - valkey
+    services: "{{ glodrik_compose_backend_services }}"
+    recreate: always
+    dependencies: false
     wait: true
     state: present
+  when:
+    - glodrik_compose_backend_services | length > 0
+    - _glodrik_update | bool
 
 - name: Check whether the database needs an update
   community.docker.docker_compose_v2_run:
@@ -43,11 +84,18 @@
     cleanup: true
   register: _glodrik_schema
   changed_when: false
-  when: not _glodrik_update | bool
+  # A machine of the newer release updated the database already: this one works with it as it is.
+  failed_when:
+    - _glodrik_schema['rc'] | default(0) != 0
+    - _glodrik_schema['stderr'] | default('') is not search(glodrik_schema_newer_message)
+  when: glodrik_runs_app
 
 - name: Note whether the database needs an update
   ansible.builtin.set_fact:
-    _glodrik_schema_outdated: "{{ _glodrik_schema is not skipped and '(head)' not in _glodrik_schema['stdout'] }}"
+    _glodrik_schema_newer: "{{ _glodrik_schema['stderr'] | default('') is search(glodrik_schema_newer_message) }}"
+    _glodrik_schema_outdated: >-
+      {{ glodrik_runs_app and _glodrik_schema['stderr'] | default('') is not search(glodrik_schema_newer_message)
+      and '(head)' not in _glodrik_schema['stdout'] | default('') }}
 
 - name: Show the maintenance page during the database update
   ansible.builtin.include_tasks:
@@ -70,6 +118,9 @@
     cleanup: true
   register: _glodrik_migration
   changed_when: "'Running upgrade' in _glodrik_migration['stderr']"
-  when: _glodrik_update | bool or _glodrik_schema_outdated | bool
+  when:
+    - glodrik_runs_app
+    - _glodrik_update | bool or _glodrik_schema_outdated | bool
+    - not _glodrik_schema_newer | bool
 
 ...

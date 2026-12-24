@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Read this machine's role in the job queue
+  ansible.builtin.command:
+    argv: "{{ glodrik_valkey_cli_local }}"
+    stdin: |-
+      AUTH {{ hostvars[_glodrik_source]['_glodrik_shared']['valkey_password'] }}
+      ROLE
+  register: _glodrik_valkey_role
+  until: _glodrik_valkey_role['stdout_lines'][:1] == ['OK']
+  retries: 30
+  delay: 2
+  changed_when: false
+  no_log: true
+
+- name: Make this machine's job queue a replica of the primary
+  ansible.builtin.command:
+    argv: "{{ glodrik_valkey_cli_local }}"
+    stdin: |-
+      AUTH {{ hostvars[_glodrik_source]['_glodrik_shared']['valkey_password'] }}
+      REPLICAOF {{ _glodrik_primary }} 6379
+  register: _glodrik_valkey_replica
+  changed_when: true
+  failed_when: _glodrik_valkey_replica['stdout_lines'][1:2] != ['OK']
+  when: _glodrik_valkey_role['stdout_lines'][1] == 'master'
+  no_log: true
+
+...

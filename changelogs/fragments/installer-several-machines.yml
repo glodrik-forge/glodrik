@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "The installer puts Glodrik on several machines behind a load balancer: each runs the proxy, web UI, API, worker,
+     a Valkey and a Sentinel (with two, the database's machine runs the third Sentinel). PostgreSQL is an external one
+     (``glodrik_database_url``) or the installer's on a machine in the group ``glodrik_database``. The machines share
+     their secrets and certificates, and talk to each other over TLS with a CA that the installer makes. The
+     Library's collections go into a shared directory (``glodrik_library_dir``) or an S3 bucket."
+  - "Updates on several machines go one machine at a time, also one per run with ``--limit``, over days if you
+     like. The installer refuses to update one while another runs a release older than the new one works beside."
+  - "The installer takes an external database (``glodrik_database_url``) or Valkey (``glodrik_valkey_url``) on one
+     machine too."
+
+bugfixes:
+  - "An installer run that stopped after writing changes, such as a failed migration, left them unapplied: the next
+     run found nothing new and didn't restart Glodrik. The restart now stays pending until a run finishes it."
+...
