@@ -4,7 +4,7 @@
 
 import type { Job } from "./api";
 
-/** A schedule's, a webhook's or a host request's job runs for its template's team (since 0.2.3; a sync, for its
+/** A schedule's, a webhook's or a host request's job runs for its template's team (since 0.3.0; a sync, for its
  * object's owner, which the page already names). Older schedule jobs ran with the rights of the schedule's owner,
  * their launched_by. */
 export function runsFor(j: Pick<Job, "kind" | "trigger" | "launched_by" | "webhook_info">): string {
