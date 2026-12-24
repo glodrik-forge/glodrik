@@ -87,6 +87,34 @@ def assign(v: valkey.Valkey, keys: Keys, worker: str, job_id: str, kind: str) ->
     v.xadd(keys.worker(worker), {"job_id": job_id, "kind": kind})
 
 
+def queued(v: valkey.Valkey, keys: Keys, worker: str) -> set[str]:
+    """The jobs on the worker's queue that it hasn't read yet, or read and not acknowledged (waiting for a slot or
+    running): those it has. A Valkey failover may lose an entry, and with it a job (dispatch.resend)."""
+    key = keys.worker(worker)
+    try:
+        groups = v.xinfo_groups(key)
+    except valkey.ResponseError:  # no queue yet
+        return set()
+    group = next((g for g in groups if _text(g["name"]) == JOB_GROUP), None)
+    last = _text(group["last-delivered-id"]) if group else "0-0"
+    pending = {_text(p["message_id"]) for p in v.xpending_range(key, JOB_GROUP, "-", "+", 10_000)} if group else set()
+    start = min(pending, key=_entry_order) if pending else f"({last}"
+    return {
+        _text(fields[b"job_id"])
+        for entry_id, fields in v.xrange(key, start, "+")
+        if _text(entry_id) in pending or _entry_order(_text(entry_id)) > _entry_order(last)
+    }
+
+
+def _text(value) -> str:
+    return value.decode() if isinstance(value, bytes) else str(value)
+
+
+def _entry_order(entry_id: str) -> tuple[int, int]:
+    ms, _, seq = entry_id.partition("-")
+    return int(ms), int(seq or 0)
+
+
 SYNCED_MAXLEN = 10_000  # workers only need the recent ones; a missing commit is copied at job start
 
 

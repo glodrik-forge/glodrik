@@ -735,12 +735,15 @@ class Heartbeat(threading.Thread):
         if answer.get("version") != self.api_version:
             self.api_version = answer.get("version")
             if self.api_version and self.api_version != version():
-                # The API gives work only to workers of its own version: an update of one of them is under way.
-                log.warning(
-                    "Glodrik is %s, this worker %s: it gets no jobs until both are the same version",
-                    self.api_version,
-                    version(),
-                )
+                # During a rolling update, workers of the previous release still get jobs; older ones don't.
+                if answer.get("compatible", True):
+                    log.info("Glodrik is %s, this worker %s", self.api_version, version())
+                else:
+                    log.warning(
+                        "Glodrik is %s, this worker %s: too old, it gets no jobs until it's updated",
+                        self.api_version,
+                        version(),
+                    )
         if self.copier is not None:
             if answer.get("resync"):
                 log.info("resync requested")

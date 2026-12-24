@@ -18,8 +18,9 @@ Playbook jobs prefer workers whose latest checks reach the gateways their invent
 none does, they still get one: their limit may not need that gateway, and the worker checks the gateways the job's
 hosts use when it starts.
 
-Only workers of the API's own version get work: the job spec and the internal API may change with any release.
-During an update, jobs wait for an updated worker (jobs already running on an older one finish there).
+Only workers of a version that works with the API's get work (versions.py: COMPATIBLE_FROM or newer). During a
+rolling update, workers of the previous release keep getting jobs; older ones get none until they're updated (jobs
+already running on them finish there).
 
 Without an eligible worker, the job keeps waiting with a reason; every run looks at all waiting jobs, in
 batches, so jobs no worker can take don't hold up newer ones. dispatch() runs right after launches,
@@ -37,7 +38,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, func, or_, select, true, tuple_
 
-from . import gateway_checks, lifecycle, queue, topology
+from . import gateway_checks, lifecycle, queue, topology, versions
 from . import models as m
 
 log = logging.getLogger("glodrik.dispatch")
@@ -84,13 +85,13 @@ def has_commit(session, worker: m.Worker, project_id, revision: str, cache: dict
 
 
 def _other_version(others: list[m.Worker], roles: tuple[str, ...], what: str) -> str | None:
-    """Why no worker takes it, if only workers of another version would."""
-    versions = sorted({w.version or "unknown" for w in others if w.role in roles})
-    if not versions:
+    """Why no worker takes it, if only workers of a version too old for this API's would."""
+    found = sorted({w.version or "unknown" for w in others if w.role in roles})
+    if not found:
         return None
     return (
-        f"the online workers that take {what} run another version ({', '.join(versions)}) "
-        f"than Glodrik {topology.version()}"
+        f"the online workers that take {what} run a version ({', '.join(found)}) older than Glodrik "
+        f"{versions.COMPATIBLE_FROM}, which this Glodrik {topology.version()} needs"
     )
 
 
@@ -110,7 +111,7 @@ def dispatch(
     limit = timedelta(seconds=no_worker_seconds) if no_worker_seconds > 0 else None
     with sessions() as session:
         live = live_workers(session, offline_seconds, now)
-        names = [w.name for w in live if topology.current(w)]  # a job waiting for another version's worker gets another
+        names = [w.name for w in live if topology.current(w)]  # a job waiting for a too old worker gets another
         stale = or_(m.Job.assigned_worker.is_(None), m.Job.assigned_worker.not_in(names) if names else true())
         load: dict[str, int] = defaultdict(int)
         for name, count in session.execute(
@@ -282,6 +283,39 @@ def _end(session, job: m.Job, now: datetime, limit: timedelta) -> lifecycle.Fini
     )
 
 
+# A job assigned this long ago that its worker neither has on its queue nor started goes on the queue again.
+RESEND_SECONDS = 60
+
+
+def resend(sessions, v, keys: queue.Keys, offline_seconds: float, now: datetime | None = None) -> int:
+    """Puts jobs whose queue entry got lost (a Valkey failover keeps only what reached the replica) on their
+    worker's queue again; returns how many. A second entry does no harm: the API starts a job only once."""
+    now = now or datetime.now(UTC)
+    count = 0
+    with sessions() as session:
+        names = [w.name for w in live_workers(session, offline_seconds, now) if topology.current(w)]
+        if not names:
+            return 0
+        waiting = session.execute(
+            select(m.Job.id, m.Job.kind, m.Job.assigned_worker).where(
+                m.Job.status == "pending",
+                m.Job.assigned_worker.in_(names),
+                m.Job.assigned_at < now - timedelta(seconds=RESEND_SECONDS),
+            )
+        ).all()
+    by_worker: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for job_id, kind, worker in waiting:
+        by_worker[worker].append((str(job_id), kind))
+    for worker, jobs in by_worker.items():
+        have = queue.queued(v, keys, worker)
+        for job_id, kind in jobs:
+            if job_id not in have:
+                log.warning("job %s: not on worker %s's queue anymore; sending it again", job_id, worker)
+                queue.assign(v, keys, worker, job_id, kind)
+                count += 1
+    return count
+
+
 class Dispatcher(threading.Thread):
     """dispatch() every few seconds, and at once after wake()."""
 
@@ -300,6 +334,7 @@ class Dispatcher(threading.Thread):
                 dispatch(
                     self.sessions, self.v, self.keys, self.offline_seconds, no_worker_seconds=self.no_worker_seconds
                 )
+                resend(self.sessions, self.v, self.keys, self.offline_seconds)
             except Exception:  # noqa: BLE001 - keep the thread alive, retry
                 log.exception("dispatch failed, retrying")
             self.woken.wait(self.interval)

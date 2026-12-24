@@ -26,11 +26,11 @@ describe("worker state", () => {
     expect(workerHealth(w({ state: "disabled" }))).toBe("off");
   });
 
-  it("warns of another version than Glodrik's", () => {
+  it("warns of a version too old for Glodrik", () => {
     const old = w({ version: "0.2.1", other_version: true });
-    expect([workerHealth(old), workerWord(old)]).toEqual(["warning", "other version"]);
+    expect([workerHealth(old), workerWord(old)]).toEqual(["warning", "too old"]);
     expect(workerWhy(old)).toBe(
-      "It runs 0.2.1, not Glodrik's: it gets no jobs until it's updated.",
+      "It runs 0.2.1, too old for this Glodrik: it gets no jobs until it's updated.",
     );
     // Offline or disabled says that first.
     expect(workerWord({ ...old, online: false })).toBe("offline");

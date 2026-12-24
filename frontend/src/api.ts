@@ -3,6 +3,7 @@
 // Client for the Glodrik API. Signing in sets the session as a cookie the API keeps HttpOnly (no script here can
 // read it), so every tab of the browser is signed in at once. Requests send REQUEST_HEADER, which the API wants with
 // the cookie for changes: another site's page can't send it. Signing in and out in one tab tells the others.
+import { noteApiVersion } from "./apiVersion";
 import { noteCall, noteNoAnswer, startReporting } from "./browserFigures";
 import type { Survey } from "./survey";
 
@@ -192,6 +193,7 @@ export async function request<T>(
     throw e;
   }
   noteCall((performance.now() - started) / 1000, r.status);
+  noteApiVersion(r.headers.get("X-Glodrik-Version"));
   if (r.status === 401) setAuth("out");
   if (r.status === 204) return undefined as T;
   const data = await r.json().catch(() => null);

@@ -24,6 +24,7 @@ import {
   Page,
   PageContext,
   PageFooter,
+  PageSection,
   PageSidebar,
   PageSidebarBody,
   PageToggleButton,
@@ -55,6 +56,7 @@ import {
   signOut,
   type User,
 } from "./api";
+import { useOtherApiVersion } from "./apiVersion";
 import { BreadcrumbContext, type Crumb, type Tail, type Trail } from "./breadcrumb";
 import { ApiTokensModal } from "./components/ApiTokens";
 import { ErrorPage } from "./components/ErrorPage";
@@ -422,6 +424,27 @@ export function App() {
         <Shell me={me} />
       </OrgProvider>
     </MeContext.Provider>
+  );
+}
+
+/** The API answers with another version than this page's: after an update, or on another host during a rolling
+ * update. */
+function NewVersion() {
+  const version = useOtherApiVersion();
+  if (!version) return null;
+  return (
+    <PageSection padding={{ default: "noPadding" }}>
+      <Alert
+        variant="info"
+        isInline
+        title={`Glodrik is now version ${version}. Reload the page to use it.`}
+        actionLinks={
+          <Button variant="link" isInline onClick={() => window.location.reload()}>
+            Reload
+          </Button>
+        }
+      />
+    </PageSection>
   );
 }
 
@@ -817,6 +840,7 @@ function Shell({ me }: { me: User }) {
           isManagedSidebar
           className="glodrik-page"
         >
+          <NewVersion />
           <Routes>
             <Route path="/" element={<Navigate to="/overview" replace />} />
             <Route path="/overview" element={<OverviewPage />} />

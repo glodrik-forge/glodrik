@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import delete, select
 
 from conftest import VERSION, sign_in
+from glodrik_api import versions
 from test_projects import C1, C2
 from test_resources import api, setup, uid  # noqa: F401 - fixtures
 
@@ -157,13 +158,14 @@ def test_jobs_go_to_workers_with_the_commit(api, client, worker, copier, git_pro
     assert wait_for(api, sync2["id"], lambda j: j["assigned_worker"])["assigned_worker"] == "w"
 
 
-def test_only_workers_of_the_apis_version_get_work(api, client, worker, git_project):
-    """A worker of another version (during an update) gets no jobs, syncs or inspections; jobs wait, saying why,
-    and the heartbeat's answer tells it the API's version."""
+def test_only_workers_of_a_compatible_version_get_work(api, client, worker, git_project):
+    """A worker older than the API works with (during an update) gets no jobs, syncs or inspections; jobs wait,
+    saying why, and the heartbeat's answer tells it the API's version and that it's too old."""
     p = git_project["project"]
     w = next(x for x in api.get("/workers") if x["name"] == "w")
     old = f"old-{uid()}"
-    assert beat(client, worker, old, role="all", version="0.0.1")["version"] == VERSION
+    answer = beat(client, worker, old, role="all", version="0.0.1")
+    assert (answer["version"], answer["compatible"]) == (VERSION, False)
     listed = next(x for x in api.get("/workers") if x["name"] == old)
     assert (listed["online"], listed["other_version"]) == (True, True)
     api.patch(f"/workers/{w['id']}", {"enabled": False})
@@ -171,7 +173,8 @@ def test_only_workers_of_the_apis_version_get_work(api, client, worker, git_proj
         sync = api.post(f"/projects/{p['id']}/sync", {})
         assert sync["assigned_worker"] is None
         assert sync["pending_reason"] == (
-            f"the online workers that take syncs run another version (0.0.1) than Glodrik {VERSION}"
+            f"the online workers that take syncs run a version (0.0.1) older than Glodrik {versions.COMPATIBLE_FROM}, "
+            f"which this Glodrik {VERSION} needs"
         )
         # Updated, it takes the waiting sync.
         beat(client, worker, old, role="all", version=VERSION)
