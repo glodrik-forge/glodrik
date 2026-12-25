@@ -86,6 +86,7 @@ glodrik_runtime_volumes_recreate: false
 # description-lines:
 # Each entry needs name, description and container.
 # Use Quadlet settings in container and the optional unit and service sections.
+# The networks and volumes entry points stop and remove the containers not listed first, so give them the list too.
 # end
 glodrik_runtime_containers: []
 

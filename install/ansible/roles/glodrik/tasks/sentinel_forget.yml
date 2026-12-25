@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Read the Sentinels and replicas that this machine's Sentinel knows
+  ansible.builtin.command:
+    argv: "{{ glodrik_sentinel_cli }}"
+    stdin: |-
+      AUTH {{ hostvars[_glodrik_source]['_glodrik_shared']['valkey_password'] }}
+      SENTINEL SENTINELS glodrik
+      SENTINEL REPLICAS glodrik
+  register: _glodrik_sentinel_known
+  until: _glodrik_sentinel_known['stdout_lines'][:1] == ['OK']
+  retries: 30
+  delay: 2
+  changed_when: false
+  no_log: true
+
+- name: Make this machine's Sentinel forget machines that left
+  ansible.builtin.command:
+    argv: "{{ glodrik_sentinel_cli }}"
+    stdin: |-
+      AUTH {{ hostvars[_glodrik_source]['_glodrik_shared']['valkey_password'] }}
+      SENTINEL RESET glodrik
+  register: _glodrik_sentinel_reset
+  changed_when: true
+  failed_when: _glodrik_sentinel_reset['stdout_lines'][1:2] != ['1']
+  when: _glodrik_sentinel_gone | length > 0
+  vars:
+    _glodrik_sentinel_lines: "{{ _glodrik_sentinel_known['stdout_lines'] }}"
+    _glodrik_sentinel_ips: >-
+      {{ _glodrik_sentinel_lines | zip(_glodrik_sentinel_lines[1:]) | selectattr('0', 'eq', 'ip')
+      | map(attribute='1') | list }}
+    _glodrik_sentinel_gone: >-
+      {{ _glodrik_sentinel_ips | difference((glodrik_sentinel_hosts + glodrik_app_hosts)
+      | map('extract', glodrik_names)) }}
+  no_log: true
+
+...

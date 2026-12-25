@@ -11,6 +11,7 @@
     group: "{{ glodrik_user }}"
     mode: "0644"
   register: _glodrik_resolvers
+  when: glodrik_runs_app
 
 - name: Configure the system calls the worker may use
   ansible.builtin.copy:
@@ -20,6 +21,7 @@
     group: "{{ glodrik_user }}"
     mode: "0644"
   register: _glodrik_seccomp
+  when: glodrik_runs_app
 
 - name: Configure the Glodrik containers
   ansible.builtin.include_role:
@@ -30,7 +32,7 @@
     glodrik_runtime_engine: "{{ glodrik_container_engine }}"
     glodrik_runtime_user: "{{ glodrik_user }}"
     glodrik_runtime_uid: "{{ glodrik_uid }}"
-    glodrik_runtime_compose: "{{ glodrik_compose }}"
+    glodrik_runtime_compose: "{{ glodrik_compose_host }}"
 
 - name: Note whether the container configuration has changed
   ansible.builtin.set_fact:

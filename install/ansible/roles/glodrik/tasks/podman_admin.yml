@@ -8,8 +8,10 @@
     name: glodrik-admin
     image: "{{ glodrik_api_container['container']['Image'] }}"
     network: "{{ glodrik_api_networks }}"
+    etc_hosts: "{{ glodrik_machine_hosts }}"
     env: "{{ glodrik_admin_environment }}"
     secrets: "{{ glodrik_api_container['container']['Secret'] }}"
+    volume: "{{ glodrik_api_task_volumes }}"
     command: [python3.15, -m, glodrik_api, ensure-admin, admin]
     detach: false
     rm: true

@@ -1,0 +1,177 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Install the packages for creating certificates
+  ansible.builtin.package:
+    name: python3-cryptography
+    state: present
+
+- name: Look up the addresses of the machines that aren't in this run
+  ansible.builtin.setup:
+    gather_subset:
+      - network
+  delegate_to: "{{ item }}"
+  delegate_facts: true
+  run_once: true
+  loop: "{{ glodrik_hosts_all }}"
+  when: hostvars[item]['ansible_facts']['default_ipv4'] is not defined
+
+- name: Read the secrets of the existing installation
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_container_engine }}_secrets_read.yml"
+    apply:
+      become: true
+      become_user: "{{ glodrik_user }}"
+      environment: "{{ glodrik_environment }}"
+
+- name: Check for secrets from an older installation
+  ansible.builtin.slurp:
+    src: "{{ glodrik_home }}/.config/glodrik/secrets.env"
+  register: _glodrik_secrets_file
+  failed_when: false
+  no_log: true
+
+- name: Collect the secrets from an older installation or a backup
+  ansible.builtin.set_fact:
+    _glodrik_secrets_old: "{{ dict(_glodrik_secrets_text | regex_findall('(?m)^(\\w+)=(.*)$')) }}"
+    _glodrik_has_secrets: "{{ _glodrik_secrets_found | length > 0 or _glodrik_secrets_text | length > 0 }}"
+  vars:
+    _glodrik_secrets_text: "{{ _glodrik_secrets_file['content'] | default('') | b64decode }}"
+  no_log: true
+
+- name: Require the saved password for an existing database
+  ansible.builtin.assert:
+    that: not _glodrik_database_exists | bool
+    fail_msg: >-
+      There is a database (volume glodrik-postgres), but not its password (secret glodrik-postgres-password): restore
+      the secrets from your backup.
+    quiet: true
+  when:
+    - glodrik_runs_postgres
+    - "'glodrik-postgres-password' not in _glodrik_secrets_found"
+    - "'POSTGRES_PASSWORD' not in _glodrik_secrets_old"
+
+- name: Ask the Sentinel for the job queue's primary
+  ansible.builtin.command:
+    argv: "{{ glodrik_sentinel_cli }}"
+    stdin: |-
+      AUTH {{ _glodrik_secrets_found['glodrik-valkey-password'] }}
+      SENTINEL get-master-addr-by-name glodrik
+  environment: "{{ glodrik_environment }}"
+  become: true
+  become_user: "{{ glodrik_user }}"
+  register: _glodrik_sentinel_primary
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when:
+    - glodrik_runs_sentinel
+    - "'glodrik-valkey-password' in _glodrik_secrets_found"
+
+- name: Note the job queue's primary that this machine's Sentinel names
+  ansible.builtin.set_fact:
+    _glodrik_primary_seen: >-
+      {{ _glodrik_sentinel_primary['stdout_lines'][1] if _glodrik_sentinel_primary['stdout_lines'] | default([])
+      | length == 3 and _glodrik_sentinel_primary['stdout_lines'][0] == 'OK' else '' }}
+
+- name: Choose the machine whose secrets and shared files all machines take
+  ansible.builtin.set_fact:
+    _glodrik_source: >-
+      {{ _glodrik_app_installed[0] if _glodrik_app_installed
+      else glodrik_app_hosts[0] if glodrik_app_hosts | difference(ansible_play_hosts) | length == 0
+      else glodrik_database_host if _glodrik_database_only and hostvars[glodrik_database_host]['_glodrik_has_secrets']
+      else '' }}
+    # The Sentinels' primary, or the first Glodrik machine on a new installation: what a new Sentinel starts with.
+    _glodrik_primary: >-
+      {{ (glodrik_sentinel_hosts | map('extract', hostvars) | map(attribute='_glodrik_primary_seen', default='')
+      | select | list + [glodrik_names[glodrik_app_hosts[0]]]) | first }}
+  vars:
+    _glodrik_app_installed: >-
+      {{ glodrik_app_hosts | select('in', ansible_play_hosts) | map('extract', hostvars)
+      | selectattr('_glodrik_has_secrets') | map(attribute='inventory_hostname') | list }}
+    _glodrik_database_only: >-
+      {{ glodrik_app_hosts | select('in', ansible_play_hosts) | length == 0
+      and glodrik_database_host in ansible_play_hosts }}
+
+- name: Require a machine with Glodrik's secrets in this run
+  ansible.builtin.assert:
+    that: _glodrik_source | length > 0
+    fail_msg: >-
+      None of the machines in this run has Glodrik yet, but {{ glodrik_app_hosts | difference(ansible_play_hosts)
+      | join(', ') }} aren't in it. Run it with one of them that has, such as with --limit
+      {{ (ansible_play_hosts + [glodrik_app_hosts[0]]) | unique | join(',') }}: the new ones take its secrets.
+    quiet: true
+
+- name: Keep the installation's secrets and make the missing ones
+  ansible.builtin.set_fact:
+    _glodrik_shared:
+      # The database's own machine knows its password best. Its Sentinel keeps the Valkey password it started with,
+      # which a run that stopped before the Glodrik machines got theirs leaves only there.
+      postgres_password: >-
+        {{ _glodrik_database_found['glodrik-postgres-password']
+        | default(_glodrik_secrets_found['glodrik-postgres-password'])
+        | default(_glodrik_secrets_old['POSTGRES_PASSWORD']) | default(_glodrik_random) }}
+      valkey_password: >-
+        {{ _glodrik_secrets_found['glodrik-valkey-password']
+        | default(_glodrik_database_found['glodrik-valkey-password'])
+        | default(_glodrik_secrets_old['VALKEY_PASSWORD']) | default(_glodrik_random) }}
+      worker_token: >-
+        {{ _glodrik_secrets_found['glodrik-worker-token']
+        | default(_glodrik_secrets_old['GLODRIK_WORKER_TOKEN']) | default(_glodrik_random) }}
+      secret_key: >-
+        {{ _glodrik_secrets_found['glodrik-secret-key']
+        | default(_glodrik_secrets_old['GLODRIK_SECRET_KEY']) | default(_glodrik_random_key | b64encode) }}
+      host_request_secret: "{{ _glodrik_secrets_found['glodrik-host-request-secret'] | default(_glodrik_random) }}"
+  vars:
+    _glodrik_database_found: >-
+      {{ hostvars[glodrik_database_host]['_glodrik_secrets_found'] | default({}) if glodrik_database_host else {} }}
+    _glodrik_random: "{{ lookup('ansible.builtin.password', '/dev/null', length=48, chars=_glodrik_chars) }}"
+    _glodrik_random_key: "{{ lookup('ansible.builtin.password', '/dev/null', length=32) }}"
+    _glodrik_chars: [digits, ascii_lowercase]
+  when: inventory_hostname == _glodrik_source
+  no_log: true
+
+- name: Make the files that the machines share, if missing
+  ansible.builtin.include_tasks:
+    file: shared_files.yml
+    apply:
+      become: true
+      become_user: "{{ glodrik_user }}"
+  when: inventory_hostname == _glodrik_source
+
+- name: Read the files that the machines share
+  ansible.builtin.slurp:
+    src: "{{ glodrik_home }}/.config/glodrik/{{ item['path'] }}"
+  loop: "{{ glodrik_host_shared_files }}"
+  loop_control:
+    label: "{{ item['path'] }}"
+  register: _glodrik_shared_read
+  when: inventory_hostname == _glodrik_source
+  no_log: true
+
+- name: Note the files that the machines share
+  ansible.builtin.set_fact:
+    _glodrik_shared_files: >-
+      {{ dict(_glodrik_shared_read['results'] | map(attribute='item.path')
+      | zip(_glodrik_shared_read['results'] | map(attribute='content'))) }}
+  when: inventory_hostname == _glodrik_source
+  no_log: true
+
+- name: Check whether the initial admin account was already set up
+  ansible.builtin.stat:
+    path: "{{ glodrik_home }}/.config/glodrik/admin-created"
+  register: _glodrik_admin
+
+- name: Validate the password for the initial admin account
+  ansible.builtin.assert:
+    that: glodrik_admin_password | length >= 12
+    fail_msg: Set glodrik_admin_password (or GLODRIK_ADMIN_PASSWORD), at least 12 characters, for the first admin.
+    quiet: true
+  when:
+    - inventory_hostname == _glodrik_source
+    - glodrik_runs_app
+    - not _glodrik_admin['stat']['exists']
+
+...

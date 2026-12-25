@@ -1,7 +1,8 @@
 # :package: Install Glodrik with Podman or Docker
 
-Use this guide to run the Glodrik web UI, API, worker, PostgreSQL, Valkey, and HTTPS proxy on one Linux machine.
-The services run as rootless containers, and systemd starts them at boot.
+Use this guide to run the Glodrik web UI, API, worker, PostgreSQL, Valkey, and HTTPS proxy on one Linux machine, or
+[on several](#on-several-machines) behind a load balancer. The services run as rootless containers, and systemd starts
+them at boot.
 
 **These are development releases. Don't use them in production.**
 
@@ -108,6 +109,64 @@ accepts only connections that start with it.
 glodrik_url: https://glodrik.example.com
 glodrik_proxy_trusted: [192.0.2.10, 192.0.2.11]
 ```
+
+## On several machines
+
+Glodrik runs on two or more machines behind a load balancer, which takes a machine out while it's down or being
+updated. Each machine in the group `glodrik` runs the proxy, web UI, API and worker, and a Valkey and a Sentinel for
+the job queue: one Valkey is the primary, the others are its replicas, and the Sentinels make another one the primary
+when its machine goes down. PostgreSQL is your own (`glodrik_database_url`) or the installer's on the one machine in
+the group `glodrik_database`, without failover. With two Glodrik machines, the database's machine runs the third
+Sentinel, so it must be a machine of its own; or use your own Valkey (`glodrik_valkey_url`).
+
+The machines need:
+
+- the same container engine;
+- to reach each other at their default IPv4 addresses, which the containers know by the machines' inventory names (or
+  `glodrik_name`);
+- the Library's collections in an S3 bucket ([above](#the-library-in-an-s3-bucket)) or in a directory all Glodrik
+  machines mount, owned by `glodrik`'s user ID (Docker: the API container's user ID on the host, `/etc/subuid`), which
+  is then the same on all of them: create the user with that ID before the first run where it would differ. The
+  playbook stops if the owner doesn't match. With SELinux, an NFS share needs the containers' label. In `/etc/fstab`,
+  it's mounted before Glodrik starts at boot:
+
+  ```text
+  nfs.example.com:/export/glodrik-library /srv/glodrik-library nfs context="system_u:object_r:container_file_t:s0",_netdev 0 0
+  ```
+
+```yaml
+glodrik:
+  hosts:
+    glodrik-1.example.com:
+    glodrik-2.example.com:
+  vars:
+    glodrik_url: https://glodrik.example.com
+    glodrik_proxy_trusted: [192.0.2.10]
+    glodrik_library_dir: /srv/glodrik-library
+glodrik_database:
+  hosts:
+    glodrik-db.example.com:
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `glodrik_database_url` | empty | Your own PostgreSQL, as `GLODRIK_DATABASE_URL` (`api/README.md`), instead of a machine in `glodrik_database`; on one machine too |
+| `glodrik_valkey_url` | empty | Your own Valkey or Sentinels, as `GLODRIK_VALKEY_URL`; the installer then runs neither; on one machine too |
+| `glodrik_library_dir` | empty | The directory for the Library's collections on each machine, instead of the volume `glodrik-library` |
+
+Then run the playbook as for one machine. It installs the database's machine first, then the Glodrik machines one
+after the other. The first Glodrik machine makes the secrets, the HTTPS certificate (with the load balancer's name and
+each machine's) and a CA, and the others get copies. Valkey, the Sentinels and the installer's PostgreSQL talk TLS
+with certificates from that CA, on ports open only to the other machines: 6379, 26379 and 5432.
+
+The load balancer forwards to `glodrik_port` on each machine ([above](#behind-a-load-balancer)), checks
+`GET /api/health` (200 while the machine works, 503 during its update) and keeps each browser on one machine, such as
+with a cookie: during an update, the machines run different releases.
+
+To add a machine, add it to the inventory and run the playbook with it and one that has Glodrik already, which it
+takes the secrets from: `ansible-playbook playbook.yml --limit glodrik-1.example.com,glodrik-3.example.com`.
+To remove one, stop it with `glodrikctl stop --all`, take it out of the inventory and the load balancer, and run the
+playbook on the others: the Sentinels forget it. Then remove it on the topology page.
 
 ## Host requests
 
@@ -314,7 +373,13 @@ ansible-playbook playbook.yml
 It pulls the new release's images ([mirror or import them](#without-internet-access) first without
 internet access). If an image or a setting changed, it
 updates the database and restarts Glodrik, with the maintenance page meanwhile. Gateways are updated the same way. An installer older than the installed
-Glodrik stops before it changes anything: the database can't go back to an older version.
+Glodrik stops before it changes anything: the database can't go back to an older version. If a run stops on its way,
+the next one finishes the restart.
+
+On several machines, it updates one machine after the other while the others keep Glodrik running. To update one
+machine per run, such as one a day, limit the run to it: `ansible-playbook playbook.yml --limit glodrik-2.example.com`.
+A release works beside the previous one only: the installer doesn't update a machine while another one runs an older
+release. Update that one first, or remove it on the topology page if it's gone.
 
 When a release moves to a new PostgreSQL major version (its changelog says so), the old database can't be opened by
 the new one: take the database out with the old version, start with an empty one, and put it back.
@@ -440,6 +505,9 @@ podman network rm glodrik-web glodrik-api glodrik-db glodrik-valkey glodrik-egre
 podman secret rm $(podman secret ls -q --filter name=glodrik-)
 rm -rf ~/.config/glodrik ~/.local/share/glodrik ~/.config/glodrikctl.conf
 ```
+
+On several machines, also remove the volume `glodrik-sentinel` where it exists. The database's own machine has no
+proxy socket and fewer volumes and networks: errors about those are harmless.
 
 With Docker:
 

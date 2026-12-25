@@ -81,6 +81,25 @@ def test_the_level_waits_for_the_last_host(client, api, old_host):  # noqa: F811
         versions.require(s, VERSION, "Something new")
 
 
+def test_an_update_waits_for_hosts_too_old(client, old_host, monkeypatch):  # noqa: F811
+    """check-update: the installer updates no host while another runs a release older than COMPATIBLE_FROM; the
+    host being updated doesn't count."""
+    from glodrik_api.__main__ import check_update
+
+    name, older = old_host
+    monkeypatch.setattr(versions, "COMPATIBLE_FROM", VERSION)
+    with client.app.state.sessions() as s:
+        assert name in {h.name for h in versions.incompatible(s, set())}
+        assert name not in {h.name for h in versions.incompatible(s, {name})}
+    with pytest.raises(SystemExit) as e:
+        check_update([])
+    assert f"{name} ({older})" in str(e.value)
+    # The previous release works beside this one.
+    monkeypatch.setattr(versions, "COMPATIBLE_FROM", older)
+    with client.app.state.sessions() as s:
+        assert name not in {h.name for h in versions.incompatible(s, set())}
+
+
 def test_this_hosts_version_is_recorded(client):
     st = client.app.state
     topology.Heartbeat(st.valkey, st.keys, [], st.sessions).record()

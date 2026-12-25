@@ -5,8 +5,8 @@
 
 ---
 
-- name: Install and update Glodrik
-  hosts: glodrik
+- name: Prepare the Glodrik machines
+  hosts: glodrik:glodrik_database
   become: true
   gather_facts: true
 
@@ -24,6 +24,21 @@
         glodrik_runtime_engine: "{{ glodrik_container_engine | default('podman') }}"
         glodrik_runtime_user: "{{ glodrik_user | default('glodrik') }}"
 
+    - name: Read the installation's secrets, or make them for a new one
+      ansible.builtin.include_role:
+        name: glodrik
+        tasks_from: shared
+      vars:
+        glodrik_uid: "{{ _glodrik_runtime_account['uid'] }}"
+
+# One machine after the other, the database's first: the others keep Glodrik running meanwhile.
+- name: Install and update Glodrik
+  hosts: glodrik_database:glodrik
+  serial: 1
+  become: true
+  gather_facts: false
+
+  tasks:
     - name: Include role glodrik
       ansible.builtin.include_role:
         name: glodrik

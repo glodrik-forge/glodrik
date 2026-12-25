@@ -69,6 +69,18 @@ argument_specs:
         type: "str"
         required: false
         description: "Address hosts send their requests to"
+      glodrik_database_url:
+        type: "str"
+        required: false
+        description: "External PostgreSQL database"
+      glodrik_valkey_url:
+        type: "str"
+        required: false
+        description: "External Valkey or Sentinels"
+      glodrik_library_dir:
+        type: "str"
+        required: false
+        description: "Directory for the Library's collections"
       glodrik_local_names:
         type: "list"
         required: false
@@ -162,7 +174,7 @@ argument_specs:
         required: false
         description: "Container networks for Glodrik services (Podman only)"
       glodrik_container_volumes:
-        type: "list"
+        type: "str"
         required: false
         description: "Persistent storage volumes for Glodrik services (Podman only)"
       glodrik_container_volumes_recreate:
@@ -178,6 +190,202 @@ argument_specs:
         required: false
         description: "Compose project of Glodrik (Docker only)"
       # vars/main.yml
+      glodrik_app_hosts:
+        type: "str"
+        required: false
+        description: "Machines that run Glodrik"
+      glodrik_database_host:
+        type: "str"
+        required: false
+        description: "Machine with the installer's PostgreSQL, if it is one of its own"
+      glodrik_hosts_all:
+        type: "str"
+        required: false
+        description: "Machines of the installation, with the database's"
+      glodrik_multi_host:
+        type: "str"
+        required: false
+        description: "The installation is on several machines"
+      glodrik_ha:
+        type: "str"
+        required: false
+        description: "Several machines run Glodrik"
+      glodrik_runs_app:
+        type: "str"
+        required: false
+        description: "This machine runs Glodrik"
+      glodrik_runs_postgres:
+        type: "str"
+        required: false
+        description: "This machine runs the installer's PostgreSQL"
+      glodrik_runs_valkey:
+        type: "str"
+        required: false
+        description: "This machine runs the installer's Valkey"
+      glodrik_sentinel_hosts:
+        type: "str"
+        required: false
+        description: "Machines with a Sentinel"
+      glodrik_runs_sentinel:
+        type: "str"
+        required: false
+        description: "This machine runs a Sentinel"
+      glodrik_sentinel_quorum:
+        type: "str"
+        required: false
+        description: "Sentinels that must agree that the primary is down"
+      glodrik_names:
+        type: "str"
+        required: false
+        description: "Names the machines reach each other by, from their glodrik_name"
+      glodrik_named_hosts:
+        type: "str"
+        required: false
+        description: "Machines with a name in glodrik_names"
+      glodrik_peer_addresses:
+        type: "str"
+        required: false
+        description: "Addresses of the machines, which may connect to the database, Valkey and the Sentinels"
+      glodrik_host_containers:
+        type: "str"
+        required: false
+        description: "Containers on this machine"
+      glodrik_host_container_settings:
+        type: "str"
+        required: false
+        description: "Settings of the containers on this machine"
+      glodrik_backend_services:
+        type: "str"
+        required: false
+        description: "The database and job queue on this machine, in start order"
+      glodrik_compose_backend_services:
+        type: "str"
+        required: false
+        description: "Services of the database and job queue on this machine (Docker only)"
+      glodrik_local_backends:
+        type: "str"
+        required: false
+        description: "Units of the database and job queue on this machine, which the API needs"
+      glodrik_instance_name:
+        type: "str"
+        required: false
+        description: "Name of the API and the worker in the topology"
+      glodrik_own_host:
+        type: "str"
+        required: false
+        description: "This machine's name for its own containers"
+      glodrik_machine_hosts:
+        type: "str"
+        required: false
+        description: "The other machines' names with their addresses, and this machine's own, for its containers"
+      glodrik_machine_add_hosts:
+        type: "str"
+        required: false
+        description: "glodrik_machine_hosts as the containers' AddHost and extra_hosts"
+      glodrik_peer_network:
+        type: "str"
+        required: false
+        description: "Network to the other machines"
+      glodrik_internal_dir:
+        type: "str"
+        required: false
+        description: "Directory with the certificates between the machines"
+      glodrik_internal_ca_volumes:
+        type: "list"
+        required: false
+        description: "The internal CA's certificate in the containers"
+      glodrik_internal_tls_volumes:
+        type: "str"
+        required: false
+        description: "The internal CA's and this machine's certificates in the containers"
+      glodrik_compose_internal_ca_volumes:
+        type: "list"
+        required: false
+        description: "The internal CA's certificate in the containers (Docker only)"
+      glodrik_compose_internal_tls_volumes:
+        type: "str"
+        required: false
+        description: "The internal CA's and this machine's certificates in the containers (Docker only)"
+      glodrik_api_task_volumes:
+        type: "str"
+        required: false
+        description: "The internal CA's certificate for the API's one-off containers (Podman only)"
+      glodrik_library_dir_owner:
+        type: "str"
+        required: false
+        description: "Owner of glodrik_library_dir on the machine"
+      glodrik_library_volume:
+        type: "str"
+        required: false
+        description: "The Library's storage in the API container"
+      glodrik_postgres_tls_command:
+        type: "str"
+        required: false
+        description: "PostgreSQL with TLS, for the other machines"
+      glodrik_sentinel_command:
+        type: "str"
+        required: false
+        description: "How the Sentinel container starts"
+      glodrik_compose_api_depends_on:
+        type: "str"
+        required: false
+        description: "What the API waits for (Docker only)"
+      glodrik_compose_host:
+        type: "str"
+        required: false
+        description: "Compose project of this machine's containers (Docker only)"
+      glodrik_compose_services:
+        type: "str"
+        required: false
+        description: "Services of this machine (Docker only)"
+      glodrik_compose_secrets_used:
+        type: "str"
+        required: false
+        description: "Secrets of this machine's services (Docker only)"
+      glodrik_shared_files:
+        type: "str"
+        required: false
+        description: "Files that all machines share, from the first one"
+      glodrik_shared_dirs:
+        type: "str"
+        required: false
+        description: "Directories of the files that this machine shares with the others"
+      glodrik_host_images:
+        type: "str"
+        required: false
+        description: "Container images of this machine"
+      glodrik_host_shared_files:
+        type: "str"
+        required: false
+        description: "Files that this machine shares with the others"
+      glodrik_sentinel_cli:
+        type: "str"
+        required: false
+        description: "valkey-cli in the Sentinel container, reading AUTH and its commands from stdin"
+      glodrik_valkey_cli_local:
+        type: "str"
+        required: false
+        description: "valkey-cli in the Valkey container, reading AUTH and its commands from stdin"
+      glodrik_valkey_cli:
+        type: "list"
+        required: false
+        description: "valkey-cli with TLS, in the container"
+      glodrik_valkey_tls_settings:
+        type: "list"
+        required: false
+        description: "TLS settings of Valkey and the Sentinels between the machines"
+      glodrik_backend_secrets:
+        type: "str"
+        required: false
+        description: "Secrets of a machine that runs only the database or a Sentinel"
+      glodrik_schema_newer_message:
+        type: "str"
+        required: false
+        description: "What alembic says about a database that a newer release updated"
+      glodrik_update_check_command:
+        type: "str"
+        required: false
+        description: "The API's check that the other machines run a release this one works beside"
       glodrik_app_services:
         type: "list"
         required: false
@@ -186,6 +394,10 @@ argument_specs:
         type: "str"
         required: false
         description: "File that makes the proxy show the maintenance page"
+      glodrik_update_flag:
+        type: "str"
+        required: false
+        description: "File that keeps an update pending until a run finishes it"
       glodrik_url_host:
         type: "str"
         required: false
@@ -194,10 +406,18 @@ argument_specs:
         type: "str"
         required: false
         description: "The host request port's firewall entry"
-      glodrik_ports:
+      glodrik_web_ports:
         type: "str"
         required: false
         description: "Ports the proxy opens, with the addresses that may connect"
+      glodrik_internal_ports:
+        type: "str"
+        required: false
+        description: "Ports of the database, Valkey and the Sentinel for the other machines"
+      glodrik_ports:
+        type: "str"
+        required: false
+        description: "Ports to open on this machine"
       glodrik_proxy_ports:
         type: "str"
         required: false
@@ -211,9 +431,17 @@ argument_specs:
         required: false
         description: "Environment for the container engine and systemd as the Glodrik account"
       glodrik_tls_subject_alt_name:
+        type: "str"
+        required: false
+        description: "Hostnames or IP addresses on the generated HTTPS certificate"
+      glodrik_tls_names:
+        type: "str"
+        required: false
+        description: "Names on the generated HTTPS certificate"
+      glodrik_internal_subject_alt_name:
         type: "list"
         required: false
-        description: "Hostname or IP address on the generated HTTPS certificate"
+        description: "This machine's name or IP address on its certificate between the machines"
       glodrik_network_names:
         type: "str"
         required: false
@@ -226,6 +454,10 @@ argument_specs:
         type: "str"
         required: false
         description: "Container settings for the Glodrik worker"
+      glodrik_valkey_container:
+        type: "str"
+        required: false
+        description: "Container settings for Valkey"
       glodrik_api_networks:
         type: "str"
         required: false

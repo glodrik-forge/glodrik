@@ -1,0 +1,133 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Create the directories of the files that the machines share
+  ansible.builtin.include_tasks:
+    file: shared_dirs.yml
+
+- name: Check for an existing signing key for gateway access
+  ansible.builtin.stat:
+    path: "{{ glodrik_home }}/.config/glodrik/ca/user_ca"
+  register: _glodrik_ca_key
+  when: glodrik_runs_app
+
+- name: Keep the existing signing key private, as ssh-keygen requires
+  ansible.builtin.file:
+    path: "{{ glodrik_home }}/.config/glodrik/ca/user_ca"
+    mode: "0600"
+  when:
+    - glodrik_runs_app
+    - _glodrik_ca_key['stat']['exists']
+
+- name: Set up the signing key for gateway access
+  community.crypto.openssh_keypair:
+    path: "{{ glodrik_home }}/.config/glodrik/ca/user_ca"
+    type: ed25519
+    comment: glodrik-user-ca
+    regenerate: never
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0600"
+    state: present
+  when: glodrik_runs_app
+
+- name: Check for an existing HTTPS certificate
+  ansible.builtin.stat:
+    path: "{{ glodrik_home }}/.config/glodrik/tls/tls.crt"
+  register: _glodrik_certificate
+  when: glodrik_runs_app
+
+- name: Create the HTTPS certificate key
+  community.crypto.openssl_privatekey:
+    path: "{{ glodrik_home }}/.config/glodrik/tls/tls.key"
+    type: ECC
+    curve: secp256r1
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+    state: present
+  when:
+    - glodrik_runs_app
+    - not _glodrik_certificate['stat']['exists']
+
+- name: Prepare the HTTPS certificate for the configured hostname
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ glodrik_home }}/.config/glodrik/tls/tls.key"
+    common_name: "{{ glodrik_url_host if glodrik_ha else glodrik_name }}"
+    subject_alt_name: "{{ glodrik_tls_subject_alt_name }}"
+    extended_key_usage:
+      - serverAuth
+  register: _glodrik_csr
+  when:
+    - glodrik_runs_app
+    - not _glodrik_certificate['stat']['exists']
+
+- name: Create a self-signed HTTPS certificate
+  community.crypto.x509_certificate:
+    path: "{{ glodrik_home }}/.config/glodrik/tls/tls.crt"
+    csr_content: "{{ _glodrik_csr['csr'] }}"
+    privatekey_path: "{{ glodrik_home }}/.config/glodrik/tls/tls.key"
+    provider: selfsigned
+    selfsigned_not_after: +825d
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+    state: present
+  when:
+    - glodrik_runs_app
+    - not _glodrik_certificate['stat']['exists']
+
+- name: Check for an existing CA for the connections between the machines
+  ansible.builtin.stat:
+    path: "{{ glodrik_internal_dir }}/ca.crt"
+  register: _glodrik_internal_ca
+  when: glodrik_multi_host
+
+- name: Create the key of the CA for the connections between the machines
+  community.crypto.openssl_privatekey:
+    path: "{{ glodrik_internal_dir }}/private/ca.key"
+    type: ECC
+    curve: secp256r1
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0600"
+    state: present
+  when:
+    - glodrik_multi_host
+    - not _glodrik_internal_ca['stat']['exists']
+
+- name: Prepare the certificate of the CA for the connections between the machines
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ glodrik_internal_dir }}/private/ca.key"
+    common_name: Glodrik internal CA
+    create_subject_key_identifier: true
+    basic_constraints:
+      - CA:TRUE
+    basic_constraints_critical: true
+    key_usage:
+      - keyCertSign
+      - cRLSign
+    key_usage_critical: true
+  register: _glodrik_internal_ca_csr
+  when:
+    - glodrik_multi_host
+    - not _glodrik_internal_ca['stat']['exists']
+
+- name: Create the CA for the connections between the machines
+  community.crypto.x509_certificate:
+    path: "{{ glodrik_internal_dir }}/ca.crt"
+    csr_content: "{{ _glodrik_internal_ca_csr['csr'] }}"
+    privatekey_path: "{{ glodrik_internal_dir }}/private/ca.key"
+    provider: selfsigned
+    selfsigned_not_after: +7300d
+    owner: "{{ glodrik_user }}"
+    group: "{{ glodrik_user }}"
+    mode: "0644"
+    state: present
+  when:
+    - glodrik_multi_host
+    - not _glodrik_internal_ca['stat']['exists']
+
+...

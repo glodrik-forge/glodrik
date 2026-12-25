@@ -3,83 +3,32 @@
 
 ---
 
-- name: Create Glodrik’s configuration directories
+- name: Look at the directory for the Library's collections
+  ansible.builtin.stat:
+    path: "{{ glodrik_library_dir }}"
+  register: _glodrik_library_dir
+  when: glodrik_library_dir | length > 0
+
+- name: Require the directory for the Library's collections, owned by the API's user
+  ansible.builtin.assert:
+    that:
+      - _glodrik_library_dir['stat']['isdir'] | default(false)
+      - _glodrik_library_dir['stat']['uid'] == glodrik_library_dir_owner | int
+    fail_msg: >-
+      glodrik_library_dir: {{ glodrik_library_dir }} must be a directory owned by user ID
+      {{ glodrik_library_dir_owner }}
+      ({{ glodrik_user if glodrik_container_engine == 'podman' else "the API container's user" }}),
+      the same on all machines.
+    quiet: true
+  when: glodrik_library_dir | length > 0
+
+- name: Create the directory for the user units
   ansible.builtin.file:
-    path: "{{ item['path'] }}"
+    path: "{{ glodrik_home }}/.config/systemd/user"
     owner: "{{ glodrik_user }}"
     group: "{{ glodrik_user }}"
-    mode: "{{ item['mode'] }}"
+    mode: "0700"
     state: directory
-  loop:
-    - path: "{{ glodrik_home }}/.config/glodrik/ca"
-      mode: "0700"
-    - path: "{{ glodrik_home }}/.config/glodrik/tls"
-      mode: "0755"
-    - path: "{{ glodrik_home }}/.config/systemd/user"
-      mode: "0700"
-  loop_control:
-    label: "{{ item['path'] }}"
-
-- name: Check for an existing signing key for gateway access
-  ansible.builtin.stat:
-    path: "{{ glodrik_home }}/.config/glodrik/ca/user_ca"
-  register: _glodrik_ca_key
-
-- name: Keep the existing signing key private, as ssh-keygen requires
-  ansible.builtin.file:
-    path: "{{ glodrik_home }}/.config/glodrik/ca/user_ca"
-    mode: "0600"
-  when: _glodrik_ca_key['stat']['exists']
-
-- name: Set up the signing key for gateway access
-  community.crypto.openssh_keypair:
-    path: "{{ glodrik_home }}/.config/glodrik/ca/user_ca"
-    type: ed25519
-    comment: glodrik-user-ca
-    regenerate: never
-    owner: "{{ glodrik_user }}"
-    group: "{{ glodrik_user }}"
-    mode: "0600"
-    state: present
-
-- name: Check for an existing HTTPS certificate
-  ansible.builtin.stat:
-    path: "{{ glodrik_home }}/.config/glodrik/tls/tls.crt"
-  register: _glodrik_certificate
-
-- name: Create the HTTPS certificate key
-  community.crypto.openssl_privatekey:
-    path: "{{ glodrik_home }}/.config/glodrik/tls/tls.key"
-    type: ECC
-    curve: secp256r1
-    owner: "{{ glodrik_user }}"
-    group: "{{ glodrik_user }}"
-    mode: "0644"
-    state: present
-  when: not _glodrik_certificate['stat']['exists']
-
-- name: Prepare the HTTPS certificate for the configured hostname
-  community.crypto.openssl_csr_pipe:
-    privatekey_path: "{{ glodrik_home }}/.config/glodrik/tls/tls.key"
-    common_name: "{{ glodrik_name }}"
-    subject_alt_name: "{{ glodrik_tls_subject_alt_name }}"
-    extended_key_usage:
-      - serverAuth
-  register: _glodrik_csr
-  when: not _glodrik_certificate['stat']['exists']
-
-- name: Create a self-signed HTTPS certificate
-  community.crypto.x509_certificate:
-    path: "{{ glodrik_home }}/.config/glodrik/tls/tls.crt"
-    csr_content: "{{ _glodrik_csr['csr'] }}"
-    privatekey_path: "{{ glodrik_home }}/.config/glodrik/tls/tls.key"
-    provider: selfsigned
-    selfsigned_not_after: +825d
-    owner: "{{ glodrik_user }}"
-    group: "{{ glodrik_user }}"
-    mode: "0644"
-    state: present
-  when: not _glodrik_certificate['stat']['exists']
 
 - name: Give the worker the certificates for Glodrik's own address
   ansible.builtin.copy:

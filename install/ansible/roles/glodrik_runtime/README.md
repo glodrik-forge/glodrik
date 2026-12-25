@@ -12,9 +12,9 @@ Prepares a host for Glodrik's containers and runs them with rootless Podman or D
 
 | Role information                | Value           |
 |--------------------- |-----------------|
-| Last dev update      | 2026-12-15 |
+| Last dev update      | 2026-12-24 |
 | Last release         | 2026-12-20 |
-| README update        | 2026-12-20 |
+| README update        | 2026-12-24 |
 | Version              | 0.2.2 |
 | Category             | Ansible |
 | Sub category         | Installation |
@@ -358,8 +358,8 @@ Available variables are listed below, along with default values.
 | [glodrik_runtime_networks](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L73)   |  false  | list   | `[]`  | `None`  |  Container networks (Podman only) |
 | [glodrik_runtime_volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L78)   |  false  | list   | `[]`  | `None`  |  Persistent storage volumes (Podman only) |
 | [glodrik_runtime_volumes_recreate](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L82)   |  false  | bool   | `False`  | `None`  |  Remove changed or unlisted storage volumes (deletes their data) |
-| [glodrik_runtime_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L90)   |  false  | list   | `[]`  | `None`  |  Containers (Podman only) |
-| [glodrik_runtime_units_changed](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L94)   |  false  | bool   | `False`  | `None`  |  Other user units of the component changed and need loading too |
+| [glodrik_runtime_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L91)   |  false  | list   | `[]`  | `None`  |  Containers (Podman only) |
+| [glodrik_runtime_units_changed](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L95)   |  false  | bool   | `False`  | `None`  |  Other user units of the component changed and need loading too |
 <details>
 <summary><b>🖇️ Full descriptions for vars in defaults/main.yml</b></summary>
 <br>
@@ -399,6 +399,7 @@ connect; without, everyone may.<br>
 <br>
 <b>glodrik_runtime_containers:</b> Each entry needs name, description and container.<br>
 Use Quadlet settings in container and the optional unit and service sections.<br>
+The networks and volumes entry points stop and remove the containers not listed first, so give them the list too.<br>
 <br>
 <b>glodrik_runtime_units_changed:</b> None
 <br>
@@ -658,13 +659,19 @@ Description of all tasks and used modules.
 
 | Name | Module | Has Conditions |
 | ---- | ------ | --------- |
-| Find the containers configured before | ansible.builtin.find | False |
+| Stop and remove the containers no longer configured | ansible.builtin.include_tasks | False |
 | Configure the containers | ansible.builtin.template | False |
+| Load the changed container definitions | ansible.builtin.systemd_service | True |
+| Note whether the containers need a restart for their new settings | ansible.builtin.set_fact | False |
+
+#### File: tasks/podman_containers_retired.yml
+
+| Name | Module | Has Conditions |
+| ---- | ------ | --------- |
+| Find the containers configured before | ansible.builtin.find | False |
 | Look for containers that are no longer configured | ansible.builtin.set_fact | False |
 | Stop the containers no longer configured | ansible.builtin.systemd_service | False |
 | Remove the containers no longer configured | ansible.builtin.file | False |
-| Load the changed container definitions | ansible.builtin.systemd_service | True |
-| Note whether the containers need a restart for their new settings | ansible.builtin.set_fact | False |
 
 #### File: tasks/podman_images.yml
 
@@ -683,6 +690,7 @@ Description of all tasks and used modules.
 
 | Name | Module | Has Conditions |
 | ---- | ------ | --------- |
+| Stop and remove the containers no longer configured, which may use what goes | ansible.builtin.include_tasks | False |
 | Find existing definitions for container {{ _glodrik_runtime_kind ~ 's' }} | ansible.builtin.find | False |
 | Configure container {{ _glodrik_runtime_kind ~ 's' }} | ansible.builtin.template | False |
 | Look for changed or no longer configured {{ _glodrik_runtime_kind ~ 's' }} | ansible.builtin.set_fact | False |

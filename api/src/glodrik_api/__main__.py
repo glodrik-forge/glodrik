@@ -15,6 +15,10 @@ this address and port. For the installer, which registers the gateways it sets u
 python -m glodrik_api ca-public-key: print the public key of the SSH user CA (GLODRIK_CA_KEY), which gateways
 trust.
 
+python -m glodrik_api check-update [NAME ...]: exit with an error naming the hosts that run a release older than
+COMPATIBLE_FROM (versions.py), other than the ones named (the host being updated). For the installer, before it
+updates a host of several.
+
 python -m glodrik_api demo-data [--remove]: load the demo data (a credential, project, inventory and template)
 into an organization and one of its teams ("Default" for both, or --organization and --team), or remove it
 (demo.py).
@@ -65,6 +69,31 @@ def ensure_admin(username: str) -> None:
             db.commit()
     finally:
         engine.dispose()
+
+
+def check_update(replaced: list[str]) -> None:
+    from sqlalchemy import create_engine, inspect
+    from sqlalchemy.orm import Session
+
+    from . import versions
+    from .settings import Settings
+
+    engine = create_engine(Settings.from_env().database_url)
+    try:
+        # A new database, or one from before rolling updates: no other host to wait for.
+        if not inspect(engine).has_table("api_hosts"):
+            return
+        with Session(engine) as db:
+            behind = versions.incompatible(db, set(replaced))
+    finally:
+        engine.dispose()
+    if behind:
+        names = ", ".join(sorted({f"{h.name} ({h.version})" for h in behind}))
+        sys.exit(
+            f"check-update: Glodrik {versions.text(versions.own())} works beside {versions.COMPATIBLE_FROM} or newer "
+            f"only, and {names} run older. Update them to {versions.COMPATIBLE_FROM} first, or remove the ones that "
+            "are gone from the topology page."
+        )
 
 
 def ensure_gateway(name: str, address: str, port: int, organization: str, team: str | None) -> None:
@@ -132,6 +161,8 @@ def main() -> None:
     g.add_argument("--organization", default="Default")
     g.add_argument("--team", help="the owning team; without it, the organization")
     sub.add_parser("ca-public-key", help="print the gateway CA's public key")
+    c = sub.add_parser("check-update", help="refuse an update while another host runs a release this one can't")
+    c.add_argument("replaced", nargs="*", help="the names of the host being updated, its API's and its worker's")
     d = sub.add_parser("demo-data", help="load the demo data, or remove it")
     d.add_argument("--remove", action="store_true", help="remove the demo data and its jobs")
     d.add_argument("--organization", default="Default")
@@ -144,6 +175,9 @@ def main() -> None:
         return
     if args.command == "ensure-gateway":
         ensure_gateway(args.name, args.address, args.port, args.organization, args.team)
+        return
+    if args.command == "check-update":
+        check_update(args.replaced)
         return
     if args.command == "ca-public-key":
         from . import certs

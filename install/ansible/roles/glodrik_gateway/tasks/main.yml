@@ -3,23 +3,25 @@
 
 ---
 
-- name: Look up the Glodrik host's address
+- name: Look up the Glodrik machines' addresses
   ansible.builtin.setup:
     gather_subset:
       - network
-  delegate_to: "{{ glodrik_gateway_glodrik_host }}"
+  delegate_to: "{{ item }}"
   delegate_facts: true
   run_once: true
-  when: hostvars[glodrik_gateway_glodrik_host]['ansible_facts']['default_ipv4'] is not defined
+  loop: "{{ glodrik_gateway_glodrik_hosts }}"
+  when: hostvars[item]['ansible_facts']['default_ipv4'] is not defined
 
-- name: Note the Glodrik host's address
+- name: Note the Glodrik machines' addresses
   ansible.builtin.set_fact:
-    _glodrik_gateway_glodrik_address: >-
-      {{ hostvars[glodrik_gateway_glodrik_host]['ansible_facts']['default_ipv4']['address'] }}
+    _glodrik_gateway_glodrik_addresses: >-
+      {{ glodrik_gateway_glodrik_hosts | map('extract', hostvars)
+      | map(attribute='ansible_facts.default_ipv4.address') | list }}
 
 - name: Make sure the gateway runs on another machine than Glodrik
   ansible.builtin.assert:
-    that: _glodrik_gateway_glodrik_address not in ansible_facts['all_ipv4_addresses']
+    that: _glodrik_gateway_glodrik_addresses | intersect(ansible_facts['all_ipv4_addresses']) | length == 0
     fail_msg: Glodrik's workers can't reach a gateway on Glodrik's own machine. Install it on another one.
     quiet: true
 
@@ -30,7 +32,7 @@
   vars:
     glodrik_runtime_ports:
       - port: 2222
-        sources: "{{ glodrik_gateway_allow_from or [_glodrik_gateway_glodrik_address] }}"
+        sources: "{{ glodrik_gateway_allow_from or _glodrik_gateway_glodrik_addresses }}"
 
 - name: Download the gateway's container image
   ansible.builtin.include_role:

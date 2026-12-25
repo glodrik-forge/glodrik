@@ -18,13 +18,14 @@ glodrik_gateway_user: glodrik
 # description: The playbook passes the ID of the account that glodrik_runtime set up.
 glodrik_gateway_uid: "{{ undef(hint='Set glodrik_gateway_uid to the user ID of glodrik_gateway_user.') }}"
 
-# title: Glodrik host (inventory name) whose jobs may use the gateway
+# title: Glodrik machine (inventory name) that registers the gateway and has the key it trusts
 # required: false
+# description: All machines in the group glodrik may connect to the gateway.
 glodrik_gateway_glodrik_host: "{{ groups['glodrik'][0] }}"
 
 # title: Addresses allowed to connect to the gateway on port 2222
 # required: false
-# description: IPv4 or IPv6, with or without a prefix length. Leave empty to allow only the Glodrik host's IPv4 address.
+# description: IPv4 or IPv6, with or without a prefix length. Empty for the IPv4 addresses of the Glodrik machines.
 glodrik_gateway_allow_from: []
 
 # title: Register the gateway in Glodrik

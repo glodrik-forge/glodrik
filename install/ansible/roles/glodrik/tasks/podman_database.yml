@@ -3,10 +3,46 @@
 
 ---
 
+- name: Start the database and job queue
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    state: started
+  loop: "{{ glodrik_backend_services }}"
+
+- name: Check that the other machines run a release this one works beside
+  containers.podman.podman_container:
+    name: glodrik-update-check
+    image: "{{ glodrik_api_container['container']['Image'] }}"
+    network: "{{ glodrik_api_networks }}"
+    etc_hosts: "{{ glodrik_machine_hosts }}"
+    env: "{{ glodrik_api_container['container']['Environment'] }}"
+    secrets: "{{ glodrik_api_container['container']['Secret'] }}"
+    volume: "{{ glodrik_api_task_volumes }}"
+    command: "{{ glodrik_update_check_command }}"
+    detach: false
+    rm: true
+    state: started
+  register: _glodrik_update_check
+  changed_when: false
+  failed_when: false
+  when:
+    - glodrik_ha
+    - glodrik_runs_app
+    - _glodrik_update | bool
+
+- name: Refuse the update while another machine runs a release too old
+  ansible.builtin.assert:
+    that: _glodrik_update_check['msg'] | default('') is not search('exited with code')
+    fail_msg: "{{ _glodrik_update_check['stderr'] | default('') | trim }}"
+    quiet: true
+
 - name: Show the maintenance page during the update
   ansible.builtin.include_tasks:
     file: maintenance.yml
-  when: _glodrik_update | bool
+  when:
+    - glodrik_runs_app
+    - _glodrik_update | bool
 
 - name: Restart the proxy with its new settings for the maintenance page
   ansible.builtin.systemd_service:
@@ -16,7 +52,9 @@
   loop:
     - glodrik-proxy.socket
     - glodrik-proxy
-  when: _glodrik_update | bool
+  when:
+    - glodrik_runs_app
+    - _glodrik_update | bool
 
 - name: Stop Glodrik services before applying the changes
   ansible.builtin.systemd_service:
@@ -24,35 +62,45 @@
     scope: user
     state: stopped
   loop: "{{ glodrik_app_services }}"
-  when: _glodrik_update | bool
+  when:
+    - glodrik_runs_app
+    - _glodrik_update | bool
 
-- name: Start the database and job queue
+- name: Restart the database and job queue with their changes
   ansible.builtin.systemd_service:
     name: "{{ item }}"
     scope: user
-    state: "{{ 'restarted' if _glodrik_update | bool else 'started' }}"
-  loop:
-    - glodrik-postgres
-    - glodrik-valkey
+    state: restarted
+  loop: "{{ glodrik_backend_services }}"
+  when: _glodrik_update | bool
 
 - name: Check whether the database needs an update
   containers.podman.podman_container:
     name: glodrik-schema-check
     image: "{{ glodrik_api_container['container']['Image'] }}"
     network: "{{ glodrik_api_networks }}"
+    etc_hosts: "{{ glodrik_machine_hosts }}"
     env: "{{ glodrik_api_container['container']['Environment'] }}"
     secrets: "{{ glodrik_api_container['container']['Secret'] }}"
+    volume: "{{ glodrik_api_task_volumes }}"
     command: [alembic, current]
     detach: false
     rm: true
     state: started
   register: _glodrik_schema
   changed_when: false
-  when: not _glodrik_update | bool
+  # A machine of the newer release updated the database already: this one works with it as it is.
+  failed_when:
+    - _glodrik_schema['msg'] | default('') is search('exited with code')
+    - _glodrik_schema['stderr'] | default('') is not search(glodrik_schema_newer_message)
+  when: glodrik_runs_app
 
 - name: Note whether the database needs an update
   ansible.builtin.set_fact:
-    _glodrik_schema_outdated: "{{ _glodrik_schema is not skipped and '(head)' not in _glodrik_schema['stdout'] }}"
+    _glodrik_schema_newer: "{{ _glodrik_schema['stderr'] | default('') is search(glodrik_schema_newer_message) }}"
+    _glodrik_schema_outdated: >-
+      {{ glodrik_runs_app and _glodrik_schema['stderr'] | default('') is not search(glodrik_schema_newer_message)
+      and '(head)' not in _glodrik_schema['stdout'] | default('') }}
 
 - name: Show the maintenance page during the database update
   ansible.builtin.include_tasks:
@@ -72,14 +120,19 @@
     name: glodrik-schema-update
     image: "{{ glodrik_api_container['container']['Image'] }}"
     network: "{{ glodrik_api_networks }}"
+    etc_hosts: "{{ glodrik_machine_hosts }}"
     env: "{{ glodrik_api_container['container']['Environment'] }}"
     secrets: "{{ glodrik_api_container['container']['Secret'] }}"
+    volume: "{{ glodrik_api_task_volumes }}"
     command: [alembic, upgrade, head]
     detach: false
     rm: true
     state: started
   register: _glodrik_migration
   changed_when: "'Running upgrade' in _glodrik_migration['stderr']"
-  when: _glodrik_update | bool or _glodrik_schema_outdated | bool
+  when:
+    - glodrik_runs_app
+    - _glodrik_update | bool or _glodrik_schema_outdated | bool
+    - not _glodrik_schema_newer | bool
 
 ...
