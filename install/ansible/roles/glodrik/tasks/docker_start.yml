@@ -8,10 +8,10 @@
     project_src: "{{ glodrik_home }}/.config/glodrik"
     recreate: "{{ 'always' if _glodrik_update | bool else 'auto' }}"
     dependencies: false
-    services: "{{ glodrik_compose_app_services }}"
+    services: "{{ glodrik_compose_host_services }}"
     remove_orphans: true
     state: present
-  when: glodrik_runs_app
+  when: glodrik_compose_host_services | length > 0
 
 - name: Start the proxy
   community.docker.docker_compose_v2:
@@ -30,7 +30,7 @@
   loop: "{{ glodrik_images_worker }}"
   changed_when: false
   when:
-    - glodrik_runs_app
+    - "'glodrik-worker' in glodrik_host_containers"
     - glodrik_pull | bool
 
 ...

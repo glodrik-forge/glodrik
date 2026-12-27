@@ -392,7 +392,13 @@ def ui_name():
 
 
 @pytest.fixture(scope="module")
-def ui(api, ui_port, ui_name, tmp_path_factory):
+def ui_worker_port():
+    """The frontend's port for workers on other machines."""
+    return free_port()
+
+
+@pytest.fixture(scope="module")
+def ui(api, ui_port, ui_worker_port, ui_name, tmp_path_factory):
     """The frontend container on the host network, forwarding /api to the test API; its reporter every 2 s, through
     nginx's internal server on a free port."""
     build_image(FRONTEND_IMAGE, str(FRONTEND))
@@ -404,6 +410,7 @@ def ui(api, ui_port, ui_name, tmp_path_factory):
         .read_text()
         .replace("listen 8080;", f"listen 127.0.0.1:{port};")
         .replace("listen 127.0.0.1:8081;", f"listen 127.0.0.1:{internal};")
+        .replace("listen 8082;", f"listen 127.0.0.1:{ui_worker_port};")
     )
     (conf / "api-upstream.conf").write_text(f"upstream glodrik_api {{ server 127.0.0.1:{urlparse(api.url).port}; }}\n")
     name = ui_name

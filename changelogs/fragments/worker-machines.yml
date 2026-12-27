@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "The installer puts workers on machines of their own (group ``glodrik_workers``), such as in a DMZ as a worker zone
+     (``glodrik_worker_zone``). They only connect out: to the API over HTTPS on a port that serves nothing but the
+     workers' endpoints (``glodrik_worker_port``), and to Valkey with TLS. Such a machine keeps no database password,
+     secret key or signing key."
+
+...

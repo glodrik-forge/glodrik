@@ -39,7 +39,7 @@
       become: true
       become_user: "{{ glodrik_user }}"
       environment: "{{ glodrik_environment }}"
-  when: glodrik_runs_app
+  when: glodrik_runs_app or glodrik_runs_worker_only
 
 - name: Set up installation secrets
   ansible.builtin.include_tasks:

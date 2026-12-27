@@ -1504,6 +1504,25 @@ def test_the_frontend_forwards(ui, api):
     assert fetch(f"{ui}/errors/404.webp")[:2] == (200, "image/webp")
 
 
+def test_the_worker_port_forwards(ui, ui_worker_port, api):
+    """nginx's port for workers on other machines has the workers' endpoints and the health check, nothing else."""
+
+    def status(path: str) -> int:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{ui_worker_port}{path}", headers={"Authorization": f"Bearer {api.token}"}
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    assert status(f"/api/internal/jobs/{uuid.uuid4()}/spec") in (401, 403)  # the backend: a worker token is needed
+    assert status("/api/health") == 200
+    for path in ("/", "/api/session", "/api/projects", "/api/internal/../projects", "/api/internal/%2e%2e/projects"):
+        assert status(path) == 404, path
+
+
 def test_error_pages(page, ui, api):
     """An unknown address and an object that doesn't exist (or no longer) show the 404 page in the app."""
     page.goto(f"{ui}/no/such/page")

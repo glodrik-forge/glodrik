@@ -50,6 +50,17 @@ glodrik:
 #     # The same container engine, user and registries as glodrik, if those aren't the defaults.
 #     glodrik_container_engine: podman
 
+# Workers on machines of their own (README.md, "Workers on other machines"), such as in a DMZ in a worker zone. They
+# reach the Glodrik machines on glodrik_worker_port and their Valkey; set the port in glodrik.vars:
+#   glodrik_worker_port: 8445
+# glodrik_workers:
+#   hosts:
+#     worker-dmz.example.com:
+#       glodrik_worker_zone: dmz
+#   vars:
+#     # The same container engine, user and registries as glodrik, and glodrik_valkey_url if you set it there.
+#     glodrik_container_engine: podman
+
 # glodrik_gateways:
 #   hosts:
 #     gateway.example.com:

@@ -6,7 +6,7 @@
 ---
 
 - name: Prepare the Glodrik machines
-  hosts: glodrik:glodrik_database
+  hosts: glodrik:glodrik_database:glodrik_workers
   become: true
   gather_facts: true
 
@@ -31,9 +31,9 @@
       vars:
         glodrik_uid: "{{ _glodrik_runtime_account['uid'] }}"
 
-# One machine after the other, the database's first: the others keep Glodrik running meanwhile.
+# One machine after the other, the database's first and the workers' last: the others keep Glodrik running meanwhile.
 - name: Install and update Glodrik
-  hosts: glodrik_database:glodrik
+  hosts: glodrik_database:glodrik:glodrik_workers
   serial: 1
   become: true
   gather_facts: false

@@ -8,8 +8,7 @@
     name: "{{ item }}"
     scope: user
     state: started
-  loop: "{{ glodrik_app_services | reverse }}"
-  when: glodrik_runs_app
+  loop: "{{ glodrik_host_services | reverse }}"
 
 - name: Enable the HTTPS listener at boot, with its current ports
   ansible.builtin.systemd_service:
@@ -33,7 +32,7 @@
   loop: "{{ glodrik_images_worker }}"
   changed_when: false
   when:
-    - glodrik_runs_app
+    - "'glodrik-worker' in glodrik_host_containers"
     - glodrik_pull | bool
 
 ...

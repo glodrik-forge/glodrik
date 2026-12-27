@@ -184,6 +184,47 @@ glodrik_host_request_sources: [10.20.0.0/16, 192.0.2.0/24]
 A load balancer in front must pass this port on as TCP (with the PROXY protocol if you set
 `glodrik_proxy_protocol`), not end TLS: otherwise the hosts' client certificates don't reach Glodrik.
 
+## Workers on other machines
+
+A worker on a machine of its own runs the jobs of a [worker zone](https://docs.glodrik.com/administration/worker-zones):
+a network that Glodrik may not connect to, such as a DMZ. The machines in the group `glodrik_workers` run only a
+worker. It connects to the Glodrik machines, never the other way round: over HTTPS to the worker port, which serves
+only the workers' endpoints, and to Valkey with TLS. In a zone it gets the jobs' project commits from the API, so it
+needs no access to your git servers. Without `glodrik_worker_zone` it is one more worker of the main zone: it syncs
+projects too, and runs the jobs of the commits it synced itself.
+
+```yaml
+glodrik:
+  hosts:
+    glodrik.example.com:
+  vars:
+    glodrik_worker_port: 8445
+glodrik_workers:
+  hosts:
+    worker-dmz.example.com:
+      glodrik_worker_zone: dmz
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `glodrik_worker_port` | 0 | The HTTPS port on the Glodrik machines for the workers; required with machines in `glodrik_workers` |
+| `glodrik_worker_sources` | the machines in `glodrik_workers` | Addresses that may connect to the worker port; empty: everyone |
+| `glodrik_worker_zone` | empty | On a machine in `glodrik_workers`: its worker's zone (`GLODRIK_WORKER_ZONE`); empty: the main zone |
+| `glodrik_worker_api_url` | `glodrik_url`'s host on `glodrik_worker_port` | The address the workers reach the worker port by |
+
+Set the same container engine, user and registries for `glodrik_workers` as for `glodrik`, and `glodrik_valkey_url`
+if you set it there. Then run the playbook with the Glodrik machines: it installs the workers last. Each gets the
+worker token, Glodrik's certificate and the installer's CA, and registers under its `glodrik_name`.
+
+Firewalls between the networks let the workers' machines connect to the Glodrik machines on:
+
+- `glodrik_worker_port`;
+- Valkey: with one Glodrik machine, port 6380 (Valkey's TLS port, which the playbook opens for them); with several,
+  6379 on each and the Sentinels' 26379; your own Valkey (`glodrik_valkey_url`) on its ports.
+
+With a load balancer in front, it forwards the worker port to each Glodrik machine as it does `glodrik_port`, and
+`glodrik_url`'s host name reaches it from the workers' networks too, or set `glodrik_worker_api_url`.
+
 ## The Library in an S3 bucket
 
 The Library keeps its collections in the volume `glodrik-library`. To keep them in an S3-compatible bucket instead

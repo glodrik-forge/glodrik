@@ -21,7 +21,7 @@
     group: "{{ glodrik_user }}"
     mode: "0644"
   register: _glodrik_seccomp
-  when: glodrik_runs_app
+  when: "'glodrik-worker' in glodrik_host_containers"
 
 - name: Configure the Glodrik containers
   ansible.builtin.include_role:
