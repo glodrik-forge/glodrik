@@ -943,6 +943,59 @@ def test_workers_copy_the_sync_workers_clone(api, git, inventory, second_worker)
     assert topo["database"]["status"] == "ok" and topo["valkey"]["status"] == "ok" and topo["api"]
 
 
+def test_workers_in_zones_get_the_commit_from_the_api(api, git, inventory, tmp_path):
+    """A worker in a zone has no way to the sync worker's clones (no SSH key, no source): its job waits until the
+    stack's worker sent the commit's archive, then runs from it."""
+    zone = api.call("POST", "/zones", {"name": f"sys-dmz-{uuid.uuid4().hex[:6]}"})
+    cache, log = tmp_path / "cache", tmp_path / "zoned.log"
+    env = {**api.env, "GLODRIK_WORKER_NAME": "zoned", "GLODRIK_WORKER_ZONE": zone["name"]}
+    env["GLODRIK_PROJECT_CACHE"] = str(cache)
+    env.pop("GLODRIK_PROJECT_SOURCE")
+    git.commit("11")
+    cred = api.call(
+        "POST",
+        "/credentials",
+        {"name": f"git-z-{uuid.uuid4().hex[:6]}", "kind": "scm", "username": HTTP_USER, "password": HTTP_PASSWORD},
+    )
+    project = api.call(
+        "POST", "/projects", {"name": f"zoned-{uuid.uuid4().hex[:6]}", "url": git.http_url, "credential_id": cred["id"]}
+    )
+    done = sync(api, project["id"])
+    assert done["status"] == "successful" and done["worker"] == "system-test", done
+    with log.open("w") as out:
+        proc = subprocess.Popen(
+            [str(WORKER / ".venv/bin/python"), "-m", "glodrik_worker", "serve"],
+            env=env,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+        )
+    try:
+        wait("zoned worker registered", lambda: "waiting for jobs" in log.read_text() and proc.poll() is None, 30, log)
+        api.call("PATCH", f"/inventories/{inventory['id']}", {"zone_id": zone["id"]})
+        t = api.call(
+            "POST",
+            "/templates",
+            {
+                "name": f"zoned-{uuid.uuid4().hex[:6]}",
+                "project_id": project["id"],
+                "playbook": "version.yml",
+                "limit": "all",
+                "inventory_id": inventory["id"],
+                "execution_environment_id": api.ee(EE),
+            },
+        )
+        job = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
+        assert (job["status"], job["worker"]) == ("successful", "zoned"), job
+        assert "version-" in output(api, job["id"])
+        assert not (cache / project["id"]).exists()  # no clone: the API's archive
+    finally:
+        api.call("PATCH", f"/inventories/{inventory['id']}", {"zone_id": None})
+        proc.terminate()
+        proc.wait(30)
+        api.call("DELETE", f"/workers/{worker_named(api, 'zoned')['id']}")
+        api.call("DELETE", f"/zones/{zone['id']}")
+
+
 REQS_PLAYBOOK = """\
 - name: Use installed content
   hosts: localhost

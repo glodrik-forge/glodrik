@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import containers, gatecheck, projects, telemetry
+from . import archives, containers, gatecheck, projects, telemetry
 from . import facts as facts_mod
 from . import images as images_mod
 from . import requirements as requirements_mod
@@ -60,6 +60,7 @@ from .spec import InventorySyncSpec, JobSpec, SyncSpec
 log = logging.getLogger("glodrik.worker")
 
 EE_UID = int(os.environ.get("GLODRIK_EE_UID", "1000"))
+Archive = Callable[[str, str, Path], None]  # a commit's archive from the API, into the path (fetch_commit)
 BROKER_UID = 65532
 BROKER_READY_TIMEOUT = 120
 
@@ -314,13 +315,25 @@ def fetch_commit(
     on_copy: Callable[..., None] | None,
     warnings: list[str],
     on_step: images_mod.OnStep | None = None,
+    archive: Archive | None = None,
 ) -> None:
     """Extracts the job's commit into dest (the content commit if there is one: the synced commit plus
     installed collections and roles). If this worker lacks it, it copies the clone from the sync's worker
-    first (the job waits), reported to on_copy(project_id, source, status, started, error)."""
+    first (the job waits), reported to on_copy(project_id, source, status, started, error). A worker in a zone
+    gets it from the API instead: archive(project_id, revision, path) downloads it (archives.py)."""
     project_id, revision = spec.project_id, spec.project_content_revision or spec.project_revision
     if project_id is None or revision is None:
         raise projects.ProjectError("the job names no commit of a git project")
+    if archive is not None:
+        if on_step:
+            on_step("Downloading the project")
+        tarball = dest.with_name(dest.name + ".tar.gz")
+        try:
+            archive(project_id, revision, tarball)
+            archives.unpack(tarball, dest)
+        finally:
+            tarball.unlink(missing_ok=True)
+        return
 
     def extract() -> list[str]:
         return projects.extract(
@@ -413,6 +426,7 @@ def run_inventory_sync(
     on_copy: Callable[..., None] | None = None,
     canceled: Callable[[], bool] | None = None,
     on_step: images_mod.OnStep | None = None,
+    archive: Archive | None = None,
 ):
     """An inventory source's sync (inventory.py): no broker, the source's EE with network and the
     project's commit. Returns an inventory.InventorySyncResult, with LFS warnings of the extraction."""
@@ -433,7 +447,7 @@ def run_inventory_sync(
             spec,
             jobdir,
             EE_UID,
-            lambda dest: fetch_commit(spec, dest, on_copy, warnings, on_step),
+            lambda dest: fetch_commit(spec, dest, on_copy, warnings, on_step, archive),
             stream=stream,
             on_event=on_event,
             canceled=canceled,
@@ -457,9 +471,11 @@ def run(
     on_scope: Callable[[list[str]], None] | None = None,
     fetch_upload: Callable[[], bytes] | None = None,
     on_step: images_mod.OnStep | None = None,
+    archive: Archive | None = None,
 ) -> JobResult:
     """Run the job. on_event gets each ansible-runner event while the job runs; on_copy(project_id, source,
     status, started, error) hears about a copy of the project made because the commit was missing;
+    archive: a worker in a zone's download of the commit (fetch_commit);
     on_scope gets the hosts in scope once they're known, before the playbook starts; on_step hears what the job
     does until then (pulling the image, reading the project);
     canceled() says whether the job was canceled meanwhile (the EE is stopped then, status "canceled").
@@ -543,7 +559,7 @@ def run(
         elif spec.project_dir is None:
 
             def fill(dest: Path) -> None:
-                fetch_commit(spec, dest, on_copy, warnings, on_step)
+                fetch_commit(spec, dest, on_copy, warnings, on_step, archive)
 
         render_ee(spec, eedir, fill)
         # What the project's vaulted content decrypts to, masked like the credentials' secrets (vault.py).

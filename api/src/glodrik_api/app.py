@@ -151,13 +151,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Glodrik-Version"] = topology.version()
         return response
 
-    from . import external, routes, search, settings_routes, testruns
+    from . import external, project_archives, routes, search, settings_routes, testruns
 
     app.include_router(routes.router)
     app.include_router(external.router)
     app.include_router(testruns.router)
     app.include_router(environments.router)
     app.include_router(library.router)
+    app.include_router(project_archives.router)
     app.include_router(galaxy.router)
     app.add_exception_handler(galaxy.GalaxyProblem, galaxy.problem_response)
     app.include_router(search.router)

@@ -2695,6 +2695,13 @@ class HeartbeatIn(In):
     zone: ZoneName | None = None  # GLODRIK_WORKER_ZONE; None: the main zone
 
 
+class WantedArchive(Out):
+    project_id: uuid.UUID
+    revision: str
+    submodules: list[dict] = []
+    lfs: bool = False
+
+
 class HeartbeatOut(Out):
     """inspect: the execution environments this worker should inspect now (it was given them)."""
 
@@ -2715,6 +2722,8 @@ class HeartbeatOut(Out):
     # The API's version, and whether this worker's works with it (versions.py): one too old gets no work.
     version: str | None = None
     compatible: bool = True
+    # Commits this worker synced that jobs in zones wait for: to send as archives (project_archives.py).
+    archives: list[WantedArchive] = []
 
 
 class CopyTarget(Out):

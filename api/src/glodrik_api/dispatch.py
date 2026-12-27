@@ -20,6 +20,7 @@ hosts use when it starts.
 
 Workers in a zone take only the jobs of that zone (zones.py: the zone of the hosts in the job's limit, or of the
 synced source), the others only those of the main zone. A job whose hosts are in several zones ends with an error.
+A job in a zone waits until its commit's archive is in the API (project_archives.py).
 
 Only workers of a version that works with the API's get work (versions.py: COMPATIBLE_FROM or newer). During a
 rolling update, workers of the previous release keep getting jobs; older ones get none until they're updated (jobs
@@ -41,7 +42,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, func, or_, select, true, tuple_
 
-from . import gateway_checks, lifecycle, queue, topology, versions, zones
+from . import gateway_checks, lifecycle, project_archives, queue, topology, versions, zones
 from . import models as m
 
 log = logging.getLogger("glodrik.dispatch")
@@ -212,7 +213,13 @@ def _assign(
             roles, what = PLAYBOOKS, "playbooks"
             candidates = [w for w in usable if w.role in PLAYBOOKS]
             reason = "no online worker takes playbooks"
-            if candidates and job.project_revision is not None:
+            if candidates and job.project_revision is not None and job.zone_id is not None:
+                # Workers in zones get the commit from the API (project_archives.py), once a worker made it.
+                commit = project_archives.needed(job) or job.project_revision
+                if not project_archives.available(session, job.project_id, commit, cache):
+                    candidates = []
+                    reason = f"waiting for commit {commit[:12]} of the project for the zone's workers"
+            elif candidates and job.project_revision is not None:
                 candidates = [
                     w for w in candidates if has_commit(session, w, job.project_id, job.project_revision, cache)
                 ]

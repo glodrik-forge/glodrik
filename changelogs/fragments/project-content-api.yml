@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Worker zones: workers in a zone get each job's project commit from the API instead of copying the sync
+     worker's clones, so they only connect out. The worker that synced the commit sends it when a job in a zone
+     needs it; until then the job waits with the reason. The archives are kept in the Library's storage and go
+     with the commit retention."
+
+...
