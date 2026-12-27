@@ -12,9 +12,9 @@ Prepares a host for Glodrik's containers and runs them with rootless Podman or D
 
 | Role information                | Value           |
 |--------------------- |-----------------|
-| Last dev update      | 2026-12-24 |
+| Last dev update      | 2026-12-27 |
 | Last release         | 2026-12-20 |
-| README update        | 2026-12-24 |
+| README update        | 2026-12-27 |
 | Version              | 0.2.2 |
 | Category             | Ansible |
 | Sub category         | Installation |
@@ -190,6 +190,60 @@ Prepares a host for Glodrik's containers and runs them with rootless Podman or D
   
   
 
+  - **glodrik_runtime_settings_pattern**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: Variables to save for updates
+  
+  
+  
+
+  - **glodrik_runtime_settings_skipped**
+    - **Required**: False
+    - **Type**: list
+    - **Default**: none
+    - **Description**: Variables not to save for updates
+  
+  
+  
+
+  - **glodrik_runtime_settings_secret**
+    - **Required**: False
+    - **Type**: list
+    - **Default**: none
+    - **Description**: Variables with secrets, whose names are saved without the values
+  
+  
+  
+
+  - **glodrik_runtime_settings_versioned**
+    - **Required**: False
+    - **Type**: list
+    - **Default**: none
+    - **Description**: Variables that follow the release
+  
+  
+  
+
+  - **glodrik_runtime_settings_extra**
+    - **Required**: False
+    - **Type**: dict
+    - **Default**: none
+    - **Description**: More settings to save for updates
+  
+  
+  
+
+  - **glodrik_runtime_settings_machines**
+    - **Required**: False
+    - **Type**: list
+    - **Default**: none
+    - **Description**: The installation's machines, to save for updates
+  
+  
+  
+
   - **glodrik_runtime_home**
     - **Required**: False
     - **Type**: str
@@ -316,6 +370,15 @@ Prepares a host for Glodrik's containers and runs them with rootless Podman or D
   
   
 
+  - **glodrik_runtime_settings_dir**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: Directory of the settings saved for updates
+  
+  
+  
+
 
 
 </details>
@@ -360,6 +423,12 @@ Available variables are listed below, along with default values.
 | [glodrik_runtime_volumes_recreate](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L82)   |  false  | bool   | `False`  | `None`  |  Remove changed or unlisted storage volumes (deletes their data) |
 | [glodrik_runtime_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L91)   |  false  | list   | `[]`  | `None`  |  Containers (Podman only) |
 | [glodrik_runtime_units_changed](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L95)   |  false  | bool   | `False`  | `None`  |  Other user units of the component changed and need loading too |
+| [glodrik_runtime_settings_pattern](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L100)   |  false  | str   | `glodrik_`  | `None`  |  Variables to save for updates |
+| [glodrik_runtime_settings_skipped](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L104)   |  false  | list   | `[]`  | `None`  |  Variables not to save for updates |
+| [glodrik_runtime_settings_secret](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L108)   |  false  | list   | `[]`  | `None`  |  Variables with secrets, whose names are saved without the values |
+| [glodrik_runtime_settings_versioned](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L113)   |  false  | list   | `[]`  | `None`  |  Variables that follow the release |
+| [glodrik_runtime_settings_extra](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L117)   |  false  | dict   | `{}`  | `None`  |  More settings to save for updates |
+| [glodrik_runtime_settings_machines](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/defaults/main.yml#L122)   |  false  | list   | `[]`  | `None`  |  The installation's machines, to save for updates |
 <details>
 <summary><b>🖇️ Full descriptions for vars in defaults/main.yml</b></summary>
 <br>
@@ -402,6 +471,18 @@ Use Quadlet settings in container and the optional unit and service sections.<br
 The networks and volumes entry points stop and remove the containers not listed first, so give them the list too.<br>
 <br>
 <b>glodrik_runtime_units_changed:</b> None
+<br>
+<b>glodrik_runtime_settings_pattern:</b> A regular expression. Those of them that the inventory or the command line sets are saved.
+<br>
+<b>glodrik_runtime_settings_skipped:</b> None
+<br>
+<b>glodrik_runtime_settings_secret:</b> None
+<br>
+<b>glodrik_runtime_settings_versioned:</b> If the inventory sets one, updates need the inventory. Saved without the value.
+<br>
+<b>glodrik_runtime_settings_extra:</b> None
+<br>
+<b>glodrik_runtime_settings_machines:</b> Each with name, groups, glodrik_name and address.
 <br>
 <br>
 </details>
@@ -461,6 +542,7 @@ Available variables are listed below, along with default values.
 | [glodrik_runtime_public_ports](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L84)   |  false  | str   | `{{ glodrik_runtime_ports ¦ rejectattr('sources', 'defined') ¦ map(attribute='port') }}`  | `None`  |  Ports open to everyone |
 | [glodrik_runtime_port_sources](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L88)   |  false  | str   | `{{ glodrik_runtime_ports ¦ subelements('sources', skip_missing=true) }}`  | `None`  |  Ports with the addresses that may connect to them |
 | [glodrik_runtime_images_state](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L92)   |  false  | str   | `{{ glodrik_runtime_config_dir }}/images`  | `None`  |  File with the image IDs of the last successful run |
+| [glodrik_runtime_settings_dir](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_runtime/vars/main.yml#L97)   |  false  | str   | `/etc/glodrik-installer`  | `None`  |  Directory of the settings saved for updates |
 <details>
 <summary><b>🖇️ Full Descriptions for vars in vars/main.yml</b></summary>
 <br>
@@ -547,6 +629,8 @@ Available variables are listed below, along with default values.
 <b>glodrik_runtime_port_sources:</b> None
 <br>
 <b>glodrik_runtime_images_state:</b> None
+<br>
+<b>glodrik_runtime_settings_dir:</b> Root's, and the same whichever account runs the containers.
 <br>
 <br>
 </details>
@@ -716,6 +800,13 @@ Description of all tasks and used modules.
 | Allow connections from the listed addresses through firewalld | ansible.posix.firewalld | True |
 | Allow connections from everywhere through ufw | ansible.builtin.command | True |
 | Allow connections from the listed addresses through ufw | ansible.builtin.command | True |
+
+#### File: tasks/settings.yml
+
+| Name | Module | Has Conditions |
+| ---- | ------ | --------- |
+| Create the directory of the settings for updates | ansible.builtin.file | False |
+| Save the inventory's settings for updates without it | ansible.builtin.copy | False |
 
 #### File: tasks/volumes.yml
 

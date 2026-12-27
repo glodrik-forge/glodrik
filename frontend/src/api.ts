@@ -454,8 +454,8 @@ export interface Template extends RunOptions {
   folder_path: string[];
   project_id: string;
   playbook: string;
-  /** A template of Glodrik's ("run_commands", every team has one): its name, project, playbook and survey are fixed,
-   * the inventory and limit always prompted; it can't be copied or deleted. */
+  /** A template of Glodrik's ("run_commands", every team has one; "update_glodrik", in the team Glodrik): its name,
+   * project, playbook, survey and prompts for inventory and limit are fixed; it can't be copied or deleted. */
   built_in: string | null;
   /** A branch, tag or commit of its own; every launch syncs it first. */
   branch: string | null;

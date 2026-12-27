@@ -15,6 +15,7 @@ See the [worker guide](../worker/README.md) for how Glodrik uses this image.
 | `pypsrp`, `pywinrm` | Ansible's `psrp` and `winrm` connections, for playbooks on Windows hosts |
 | `ansible-runner`, `dumb-init` | How the worker runs the playbooks; PID 1 under the entrypoint |
 | `git`, `git-lfs` (as a system-wide filter), `ssh`, `ssh-keygen` | Project syncs over HTTPS and SSH, LFS files, submodules |
+| Glodrik's installer of the same version, in `/usr/share/glodrik/installer` with the collections it pins and a `VERSION` file (build argument `GLODRIK_VERSION`, default `latest`) | Updates of Glodrik's machines from the UI |
 | `bash`, coreutils, `find`, `grep`, `sed`, `tar`, `gzip` | ansible-runner, the shell module, and EEs built on this one |
 
 Inventory sources that use a typed credential depend on the matching Ansible collection and Python libraries in this image.
@@ -35,7 +36,7 @@ It has no package manager on purpose, to stay small with few packages for scanne
 ## :hammer: Build the image
 
 ```sh
-podman build -t localhost/glodrik-management-ee:latest management-ee/
+podman build -t localhost/glodrik-management-ee:latest -f management-ee/Containerfile .
 ```
 
 It starts from `quay.io/hummingbird/python:3.15` (build argument `BASE`). That image has no shell or package manager, so the builder (`python:3.15-builder`) installs packages into a copy of it with `dnf --installroot` and pip with `--root`. The result has no package manager or compiler, and its rpm database lists every package in it for scanners. Two details differ from a plain `dnf install`:

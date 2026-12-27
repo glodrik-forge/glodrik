@@ -67,6 +67,7 @@ from . import (
     teams,
     telemetry,
     topology,
+    updates,
     versions,
     webhooks,
 )
@@ -1166,6 +1167,8 @@ def delete_team(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     team = get_or_404(session, m.Team, id)
     _need_team(acc, id, VIEW)
     _need_org(acc, team.organization_id, ADMIN)
+    if team.system:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Glodrik's own team can't be deleted")
     # Its Run commands goes with it; if the team isn't empty, delete() rolls that back too.
     for t in session.scalars(select(m.Template).where(m.Template.team_id == id, m.Template.built_in.is_not(None))):
         session.delete(t)
@@ -1502,8 +1505,16 @@ def _new_grant(session, org_id: uuid.UUID, scope_type: str, scope_id: uuid.UUID,
         grant.user_id = user.id
     if scope_type != "organization":
         setattr(grant, f"{scope_type}_id", scope_id)
+        if _of_system_team(session, scope_type, scope_id):
+            raise HTTPException(status.HTTP_409_CONFLICT, "only system administrators can see Glodrik's own team")
     session.add(grant)
     return grant
+
+
+def _of_system_team(session, scope_type: str, scope_id: uuid.UUID) -> bool:
+    model = {"team": m.Team, "folder": m.Folder, "template": m.Template, **OWNED_KINDS}[scope_type]
+    team_id = scope_id if model is m.Team else session.get(model, scope_id).team_id
+    return team_id is not None and session.get(m.Team, team_id).system
 
 
 DUPLICATE_GRANT = "this user, group or team already has a role or removal here; change that one"
@@ -5628,7 +5639,7 @@ def update_template(id: uuid.UUID, body: s.TemplatePatch, session: SessionDep, a
     """folder_id moves the template into that folder (and its team); folder_id null to its team's top
     level; team_id alone (or with folder_id null) to another team's top level."""
     t = _template(session, acc, id, EDIT)
-    before = {f: getattr(t, f) for f in commands.LOCKED}
+    before = {f: getattr(t, f) for f in commands.LOCKED_UPDATE}
     old = {
         "project_id": t.project_id,
         "inventory_id": t.inventory_id,
@@ -5994,6 +6005,17 @@ def launch_vars(t: m.Template, extra_vars: dict, answers: dict, key: bytes) -> t
     return {k: v for k, v in {**t.extra_vars, **extra_vars, **values}.items() if k not in secrets}, secrets
 
 
+@dataclass
+class MachineUpdate:
+    """What the job of a machine's update has besides a launch's (updates.py): the new version's management EE, the
+    worker it mustn't run on, until when it waits, and created, called with the job before it is committed."""
+
+    ee_image: str
+    excluded_worker: str | None
+    held_until: datetime | None
+    created: Callable[[m.Job], None]
+
+
 def _start(
     session,
     state,
@@ -6012,8 +6034,10 @@ def _start(
     launched_by: str | None = None,
     host_request: dict | None = None,
     credential_secrets: Mapping[uuid.UUID, Mapping[Any, str]] | None = None,
+    update: MachineUpdate | None = None,
 ) -> m.Job:
-    """A playbook job. A git project runs revision (from branch, for the record, with its submodules'
+    """A playbook job. Of the template "Update Glodrik", an update run's first one instead (updates.start), whose
+    jobs come here with update. A git project runs revision (from branch, for the record, with its submodules'
     commits) if given. Otherwise,
     with update on launch or a template branch, the job waits for a sync;
     without, it runs the project's latest synced commit. It also waits for the syncs of its inventory's
@@ -6023,6 +6047,10 @@ def _start(
     for the template's team), launched_by says what launched it.
     Pending jobs are dispatched (dispatch.py). credential_secrets: what a launch by hand entered for the machine
     credentials that ask at launch (_asked_secrets); the job keeps them until it ends."""
+    if t.built_in == commands.UPDATE and update is None:
+        return updates.start(
+            session, state, t, choices.limit, extra_vars, trigger, user=user, launched_by=launched_by, schedule=schedule
+        )
     asked = _asked_secrets(session, t, choices, credential_secrets)
     project = t.project
     sync = None
@@ -6077,6 +6105,12 @@ def _start(
         fact_cache=t.fact_cache,
         run_settings=choices.run_settings or None,
     )
+    if update is not None:
+        built_in = t.team.organization.built_in_environment
+        job.ee_image, job.execution_environment_id = update.ee_image, built_in.id if built_in else None
+        job.excluded_worker, job.held_until = update.excluded_worker, update.held_until
+        if update.held_until is not None:
+            job.pending_reason = "waits up to 5 minutes for the jobs that use this gateway"
     if schedule is not None:
         job.schedule_id, job.schedule_name = schedule.id, schedule.name
     if webhook is not None:
@@ -6090,6 +6124,8 @@ def _start(
         job.asked_secrets = crypto.encrypt_vars(state.settings.secret_key, job.id, asked, "asked")
     session.add(job)
     session.flush()
+    if update is not None:
+        update.created(job)
     if inventory_syncs:
         session.execute(
             m.job_inventory_syncs.insert(), [{"job_id": job.id, "sync_job_id": i.id} for i in inventory_syncs]
@@ -7415,12 +7451,18 @@ def get_audit_entry(id: int, session: SessionDep, acc: AccessDep):
 
 
 @internal.post("/jobs/{id}/start", response_model=s.JobOut)
-def start_job(id: uuid.UUID, body: s.StartIn, session: SessionDep):
+def start_job(id: uuid.UUID, body: s.StartIn, session: SessionDep, request: Request):
     """A worker took the job. Refused unless the job is still pending, assigned to that worker, and the worker
-    is online (not down or disabled); a refused job is assigned again (dispatch.py)."""
+    is online (not down or disabled); a refused job is assigned again (dispatch.py). A worker that was restarted
+    asks for its unfinished jobs again: one that ran there ended with the worker."""
     job = session.scalars(select(m.Job).where(m.Job.id == id).with_for_update()).first()
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "job not found")
+    if body.restarted and job.status == "running" and job.worker == body.worker:
+        ended = "canceled" if job.cancel_requested_at is not None else "error"
+        error = f"the worker {body.worker} was stopped while the job ran"
+        finish_job(id, s.FinishIn(status=ended, error=error), session, request)
+        raise HTTPException(status.HTTP_409_CONFLICT, error)
     if job.status != "pending":
         raise HTTPException(status.HTTP_409_CONFLICT, f"job is {job.status}")
     if job.assigned_worker != body.worker:
@@ -7645,6 +7687,7 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
     resync = worker.resync_requested_at is not None
     worker.resync_requested_at = None
     inspect = environments.claim(session, worker, now)
+    release_tags = updates.claim_check(session, request.app.state.settings, worker, now)
     commit(session)
     if new or came_back:
         request.app.state.dispatcher.wake()
@@ -7658,6 +7701,7 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
         library_jobs=worker.library_jobs,
         library_threads=worker.library_threads,
         inspect=inspect,
+        release_tags=release_tags,
         telemetry={"endpoint": settings.otlp_endpoint, "headers": settings.otlp_headers},
         gateways=gateway_checks.targets(session) if body.role in dispatch.PLAYBOOKS else [],
         version=topology.version(),

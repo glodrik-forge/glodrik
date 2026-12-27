@@ -91,4 +91,9 @@ glodrik_runtime_port_sources: "{{ glodrik_runtime_ports | subelements('sources',
 # required: false
 glodrik_runtime_images_state: "{{ glodrik_runtime_config_dir }}/images"
 
+# title: Directory of the settings saved for updates
+# required: false
+# description: Root's, and the same whichever account runs the containers.
+glodrik_runtime_settings_dir: /etc/glodrik-installer
+
 ...

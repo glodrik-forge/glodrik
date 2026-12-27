@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Installs or updates Glodrik and its gateways (README.md):
 #   ansible-playbook -i inventory.yml playbook.yml
+# glodrik_run_on: a group that limits it, for update.yml.
 
 ---
 
 - name: Prepare the Glodrik machines
-  hosts: glodrik:glodrik_database:glodrik_workers
+  hosts: glodrik:glodrik_database:glodrik_workers:&{{ glodrik_run_on | default('all') }}
   become: true
   gather_facts: true
 
@@ -33,7 +34,7 @@
 
 # One machine after the other, the database's first and the workers' last: the others keep Glodrik running meanwhile.
 - name: Install and update Glodrik
-  hosts: glodrik_database:glodrik:glodrik_workers
+  hosts: glodrik_database:glodrik:glodrik_workers:&{{ glodrik_run_on | default('all') }}
   serial: 1
   become: true
   gather_facts: false
@@ -47,7 +48,7 @@
         glodrik_first_subuid: "{{ _glodrik_runtime_first_subuid | default(0) }}"
 
 - name: Install and update Glodrik gateways
-  hosts: glodrik_gateways
+  hosts: glodrik_gateways:&{{ glodrik_run_on | default('all') }}
   become: true
   gather_facts: true
 
@@ -65,5 +66,20 @@
         name: glodrik_gateway
       vars:
         glodrik_gateway_uid: "{{ _glodrik_runtime_account['uid'] }}"
+
+- name: Show the installation's machines in Glodrik
+  hosts: glodrik_database:glodrik:glodrik_workers:glodrik_gateways:&{{ glodrik_run_on | default('all') }}
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Register the machines
+      ansible.builtin.include_role:
+        name: glodrik
+        tasks_from: machines
+      run_once: true
+      when:
+        - glodrik_run_on is not defined
+        - groups['glodrik'] | default([]) | intersect(ansible_play_hosts) | length > 0
 
 ...

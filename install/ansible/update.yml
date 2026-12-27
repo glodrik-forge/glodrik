@@ -1,0 +1,110 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Updates one machine of an installation to this installer's release, without its inventory: with the settings that
+# the last run of playbook.yml saved on the machine. Glodrik runs it for updates from its UI. The machine needs the
+# name it has in the inventory:
+#   ansible-playbook -i glodrik-2.example.com, update.yml
+
+---
+
+- name: Put the inventory together from the machine's saved settings
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Allow one machine at a time
+      ansible.builtin.assert:
+        that: ansible_play_hosts_all | length == 1
+        fail_msg: "This playbook updates one machine: name it with --limit."
+        quiet: true
+
+    - name: Find the saved settings
+      ansible.builtin.find:
+        paths: /etc/glodrik-installer
+        patterns: "*.json"
+      register: _glodrik_update_files
+
+    - name: Read the saved settings
+      ansible.builtin.slurp:
+        src: "{{ item['path'] }}"
+      loop: "{{ _glodrik_update_files['files'] }}"
+      loop_control:
+        label: "{{ item['path'] }}"
+      register: _glodrik_update_read
+
+    - name: Note the saved settings
+      ansible.builtin.set_fact:
+        _glodrik_update_saved: >-
+          {{ _glodrik_update_read['results'] | map(attribute='content') | map('b64decode') | map('from_json')
+          | list }}
+
+    - name: Require settings that this release can read
+      ansible.builtin.assert:
+        that:
+          - _glodrik_update_saved | length > 0
+          - _glodrik_update_saved | map(attribute='format') | unique == [1]
+          - _glodrik_update_saved | map(attribute='machine') | unique == [inventory_hostname]
+        fail_msg: >-
+          There are no settings for {{ inventory_hostname }} in /etc/glodrik-installer that this release can use:
+          update it with playbook.yml and your inventory.
+        quiet: true
+
+    - name: Refuse images that don't follow the release
+      ansible.builtin.assert:
+        that: _glodrik_update_saved | map(attribute='versioned') | flatten | length == 0
+        fail_msg: >-
+          The inventory sets {{ _glodrik_update_saved | map(attribute='versioned') | flatten | join(', ') }}, which
+          each release has its own of: update the machine with playbook.yml and your inventory.
+        quiet: true
+
+    - name: Add the installation's machines
+      ansible.builtin.add_host:
+        name: "{{ item['name'] }}"
+        groups: "{{ item['groups'] + (['glodrik_update'] if item['name'] == inventory_hostname else []) }}"
+      loop: "{{ _glodrik_update_saved | map(attribute='machines') | flatten }}"
+      loop_control:
+        label: "{{ item['name'] }}"
+      changed_when: false
+
+    - name: Note what the roles need of the other machines
+      ansible.builtin.set_fact:
+        default_ipv4:
+          address: "{{ item['address'] }}"
+        glodrik_name: "{{ item['glodrik_name'] }}"
+        # The same for all, which the inventory's run made sure of.
+        glodrik_url: "{{ _glodrik_update_saved[0]['settings']['glodrik_url'] | default('') }}"
+        cacheable: true
+      delegate_to: "{{ item['name'] }}"
+      delegate_facts: true
+      loop: >-
+        {{ _glodrik_update_saved | map(attribute='machines') | flatten | rejectattr('name', 'eq', inventory_hostname) }}
+      loop_control:
+        label: "{{ item['name'] }}"
+
+    - name: Take the saved settings
+      ansible.builtin.set_fact:
+        "{{ item['key'] }}": "{{ item['value'] }}"
+      loop: "{{ _glodrik_update_saved | map(attribute='settings') | map('dict2items') | flatten }}"
+      loop_control:
+        label: "{{ item['key'] }}"
+
+    - name: Only update what is installed
+      ansible.builtin.set_fact:
+        glodrik_update_only: true
+        glodrik_gateway_update_only: true
+
+    - name: Take the settings with secrets from the installation's
+      ansible.builtin.include_role:
+        name: glodrik
+        tasks_from: saved_secrets
+      vars:
+        glodrik_saved_secrets: "{{ _glodrik_update_saved | map(attribute='secret') | flatten }}"
+      when: glodrik_saved_secrets | length > 0
+
+- name: Update the machine
+  ansible.builtin.import_playbook: playbook.yml
+  vars:
+    glodrik_run_on: glodrik_update
+
+...

@@ -40,6 +40,11 @@ glodrik_admin_password: "{{ lookup('ansible.builtin.env', 'GLODRIK_ADMIN_PASSWOR
 # required: false
 glodrik_port: 8443
 
+# title: Only update an installed machine
+# required: false
+# description: It keeps the settings saved for updates (update.yml).
+glodrik_update_only: false
+
 # title: Public URL users open to reach Glodrik
 # required: false
 glodrik_url: "https://{{ glodrik_name }}:{{ glodrik_port }}"

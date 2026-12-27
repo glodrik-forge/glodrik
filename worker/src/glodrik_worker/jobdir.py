@@ -386,6 +386,7 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
                 **EE_ENVVARS,
                 **cache_env,
                 **content_paths(eedir / "project"),
+                **INSTALLER_ENV.get(spec.built_in or "", {}),
                 **callbacks_env(eedir / "project"),
             }
         ),
@@ -446,6 +447,17 @@ def callbacks_env(project: Path) -> dict[str, str]:
 CONTENT_DIR = ".glodrik"
 DEFAULT_COLLECTIONS = "~/.ansible/collections:/usr/share/ansible/collections"
 DEFAULT_ROLES = "~/.ansible/roles:/usr/share/ansible/roles:/etc/ansible/roles"
+
+
+# An update of Glodrik runs the installer in the EE (the API's updates.py) with what its ansible.cfg sets there: the
+# collections it is tested with, and pipelining, without which its tasks as the unprivileged user need temporary files.
+INSTALLER = "/usr/share/glodrik/installer"
+INSTALLER_ENV = {
+    "update_glodrik": {
+        "ANSIBLE_COLLECTIONS_PATH": f"{INSTALLER}/collections:/usr/share/ansible/collections",
+        "ANSIBLE_PIPELINING": "True",
+    }
+}
 
 
 def content_paths(project: Path) -> dict[str, str]:

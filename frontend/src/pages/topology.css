@@ -94,3 +94,9 @@
   font-size: 16px;
   overflow: visible;
 }
+
+/* The Machines tab: the update under way above the list. */
+.glodrik-machines {
+  display: grid;
+  gap: 1rem;
+}

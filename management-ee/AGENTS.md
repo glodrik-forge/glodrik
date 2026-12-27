@@ -17,7 +17,7 @@ Adds to the [repository's rules](../AGENTS.md). What's in the image and why it's
 ## Checks
 
 ```sh
-podman build -t localhost/glodrik-management-ee:latest management-ee/    # from the repository's root
+podman build -t localhost/glodrik-management-ee:latest -f management-ee/Containerfile .    # from the repository's root
 GLODRIK_MANAGEMENT_EE=localhost/glodrik-management-ee:latest ../worker/.venv/bin/pytest -q tests/   # in management-ee/
 ```
 

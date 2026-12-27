@@ -29,6 +29,9 @@ object too, and the team's objects may refer to it. An object may only refer to 
 (owner_may_use; checked for every save in references.py): what the organization owns, what its own team
 owns, and what's shared with its team. Objects the organization owns may only refer to the organization's.
 
+Glodrik's own team (Team.system: its machines and their updates, updates.py) and everything it has are for
+system admins only, whatever is granted on its organization.
+
 Launching only needs run on the template, not use on the credentials and
 inventory behind it: that's what templates are for.
 
@@ -114,6 +117,9 @@ class Access:
         self.shares = team_shares(session)
         self._folders: dict[uuid.UUID, m.Folder] | None = None
         self._team_orgs: dict[uuid.UUID, uuid.UUID] | None = None
+        self.hidden_teams = (
+            frozenset() if self.system else frozenset(session.scalars(select(m.Team.id).where(m.Team.system)))
+        )
 
     # --- lookups ---------------------------------------------------------------------
 
@@ -147,7 +153,7 @@ class Access:
 
     def _team_granted(self, team_id: uuid.UUID) -> Granted:
         org = self.team_org(team_id)
-        if org is None:
+        if org is None or team_id in self.hidden_teams:
             return NONE, []
         caps, scopes = self._org_granted(org)
         return caps | self.by_scope.get(("team", team_id), NONE), [*scopes, ("team", team_id)]
@@ -169,6 +175,8 @@ class Access:
 
     def _template_granted(self, t: m.Template) -> Granted:
         caps, scopes = self._place_granted(t.team_id, t.folder_id)
+        if t.team_id in self.hidden_teams:
+            return NONE, []
         return caps | self.by_scope.get(("template", t.id), NONE), [*scopes, ("template", t.id)]
 
     def org(self, org_id: uuid.UUID) -> frozenset[str]:
@@ -189,6 +197,8 @@ class Access:
 
     def owned(self, kind: str, obj) -> frozenset[str]:
         """A credential, gateway, inventory, project, notifier, execution environment or Library namespace."""
+        if obj.team_id in self.hidden_teams:
+            return NONE
         caps, scopes = self._org_granted(obj.organization_id)
         caps |= self.by_scope.get((kind, obj.id), NONE)
         if obj.team_id is not None:
@@ -204,6 +214,8 @@ class Access:
         """A job counts for the team it was launched in (or its organization) and for its template where
         that is now, so it stays visible after the template is deleted or moved. A project sync counts
         for the project, an inventory sync for the inventory."""
+        if job.team_id in self.hidden_teams:
+            return NONE
         caps = self.team(job.team_id) if job.team_id else self.org(job.organization_id)
         if job.template_id is not None and (t := self.session.get(m.Template, job.template_id)) is not None:
             granted, scopes = self._template_granted(t)
@@ -280,6 +292,13 @@ class Access:
         """SQL condition for the jobs this user can see (job() for many jobs at once)."""
         if self.system:
             return True
+        if self.hidden_teams:
+            return and_(
+                or_(m.Job.team_id.is_(None), m.Job.team_id.not_in(self.hidden_teams)), self._granted_jobs_condition()
+            )
+        return self._granted_jobs_condition()
+
+    def _granted_jobs_condition(self):
         orgs = [o for (k, o), c in self.by_scope.items() if k == "organization" and VIEW in c]
         teams = [t for (k, t), c in self.by_scope.items() if k == "team" and VIEW in c]
         folders = set()

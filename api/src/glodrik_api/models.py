@@ -146,6 +146,9 @@ class Team(Base):
     organization: Mapped[Organization] = relationship()
     name: Mapped[str] = mapped_column(String(127))
     description: Mapped[str] = mapped_column(Text, default="")
+    # Glodrik's own team with its machines and their updates (updates.py): only system administrators see it and what
+    # it has, whatever is granted on its organization (access.py).
+    system: Mapped[bool] = mapped_column(default=False, server_default=false())
     # The machine credential for the team's templates' hosts that get none from their host, groups or template.
     default_credential_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("credentials.id", ondelete="RESTRICT", use_alter=True), index=True
@@ -1366,6 +1369,10 @@ class Job(RunOptions, Base):
     # Since when dispatch has found no eligible worker for it (None while it has one); the dispatcher ends it after
     # GLODRIK_NO_WORKER_TIMEOUT_SECONDS.
     no_worker_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A machine's update (updates.py): not on this worker, which is the machine's own; and not dispatched before
+    # held_until, while other jobs still use the gateway that it restarts.
+    excluded_worker: Mapped[str | None] = mapped_column(String(127))
+    held_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Cancelling (routes.cancel_job): a running job's cancel is requested, its worker stops it and reports
     # "canceled"; canceled_by also on jobs canceled before they ran.
     cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -1582,6 +1589,89 @@ class ApiHost(Base):
     name: Mapped[str] = mapped_column(String(127), primary_key=True)
     version: Mapped[str] = mapped_column(String(63))
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Machine(Base):
+    """A machine of the installation, registered by the installer (python -m glodrik_api ensure-machines): its name in
+    the installer's inventory, its API's and worker's name in the topology (instance), and what runs there (services:
+    the inventory's groups glodrik, glodrik_database, glodrik_workers and glodrik_gateways). host: the machine in the
+    built-in inventory that updates run on (updates.py)."""
+
+    __tablename__ = "machines"
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(253), unique=True)
+    instance: Mapped[str] = mapped_column(String(253))
+    # The installer's last address and port of it; its host's may be another, as an administrator set it.
+    address: Mapped[str] = mapped_column(String(253), default="", server_default="")
+    port: Mapped[int | None] = mapped_column(Integer)
+    services: Mapped[list] = mapped_column(Json, default=list)
+    # What the installer's last run or the last update installed; its API and worker report theirs themselves.
+    version: Mapped[str] = mapped_column(String(63), default="", server_default="")
+    # Variables of the installer's inventory that keep the machine from following releases (glodrik_version, …).
+    fixed: Mapped[list] = mapped_column(Json, default=list)
+    local: Mapped[bool] = mapped_column(default=False, server_default=false())  # the installer ran on it
+    host_id: Mapped[uuid.UUID | None] = _fk("hosts.id")
+    host: Mapped[Host | None] = relationship()
+    gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id", ondelete="SET NULL")
+    gateway: Mapped[Gateway | None] = relationship()
+    created_at: Mapped[datetime] = _created()
+
+
+class UpdateRun(Base):
+    """An update of machines to a version, one after the other (updates.py). status: running, successful, failed or
+    stopped (after a machine, by an administrator)."""
+
+    __tablename__ = "update_runs"
+    __table_args__ = (
+        Index("ix_update_runs_running", "status", unique=True, postgresql_where=text("status = 'running'")),
+    )
+    id: Mapped[uuid.UUID] = _id()
+    version: Mapped[str] = mapped_column(String(63))
+    status: Mapped[str] = mapped_column(String(20), default="running")
+    stop_requested: Mapped[bool] = mapped_column(default=False, server_default=false())
+    trigger: Mapped[str] = mapped_column(String(20))  # its jobs', as Job.trigger
+    extra_vars: Mapped[dict] = mapped_column(Json, default=dict)  # its jobs'
+    schedule_id: Mapped[uuid.UUID | None] = _fk("schedules.id", ondelete="SET NULL")
+    launched_by_id: Mapped[uuid.UUID | None] = _fk("users.id", ondelete="SET NULL")
+    launched_by: Mapped[str | None] = mapped_column(String(150))
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    steps: Mapped[list[UpdateStep]] = relationship(cascade="all, delete-orphan", order_by="UpdateStep.position")
+
+
+class UpdateStep(Base):
+    """A machine of an update run. status: pending, running (its job), verifying (until the machine is back on the new
+    version), successful, failed or skipped."""
+
+    __tablename__ = "update_steps"
+    __table_args__ = (UniqueConstraint("run_id", "position"),)
+    id: Mapped[uuid.UUID] = _id()
+    run_id: Mapped[uuid.UUID] = _fk("update_runs.id", nullable=False, ondelete="CASCADE")
+    position: Mapped[int] = mapped_column()
+    machine_id: Mapped[uuid.UUID | None] = _fk("machines.id", ondelete="SET NULL")
+    machine: Mapped[Machine | None] = relationship()
+    name: Mapped[str] = mapped_column(String(253))  # kept if the machine goes away
+    from_version: Mapped[str] = mapped_column(String(63), default="", server_default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    job_id: Mapped[uuid.UUID | None] = _fk("jobs.id", ondelete="SET NULL")
+    job: Mapped[Job | None] = relationship()
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ReleaseCheck(Base):
+    """The tags of an image in its registry, as a worker last listed them (updates.py): the management EE's, which
+    each release has. requested_at: asked for again; claimed_at: given to a worker."""
+
+    __tablename__ = "release_checks"
+    image: Mapped[str] = mapped_column(String(500), primary_key=True)
+    tags: Mapped[list] = mapped_column(Json, default=list)
+    error: Mapped[str | None] = mapped_column(Text)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ProjectArchive(Base):

@@ -48,4 +48,28 @@ glodrik_gateway_register_command:
   - --team
   - "{{ glodrik_gateway_team }}"
 
+# title: The Glodrik machines and this one, saved for updates of the gateway
+# required: false
+glodrik_gateway_machines: |-
+  {% set machines = [{'name': inventory_hostname, 'groups': ['glodrik_gateways'],
+  'glodrik_name': inventory_hostname, 'address': ansible_facts['default_ipv4']['address'] | default('')}] %}
+  {% for name in glodrik_gateway_glodrik_hosts %}
+  {% set _ = machines.append({
+  'name': name,
+  'groups': ['glodrik'],
+  'glodrik_name': hostvars[name]['glodrik_name'] | default(name),
+  'address': hostvars[name]['ansible_facts']['default_ipv4']['address'] | default(''),
+  }) %}
+  {% endfor %}
+  {{ machines }}
+
+# title: Variables that follow the release
+# required: false
+glodrik_gateway_settings_versioned:
+  - glodrik_gateway_version
+  - glodrik_gateway_image
+  - glodrik_gateway_debug_image
+  - glodrik_gateway_containers
+  - glodrik_gateway_compose
+
 ...

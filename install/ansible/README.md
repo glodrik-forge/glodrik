@@ -422,6 +422,28 @@ machine per run, such as one a day, limit the run to it: `ansible-playbook playb
 A release works beside the previous one only: the installer doesn't update a machine while another one runs an older
 release. Update that one first, or remove it on the topology page if it's gone.
 
+### From the UI
+
+On several machines, a system administrator can update from the UI, under Administration › Topology › Machines: one
+machine, or all that can be, one after the other. A worker runs this installer on the machine to update, over SSH.
+That needs:
+
+- A machine credential for the template "Update Glodrik" (team "Glodrik"), or for each machine: a user with sudo,
+  as for the installer.
+- SSH from the workers to the machines.
+- Another worker that is online, in the machine's worker zone if it has one.
+
+Update with the installer instead: the database's machine, the only machine that runs Glodrik, the only worker of a
+zone, a machine the installer reaches without SSH, and machines whose images or version are set in the inventory.
+
+Each run of the installer saves the machine's settings in `/etc/glodrik-installer/`, readable by root only: an update
+from the UI has no inventory and takes them from there. After a change of the inventory, run the installer. To try such
+an update from the command line, run `update.yml` for one machine:
+`ansible-playbook -i glodrik-2.example.com, update.yml`.
+
+Jobs running on the machine get 5 minutes to finish, then they are stopped. A gateway is updated once no job uses it,
+or after 5 minutes.
+
 When a release moves to a new PostgreSQL major version (its changelog says so), the old database can't be opened by
 the new one: take the database out with the old version, start with an empty one, and put it back.
 
@@ -558,4 +580,4 @@ rootlesskit rm -rf ~/.config/glodrik
 rm ~/.config/glodrikctl.conf
 ```
 
-Then, as root: `rm /usr/bin/glodrikctl`.
+Then, as root: `rm -r /usr/bin/glodrikctl /etc/glodrik-installer`.

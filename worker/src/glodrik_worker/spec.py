@@ -28,7 +28,7 @@ from .mask import check_pattern
 
 SPEC_VERSION = 1
 # The templates of Glodrik's with their playbooks in built_in/<name>/ (the API's commands.py).
-BUILT_IN = ("run_commands",)
+BUILT_IN = ("run_commands", "update_glodrik")
 
 # Names end up in SSH config Host lines, file names and inventory keys.
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
@@ -264,6 +264,7 @@ class JobSpec:
     groups: dict[str, Group]
     # The inventory's own variables, for "all" (inventory sources' group_vars/all).
     inventory_vars: dict = field(default_factory=dict)
+    built_in: str | None = None  # a template of Glodrik's (BUILT_IN); project_dir is its directory then
     # For hosts that get no gateway from their host or groups.
     inventory_gateway: str | None = None
     inventory_gateway_from: str | None = None  # "source <name>" when a source's "all" variables set it
@@ -1257,6 +1258,7 @@ def parse(data: dict) -> JobSpec:
         job_id=job_id,
         ee_image=_str(data, "ee_image", "spec"),
         project_dir=project_dir,
+        built_in=built_in,
         playbook=playbook,
         limit=_optional_str(data, "limit", "spec"),
         credentials=credentials,

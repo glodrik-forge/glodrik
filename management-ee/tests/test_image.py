@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -22,7 +23,8 @@ def image() -> str:
     if name := os.environ.get("GLODRIK_MANAGEMENT_EE"):
         return name
     name = "localhost/glodrik-management-ee:test"
-    subprocess.run(["podman", "build", "-q", "-t", name, str(HERE)], check=True, capture_output=True)
+    build = ["podman", "build", "-q", "-t", name, "-f", str(HERE / "Containerfile"), str(HERE.parent)]
+    subprocess.run(build, check=True, capture_output=True)
     return name
 
 
@@ -116,6 +118,27 @@ def test_netbox_plugin_and_library(image):
 
 def test_windows_connections(image):
     run(image, "ansible-doc ansible.windows.win_ping >/dev/null && python3 -c 'import pypsrp, winrm'")
+
+
+def test_has_the_installer(image):
+    """What an update of Glodrik from the UI runs (its README): the playbook, the collections the installer pins, and
+    nothing of a local inventory."""
+    installer = "/usr/share/glodrik/installer"
+    assert run(image, f"cat {installer}/VERSION")
+    assert run(image, f"ls {installer}").split() == ["VERSION", "collections", "playbook.yml", "roles", "update.yml"]
+    pinned = re.findall(
+        r"name: (\S+)\n\s+version: \"?([\d.]+)",
+        (HERE.parent / "install/ansible/collections/requirements.yml").read_text(),
+    )
+    assert pinned
+    for name, version in pinned:
+        path = f"{installer}/collections/ansible_collections/{name.replace('.', '/')}/MANIFEST.json"
+        assert json.loads(run(image, f"cat {path}"))["collection_info"]["version"] == version
+    run(
+        image,
+        f"ANSIBLE_COLLECTIONS_PATH={installer}/collections ansible-playbook -i machine1, --syntax-check "
+        f"{installer}/update.yml",
+    )
 
 
 PLUGINS = [

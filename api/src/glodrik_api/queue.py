@@ -83,7 +83,8 @@ def ensure_groups(v: valkey.Valkey, keys: Keys) -> None:
 
 
 def assign(v: valkey.Valkey, keys: Keys, worker: str, job_id: str, kind: str) -> None:
-    """The job on the worker's queue; with its kind, so the worker runs Library jobs beside the others."""
+    """The job on the worker's queue; with its kind, so the worker runs Library jobs and
+    updates of Glodrik ("update") beside the others."""
     v.xadd(keys.worker(worker), {"job_id": job_id, "kind": kind})
 
 

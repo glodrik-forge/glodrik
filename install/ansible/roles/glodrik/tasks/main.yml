@@ -57,6 +57,21 @@
       become_user: "{{ glodrik_user }}"
       environment: "{{ glodrik_environment }}"
 
+- name: Save the settings for updates without the inventory
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: settings
+  vars:
+    glodrik_runtime_component: glodrik
+    glodrik_runtime_settings_pattern: glodrik_(?!gateway_)
+    glodrik_runtime_settings_skipped: "{{ glodrik_settings_skipped }}"
+    glodrik_runtime_settings_secret: "{{ glodrik_settings_secret }}"
+    glodrik_runtime_settings_versioned: "{{ glodrik_settings_versioned }}"
+    glodrik_runtime_settings_extra: >-
+      {{ {'glodrik_worker_api_url': _glodrik_worker_api} if glodrik_runs_worker_only else {} }}
+    glodrik_runtime_settings_machines: "{{ glodrik_machines }}"
+  when: not glodrik_update_only
+
 - name: Show where Glodrik runs
   ansible.builtin.debug:
     msg: Glodrik {{ glodrik_version }} runs at {{ glodrik_url }}

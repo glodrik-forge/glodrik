@@ -24,6 +24,7 @@ from . import models as m
 from . import survey as survey_mod
 
 RUN_COMMANDS = "run_commands"
+UPDATE = "update_glodrik"  # updates.py's, one for the installation
 NAME = "Run commands"
 PLAYBOOK = "run_commands.yml"
 PROJECT_NAME = "Glodrik built-in"
@@ -31,6 +32,8 @@ PROJECT_DESCRIPTION = "Playbooks for pre-defined templates"
 # What the API refuses to change on a built-in template; prompts may grow but keep these.
 LOCKED = ("name", "project_id", "playbook", "branch", "team_id", "survey", "survey_source", "survey_enabled")
 PROMPTS = ("inventory", "limit")
+# On the update template also its inventory (Glodrik's machines) and its prompts.
+LOCKED_UPDATE = (*LOCKED, "inventory_id", "prompts")
 MODULES = ("ping", "setup", "command", "shell")
 SURVEY: dict = {
     "pages": [
@@ -65,7 +68,7 @@ SURVEY: dict = {
 }
 
 
-def _free(taken: set[str], name: str) -> str:
+def free_name(taken: set[str], name: str) -> str:
     out, n = name, 2
     while out in taken:
         out, n = f"{name} {n}", n + 1
@@ -81,7 +84,7 @@ def ensure_project(session, organization_id: uuid.UUID) -> m.Project:
         project = P(
             id=uuid.uuid4(),
             organization_id=organization_id,
-            name=_free(taken, PROJECT_NAME),
+            name=free_name(taken, PROJECT_NAME),
             description=PROJECT_DESCRIPTION,
             kind="built_in",
             playbooks=[PLAYBOOK],
@@ -95,6 +98,8 @@ def ensure_project(session, organization_id: uuid.UUID) -> m.Project:
 def ensure_team(session, team: m.Team) -> None:
     """The team's Run commands template, made if missing, at the team's top level."""
     T = m.Template
+    if team.system:
+        return
     if session.scalars(select(T.id).where(T.team_id == team.id, T.built_in == RUN_COMMANDS)).first():
         return
     project = ensure_project(session, team.organization_id)
@@ -103,7 +108,7 @@ def ensure_team(session, team: m.Team) -> None:
         T(
             id=uuid.uuid4(),
             team_id=team.id,
-            name=_free(taken, NAME),
+            name=free_name(taken, NAME),
             description="Run ping, setup, command or shell on hosts.",
             project_id=project.id,
             playbook=PLAYBOOK,
@@ -132,10 +137,12 @@ def check_change(t: m.Template, before: dict) -> None:
     the inventory and the limit."""
     if t.built_in is None:
         return
-    if changed := [f for f in LOCKED if getattr(t, f) != before[f]]:
+    if changed := [f for f in (LOCKED_UPDATE if t.built_in == UPDATE else LOCKED) if getattr(t, f) != before[f]]:
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"{', '.join(changed)}: can't be changed on a pre-defined template"
         )
+    if t.built_in == UPDATE:
+        return
     if missing := [p for p in PROMPTS if p not in t.prompts]:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"prompts: {NAME} always prompts for {' and '.join(missing)}"

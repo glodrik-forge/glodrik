@@ -15,8 +15,9 @@ For each job:
 
 Jobs run in threads: playbook jobs, project and inventory syncs up to GLODRIK_WORKER_PARALLEL_JOBS at a time, and
 beside them Library jobs (the entry's kind: library_import, library_sync) up to GLODRIK_WORKER_LIBRARY_JOBS, each
-importing GLODRIK_WORKER_LIBRARY_THREADS versions at once. A job without a free slot waits in its pool, in order,
-and doesn't hold up the other pool; its queue entry stays unacknowledged, so a restarted worker takes it again.
+importing GLODRIK_WORKER_LIBRARY_THREADS versions at once, and one update of a Glodrik machine (kind update). A job
+without a free slot waits in its pool, in order, and doesn't hold up the other pools; its queue entry stays
+unacknowledged, so a restarted worker takes it again.
 
 Settings: GLODRIK_API_URL, GLODRIK_WORKER_TOKEN, GLODRIK_VALKEY_URL,
 GLODRIK_VALKEY_PREFIX (default "glodrik"), GLODRIK_WORKER_NAME (default the
@@ -85,6 +86,10 @@ class ApiError(RuntimeError):
         self.status = status
 
 
+# How long a running job waits for Valkey or the API to come back, longer than the update of their machine takes.
+AWAY_SECONDS = 600
+
+
 def _detail(body: str) -> str:
     """FastAPI's {"detail": "..."} as its text, so a job's error reads as the API's reason."""
     try:
@@ -124,9 +129,11 @@ class Api:
         except urllib.error.HTTPError as e:
             raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
 
-    def start(self, job_id: str, worker: str) -> bool:
+    def start(self, job_id: str, worker: str, restarted: bool = False) -> bool:
         try:
-            self._call("POST", f"/jobs/{job_id}/start", {"worker": worker})
+            self._call(
+                "POST", f"/jobs/{job_id}/start", {"worker": worker, **({"restarted": True} if restarted else {})}
+            )
             return True
         except ApiError as e:
             if e.status in (404, 409):
@@ -222,8 +229,23 @@ class Api:
         self._call("POST", f"/jobs/{job_id}/library-versions", {"versions": versions}, timeout=300)
 
     def finish(self, job_id: str, **fields) -> None:
-        # An inventory sync's result may be large, and the API applies it before answering.
-        self._call("POST", f"/jobs/{job_id}/finish", fields, timeout=300)
+        """The job's result. While the API is away (its machine is being updated), it's sent again: a job without a
+        result would seem to run forever."""
+        deadline, again = time.monotonic() + AWAY_SECONDS, False
+        while True:
+            try:
+                # An inventory sync's result may be large, and the API applies it before answering.
+                self._call("POST", f"/jobs/{job_id}/finish", fields, timeout=300)
+                return
+            except (ApiError, OSError) as e:
+                if again and isinstance(e, ApiError) and e.status == 409:
+                    return  # it had arrived, only the answer was lost
+                away = e.status in (502, 503, 504) if isinstance(e, ApiError) else True
+                if not away or time.monotonic() > deadline:
+                    raise
+                log.warning("job %s: couldn't report its result: %s; trying again in 5 s", job_id, e)
+                again = True
+                time.sleep(5)
 
     def step(self, job_id: str, step: str) -> None:
         self._call("PUT", f"/jobs/{job_id}/step", {"step": step[:500]})
@@ -257,6 +279,10 @@ class Api:
             f"/execution-environments/{ee_id}/inspection",
             {"status": status, "inspection": inspection, "error": error[-10000:] if error else None},
         )
+
+    def release_tags(self, image: str, tags: list[str], error: str | None = None) -> None:
+        """The tags of an image that the heartbeat's answer asked for, or why they couldn't be listed."""
+        self._call("PUT", "/release-tags", {"image": image, "tags": tags, "error": error[-10000:] if error else None})
 
     def preview_spec(self, preview_id: str, worker: str) -> dict | None:
         """{"spec": a playbook job's spec, "host"}: a variable preview to work out, now running on worker; None if
@@ -476,10 +502,12 @@ class Worker:
         self.queue = f"{prefix}:worker:{name}"
         self.events = f"{prefix}:events"
         self.stopping = False
+        self.left_over: set[str] = set()  # jobs it had read before it was restarted
         self.library = library_capacity(self.env)
         self.capacity = job_capacity(self.env)
         self.jobs_pool = Pool(self.capacity.jobs, self._work)
         self.library_pool = Pool(self.library.jobs, self._work)
+        self.update_pool = Pool(1, self._work)  # updates of Glodrik's machines
         self.running_lock = threading.Lock()
         self.running = 0  # jobs running now, for the heartbeat
 
@@ -548,12 +576,32 @@ class Worker:
         reached, it's asked again every few seconds: the job would stay assigned to this worker otherwise."""
         while True:
             try:
-                return self.api.start(job_id, self.name)
+                return self.api.start(job_id, self.name, job_id in self.left_over)
             except (ApiError, OSError) as e:
                 if self.stopping:
                     raise
                 log.warning("job %s: couldn't start it: %s; trying again in 5 s", job_id, e)
                 time.sleep(5)
+
+    def _send_event(self, job_id: str, ev: dict) -> None:
+        """Puts the event on the stream. While Valkey is away (it restarts, or its Sentinels choose another primary,
+        as when its machine is updated), the job waits; the API stores an event that arrives twice only once."""
+        deadline = time.monotonic() + AWAY_SECONDS
+        while True:
+            try:
+                self.v.xadd(
+                    self.events, {"job_id": job_id, "event": json.dumps(ev)}, maxlen=1_000_000, approximate=True
+                )
+                return
+            except (
+                valkey.exceptions.ConnectionError,  # also while it loads its data
+                valkey.exceptions.TimeoutError,
+                valkey.exceptions.ReadOnlyError,  # a primary that has just become a replica
+            ) as e:
+                if time.monotonic() > deadline:
+                    raise
+                log.warning("job %s: couldn't send its output: %s; trying again in 2 s", job_id, e)
+                time.sleep(2)
 
     def _run_job(self, job_id: str, outcome: dict) -> None:
         if not self._start(job_id):
@@ -566,7 +614,7 @@ class Worker:
 
         def on_event(ev: dict) -> None:
             nonlocal sent
-            self.v.xadd(self.events, {"job_id": job_id, "event": json.dumps(ev)}, maxlen=1_000_000, approximate=True)
+            self._send_event(job_id, ev)
             sent += 1
 
         def on_step(step: str) -> None:  # what the job does before its output starts
@@ -704,7 +752,8 @@ class Worker:
     def serve(self) -> None:
         self.ensure_group()
         # Entries this worker read before it ended come first: those that waited for a slot run now; the others' jobs
-        # are running or finished, so start() refuses them and they're acknowledged.
+        # ended with it or are finished, so start() refuses them (the API ends those still running) and they're
+        # acknowledged.
         cursor: Any = "0"
         while not self.stopping:
             try:
@@ -721,11 +770,14 @@ class Worker:
             for entry_id, fields in entries:
                 if cursor != ">":
                     cursor = entry_id  # the next one left; this one is acknowledged only when its job is done
-                library = fields.get(b"kind", b"").startswith(b"library_")
-                (self.library_pool if library else self.jobs_pool).submit(entry_id, fields[b"job_id"].decode())
-        for pool in (self.jobs_pool, self.library_pool):
+                    self.left_over.add(fields[b"job_id"].decode())
+                kind = fields.get(b"kind", b"")
+                pool = self.update_pool if kind == b"update" else self.jobs_pool
+                pool = self.library_pool if kind.startswith(b"library_") else pool
+                pool.submit(entry_id, fields[b"job_id"].decode())
+        for pool in (self.jobs_pool, self.library_pool, self.update_pool):
             pool.stop()
-        for pool in (self.jobs_pool, self.library_pool):
+        for pool in (self.jobs_pool, self.library_pool, self.update_pool):
             pool.drain()  # running jobs finish first
 
     def _work(self, entry_id: Any, job_id: str) -> None:
@@ -810,6 +862,8 @@ class Heartbeat(threading.Thread):
         if self.inspector is not None:
             for ee_id in answer.get("inspect") or []:
                 self.inspector.request(ee_id)
+        if image := answer.get("release_tags"):
+            threading.Thread(target=self.list_tags, args=(image,), name="glodrik-releases", daemon=True).start()
         if answer.get("state") != self.state:
             log.info("worker %s is %s", w.name, answer.get("state"))
             self.state = answer.get("state")
@@ -838,6 +892,17 @@ class Heartbeat(threading.Thread):
                 self.last_heal = time.monotonic()
                 self.copier.request_all()
         return answer
+
+    def list_tags(self, image: str) -> None:
+        """Glodrik's available releases, which the API asks one worker for (its updates.py)."""
+        try:
+            try:
+                self.worker.api.release_tags(image, images.tags(image))
+            except (images.TagsError, OSError) as e:
+                log.warning("couldn't list Glodrik's releases: %s", e)
+                self.worker.api.release_tags(image, [], str(e))
+        except (ApiError, OSError) as e:
+            log.warning("couldn't report Glodrik's releases: %s", e)
 
     def run(self) -> None:
         while not self.stopping.is_set():

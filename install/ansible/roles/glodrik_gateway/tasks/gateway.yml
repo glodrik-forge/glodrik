@@ -10,6 +10,7 @@
   become: true
   become_user: root
   register: _glodrik_gateway_ca
+  when: not glodrik_gateway_update_only
 
 - name: Accept connections signed by Glodrik
   ansible.builtin.copy:
@@ -19,6 +20,7 @@
     group: "{{ glodrik_gateway_user }}"
     mode: "0644"
   register: _glodrik_gateway_trust
+  when: not glodrik_gateway_update_only
 
 - name: Configure the gateway container
   ansible.builtin.include_tasks:

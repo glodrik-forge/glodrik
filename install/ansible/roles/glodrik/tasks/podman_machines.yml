@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Register the installation's machines
+  containers.podman.podman_container_exec:
+    name: glodrik-api
+    argv: "{{ glodrik_register_command }}"
+  register: _glodrik_machines_registered
+  changed_when: "'already set up' not in _glodrik_machines_registered['stdout']"
+
+...

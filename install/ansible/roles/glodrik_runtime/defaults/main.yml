@@ -94,4 +94,31 @@ glodrik_runtime_containers: []
 # required: false
 glodrik_runtime_units_changed: false
 
+# title: Variables to save for updates
+# required: false
+# description: A regular expression. Those of them that the inventory or the command line sets are saved.
+glodrik_runtime_settings_pattern: glodrik_
+
+# title: Variables not to save for updates
+# required: false
+glodrik_runtime_settings_skipped: []
+
+# title: Variables with secrets, whose names are saved without the values
+# required: false
+glodrik_runtime_settings_secret: []
+
+# title: Variables that follow the release
+# required: false
+# description: If the inventory sets one, updates need the inventory. Saved without the value.
+glodrik_runtime_settings_versioned: []
+
+# title: More settings to save for updates
+# required: false
+glodrik_runtime_settings_extra: {}
+
+# title: The installation's machines, to save for updates
+# required: false
+# description: Each with name, groups, glodrik_name and address.
+glodrik_runtime_settings_machines: []
+
 ...

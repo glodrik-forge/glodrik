@@ -88,3 +88,22 @@ def test_unconfirmed_cancel_is_reaped(api, client, worker, setup, settings, valk
     # The worker reporting afterwards is refused.
     r = client.post(f"/api/internal/jobs/{job['id']}/finish", headers=worker, json={"status": "canceled"})
     assert r.status_code == 409
+
+
+def test_a_restarted_worker_ends_its_running_jobs(api, client, worker, setup):
+    """Killed with its worker, a job would run forever: the restarted worker asks for it again. Asking twice without
+    a restart (a queue entry delivered twice) or from another worker changes nothing."""
+    job = api.post(f"/templates/{setup['template']['id']}/launch", {})
+    start(client, worker, job["id"])
+    start(client, worker, job["id"], expect=409)
+    ask = {"worker": "other", "restarted": True}
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json=ask, headers=worker).status_code == 409
+    assert api.get(f"/jobs/{job['id']}")["status"] == "running"
+    ask["worker"] = "w"
+    assert client.post(f"/api/internal/jobs/{job['id']}/start", json=ask, headers=worker).status_code == 409
+    ended = api.get(f"/jobs/{job['id']}")
+    assert (ended["status"], ended["error"]) == ("error", "the worker w was stopped while the job ran")
+    assert ended["finished_at"]
+
+    waiting = api.post(f"/templates/{setup['template']['id']}/launch", {})  # one that waited for a slot just runs
+    assert client.post(f"/api/internal/jobs/{waiting['id']}/start", json=ask, headers=worker).status_code == 200

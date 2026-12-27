@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Create the directory of the settings for updates
+  ansible.builtin.file:
+    path: "{{ glodrik_runtime_settings_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Save the inventory's settings for updates without it
+  ansible.builtin.copy:
+    content: "{{ _glodrik_runtime_settings | to_nice_json(sort_keys=true) }}\n"
+    dest: "{{ glodrik_runtime_settings_dir }}/{{ glodrik_runtime_component }}.json"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    _glodrik_runtime_set: >-
+      {{ hostvars[inventory_hostname].keys() | select('match', glodrik_runtime_settings_pattern)
+      | difference(glodrik_runtime_settings_skipped) | sort }}
+    _glodrik_runtime_saved: >-
+      {{ _glodrik_runtime_set | difference(glodrik_runtime_settings_secret + glodrik_runtime_settings_versioned) }}
+    _glodrik_runtime_settings:
+      format: 1
+      machine: "{{ inventory_hostname }}"
+      machines: "{{ glodrik_runtime_settings_machines }}"
+      settings: >-
+        {{ dict(_glodrik_runtime_saved | zip(query('ansible.builtin.vars', *_glodrik_runtime_saved)))
+        | combine(glodrik_runtime_settings_extra) }}
+      secret: "{{ glodrik_runtime_settings_secret | select('in', _glodrik_runtime_set) | list }}"
+      versioned: "{{ glodrik_runtime_settings_versioned | select('in', _glodrik_runtime_set) | list }}"
+
+...

@@ -32,7 +32,7 @@ one() {
     return
   fi
   case $name in
-    api | worker) podman build -q -t "$image" -f "$name/Containerfile" . ;;
+    api | worker | management-ee) podman build -q -t "$image" -f "$name/Containerfile" . ;;
     broker) podman build -q -t "$image" broker ;;
     *) podman build -q -t "$image" "$name" ;;
   esac

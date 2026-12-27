@@ -18,8 +18,8 @@ fi
 for name in "${names[@]}"; do
   image=$registry/glodrik-$name:latest
   case $name in
-    api | worker) podman build -t "$image" -f "$name/Containerfile" . ;;
-    frontend | broker | gateway | management-ee | debug) podman build -t "$image" "$name" ;;
+    api | worker | management-ee) podman build -t "$image" -f "$name/Containerfile" . ;;
+    frontend | broker | gateway | debug) podman build -t "$image" "$name" ;;
     *) echo "images.sh: unknown image $name" >&2 && exit 2 ;;
   esac
 done

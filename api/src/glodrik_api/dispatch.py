@@ -23,6 +23,8 @@ Workers in a zone take only the jobs of that zone (zones.py: the zone of the hos
 synced source), the others only those of the main zone. A job whose hosts are in several zones ends with an error.
 A job in a zone waits until its commit's archive is in the API (project_archives.py).
 
+The job that updates a machine never runs on the machine's own worker (Job.excluded_worker, updates.py).
+
 Only workers of a version that works with the API's get work (versions.py: COMPATIBLE_FROM or newer). During a
 rolling update, workers of the previous release keep getting jobs; older ones get none until they're updated (jobs
 already running on them finish there).
@@ -41,9 +43,9 @@ import uuid
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, func, or_, select, true, tuple_
+from sqlalchemy import and_, case, func, or_, select, true, tuple_
 
-from . import gateway_checks, lifecycle, project_archives, queue, topology, versions, zones
+from . import commands, gateway_checks, lifecycle, project_archives, queue, topology, versions, zones
 from . import models as m
 
 log = logging.getLogger("glodrik.dispatch")
@@ -129,7 +131,9 @@ def dispatch(
         last_sync_worker: dict = {}
         after: tuple[datetime, object] | None = None
         while True:
-            query = select(m.Job).where(m.Job.status == "pending", stale)
+            query = select(m.Job).where(
+                m.Job.status == "pending", stale, or_(m.Job.held_until.is_(None), m.Job.held_until <= now)
+            )
             if after is not None:
                 query = query.where(tuple_(m.Job.created_at, m.Job.id) > after)
             jobs = session.scalars(
@@ -148,7 +152,10 @@ def dispatch(
                 and job.no_worker_since is not None
                 and now - job.no_worker_since >= limit
             ]
-            kinds = {str(job.id): job.kind for job in jobs}
+            kinds = {
+                str(id): kind
+                for id, kind in session.execute(select(m.Job.id, QUEUE_KIND).where(m.Job.id.in_([j.id for j in jobs])))
+            }
             session.commit()
             for name, job_id in assigned:
                 queue.assign(v, keys, name, job_id, kinds[str(job_id)])
@@ -158,6 +165,19 @@ def dispatch(
             if len(jobs) < BATCH:
                 break
     return total
+
+
+# A job's kind on its worker's queue. An update of a Glodrik machine (updates.py) has a slot of its own there: it can't
+# wait for the jobs of a worker that is to be updated next.
+QUEUE_KIND = case(
+    (
+        select(m.Template.id)
+        .where(m.Template.id == m.Job.template_id, m.Template.built_in == commands.UPDATE)
+        .exists(),
+        "update",
+    ),
+    else_=m.Job.kind,
+)
 
 
 def _assign(
@@ -181,7 +201,7 @@ def _assign(
         except (zones.MixedZones, zones.LimitError) as e:
             ended.append(lifecycle.finish(session, job, "error", error=f"can't start: {e}"))
             continue
-        usable = [w for w in current if w.zone_id == job.zone_id]
+        usable = [w for w in current if w.zone_id == job.zone_id and w.name != job.excluded_worker]
         others = [w for w in live if not topology.current(w) and w.zone_id == job.zone_id]
         having: set[str] = set()  # the workers with the job's commit in their clone
         if job.kind == "playbook" and job.template_id is not None:
@@ -237,6 +257,8 @@ def _assign(
                 reason = _other_version(others, roles, what) or reason
             if job.zone_id is not None and not usable:
                 reason = f"no online worker in zone {_zone_name(session, job.zone_id, cache)}"
+            if job.excluded_worker is not None:
+                reason += f" (the machine's own, {job.excluded_worker}, can't update it)"
             job.pending_reason = reason
             job.no_worker_since = job.no_worker_since or now
             continue
@@ -366,7 +388,7 @@ def resend(sessions, v, keys: queue.Keys, offline_seconds: float, now: datetime 
         if not names:
             return 0
         waiting = session.execute(
-            select(m.Job.id, m.Job.kind, m.Job.assigned_worker).where(
+            select(m.Job.id, QUEUE_KIND, m.Job.assigned_worker).where(
                 m.Job.status == "pending",
                 m.Job.assigned_worker.in_(names),
                 m.Job.assigned_at < now - timedelta(seconds=RESEND_SECONDS),

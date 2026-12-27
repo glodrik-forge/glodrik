@@ -291,6 +291,7 @@ class Settings:
     # Seconds between summarizing finished jobs (summaries.Maintenance); 0 turns
     # the background work off, for tests that run it themselves.
     maintenance_interval: float = 5.0
+    update_interval: float = 5.0  # seconds between looks at the running update (updates.py); 0: none here
     scheduler_interval: float = 15.0  # seconds between looks for due schedules; 0: no scheduler here
     date_format: str = "iso"  # how dates and times read, in the UI and texts (dates.py FORMATS)
     # A worker without a heartbeat for this long is offline: it gets no jobs, and its pending jobs
@@ -358,6 +359,7 @@ class Settings:
             host_request_secret=host_request_secret,
             valkey_prefix=os.environ.get("GLODRIK_VALKEY_PREFIX", "glodrik"),
             maintenance_interval=float(os.environ.get("GLODRIK_MAINTENANCE_INTERVAL", "5")),
+            update_interval=float(os.environ.get("GLODRIK_UPDATE_INTERVAL", "5")),
             scheduler_interval=float(os.environ.get("GLODRIK_SCHEDULER_INTERVAL", "15")),
             notification_interval=float(os.environ.get("GLODRIK_NOTIFICATION_INTERVAL", "5")),
         )

@@ -587,6 +587,18 @@ def test_built_in_playbooks_come_with_the_worker(tmp_path):
     out = tmp_path / "ee"
     jobdir.render_ee(s, out)
     assert "ansible.builtin.shell" in (out / "project/tasks/shell.yml").read_text()
+    assert "ANSIBLE_PIPELINING" not in json.loads((out / "env/envvars").read_text())
     for bad in ({"built_in": "../etc"}, {"built_in": "run_commands", "project_dir": "/srv/x"}):
         with pytest.raises(SpecError):
             spec(lambda d, bad=bad: d.update(bad))
+
+
+def test_an_update_of_glodrik_runs_the_ees_installer(tmp_path):
+    """Its playbook only imports the installer's, with that one's collections (the API's updates.py)."""
+    s = spec(lambda d: (d.pop("project_dir"), d.update(built_in="update_glodrik", playbook="update_glodrik.yml")))
+    out = tmp_path / "ee"
+    jobdir.render_ee(s, out)
+    assert "/usr/share/glodrik/installer/update.yml" in (out / "project/update_glodrik.yml").read_text()
+    env = json.loads((out / "env/envvars").read_text())
+    assert env["ANSIBLE_COLLECTIONS_PATH"].startswith("/usr/share/glodrik/installer/collections:")
+    assert env["ANSIBLE_PIPELINING"] == "True"

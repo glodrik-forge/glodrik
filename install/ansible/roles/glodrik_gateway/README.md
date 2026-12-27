@@ -12,9 +12,9 @@ Installs or updates a Glodrik gateway with rootless Podman or Docker
 
 | Role information                | Value           |
 |--------------------- |-----------------|
-| Last dev update      | 2026-12-24 |
+| Last dev update      | 2026-12-27 |
 | Last release         | 2026-12-20 |
-| README update        | 2026-12-24 |
+| README update        | 2026-12-27 |
 | Version              | 0.2.2 |
 | Category             | Ansible |
 | Sub category         | Installation |
@@ -69,6 +69,15 @@ Installs or updates a Glodrik gateway with rootless Podman or Docker
     - **Type**: str
     - **Default**: none
     - **Description**: Glodrik machine (inventory name) that registers the gateway and has the key it trusts
+  
+  
+  
+
+  - **glodrik_gateway_update_only**
+    - **Required**: False
+    - **Type**: bool
+    - **Default**: none
+    - **Description**: Only update an installed gateway
   
   
   
@@ -262,6 +271,24 @@ Installs or updates a Glodrik gateway with rootless Podman or Docker
   
   
 
+  - **glodrik_gateway_machines**
+    - **Required**: False
+    - **Type**: str
+    - **Default**: none
+    - **Description**: The Glodrik machines and this one, saved for updates of the gateway
+  
+  
+  
+
+  - **glodrik_gateway_settings_versioned**
+    - **Required**: False
+    - **Type**: list
+    - **Default**: none
+    - **Description**: Variables that follow the release
+  
+  
+  
+
 
 
 </details>
@@ -292,46 +319,47 @@ Available variables are listed below, along with default values.
 | [glodrik_gateway_user](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L14)   |  false  | str   | `glodrik`  | `None`  |  Dedicated Linux account for running the gateway |
 | [glodrik_gateway_uid](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L19)   |  true  | str   | `{{ undef(hint='Set glodrik_gateway_uid to the user ID of glodrik_gateway_user.') }}`  | `None`  |  User ID of the gateway account |
 | [glodrik_gateway_glodrik_host](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L24)   |  false  | str   | `{{ groups['glodrik'][0] }}`  | `None`  |  Glodrik machine (inventory name) that registers the gateway and has the key it trusts |
-| [glodrik_gateway_allow_from](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L29)   |  false  | list   | `[]`  | `None`  |  Addresses allowed to connect to the gateway on port 2222 |
-| [glodrik_gateway_register](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L34)   |  false  | bool   | `True`  | `None`  |  Register the gateway in Glodrik |
-| [glodrik_gateway_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L38)   |  false  | str   | `{{ inventory_hostname }}`  | `None`  |  The gateway's name in Glodrik |
-| [glodrik_gateway_address](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L42)   |  false  | str   | `{{ ansible_facts['default_ipv4']['address'] }}`  | `None`  |  Address Glodrik's workers reach the gateway at |
-| [glodrik_gateway_organization](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L46)   |  false  | str   | `Default`  | `None`  |  Organization that owns the gateway in Glodrik |
-| [glodrik_gateway_team](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L51)   |  false  | str   | ``  | `None`  |  Team of the organization that owns the gateway in Glodrik |
-| [glodrik_gateway_pull](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L55)   |  false  | bool   | `True`  | `None`  |  Download the container image (false uses the image already on the host) |
-| [glodrik_gateway_image_auth_file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L60)   |  false  | str   | ``  | `None`  |  Registry credentials file for the image download |
-| [glodrik_gateway_image_ghcr_registry](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L64)   |  false  | str   | `ghcr.io/glodrik-forge`  | `None`  |  Registry and repository prefix for the gateway image |
-| [glodrik_gateway_version](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L69)   |  false  | str   | `{{ lookup('ansible.builtin.file', playbook_dir ~ '/VERSION') }}`  | `None`  |  Version of the gateway image |
-| [glodrik_gateway_image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L73)   |  false  | str   | `{{ glodrik_gateway_image_ghcr_registry }}/glodrik-gateway:{{ glodrik_gateway_version }}`  | `None`  |  Gateway image |
-| [glodrik_gateway_debug_image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L77)   |  false  | str   | `{{ glodrik_gateway_image_ghcr_registry }}/glodrik-debug:{{ glodrik_gateway_version }}`  | `None`  |  Troubleshooting image for glodrikctl debug |
-| [glodrik_gateway_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L85)   |  false  | list   | `[]`  | `None`  |  Container settings for the gateway (Podman only) |
-| [glodrik_gateway_containers.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L86)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_gateway_containers.0.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L86)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
-| [glodrik_gateway_containers.0.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L87)   |  None  | str   | `Glodrik's gateway`  | `None`  |  None |
-| [glodrik_gateway_containers.0.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L88)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_gateway_containers.0.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L89)   |  None  | str   | `{{ glodrik_gateway_image }}`  | `None`  |  None |
-| [glodrik_gateway_containers.0.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L90)   |  None  | str   | `host`  | `None`  |  None |
-| [glodrik_gateway_containers.0.container.UserNS](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L91)   |  None  | str   | `keep-id:uid=65532,gid=65532`  | `None`  |  None |
-| [glodrik_gateway_containers.0.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L92)   |  None  | str   | `%h/.config/glodrik-gateway:/etc/glodrik-gateway:Z`  | `None`  |  None |
-| [glodrik_gateway_containers.0.service](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L93)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_gateway_containers.0.service.ExecStartPost](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L96)   |  None  | str   | `-/usr/bin/sync --file-system %h/.local/share/containers/storage`  | `None`  |  None |
-| [glodrik_gateway_containers.0.service.TimeoutStartSec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L98)   |  None  | int   | `900`  | `None`  |  None |
-| [glodrik_gateway_compose](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L102)   |  false  | dict   | `{}`  | `None`  |  Compose project of the gateway (Docker only) |
-| [glodrik_gateway_compose.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L103)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
-| [glodrik_gateway_compose.services](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L104)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_gateway_compose.services.gateway](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L105)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_gateway_compose.services.gateway.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L106)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
-| [glodrik_gateway_compose.services.gateway.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L107)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
-| [glodrik_gateway_compose.services.gateway.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L108)   |  None  | str   | `{{ glodrik_gateway_image }}`  | `None`  |  None |
-| [glodrik_gateway_compose.services.gateway.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L109)   |  None  | str   | `always`  | `None`  |  None |
-| [glodrik_gateway_compose.services.gateway.ports](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L110)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_gateway_compose.services.gateway.ports.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L110)   |  None  | str   | `2222:2222`  | `None`  |  None |
-| [glodrik_gateway_compose.services.gateway.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L111)   |  None  | list   | `[]`  | `None`  |  None |
-| [glodrik_gateway_compose.services.gateway.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L112)   |  None  | str   | `state:/etc/glodrik-gateway`  | `None`  |  None |
-| [glodrik_gateway_compose.services.gateway.volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L113)   |  None  | str   | `./user_ca.pub:/etc/glodrik-gateway/user_ca.pub:ro`  | `None`  |  None |
-| [glodrik_gateway_compose.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L114)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_gateway_compose.volumes.state](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L115)   |  None  | dict   | `{}`  | `None`  |  None |
-| [glodrik_gateway_compose.volumes.state.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L115)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
+| [glodrik_gateway_update_only](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L29)   |  false  | bool   | `False`  | `None`  |  Only update an installed gateway |
+| [glodrik_gateway_allow_from](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L34)   |  false  | list   | `[]`  | `None`  |  Addresses allowed to connect to the gateway on port 2222 |
+| [glodrik_gateway_register](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L39)   |  false  | bool   | `True`  | `None`  |  Register the gateway in Glodrik |
+| [glodrik_gateway_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L43)   |  false  | str   | `{{ inventory_hostname }}`  | `None`  |  The gateway's name in Glodrik |
+| [glodrik_gateway_address](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L47)   |  false  | str   | `{{ ansible_facts['default_ipv4']['address'] }}`  | `None`  |  Address Glodrik's workers reach the gateway at |
+| [glodrik_gateway_organization](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L51)   |  false  | str   | `Default`  | `None`  |  Organization that owns the gateway in Glodrik |
+| [glodrik_gateway_team](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L56)   |  false  | str   | ``  | `None`  |  Team of the organization that owns the gateway in Glodrik |
+| [glodrik_gateway_pull](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L60)   |  false  | bool   | `True`  | `None`  |  Download the container image (false uses the image already on the host) |
+| [glodrik_gateway_image_auth_file](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L65)   |  false  | str   | ``  | `None`  |  Registry credentials file for the image download |
+| [glodrik_gateway_image_ghcr_registry](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L69)   |  false  | str   | `ghcr.io/glodrik-forge`  | `None`  |  Registry and repository prefix for the gateway image |
+| [glodrik_gateway_version](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L74)   |  false  | str   | `{{ lookup('ansible.builtin.file', playbook_dir ~ '/VERSION') }}`  | `None`  |  Version of the gateway image |
+| [glodrik_gateway_image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L78)   |  false  | str   | `{{ glodrik_gateway_image_ghcr_registry }}/glodrik-gateway:{{ glodrik_gateway_version }}`  | `None`  |  Gateway image |
+| [glodrik_gateway_debug_image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L82)   |  false  | str   | `{{ glodrik_gateway_image_ghcr_registry }}/glodrik-debug:{{ glodrik_gateway_version }}`  | `None`  |  Troubleshooting image for glodrikctl debug |
+| [glodrik_gateway_containers](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L90)   |  false  | list   | `[]`  | `None`  |  Container settings for the gateway (Podman only) |
+| [glodrik_gateway_containers.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L91)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_gateway_containers.0.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L91)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
+| [glodrik_gateway_containers.0.description](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L92)   |  None  | str   | `Glodrik's gateway`  | `None`  |  None |
+| [glodrik_gateway_containers.0.container](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L93)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_gateway_containers.0.container.Image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L94)   |  None  | str   | `{{ glodrik_gateway_image }}`  | `None`  |  None |
+| [glodrik_gateway_containers.0.container.Network](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L95)   |  None  | str   | `host`  | `None`  |  None |
+| [glodrik_gateway_containers.0.container.UserNS](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L96)   |  None  | str   | `keep-id:uid=65532,gid=65532`  | `None`  |  None |
+| [glodrik_gateway_containers.0.container.Volume](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L97)   |  None  | str   | `%h/.config/glodrik-gateway:/etc/glodrik-gateway:Z`  | `None`  |  None |
+| [glodrik_gateway_containers.0.service](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L98)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_gateway_containers.0.service.ExecStartPost](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L101)   |  None  | str   | `-/usr/bin/sync --file-system %h/.local/share/containers/storage`  | `None`  |  None |
+| [glodrik_gateway_containers.0.service.TimeoutStartSec](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L103)   |  None  | int   | `900`  | `None`  |  None |
+| [glodrik_gateway_compose](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L107)   |  false  | dict   | `{}`  | `None`  |  Compose project of the gateway (Docker only) |
+| [glodrik_gateway_compose.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L108)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
+| [glodrik_gateway_compose.services](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L109)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_gateway_compose.services.gateway](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L110)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_gateway_compose.services.gateway.container_name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L111)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
+| [glodrik_gateway_compose.services.gateway.hostname](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L112)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
+| [glodrik_gateway_compose.services.gateway.image](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L113)   |  None  | str   | `{{ glodrik_gateway_image }}`  | `None`  |  None |
+| [glodrik_gateway_compose.services.gateway.restart](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L114)   |  None  | str   | `always`  | `None`  |  None |
+| [glodrik_gateway_compose.services.gateway.ports](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L115)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_gateway_compose.services.gateway.ports.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L115)   |  None  | str   | `2222:2222`  | `None`  |  None |
+| [glodrik_gateway_compose.services.gateway.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L116)   |  None  | list   | `[]`  | `None`  |  None |
+| [glodrik_gateway_compose.services.gateway.volumes.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L117)   |  None  | str   | `state:/etc/glodrik-gateway`  | `None`  |  None |
+| [glodrik_gateway_compose.services.gateway.volumes.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L118)   |  None  | str   | `./user_ca.pub:/etc/glodrik-gateway/user_ca.pub:ro`  | `None`  |  None |
+| [glodrik_gateway_compose.volumes](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L119)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_gateway_compose.volumes.state](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L120)   |  None  | dict   | `{}`  | `None`  |  None |
+| [glodrik_gateway_compose.volumes.state.name](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/defaults/main.yml#L120)   |  None  | str   | `glodrik-gateway`  | `None`  |  None |
 <details>
 <summary><b>🖇️ Full descriptions for vars in defaults/main.yml</b></summary>
 <br>
@@ -342,6 +370,8 @@ Available variables are listed below, along with default values.
 <b>glodrik_gateway_uid:</b> The playbook passes the ID of the account that glodrik_runtime set up.
 <br>
 <b>glodrik_gateway_glodrik_host:</b> All machines in the group glodrik may connect to the gateway.
+<br>
+<b>glodrik_gateway_update_only:</b> It keeps the key it trusts, its registration and the settings saved for updates (update.yml).
 <br>
 <b>glodrik_gateway_allow_from:</b> IPv4 or IPv6, with or without a prefix length. Empty for the IPv4 addresses of the Glodrik machines.
 <br>
@@ -461,6 +491,13 @@ Available variables are listed below, along with default values.
 | [glodrik_gateway_register_command.8](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/vars/main.yml#L47)   |  None  | str   | `{{ glodrik_gateway_organization }}`  | `None`  |  None |
 | [glodrik_gateway_register_command.9](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/vars/main.yml#L48)   |  None  | str   | `--team`  | `None`  |  None |
 | [glodrik_gateway_register_command.10](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/vars/main.yml#L49)   |  None  | str   | `{{ glodrik_gateway_team }}`  | `None`  |  None |
+| [glodrik_gateway_machines](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/vars/main.yml#L53)   |  false  | str   | `<multiline value: literal_strip>`  | `None`  |  The Glodrik machines and this one, saved for updates of the gateway |
+| [glodrik_gateway_settings_versioned](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/vars/main.yml#L68)   |  false  | list   | `[]`  | `None`  |  Variables that follow the release |
+| [glodrik_gateway_settings_versioned.0](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/vars/main.yml#L69)   |  None  | str   | `glodrik_gateway_version`  | `None`  |  None |
+| [glodrik_gateway_settings_versioned.1](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/vars/main.yml#L70)   |  None  | str   | `glodrik_gateway_image`  | `None`  |  None |
+| [glodrik_gateway_settings_versioned.2](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/vars/main.yml#L71)   |  None  | str   | `glodrik_gateway_debug_image`  | `None`  |  None |
+| [glodrik_gateway_settings_versioned.3](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/vars/main.yml#L72)   |  None  | str   | `glodrik_gateway_containers`  | `None`  |  None |
+| [glodrik_gateway_settings_versioned.4](https://github.com/glodrik-forge/glodrik/blob/main/install/ansible/roles/glodrik_gateway/vars/main.yml#L73)   |  None  | str   | `glodrik_gateway_compose`  | `None`  |  None |
 <details>
 <summary><b>🖇️ Full Descriptions for vars in vars/main.yml</b></summary>
 <br>
@@ -506,6 +543,20 @@ Available variables are listed below, along with default values.
 <br>
 <b>glodrik_gateway_register_command.10:</b> None
 <br>
+<b>glodrik_gateway_machines:</b> None
+<br>
+<b>glodrik_gateway_settings_versioned:</b> None
+<br>
+<b>glodrik_gateway_settings_versioned.0:</b> None
+<br>
+<b>glodrik_gateway_settings_versioned.1:</b> None
+<br>
+<b>glodrik_gateway_settings_versioned.2:</b> None
+<br>
+<b>glodrik_gateway_settings_versioned.3:</b> None
+<br>
+<b>glodrik_gateway_settings_versioned.4:</b> None
+<br>
 <br>
 </details>
 
@@ -537,8 +588,8 @@ Description of all tasks and used modules.
 
 | Name | Module | Has Conditions |
 | ---- | ------ | --------- |
-| Read Glodrik's public key for gateway access | ansible.builtin.slurp | False |
-| Accept connections signed by Glodrik | ansible.builtin.copy | False |
+| Read Glodrik's public key for gateway access | ansible.builtin.slurp | True |
+| Accept connections signed by Glodrik | ansible.builtin.copy | True |
 | Configure the gateway container | ansible.builtin.include_tasks | False |
 | Check whether the changes require a gateway restart | ansible.builtin.set_fact | False |
 | Start the gateway | ansible.builtin.include_tasks | False |
@@ -554,6 +605,7 @@ Description of all tasks and used modules.
 | Open the gateway's port | ansible.builtin.include_role | False |
 | Download the gateway's container image | ansible.builtin.include_role | False |
 | Configure and start the gateway | ansible.builtin.include_tasks | False |
+| Save the settings for updates without the inventory | ansible.builtin.include_role | True |
 | Find the Glodrik account on the Glodrik host | ansible.builtin.getent | True |
 | Register the gateway in Glodrik | ansible.builtin.include_tasks | True |
 

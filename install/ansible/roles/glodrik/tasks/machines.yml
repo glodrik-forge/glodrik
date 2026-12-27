@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+- name: Find the Glodrik account on the Glodrik machine
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ glodrik_register_user }}"
+  delegate_to: "{{ glodrik_register_host }}"
+
+- name: Register the installation's machines in Glodrik
+  ansible.builtin.include_tasks:
+    file: "{{ glodrik_register_engine }}_machines.yml"
+    apply:
+      delegate_to: "{{ glodrik_register_host }}"
+      become: true
+      become_user: "{{ glodrik_register_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "{{ _glodrik_register_runtime_dir }}"
+        DOCKER_HOST: unix://{{ _glodrik_register_runtime_dir }}/docker.sock
+  vars:
+    _glodrik_register_runtime_dir: "/run/user/{{ ansible_facts['getent_passwd'][glodrik_register_user][1] }}"
+
+...

@@ -166,6 +166,17 @@ def unreachable(session, worker: m.Worker, gateway_ids: set[uuid.UUID], now: dat
     return any(_why_down(g, failed) is not None for g in gateways)
 
 
+def updating(session) -> set[uuid.UUID]:
+    """The gateways whose machine is being updated (updates.py)."""
+    return set(
+        session.scalars(
+            select(m.Machine.gateway_id)
+            .join(m.UpdateStep, m.UpdateStep.machine_id == m.Machine.id)
+            .where(m.UpdateStep.status.in_(("running", "verifying")), m.Machine.gateway_id.is_not(None))
+        )
+    )
+
+
 def pick(session, group: m.Gateway, worker: m.Worker | None, job_id: uuid.UUID | None, now: datetime) -> m.Gateway:
     """A member of the gateway group for a job on the worker: of those the worker's latest checks don't find down,
     the one other running jobs use least (ties at random). ValueError, naming each member and why, if none is up."""
@@ -176,6 +187,8 @@ def pick(session, group: m.Gateway, worker: m.Worker | None, job_id: uuid.UUID |
         raise ValueError(
             f"gateway group {group.name}: no member is reachable from worker {worker.name if worker else '-'} ({why})"
         )
+    busy = updating(session)
+    up = [g for g in up if g.id not in busy] or up  # one that's about to restart only if there is no other
     load = dict.fromkeys((g.id for g in up), 0)
     others = select(m.Job.gateway_picks).where(m.Job.status == "running", m.Job.gateway_picks.is_not(None))
     if job_id is not None:

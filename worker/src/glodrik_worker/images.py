@@ -27,6 +27,8 @@ from .spec import Registry
 INSPECT = resources.files(__package__).joinpath("scripts", "ee_inspect.sh")
 PULL_POLICIES = ("missing", "always", "never")
 INSPECT_TIMEOUT = 300
+TAGS_TIMEOUT = 60
+TAGS_LIMIT = 10_000
 
 
 class PullError(PodmanError):
@@ -34,6 +36,10 @@ class PullError(PodmanError):
 
 
 class InspectError(Exception):
+    pass
+
+
+class TagsError(PodmanError):
     pass
 
 
@@ -104,6 +110,22 @@ def ensure(image: str, pull: str, registry: Registry | None, workdir: Path, on_s
         raise PullError(f"pulling {image} failed: {why}")
     telemetry.IMAGE_PULLS.add(1, {"result": "pulled"})
     return True
+
+
+def tags(image: str) -> list[str]:
+    """The tags of an image (named without one) in its registry, with the worker's own login."""
+    try:
+        r = subprocess.run(
+            [podman(), "search", "--list-tags", "--limit", str(TAGS_LIMIT), "--format", "{{.Tag}}", image],
+            capture_output=True,
+            text=True,
+            timeout=TAGS_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        raise TagsError(f"{image}: its registry didn't answer within {TAGS_TIMEOUT} seconds") from None
+    if r.returncode != 0:
+        raise TagsError(f"listing the tags of {image} failed: {message(r.stderr or r.stdout)}")
+    return r.stdout.split()
 
 
 # The images (by ID) podman has a copy of for a user mapping, as far as this process knows.

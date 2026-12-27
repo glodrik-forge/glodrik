@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Runs the installer of the management EE's own release, so an older worker can install a newer Glodrik.
+---
+- name: Update the machine
+  ansible.builtin.import_playbook: /usr/share/glodrik/installer/update.yml
+...

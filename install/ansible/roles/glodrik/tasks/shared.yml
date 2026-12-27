@@ -85,7 +85,7 @@
       {{ _glodrik_app_installed[0] if _glodrik_app_installed
       else glodrik_app_hosts[0] if glodrik_app_hosts | difference(ansible_play_hosts) | length == 0
       else glodrik_database_host if _glodrik_database_only and hostvars[glodrik_database_host]['_glodrik_has_secrets']
-      else '' }}
+      else inventory_hostname if glodrik_runs_worker_only and _glodrik_worker_installed else '' }}
     # The Sentinels' primary, or the first Glodrik machine on a new installation: what a new Sentinel starts with.
     _glodrik_primary: >-
       {{ (glodrik_sentinel_hosts | map('extract', hostvars) | map(attribute='_glodrik_primary_seen', default='')
@@ -97,6 +97,10 @@
     _glodrik_database_only: >-
       {{ glodrik_app_hosts | select('in', ansible_play_hosts) | length == 0
       and glodrik_database_host in ansible_play_hosts }}
+    # Its worker alone: in a network from where no other machine can be reached.
+    _glodrik_worker_installed: >-
+      {{ glodrik_app_hosts | select('in', ansible_play_hosts) | length == 0
+      and glodrik_worker_only_secrets | difference(_glodrik_secrets_found.keys()) | length == 0 }}
 
 - name: Require a machine with Glodrik's secrets in this run
   ansible.builtin.assert:
@@ -142,7 +146,9 @@
     apply:
       become: true
       become_user: "{{ glodrik_user }}"
-  when: inventory_hostname == _glodrik_source
+  when:
+    - inventory_hostname == _glodrik_source
+    - not glodrik_runs_worker_only
 
 - name: Read the files that the machines share
   ansible.builtin.slurp:
