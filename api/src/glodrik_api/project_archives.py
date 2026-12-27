@@ -1,15 +1,19 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""A git project's commits for workers in zones.
+"""A git project's commits for the workers that didn't sync them.
 
-Workers in a zone connect only out, to the API and Valkey, so they can't copy the sync worker's clones. They get a
-job's commit from the API instead: a tar.gz of what the job's directory gets (the commit, its submodules and the
-LFS files the sync worker has), kept in the Library's storage (library_store.py) by SHA-256.
+Only the worker that synced a commit has it in its clone. The others get a job's commit from the API: a tar.gz of
+what the job's directory gets (the commit, its submodules and the LFS files the sync worker has), kept in the
+Library's storage (library_store.py) by SHA-256.
 
-The archives are made on demand. A job in a zone waits until its commit's archive is there (dispatch.py); the
-heartbeat answer of the worker that synced the commit lists the archives jobs wait for (wanted), and that worker
-makes and sends them (PUT /api/internal/projects/{id}/archives/{commit}). An archive stays while workers keep its
-commit (retention.py) and goes with its project.
+The heartbeat answer of the worker that synced a commit lists the archives to make (wanted), and that worker makes
+and sends them (PUT /api/internal/projects/{id}/archives/{commit}):
+
+- commits that jobs in zones wait for (dispatch.py): their workers connect only out, so there is no other way;
+- with several workers in the main zone, each project's current commit, right after its sync: any of them can then
+  run its jobs, also when the one that synced it is down.
+
+An archive stays while workers keep its commit (retention.py) and goes with its project.
 """
 
 from __future__ import annotations
@@ -17,10 +21,11 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import delete, exists, or_, select
+from sqlalchemy import delete, exists, func, or_, select
 
 from . import models as m
 from . import retention
@@ -44,7 +49,7 @@ def available(session, project_id, revision: str, cache: dict) -> bool:
     return cache[key]
 
 
-def _synced_by(worker: str, project_id, revision: str):
+def _synced_by(worker: str, project_id, revision):
     J = m.Job
     return exists().where(
         J.kind == "project_sync",
@@ -55,10 +60,60 @@ def _synced_by(worker: str, project_id, revision: str):
     )
 
 
-def wanted(session, worker: m.Worker) -> list[dict]:
-    """The archives jobs in zones wait for that this worker can make: of commits it synced itself."""
+def _others_need_it(session, worker: m.Worker, offline_seconds: float) -> bool:
+    """Whether another online worker of the main zone runs playbooks and doesn't copy this one's clones."""
+    from .dispatch import PLAYBOOKS, live_workers
+
+    return any(
+        w.name != worker.name
+        and w.zone_id is None
+        and w.role in PLAYBOOKS
+        and not (w.role == "playbooks" and worker.source)
+        for w in live_workers(session, offline_seconds, datetime.now(UTC))
+    )
+
+
+def _current(session, worker: m.Worker, limit: int) -> list[dict]:
+    """The projects' current commits this worker synced that have no archive yet, in any order: one that can't be
+    made doesn't hold up the others."""
+    P, A = m.Project, m.ProjectArchive
+    commit = func.coalesce(P.content_revision, P.revision)
+    return [
+        {
+            "project_id": p.id,
+            "revision": p.content_revision or p.revision,
+            "submodules": p.submodules or [],
+            "lfs": p.lfs,
+        }
+        for p in session.scalars(
+            select(P)
+            .where(
+                P.kind == "git",
+                P.revision.is_not(None),
+                ~exists().where(A.project_id == P.id, A.revision == commit),
+                _synced_by(worker.name, P.id, commit),
+            )
+            .order_by(func.random())
+            .limit(limit)
+        )
+    ]
+
+
+def wanted(session, worker: m.Worker, offline_seconds: float) -> list[dict]:
+    """The archives this worker should make, of commits it synced itself: those jobs in zones wait for, then the
+    projects' current commits if other workers of the main zone need them."""
     if worker.zone_id is not None:
         return []
+    out = _waited_for(session, worker)
+    if len(out) < WANTED_PER_BEAT and _others_need_it(session, worker, offline_seconds):
+        listed = {(a["project_id"], a["revision"]) for a in out}
+        current = _current(session, worker, WANTED_PER_BEAT)
+        out += [a for a in current if (a["project_id"], a["revision"]) not in listed]
+    return out[:WANTED_PER_BEAT]
+
+
+def _waited_for(session, worker: m.Worker) -> list[dict]:
+    """The commits jobs in zones wait for."""
     J = m.Job
     rows = session.execute(
         select(J.project_id, J.project_revision, J.project_content_revision, J.project_submodules)
@@ -169,7 +224,7 @@ def _commit(revision: str) -> str:
 
 @router.put("/projects/{project_id}/archives/{revision}", status_code=204)
 async def put_archive(project_id: uuid.UUID, revision: str, request: Request, session: SessionDep):
-    """A commit's archive a worker made because jobs in zones wait for it (wanted in its heartbeat's answer):
+    """A commit's archive a worker made because its heartbeat's answer asked for it (wanted):
     kept if its SHA-256 (header X-Glodrik-SHA256) matches."""
     from .galaxy import receive
     from .library_jobs import remove_file, store
@@ -194,7 +249,7 @@ async def put_archive(project_id: uuid.UUID, revision: str, request: Request, se
 
 @router.get("/projects/{project_id}/archives/{revision}")
 def get_archive(project_id: uuid.UUID, revision: str, request: Request, session: SessionDep):
-    """A commit's archive, for a worker in a zone, with its SHA-256 (header X-Glodrik-SHA256)."""
+    """A commit's archive, for a worker that didn't sync it, with its SHA-256 (header X-Glodrik-SHA256)."""
     from .library_jobs import store
 
     archive = session.get(m.ProjectArchive, (project_id, _commit(revision)))

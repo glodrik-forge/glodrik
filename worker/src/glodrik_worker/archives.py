@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""A git project's commits for workers in zones (GLODRIK_WORKER_ZONE), which connect only out and so can't copy
-the sync worker's clones: they get each job's commit from the API, as a tar.gz of what the job's directory gets.
+"""A git project's commits for the workers that didn't sync them: they get a job's commit from the API, as a tar.gz
+of what the job's directory gets. Workers in zones (GLODRIK_WORKER_ZONE) get every commit this way.
 
 The worker that synced the commit makes the archive when the API asks in its heartbeat's answer (Maker: archives,
 one at a time in a thread), from its clone as a job's extraction would (projects.extract), and sends it. A worker
-in a zone downloads it for each job (fetch), checks its SHA-256 and unpacks it with tarfile's "data" filter."""
+without the commit downloads it for each job (runner.fetch_commit), checks its SHA-256 and unpacks it with tarfile's
+"data" filter."""
 
 from __future__ import annotations
 
@@ -82,7 +83,7 @@ def make(item: dict, ee_uid: int, send: Callable[[str, str, str, Path], None]) -
         sha = pack(content, path)
         send(project_id, revision, sha, path)
         log.info(
-            "project %s: sent commit %s for workers in zones (%d bytes)", project_id, revision[:12], path.stat().st_size
+            "project %s: sent commit %s for other workers (%d bytes)", project_id, revision[:12], path.stat().st_size
         )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -125,7 +126,7 @@ class Maker(threading.Thread):
                 try:
                     make(item, self.ee_uid, self.send)
                 except Exception as e:  # noqa: BLE001 - the API asks again; a failure waits RETRY_SECONDS
-                    log.warning("project %s: couldn't send commit %s for workers in zones: %s", key[0], key[1][:12], e)
+                    log.warning("project %s: couldn't send commit %s for other workers: %s", key[0], key[1][:12], e)
                     self.failed[key] = time.monotonic()
                 with self.lock:
                     self.queue.pop(key, None)

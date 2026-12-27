@@ -2722,7 +2722,7 @@ class HeartbeatOut(Out):
     # The API's version, and whether this worker's works with it (versions.py): one too old gets no work.
     version: str | None = None
     compatible: bool = True
-    # Commits this worker synced that jobs in zones wait for: to send as archives (project_archives.py).
+    # Commits this worker synced that other workers need: to send as archives (project_archives.py).
     archives: list[WantedArchive] = []
 
 

@@ -1586,8 +1586,8 @@ class ApiHost(Base):
 
 class ProjectArchive(Base):
     """A git project's commit as jobs get it (submodules and LFS files in), as a tar.gz in the Library's storage
-    (library_store.py, by SHA-256), for workers in zones, which can't copy the sync worker's clones
-    (project_archives.py). No foreign key: archives of a deleted project go with the retention."""
+    (library_store.py, by SHA-256), for the workers that didn't sync it (project_archives.py). No foreign key:
+    archives of a deleted project go with the retention."""
 
     __tablename__ = "project_archives"
     project_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)

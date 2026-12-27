@@ -943,13 +943,16 @@ def test_workers_copy_the_sync_workers_clone(api, git, inventory, second_worker)
     assert topo["database"]["status"] == "ok" and topo["valkey"]["status"] == "ok" and topo["api"]
 
 
-def test_workers_in_zones_get_the_commit_from_the_api(api, git, inventory, tmp_path):
-    """A worker in a zone has no way to the sync worker's clones (no SSH key, no source): its job waits until the
-    stack's worker sent the commit's archive, then runs from it."""
-    zone = api.call("POST", "/zones", {"name": f"sys-dmz-{uuid.uuid4().hex[:6]}"})
-    cache, log = tmp_path / "cache", tmp_path / "zoned.log"
-    env = {**api.env, "GLODRIK_WORKER_NAME": "zoned", "GLODRIK_WORKER_ZONE": zone["name"]}
-    env["GLODRIK_PROJECT_CACHE"] = str(cache)
+@pytest.mark.parametrize("zoned", [True, False], ids=["zone", "main-zone"])
+def test_workers_get_the_commit_from_the_api(api, git, inventory, tmp_path, zoned):
+    """A worker with no way to the sync worker's clones (no SSH key, no source) runs a project's jobs from the
+    archive the stack's worker sent: one in a zone, and one in the main zone while the stack's worker is off."""
+    name = "zoned" if zoned else "another"
+    zone = api.call("POST", "/zones", {"name": f"sys-dmz-{uuid.uuid4().hex[:6]}"}) if zoned else None
+    cache, log = tmp_path / "cache", tmp_path / f"{name}.log"
+    env = {**api.env, "GLODRIK_WORKER_NAME": name, "GLODRIK_PROJECT_CACHE": str(cache)}
+    if zone:
+        env["GLODRIK_WORKER_ZONE"] = zone["name"]
     env.pop("GLODRIK_PROJECT_SOURCE")
     git.commit("11")
     cred = api.call(
@@ -958,10 +961,13 @@ def test_workers_in_zones_get_the_commit_from_the_api(api, git, inventory, tmp_p
         {"name": f"git-z-{uuid.uuid4().hex[:6]}", "kind": "scm", "username": HTTP_USER, "password": HTTP_PASSWORD},
     )
     project = api.call(
-        "POST", "/projects", {"name": f"zoned-{uuid.uuid4().hex[:6]}", "url": git.http_url, "credential_id": cred["id"]}
+        "POST",
+        "/projects",
+        {"name": f"{name}-{uuid.uuid4().hex[:6]}", "url": git.http_url, "credential_id": cred["id"]},
     )
     done = sync(api, project["id"])
     assert done["status"] == "successful" and done["worker"] == "system-test", done
+    syncer = worker_named(api, "system-test")
     with log.open("w") as out:
         proc = subprocess.Popen(
             [str(WORKER / ".venv/bin/python"), "-m", "glodrik_worker", "serve"],
@@ -970,13 +976,16 @@ def test_workers_in_zones_get_the_commit_from_the_api(api, git, inventory, tmp_p
             stderr=subprocess.STDOUT,
         )
     try:
-        wait("zoned worker registered", lambda: "waiting for jobs" in log.read_text() and proc.poll() is None, 30, log)
-        api.call("PATCH", f"/inventories/{inventory['id']}", {"zone_id": zone["id"]})
+        wait("worker registered", lambda: "waiting for jobs" in log.read_text() and proc.poll() is None, 30, log)
+        if zone:
+            api.call("PATCH", f"/inventories/{inventory['id']}", {"zone_id": zone["id"]})
+        else:
+            api.call("PATCH", f"/workers/{syncer['id']}", {"enabled": False})
         t = api.call(
             "POST",
             "/templates",
             {
-                "name": f"zoned-{uuid.uuid4().hex[:6]}",
+                "name": f"{name}-{uuid.uuid4().hex[:6]}",
                 "project_id": project["id"],
                 "playbook": "version.yml",
                 "limit": "all",
@@ -985,15 +994,19 @@ def test_workers_in_zones_get_the_commit_from_the_api(api, git, inventory, tmp_p
             },
         )
         job = api.wait_finished(api.call("POST", f"/templates/{t['id']}/launch", {})["id"])
-        assert (job["status"], job["worker"]) == ("successful", "zoned"), job
+        assert (job["status"], job["worker"]) == ("successful", name), job
         assert "version-" in output(api, job["id"])
         assert not (cache / project["id"]).exists()  # no clone: the API's archive
     finally:
-        api.call("PATCH", f"/inventories/{inventory['id']}", {"zone_id": None})
+        if zone:
+            api.call("PATCH", f"/inventories/{inventory['id']}", {"zone_id": None})
+        else:
+            api.call("PATCH", f"/workers/{syncer['id']}", {"enabled": True})
         proc.terminate()
         proc.wait(30)
-        api.call("DELETE", f"/workers/{worker_named(api, 'zoned')['id']}")
-        api.call("DELETE", f"/zones/{zone['id']}")
+        api.call("DELETE", f"/workers/{worker_named(api, name)['id']}")
+        if zone:
+            api.call("DELETE", f"/zones/{zone['id']}")
 
 
 REQS_PLAYBOOK = """\
@@ -1085,6 +1098,8 @@ def test_requirements_become_a_content_commit(api, git, inventory, tmp_path):
     first = sync(api, project["id"])
     assert first["status"] == "successful", output(api, first["id"])
     content1 = first["project_content_revision"]
+    # Unchanged content is the same commit again: its archive for other workers stays the one there is.
+    assert sync(api, project["id"])["project_content_revision"] == content1
     # What the sync lists: playbooks with their first play's name, the repository's role, and the installed
     # collection and role with their versions.
     listed = api.call("GET", f"/projects/{project['id']}/content")

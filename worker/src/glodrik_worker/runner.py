@@ -60,7 +60,8 @@ from .spec import InventorySyncSpec, JobSpec, SyncSpec
 log = logging.getLogger("glodrik.worker")
 
 EE_UID = int(os.environ.get("GLODRIK_EE_UID", "1000"))
-Archive = Callable[[str, str, Path], None]  # a commit's archive from the API, into the path (fetch_commit)
+# A commit's archive from the API, into the path; False: the API has none (fetch_commit).
+Archive = Callable[[str, str, Path], bool]
 BROKER_UID = 65532
 BROKER_READY_TIMEOUT = 120
 
@@ -318,22 +319,26 @@ def fetch_commit(
     archive: Archive | None = None,
 ) -> None:
     """Extracts the job's commit into dest (the content commit if there is one: the synced commit plus
-    installed collections and roles). If this worker lacks it, it copies the clone from the sync's worker
-    first (the job waits), reported to on_copy(project_id, source, status, started, error). A worker in a zone
-    gets it from the API instead: archive(project_id, revision, path) downloads it (archives.py)."""
+    installed collections and roles). If this worker lacks it, it gets it from the API: archive(project_id,
+    revision, path) downloads it (archives.py). If the API has none, it copies the clone from the sync's worker
+    first (the job waits), reported to on_copy(project_id, source, status, started, error)."""
     project_id, revision = spec.project_id, spec.project_content_revision or spec.project_revision
     if project_id is None or revision is None:
         raise projects.ProjectError("the job names no commit of a git project")
-    if archive is not None:
+
+    def download() -> bool:
+        if archive is None:
+            return False
         if on_step:
             on_step("Downloading the project")
         tarball = dest.with_name(dest.name + ".tar.gz")
         try:
-            archive(project_id, revision, tarball)
+            if not archive(project_id, revision, tarball):
+                return False
             archives.unpack(tarball, dest)
+            return True
         finally:
             tarball.unlink(missing_ok=True)
-        return
 
     def extract() -> list[str]:
         return projects.extract(
@@ -348,6 +353,8 @@ def fetch_commit(
     try:
         missing = extract()
     except projects.MissingCommit:
+        if download():
+            return
         if not spec.project_source or spec.project_source == projects.own_source():
             raise
         log.info("job %s: copying project %s from %s", spec.job_id, spec.project_id, spec.project_source)
@@ -475,7 +482,7 @@ def run(
 ) -> JobResult:
     """Run the job. on_event gets each ansible-runner event while the job runs; on_copy(project_id, source,
     status, started, error) hears about a copy of the project made because the commit was missing;
-    archive: a worker in a zone's download of the commit (fetch_commit);
+    archive: downloads the commit if this worker lacks it (fetch_commit);
     on_scope gets the hosts in scope once they're known, before the playbook starts; on_step hears what the job
     does until then (pulling the image, reading the project);
     canceled() says whether the job was canceled meanwhile (the EE is stopped then, status "canceled").
