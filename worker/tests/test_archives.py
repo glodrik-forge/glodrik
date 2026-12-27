@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Project archives for workers in zones: made from the clone as a job's extraction, sent when the heartbeat's
-answer asks, and downloaded and unpacked as plain data by workers in zones."""
+"""Project archives for the workers that didn't sync the commit: made from the clone as a job's extraction, sent
+when the heartbeat's answer asks, and downloaded and unpacked as plain data."""
 
 from __future__ import annotations
 
@@ -95,33 +95,76 @@ def test_heartbeat_passes_wanted_archives_to_the_maker():
     assert list(maker.queue) == [(PID, C1)]
 
 
-def test_a_zone_worker_downloads_the_commit(tmp_path):
-    """fetch_commit with archive: the API's archive, not the worker's own clone or a copy of the sync worker's."""
-    from glodrik_worker.serve import Worker
-    from test_projects import FakeApi
+def _spec(source=None):
+    return SimpleNamespace(
+        job_id="j1",
+        project_id=PID,
+        project_revision=C1,
+        project_content_revision=None,
+        project_source=source,
+        project_submodules=[],
+        project_lfs=False,
+    )
 
-    assert Worker(None, None, "p", "w2", "playbooks").archive() is None
-    api = FakeApi({})
-    api.project_archive = lambda *a: None
-    assert Worker(api, None, "p", "w3", "playbooks", {"GLODRIK_WORKER_ZONE": "dmz"}).archive() is api.project_archive
-    src = _content(tmp_path / "src")
-    packed = tmp_path / "packed.tar.gz"
-    archives.pack(src, packed)
+
+@pytest.fixture
+def packed(tmp_path, monkeypatch):
+    monkeypatch.setenv("GLODRIK_PROJECT_CACHE", str(tmp_path / "cache"))
+    monkeypatch.delenv("GLODRIK_PROJECT_SOURCE", raising=False)
+    archives.pack(_content(tmp_path / "src"), tmp_path / "packed.tar.gz")
+    (tmp_path / "job").mkdir()
+    return tmp_path / "packed.tar.gz"
+
+
+def test_a_worker_without_the_commit_downloads_it(tmp_path, packed, monkeypatch):
+    """The API's archive before a copy of the sync worker's clone; a worker with the commit extracts its own."""
     asked = []
 
     def archive(project_id, revision, path):
         asked.append((project_id, revision))
         path.write_bytes(packed.read_bytes())
+        return True
 
-    spec = SimpleNamespace(
-        job_id="j1",
-        project_id=PID,
-        project_revision=C1,
-        project_content_revision=None,
-        project_source="ssh://glodrik@elsewhere/",
-    )
+    monkeypatch.setattr(projects, "pull", lambda *a: pytest.fail("copied"))
     dest = tmp_path / "job" / "project"
-    dest.parent.mkdir()
-    runner.fetch_commit(spec, dest, None, [], archive=archive)
+    runner.fetch_commit(_spec("ssh://glodrik@elsewhere/"), dest, None, [], archive=archive)
     assert asked == [(PID, C1)] and (dest / "site.yml").is_file()
     assert sorted(p.name for p in dest.parent.iterdir()) == ["project"]  # the download goes
+
+    monkeypatch.setattr(projects, "extract", lambda *a: _content(tmp_path / "own") and [])
+    runner.fetch_commit(_spec(), tmp_path / "job" / "own", None, [], archive=archive)
+    assert len(asked) == 1
+
+
+def test_without_an_archive_the_clone_is_copied(tmp_path, packed, monkeypatch):
+    pulled = []
+    monkeypatch.setattr(projects, "pull", lambda project_id, source: pulled.append(source))
+    for source, copies in ((None, []), ("ssh://glodrik@elsewhere/", ["ssh://glodrik@elsewhere/"])):
+        with pytest.raises(projects.MissingCommit):  # the copy brings none here either
+            runner.fetch_commit(_spec(source), tmp_path / "job" / "project", None, [], archive=lambda *a: False)
+        assert pulled == copies
+
+
+def test_no_archive_in_the_api(tmp_path):
+    """A worker of the main zone may copy the clone instead; one in a zone has no way to it."""
+    from glodrik_worker.serve import ApiError, Worker
+    from test_projects import FakeApi
+
+    def answer(status):
+        def project_archive(*args):
+            raise ApiError(status, "no")
+
+        return project_archive
+
+    api = FakeApi({})
+    worker = Worker(api, None, "p", "w2", "all")
+    zoned = Worker(api, None, "p", "w3", "all", {"GLODRIK_WORKER_ZONE": "dmz"})
+    api.project_archive = answer(404)
+    assert worker.archive(PID, C1, tmp_path / "a") is False
+    with pytest.raises(ApiError):
+        zoned.archive(PID, C1, tmp_path / "a")
+    api.project_archive = answer(500)
+    with pytest.raises(ApiError):
+        worker.archive(PID, C1, tmp_path / "a")
+    api.project_archive = lambda *a: None
+    assert worker.archive(PID, C1, tmp_path / "a") and zoned.archive(PID, C1, tmp_path / "a")

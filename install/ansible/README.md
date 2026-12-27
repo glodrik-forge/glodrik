@@ -191,7 +191,7 @@ a network that Glodrik may not connect to, such as a DMZ. The machines in the gr
 worker. It connects to the Glodrik machines, never the other way round: over HTTPS to the worker port, which serves
 only the workers' endpoints, and to Valkey with TLS. In a zone it gets the jobs' project commits from the API, so it
 needs no access to your git servers. Without `glodrik_worker_zone` it is one more worker of the main zone: it syncs
-projects too, and runs the jobs of the commits it synced itself.
+projects too, and runs jobs of all projects.
 
 ```yaml
 glodrik:

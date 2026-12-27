@@ -7619,7 +7619,7 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
     """Registers the worker or updates it, with its checks of the gateways (gateway_checks.py). The answer says its
     state, whether to resync (once per request by an admin), its self-healing setting, its jobs at a time,
     Library jobs and threads as an admin chose them, for workers taking playbooks the gateways to check and, for
-    workers that synced commits jobs in zones wait for, the archives to make (project_archives.py)."""
+    workers that synced commits other workers need, the archives to make (project_archives.py)."""
     now = datetime.now(UTC)
     worker = session.scalars(select(m.Worker).where(m.Worker.name == name).with_for_update()).first()
     new = worker is None
@@ -7662,7 +7662,9 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
         gateways=gateway_checks.targets(session) if body.role in dispatch.PLAYBOOKS else [],
         version=topology.version(),
         compatible=versions.compatible(body.version),
-        archives=[s.WantedArchive(**a) for a in project_archives.wanted(session, worker)],
+        archives=[
+            s.WantedArchive(**a) for a in project_archives.wanted(session, worker, settings.worker_offline_seconds)
+        ],
     )
 
 

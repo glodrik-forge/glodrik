@@ -250,19 +250,26 @@
               # Nothing installed (empty requirements): no content commit. (Minimal EEs have no find.)
               python3 -c 'import os, sys; sys.exit(not any(f for _, _, f in os.walk("/cache/.install/.glodrik")))' \
                 || exit 0
+              # The same content gives the same commit in every sync: no install dates, the synced commit's date.
+              python3 - <<'PY'
+              import pathlib, re
+              for p in pathlib.Path("/cache/.install/.glodrik/roles").glob("*/meta/.galaxy_install_info"):
+                  p.write_text(re.sub(r"(?m)^install_date:.*\n?", "", p.read_text()))
+              PY
+              GIT_AUTHOR_DATE=$($git show -s --format=%cI "$SYNCED")
+              export GIT_AUTHOR_DATE GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"
               export GIT_INDEX_FILE=/cache/.install-index
               rm -f "$GIT_INDEX_FILE"
               $git read-tree "$SYNCED"
               $git --work-tree=/cache/.install add -f -- .glodrik
               tree=$($git write-tree)
               commit=$($git -c user.name=Glodrik -c user.email=glodrik@localhost commit-tree "$tree" -p "$SYNCED" \
-                -m "Glodrik: collections and roles for $SYNCED (sync $JOB)")
+                -m "Glodrik: collections and roles for $SYNCED")
               $git update-ref "refs/glodrik/$commit" "$commit"
               rm -f "$GIT_INDEX_FILE"
               echo "$commit"
           environment:
             SYNCED: "{{ glodrik_fetched.after }}"
-            JOB: "{{ glodrik_job_id | default('') }}"
           register: glodrik_content
           changed_when: glodrik_content.stdout | length > 0
 

@@ -34,7 +34,7 @@ The worker registers with the API and keeps a heartbeat (Heartbeat); the API
 assigns jobs to it on <prefix>:worker:<name>. A
 worker taking only playbooks copies the sync worker's clones (Copier): all of
 them at start, on resync and when self-healing, and each project right after
-its sync (<prefix>:synced). A worker in a zone copies nothing: it gets each job's commit from the API, and the
+its sync (<prefix>:synced). A worker without a job's commit gets it from the API, in a zone always: the
 workers that sync projects make those archives when the heartbeat's answer asks for them (archives.py).
 
 A worker that runs playbooks also works out variable previews (Previewer, preview.py), from its own queue
@@ -180,7 +180,7 @@ class Api:
                 raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
 
     def project_archive(self, project_id: str, revision: str, dest: Path) -> None:
-        """A commit's archive for a worker in a zone (archives.py), into dest, checked against its SHA-256."""
+        """A commit's archive for a worker that didn't sync it (archives.py), into dest, checked against its SHA-256."""
         req = urllib.request.Request(  # noqa: S310
             f"{self.url.rstrip('/')}/api/internal/projects/{project_id}/archives/{revision}",
             headers={"Authorization": f"Bearer {self.token}"},
@@ -198,7 +198,7 @@ class Api:
             raise archives.ArchiveError("the project's archive from the API doesn't match its SHA-256")
 
     def put_project_archive(self, project_id: str, revision: str, sha256: str, path: Path) -> None:
-        """A commit's archive jobs in zones wait for (archives.py), for the API to keep."""
+        """A commit's archive for the other workers (archives.py), for the API to keep."""
         with path.open("rb") as f:
             req = urllib.request.Request(  # noqa: S310
                 f"{self.url.rstrip('/')}/api/internal/projects/{project_id}/archives/{revision}",
@@ -505,9 +505,16 @@ class Worker:
         self.library_pool.resize(new.jobs)
         return True
 
-    def archive(self) -> runner.Archive | None:
-        """How a worker in a zone gets a job's commit: from the API (archives.py); the others extract their own."""
-        return self.api.project_archive if self.zone else None
+    def archive(self, project_id: str, revision: str, dest: Path) -> bool:
+        """Downloads a commit this worker didn't sync from the API (archives.py), into dest. False if the API has
+        none: the worker may copy the sync worker's clone then, except in a zone, which has no way there."""
+        try:
+            self.api.project_archive(project_id, revision, dest)
+        except ApiError as e:
+            if e.status == 404 and not self.zone:
+                return False
+            raise
+        return True
 
     def zone_field(self) -> dict:
         """The heartbeat's zone: only when set, so an API from before zones still takes it."""
@@ -639,7 +646,7 @@ class Worker:
                     on_copy=self.report_copy,
                     canceled=canceled,
                     on_step=on_step,
-                    archive=self.archive(),
+                    archive=self.archive,
                 )
                 status = outcome["status"] = STATUS.get(synced.status, "error")
                 self.api.finish(
@@ -671,7 +678,7 @@ class Worker:
                 on_scope=on_scope,
                 fetch_upload=lambda: self.api.upload(job_id),
                 on_step=on_step,
-                archive=self.archive(),
+                archive=self.archive,
             )
             status = outcome["status"] = STATUS.get(result.status, "error")
             self.api.finish(
@@ -944,7 +951,9 @@ class Previewer(threading.Thread):
             masker = Masker(spec.secrets(), spec.mask_patterns)
             if not isinstance(spec, JobSpec):
                 raise preview.PreviewError("not a playbook job's spec")
-            result = preview.run_preview(spec, found["host"], on_copy=self.worker.report_copy)
+            result = preview.run_preview(
+                spec, found["host"], on_copy=self.worker.report_copy, archive=self.worker.archive
+            )
             api.preview_finish(preview_id, "done", result=result)
             log.info("variable preview %s: done", preview_id)
         except Exception as e:  # noqa: BLE001 - reported to the API
@@ -1162,7 +1171,7 @@ def main() -> None:
     if worker.role == "playbooks" and not worker.zone:  # a worker in a zone gets each commit from the API
         copier = Copier(worker, valkeyurl.connect(valkey_url), prefix)
         copier.request_all()  # everything, at start
-    if worker.role in LIBRARY_ROLES and not worker.zone:  # it syncs projects: it makes their archives for zones
+    if worker.role in LIBRARY_ROLES and not worker.zone:  # it syncs projects: it makes their archives for the others
         maker = archives.Maker(runner.EE_UID, worker.api.put_project_archive)
         maker.start()
     inspector = Inspector(worker) if worker.role in images_roles() else None

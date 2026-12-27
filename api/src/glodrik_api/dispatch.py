@@ -9,6 +9,7 @@ fewest running and assigned jobs for how many it runs at a time, and goes on tha
 - a sync: a worker taking syncs; the one that synced the project last if it can;
 - a playbook job of a git project: a worker taking playbooks that has the job's commit, because it ran
   the sync that fetched it or its copy from that sync's source is as of a time after the sync finished;
+  any, once the commit's archive is in the API (project_archives.py). Of equally loaded ones, one that has it;
 - a playbook job of a local project: any worker taking playbooks.
 
 A template's jobs run one after another unless it allows simultaneous ones: a job waits, without a worker, until no
@@ -182,6 +183,7 @@ def _assign(
             continue
         usable = [w for w in current if w.zone_id == job.zone_id]
         others = [w for w in live if not topology.current(w) and w.zone_id == job.zone_id]
+        having: set[str] = set()  # the workers with the job's commit in their clone
         if job.kind == "playbook" and job.template_id is not None:
             if job.template_id not in templates:
                 templates[job.template_id] = _template_state(session, job.template_id, live)
@@ -211,19 +213,21 @@ def _assign(
             reason = "no online worker takes syncs"
         else:
             roles, what = PLAYBOOKS, "playbooks"
+            commit = project_archives.needed(job)
             candidates = [w for w in usable if w.role in PLAYBOOKS]
             reason = "no online worker takes playbooks"
-            if candidates and job.project_revision is not None and job.zone_id is not None:
-                # Workers in zones get the commit from the API (project_archives.py), once a worker made it.
-                commit = project_archives.needed(job) or job.project_revision
-                if not project_archives.available(session, job.project_id, commit, cache):
-                    candidates = []
+            if candidates and commit is not None and job.project_revision is not None:
+                if job.zone_id is None:
+                    having = {
+                        w.name
+                        for w in candidates
+                        if has_commit(session, w, job.project_id, job.project_revision, cache)
+                    }
+                    reason = f"no online worker has commit {job.project_revision[:12]} of the project yet"
+                else:
                     reason = f"waiting for commit {commit[:12]} of the project for the zone's workers"
-            elif candidates and job.project_revision is not None:
-                candidates = [
-                    w for w in candidates if has_commit(session, w, job.project_id, job.project_revision, cache)
-                ]
-                reason = f"no online worker has commit {job.project_revision[:12]} of the project yet"
+                if not project_archives.available(session, job.project_id, commit, cache):
+                    candidates = [w for w in candidates if w.name in having]
             if len(candidates) > 1 and job.inventory_id is not None:
                 gws = _inventory_gateways(session, job.inventory_id, cache)
                 reaching = [w for w in candidates if not gateway_checks.unreachable(session, w, gws, now)]
@@ -236,7 +240,7 @@ def _assign(
             job.pending_reason = reason
             job.no_worker_since = job.no_worker_since or now
             continue
-        worker = min(candidates, key=lambda w: (_usage(w, load[w.name]), w.name))
+        worker = min(candidates, key=lambda w: (_usage(w, load[w.name]), w.name not in having, w.name))
         load[worker.name] += 1
         if job.kind == "playbook" and job.template_id is not None and templates[job.template_id] == "free":
             templates[job.template_id] = "busy"
@@ -421,16 +425,23 @@ def assign_preview(
     offline_seconds: float,
     now: datetime | None = None,
 ) -> bool:
-    """Puts a variable preview on the queue of the least loaded online worker that takes playbooks and has its
-    commit (as a playbook job's); without one it fails at once, saying why. The caller commits first."""
+    """Puts a variable preview on the queue of the least loaded online worker of the main zone that takes playbooks
+    and has its commit or can get it (as a playbook job's); without one it fails at once, saying why. The caller
+    commits first."""
     now = now or datetime.now(UTC)
-    live = live_workers(session, offline_seconds, now)
+    live = [w for w in live_workers(session, offline_seconds, now) if w.zone_id is None]
     candidates = [w for w in live if w.role in PLAYBOOKS and topology.current(w)]
     reason = "no online worker takes playbooks"
     if not candidates:
         reason = _other_version([w for w in live if not topology.current(w)], PLAYBOOKS, "playbooks") or reason
-    if candidates and preview.project_revision is not None:
-        cache: dict = {}
+    cache: dict = {}
+    if (
+        candidates
+        and preview.project_revision is not None
+        and not project_archives.available(
+            session, project_id, preview.project_content_revision or preview.project_revision, cache
+        )
+    ):
         candidates = [w for w in candidates if has_commit(session, w, project_id, preview.project_revision, cache)]
         reason = f"no online worker has commit {preview.project_revision[:12]} of the project yet"
     if not candidates:

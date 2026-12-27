@@ -152,7 +152,6 @@ def render_sync(spec: SyncSpec, eedir: Path) -> None:
     extra = {
         "glodrik_url": spec.url,
         "glodrik_branch": spec.branch or "",
-        "glodrik_job_id": spec.job_id,
         "glodrik_track_submodules": spec.track_submodules,
         "glodrik_lfs": spec.lfs,
         "glodrik_ca": cas is not None,

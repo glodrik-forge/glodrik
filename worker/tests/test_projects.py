@@ -82,7 +82,6 @@ def test_render_sync(tmp_path):
         "glodrik_track_submodules": False,
         "glodrik_lfs": False,
         "glodrik_ca": False,
-        "glodrik_job_id": "j1",
         "glodrik_install_requirements": False,
     }
     env = json.loads((d / "env" / "envvars").read_text())

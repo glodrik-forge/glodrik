@@ -102,7 +102,9 @@ def connection(spec: JobSpec, host: str) -> dict:
     return out
 
 
-def run_preview(spec: JobSpec, host: str, on_copy: Callable[..., None] | None = None) -> dict:
+def run_preview(
+    spec: JobSpec, host: str, on_copy: Callable[..., None] | None = None, archive: runner.Archive | None = None
+) -> dict:
     """The script's answer for host (vars_preview.py's format), masked; PreviewError when there's none."""
     workdir = runner.job_root() / f"preview-{spec.job_id}"
     workdir.mkdir(mode=0o700, parents=True)
@@ -115,7 +117,7 @@ def run_preview(spec: JobSpec, host: str, on_copy: Callable[..., None] | None = 
         if spec.project_dir is None:
 
             def fill(dest: Path) -> None:
-                runner.fetch_commit(spec, dest, on_copy, warnings)
+                runner.fetch_commit(spec, dest, on_copy, warnings, archive=archive)
 
         render_ee(spec, eedir, fill)
         (eedir / "bin" / "glodrik-vars-preview").write_bytes(SCRIPT.read_bytes())

@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Project archives: jobs in zones wait for their commit's archive, the syncing worker is asked for it, workers in
+"""Project archives: with several workers in the main zone, any of them runs a project's jobs once the commit's
+archive is there; jobs in zones wait for their commit's archive, the syncing worker is asked for it, workers in
 zones download it, and the retention removes archives of commits no longer kept."""
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ import hashlib
 import uuid
 
 import pytest
+from sqlalchemy import select
 
 from glodrik_api import models as m
 from glodrik_api import project_archives
@@ -87,7 +89,7 @@ def test_jobs_in_zones_wait_for_the_archive(api, client, worker, setup, git_proj
         api.patch(f"/inventories/{inv_id}", {"zone_id": None})
 
 
-def test_main_zone_jobs_need_no_archive(api, client, worker, setup, git_project):  # noqa: F811
+def test_one_worker_needs_no_archive(api, client, worker, setup, git_project):  # noqa: F811
     p, t = git_project["project"], git_project["template"]
     sync_from_source(api, client, worker, p["id"])
     job = api.post(f"/templates/{t['id']}/launch", {})
@@ -96,3 +98,55 @@ def test_main_zone_jobs_need_no_archive(api, client, worker, setup, git_project)
         assert beat(client, worker, "w", role="all")["archives"] == []
     finally:
         _cancel(client, [job])
+
+
+def test_any_worker_of_the_main_zone_runs_the_jobs(api, client, worker, setup, git_project):  # noqa: F811
+    """With a second worker, the one that synced the project sends the commit right away; then the least busy one
+    gets the project's jobs, and the second one also when the first is down."""
+    p, t = git_project["project"], git_project["template"]
+    api.patch(f"/templates/{t['id']}", {"allow_simultaneous": True})
+    tag = uid()
+    second = f"second-{tag}"
+    sync_from_source(api, client, worker, p["id"], project_content_revision=C2)
+    w_id = next(x["id"] for x in api.get("/workers") if x["name"] == "w")
+    item = {"project_id": p["id"], "revision": C2, "submodules": [], "lfs": False}
+
+    with client.app.state.sessions() as s:  # other tests' jobs, which would keep it busy
+        for job in s.scalars(select(m.Job).where(m.Job.status.in_(("pending", "running")))):
+            job.status = "canceled"
+        s.commit()
+
+    def asked(name, **extra):
+        return [a for a in beat(client, worker, name, **extra)["archives"] if a["project_id"] == p["id"]]
+
+    jobs = []
+    try:
+        # A worker in a zone, and one that copies this one's clones, need none.
+        beat(client, worker, f"dz-{tag}", role="all", zone=f"dmz-{tag}")
+        beat(client, worker, f"copier-{tag}", role="playbooks")
+        assert asked("w", role="all", source="ssh://glodrik@sync/") == []
+        for x in api.get("/workers"):
+            if x["name"] == f"copier-{tag}":
+                api.delete(f"/workers/{x['id']}")
+        assert asked("w", role="all") == []
+
+        beat(client, worker, second, role="all")
+        assert asked("w", role="all") == [item]
+        assert asked(second, role="all") == []  # it didn't sync it
+        jobs.append(api.post(f"/templates/{t['id']}/launch", {}))
+        jobs.append(api.post(f"/templates/{t['id']}/launch", {}))
+        assert [j["assigned_worker"] for j in jobs] == ["w", "w"]  # only it has the commit yet
+        _cancel(client, jobs)
+
+        assert _put(client, worker, p["id"], C2, b"fake tar.gz").status_code == 204
+        assert asked("w", role="all") == []
+        jobs = [api.post(f"/templates/{t['id']}/launch", {}) for _ in range(2)]
+        assert [j["assigned_worker"] for j in jobs] == ["w", second]  # idle both: first the one with the clone
+        _cancel(client, jobs)
+
+        api.patch(f"/workers/{w_id}", {"enabled": False})
+        jobs = [api.post(f"/templates/{t['id']}/launch", {})]
+        assert jobs[0]["assigned_worker"] == second
+    finally:
+        api.patch(f"/workers/{w_id}", {"enabled": True})
+        _cancel(client, jobs)

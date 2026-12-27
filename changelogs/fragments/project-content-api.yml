@@ -3,6 +3,9 @@
 ---
 
 minor_changes:
+  - "Workers get project commits from the API: with several workers, any of them runs the jobs of a Git project, not
+     only the one that synced it, so the jobs spread over the machines and go on when that worker is down. It sends
+     the commit right after the sync."
   - "Worker zones: workers in a zone get each job's project commit from the API instead of copying the sync
      worker's clones, so they only connect out. The worker that synced the commit sends it when a job in a zone
      needs it; until then the job waits with the reason. The archives are kept in the Library's storage and go
