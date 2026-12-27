@@ -558,6 +558,8 @@ class LibraryRemoteSource(Owned, Base):
     credential: Mapped[Credential | None] = relationship(foreign_keys=[credential_id])
     proxy_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     proxy_credential: Mapped[Credential | None] = relationship(foreign_keys=[proxy_credential_id])
+    # The worker zone its syncs run in (None: the main zone), for a server only that zone reaches.
+    zone_id: Mapped[uuid.UUID | None] = _fk("zones.id")
     ca_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     ca_credential: Mapped[Credential | None] = relationship(foreign_keys=[ca_credential_id])
     skip_tls_verify: Mapped[bool] = mapped_column(default=False)
@@ -651,6 +653,7 @@ class Inventory(Owned, Base):
         source_vars: list[Any]
         sourced_credential: Any
         sourced_gateway: Any
+        sourced_zone: Any
 
     __tablename__ = "inventories"
     __table_args__ = (Owned._owner_unique(),)
@@ -662,6 +665,8 @@ class Inventory(Owned, Base):
     # The gateway (or group) of hosts that get none from themselves or their groups.
     gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
     gateway: Mapped[Gateway | None] = relationship()
+    # The worker zone of hosts that get none from themselves or their groups (None: the main zone).
+    zone_id: Mapped[uuid.UUID | None] = _fk("zones.id")
     hosts: Mapped[list[Host]] = relationship(
         back_populates="inventory", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -789,6 +794,9 @@ class Host(Base):
     credential: Mapped[Credential | None] = relationship()
     gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
     gateway: Mapped[Gateway | None] = relationship()
+    zone_id: Mapped[uuid.UUID | None] = _fk(
+        "zones.id"
+    )  # its jobs' worker zone; None: its groups', else the inventory's
     enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
     groups: Mapped[list[Group]] = relationship(secondary=group_hosts, back_populates="hosts")
     # Its token for host requests (host_requests.py), encrypted; made by the first job of a template that takes
@@ -837,6 +845,7 @@ class Group(Base):
     credential: Mapped[Credential | None] = relationship()
     gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
     gateway: Mapped[Gateway | None] = relationship()
+    zone_id: Mapped[uuid.UUID | None] = _fk("zones.id")
     hosts: Mapped[list[Host]] = relationship(secondary=group_hosts, back_populates="groups")
     children: Mapped[list[Group]] = relationship(
         secondary=group_children,
@@ -905,6 +914,9 @@ class InventorySource(Base):
     # inventory's, as Ansible reads "all" (inventories.inventory_connection).
     all_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     all_gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
+    all_zone_id: Mapped[uuid.UUID | None] = _fk("zones.id")
+    # The worker zone its syncs run in (None: the main zone), for a server only that zone reaches.
+    zone_id: Mapped[uuid.UUID | None] = _fk("zones.id")
     # The last successful sync: the project commit it read and when; the latest sync whatever its result.
     revision: Mapped[str | None] = mapped_column(String(64))
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -935,9 +947,10 @@ class HostSource(Base):
     address: Mapped[str | None] = mapped_column(String(253))
     port: Mapped[int | None] = mapped_column(Integer)
     enabled: Mapped[bool | None] = mapped_column()
-    # glodrik_credential and glodrik_gateway in its variables, by the names resolved at the sync.
+    # glodrik_credential, glodrik_gateway and glodrik_zone in its variables, by the names resolved at the sync.
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
+    zone_id: Mapped[uuid.UUID | None] = _fk("zones.id")
 
 
 class GroupSource(Base):
@@ -954,6 +967,7 @@ class GroupSource(Base):
     # As for hosts.
     credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
     gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
+    zone_id: Mapped[uuid.UUID | None] = _fk("zones.id")
 
 
 class Project(Owned, Base):
@@ -1343,6 +1357,8 @@ class Job(RunOptions, Base):
     # The member each gateway group its hosts use went through, by the group's id (jobspec.pick_gateway).
     gateway_picks: Mapped[dict | None] = mapped_column(Json)
     worker: Mapped[str | None] = mapped_column(String(127))
+    # The zone it runs in, as dispatch found it from its hosts or source (None: the main zone).
+    zone_id: Mapped[uuid.UUID | None] = _fk("zones.id", ondelete="SET NULL")
     # The worker the API dispatched the job to (dispatch.py), and why a pending job has none.
     assigned_worker: Mapped[str | None] = mapped_column(String(127), index=True)
     assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -1568,6 +1584,18 @@ class ApiHost(Base):
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class Zone(Base):
+    """A worker zone: workers in a network of their own (a DMZ) that run the jobs of the hosts set to it, and the syncs
+    of the inventory sources and Library remote sources set to it. Global, made by system administrators or by the
+    first heartbeat of a worker naming it (GLODRIK_WORKER_ZONE). No zone (None) everywhere is the main zone."""
+
+    __tablename__ = "zones"
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(String(63), unique=True)  # schemas.ZONE_RE
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = _created()
+
+
 class Worker(Base):
     """A worker, as it registers with its heartbeat."""
 
@@ -1575,6 +1603,7 @@ class Worker(Base):
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(127), unique=True)
     role: Mapped[str] = mapped_column(String(20))  # all, syncs or playbooks
+    zone_id: Mapped[uuid.UUID | None] = _fk("zones.id")  # None: the main zone
     source: Mapped[str | None] = mapped_column(String(1024))  # where others copy its clones from
     version: Mapped[str | None] = mapped_column(String(63))
     running: Mapped[int] = mapped_column(default=0)  # jobs, as of the last heartbeat

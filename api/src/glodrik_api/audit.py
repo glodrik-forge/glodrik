@@ -62,6 +62,7 @@ SPECS: dict[type, Spec] = {
     m.User: Spec("user", ignore=frozenset({"last_login_at"}), secret=frozenset({"password_hash"})),
     m.Credential: Spec("credential", secret=frozenset({"secret"})),
     m.Gateway: Spec("gateway", collections=("members",)),
+    m.Zone: Spec("zone"),
     m.ExecutionEnvironment: Spec(
         "execution_environment",
         ignore=frozenset(
@@ -161,7 +162,9 @@ SPECS: dict[type, Spec] = {
     ),
     m.Worker: Spec(
         "worker",
-        ignore=frozenset({"role", "source", "version", "running", "down_reason", "registered_at", "last_seen_at"}),
+        ignore=frozenset(
+            {"role", "zone_id", "source", "version", "running", "down_reason", "registered_at", "last_seen_at"}
+        ),
         users_only=True,
     ),
 }

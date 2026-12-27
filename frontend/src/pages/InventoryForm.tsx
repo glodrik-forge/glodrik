@@ -22,6 +22,7 @@ import { useLoad } from "../components/useLoad";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
 import { choosableGateways, gatewayOption } from "../gateways";
 import { type Owners, useOwners } from "../owners";
+import { useZones, ZoneField } from "./HostForm";
 import "./project-form.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { failedLoad } from "../errorPages";
@@ -61,6 +62,8 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [gatewayId, setGatewayId] = useState(inventory?.gateway_id ?? "");
+  const [zoneId, setZoneId] = useState(inventory?.zone_id ?? "");
+  const zones = useZones();
   const organizationId = owner
     ? owner.startsWith("org:")
       ? owner.slice(4)
@@ -90,6 +93,7 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
       description: description.trim(),
       vars,
       gateway_id: gatewayId || null,
+      zone_id: zoneId || null,
       ...ownerFields(owner),
     };
     setBusy(true);
@@ -192,6 +196,14 @@ function InventoryForm({ inventory, owners }: { inventory?: Inventory; owners: O
                   ]}
                 />
               </FormGroup>
+              <ZoneField
+                id="i-zone"
+                value={zoneId}
+                onChange={setZoneId}
+                zones={zones.data}
+                none="Main zone"
+                help="The workers that run the jobs of hosts that get no zone from themselves or their groups."
+              />
             </div>
           </Section>
           <Section title="Variables">

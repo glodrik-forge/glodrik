@@ -18,6 +18,9 @@ Playbook jobs prefer workers whose latest checks reach the gateways their invent
 none does, they still get one: their limit may not need that gateway, and the worker checks the gateways the job's
 hosts use when it starts.
 
+Workers in a zone take only the jobs of that zone (zones.py: the zone of the hosts in the job's limit, or of the
+synced source), the others only those of the main zone. A job whose hosts are in several zones ends with an error.
+
 Only workers of a version that works with the API's get work (versions.py: COMPATIBLE_FROM or newer). During a
 rolling update, workers of the previous release keep getting jobs; older ones get none until they're updated (jobs
 already running on them finish there).
@@ -38,7 +41,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, func, or_, select, true, tuple_
 
-from . import gateway_checks, lifecycle, queue, topology, versions
+from . import gateway_checks, lifecycle, queue, topology, versions, zones
 from . import models as m
 
 log = logging.getLogger("glodrik.dispatch")
@@ -133,11 +136,12 @@ def dispatch(
             if not jobs:
                 break
             after = (jobs[-1].created_at, jobs[-1].id)
-            assigned = _assign(session, jobs, live, load, cache, last_sync_worker, now)
-            ended = [
+            assigned, ended = _assign(session, jobs, live, load, cache, last_sync_worker, now)
+            ended += [
                 _end(session, job, now, limit)
                 for job in jobs
-                if limit
+                if job.status == "pending"
+                and limit
                 and job.assigned_worker not in names
                 and job.no_worker_since is not None
                 and now - job.no_worker_since >= limit
@@ -162,13 +166,21 @@ def _assign(
     cache: dict,
     last_sync_worker: dict,
     now: datetime,
-) -> list[tuple[str, str]]:
-    """Assigns the jobs of one batch to the least loaded eligible worker; the others get their reason."""
-    others = [w for w in live if not topology.current(w)]
-    usable = [w for w in live if topology.current(w)]
+) -> tuple[list[tuple[str, str]], list[lifecycle.Finished]]:
+    """Assigns the jobs of one batch to the least loaded eligible worker; the others get their reason. A job whose
+    hosts are in several worker zones ends with an error."""
+    current = [w for w in live if topology.current(w)]
     assigned: list[tuple[str, str]] = []
+    ended: list[lifecycle.Finished] = []
     templates: dict[uuid.UUID, str] = {}  # per batch: its locks go with its commit
     for job in jobs:
+        try:
+            job.zone_id = _zone(session, job, cache)
+        except (zones.MixedZones, zones.LimitError) as e:
+            ended.append(lifecycle.finish(session, job, "error", error=f"can't start: {e}"))
+            continue
+        usable = [w for w in current if w.zone_id == job.zone_id]
+        others = [w for w in live if not topology.current(w) and w.zone_id == job.zone_id]
         if job.kind == "playbook" and job.template_id is not None:
             if job.template_id not in templates:
                 templates[job.template_id] = _template_state(session, job.template_id, live)
@@ -212,6 +224,8 @@ def _assign(
         if not candidates:
             if not any(w.role in roles for w in usable):
                 reason = _other_version(others, roles, what) or reason
+            if job.zone_id is not None and not usable:
+                reason = f"no online worker in zone {_zone_name(session, job.zone_id, cache)}"
             job.pending_reason = reason
             job.no_worker_since = job.no_worker_since or now
             continue
@@ -222,7 +236,40 @@ def _assign(
         job.assigned_worker, job.assigned_at, job.pending_reason = worker.name, now, None
         job.no_worker_since = None
         assigned.append((worker.name, str(job.id)))
-    return assigned
+    return assigned, ended
+
+
+def _zone(session, job: m.Job, cache: dict) -> uuid.UUID | None:
+    """The worker zone the job runs in (zones.py); project syncs and Library imports run in the main zone."""
+    if job.kind == "inventory_sync" and job.inventory_source_id is not None:
+        source = session.get(m.InventorySource, job.inventory_source_id)
+        return source.zone_id if source is not None else None
+    if job.kind == "library_sync" and job.library_remote_source_id is not None:
+        remote = session.get(m.LibraryRemoteSource, job.library_remote_source_id)
+        return remote.zone_id if remote is not None else None
+    if job.kind != "playbook" or job.inventory_id is None:
+        return None
+    if "zones exist" not in cache:  # without zones, nothing to work out
+        cache["zones exist"] = session.scalar(select(m.Zone.id).limit(1)) is not None
+    if not cache["zones exist"]:
+        return None
+    key = ("zone", job.inventory_id, job.limit)
+    if key not in cache:
+        try:
+            cache[key] = zones.job_zone(session, job.inventory_id, job.limit)
+        except (zones.MixedZones, zones.LimitError) as e:
+            cache[key] = e
+    if isinstance(cache[key], Exception):
+        raise cache[key]
+    return cache[key]
+
+
+def _zone_name(session, zone_id: uuid.UUID, cache: dict) -> str:
+    key = ("zone name", zone_id)
+    if key not in cache:
+        zone = session.get(m.Zone, zone_id)
+        cache[key] = zone.name if zone is not None else str(zone_id)
+    return cache[key]
 
 
 TEMPLATE_BUSY = "another job of this template isn't done yet"

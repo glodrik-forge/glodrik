@@ -32,7 +32,9 @@ PRIORITY_VAR = "ansible_group_priority"
 # A machine credential and a gateway (or gateway group) by name: fields instead of variables, resolved at the sync.
 CREDENTIAL_VAR = "glodrik_credential"
 GATEWAY_VAR = "glodrik_gateway"
-CONNECTION_VARS = (CREDENTIAL_VAR, GATEWAY_VAR)
+ZONE_VAR = "glodrik_zone"  # a worker zone (models.Zone), by name
+CONNECTION_VARS = (CREDENTIAL_VAR, GATEWAY_VAR, ZONE_VAR)
+_VAR_KIND = {CREDENTIAL_VAR: "credential", GATEWAY_VAR: "gateway", ZONE_VAR: "zone"}
 MAX_WARNINGS = 50
 
 
@@ -211,24 +213,28 @@ def sourced_members(session: Session, group_id: uuid.UUID) -> tuple[set[uuid.UUI
 
 @dataclass
 class Connection:
-    """A machine credential and a gateway (or group) set on a host, group or inventory, and the source that set each
-    (None: set by hand, or none)."""
+    """A machine credential, a gateway (or group) and a worker zone set on a host, group or inventory, and the source
+    that set each (None: set by hand, or none)."""
 
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
     credential_source: uuid.UUID | None = None
     gateway_source: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None
+    zone_source: uuid.UUID | None = None
 
 
 def _layered(hand: Connection, layers: list) -> Connection:
     """The hand-made values, each replaced by the last layer (in source order) that sets one: a source's
     glodrik_credential or glodrik_gateway beats the field set by hand."""
-    out = Connection(hand.credential_id, hand.gateway_id)
+    out = Connection(hand.credential_id, hand.gateway_id, zone_id=hand.zone_id)
     for c in layers:
         if c.credential_id is not None:
             out.credential_id, out.credential_source = c.credential_id, c.source_id
         if c.gateway_id is not None:
             out.gateway_id, out.gateway_source = c.gateway_id, c.source_id
+        if c.zone_id is not None:
+            out.zone_id, out.zone_source = c.zone_id, c.source_id
     return out
 
 
@@ -240,13 +246,15 @@ def host_connections(session: Session, hosts: list[m.Host]) -> dict[uuid.UUID, C
     claims: dict[uuid.UUID, list[m.HostSource]] = {}
     stmt = select(m.HostSource).where(
         m.HostSource.host_id.in_([h.id for h in hosts]),
-        (m.HostSource.credential_id.is_not(None)) | (m.HostSource.gateway_id.is_not(None)),
+        (m.HostSource.credential_id.is_not(None))
+        | (m.HostSource.gateway_id.is_not(None))
+        | (m.HostSource.zone_id.is_not(None)),
     )
     for c in session.scalars(stmt):
         claims.setdefault(c.host_id, []).append(c)
     return {
         h.id: _layered(
-            Connection(h.credential_id, h.gateway_id),
+            Connection(h.credential_id, h.gateway_id, zone_id=h.zone_id),
             sorted(claims.get(h.id, []), key=lambda c: order.get(c.source_id, 0)),
         )
         for h in hosts
@@ -261,13 +269,15 @@ def group_connections(session: Session, groups: list[m.Group]) -> dict[uuid.UUID
     claims: dict[uuid.UUID, list[m.GroupSource]] = {}
     stmt = select(m.GroupSource).where(
         m.GroupSource.group_id.in_([g.id for g in groups]),
-        (m.GroupSource.credential_id.is_not(None)) | (m.GroupSource.gateway_id.is_not(None)),
+        (m.GroupSource.credential_id.is_not(None))
+        | (m.GroupSource.gateway_id.is_not(None))
+        | (m.GroupSource.zone_id.is_not(None)),
     )
     for c in session.scalars(stmt):
         claims.setdefault(c.group_id, []).append(c)
     return {
         g.id: _layered(
-            Connection(g.credential_id, g.gateway_id),
+            Connection(g.credential_id, g.gateway_id, zone_id=g.zone_id),
             sorted(claims.get(g.id, []), key=lambda c: order.get(c.source_id, 0)),
         )
         for g in groups
@@ -276,16 +286,18 @@ def group_connections(session: Session, groups: list[m.Group]) -> dict[uuid.UUID
 
 def inventory_connection(session: Session, inventory_id: uuid.UUID) -> Connection:
     """The whole inventory's, for hosts that get none from themselves, their groups or their sources' defaults:
-    glodrik_credential and glodrik_gateway in a source's "all" variables (the last source wins), else the
-    inventory's gateway set by hand. An inventory has no credential of its own: the template's, team's or
-    organization's default follows."""
+    glodrik_credential, glodrik_gateway and glodrik_zone in a source's "all" variables (the last source wins), else
+    the inventory's gateway and zone set by hand. An inventory has no credential of its own: the template's, team's
+    or organization's default follows."""
     inv = session.get(m.Inventory, inventory_id)
-    out = Connection(None, inv.gateway_id if inv is not None else None)
+    out = Connection(None, inv.gateway_id if inv else None, zone_id=inv.zone_id if inv else None)
     for src in ordered_sources(session, inventory_id):
         if src.all_credential_id is not None:
             out.credential_id, out.credential_source = src.all_credential_id, src.id
         if src.all_gateway_id is not None:
             out.gateway_id, out.gateway_source = src.all_gateway_id, src.id
+        if src.all_zone_id is not None:
+            out.zone_id, out.zone_source = src.all_zone_id, src.id
     return out
 
 
@@ -385,10 +397,11 @@ def connections_in_effect(
 
 @dataclass
 class _Names:
-    """glodrik_credential and glodrik_gateway as a source reported them: names, resolved when applied."""
+    """glodrik_credential, glodrik_gateway and glodrik_zone as a source reported them: names, resolved when applied."""
 
     credential: str | None = None
     gateway: str | None = None
+    zone: str | None = None
 
 
 @dataclass
@@ -417,7 +430,8 @@ def _clean_vars(raw: Any, where: str, changes: Changes, of: VarsOf = "inventory"
 
 
 def _take_names(cleaned: dict, where: str, changes: Changes) -> _Names:
-    """glodrik_credential and glodrik_gateway taken out of the variables: names of Glodrik objects, not variables."""
+    """glodrik_credential, glodrik_gateway and glodrik_zone taken out of the variables: names of Glodrik objects, not
+    variables."""
     out = _Names()
     for var in CONNECTION_VARS:
         if var not in cleaned:
@@ -426,7 +440,7 @@ def _take_names(cleaned: dict, where: str, changes: Changes) -> _Names:
         if not isinstance(value, str) or not value.strip():
             changes.warn(f"{where}: ignored {var} {value!r}: a name is expected")
             continue
-        setattr(out, "credential" if var == CREDENTIAL_VAR else "gateway", value.strip())
+        setattr(out, _VAR_KIND[var], value.strip())
     return out
 
 
@@ -522,6 +536,7 @@ class _Resolver:
     KINDS: dict[str, tuple[Any, str]] = {
         "credential": (m.Credential, CREDENTIAL_VAR),
         "gateway": (m.Gateway, GATEWAY_VAR),
+        "zone": (m.Zone, ZONE_VAR),
     }
 
     def __init__(self, session: Session, inv: m.Inventory, changes: Changes):
@@ -541,6 +556,8 @@ class _Resolver:
         return self.cache[key]
 
     def _find(self, kind: str, name: str) -> uuid.UUID | None:
+        if kind == "zone":  # global: every organization's inventories may use every zone
+            return self.session.scalar(select(m.Zone.id).where(m.Zone.name == name))
         model, _var = self.KINDS[kind]
         stmt = select(model).where(model.organization_id == self.inv.organization_id, model.name == name)
         if model is m.Credential:
@@ -565,8 +582,11 @@ class _Resolver:
 
     def warn(self) -> None:
         for (kind, name), places in sorted(self.unknown.items()):
-            what = "machine credential" if kind == "credential" else "gateway or gateway group"
             shown = ", ".join(places[:5]) + (f" and {len(places) - 5} more" if len(places) > 5 else "")
+            if kind == "zone":
+                self.changes.warn(f"{ZONE_VAR} {name!r}: no worker zone of that name ({shown})")
+                continue
+            what = "machine credential" if kind == "credential" else "gateway or gateway group"
             self.changes.warn(
                 f"{self.KINDS[kind][1]} {name!r}: no {what} of that name the inventory's owner may use, or several"
                 f" ({shown})"
@@ -585,12 +605,11 @@ def apply(session: Session, source: m.InventorySource, data: Any, keep: bool = F
     resolve = _Resolver(session, inv, changes)
     _apply(session, source, reported, changes, keep, resolve)
     source.all_vars = {**(source.all_vars or {}), **reported.all_vars} if keep else reported.all_vars
-    all_credential = resolve("credential", reported.all_names.credential, "all")
-    all_gateway = resolve("gateway", reported.all_names.gateway, "all")
-    if not keep or reported.all_names.credential is not None:
-        source.all_credential_id = all_credential
-    if not keep or reported.all_names.gateway is not None:
-        source.all_gateway_id = all_gateway
+    for kind in ("credential", "gateway", "zone"):
+        name = getattr(reported.all_names, kind)
+        found = resolve(kind, name, "all")
+        if not keep or name is not None:
+            setattr(source, f"all_{kind}_id", found)
     resolve.warn()
     return changes
 
@@ -599,7 +618,7 @@ def remove(session: Session, source: m.InventorySource) -> Changes:
     """Drop all the source's claims, as an empty sync would (before deleting the source)."""
     changes = Changes()
     _apply(session, source, _Reported({}, {}, set(), set(), {}), changes, resolve=None)
-    source.all_credential_id = source.all_gateway_id = None
+    source.all_credential_id = source.all_gateway_id = source.all_zone_id = None
     return changes
 
 
@@ -614,10 +633,14 @@ def _apply(
     inv_id, src_id = source.inventory_id, source.id
     session.flush()
 
-    def ids(names: _Names | None, where: str) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    def ids(names: _Names | None, where: str) -> tuple[uuid.UUID | None, uuid.UUID | None, uuid.UUID | None]:
         if names is None or resolve is None:
-            return None, None
-        return resolve("credential", names.credential, where), resolve("gateway", names.gateway, where)
+            return None, None, None
+        return (
+            resolve("credential", names.credential, where),
+            resolve("gateway", names.gateway, where),
+            resolve("zone", names.zone, where),
+        )
 
     # Hosts.
     existing = {
@@ -637,6 +660,7 @@ def _apply(
                 m.HostSource.enabled,
                 m.HostSource.credential_id,
                 m.HostSource.gateway_id,
+                m.HostSource.zone_id,
             ).where(m.HostSource.source_id == src_id)
         )
     }
@@ -653,11 +677,11 @@ def _apply(
     for name, (vars_, address, port) in rep.hosts.items():
         hid = host_ids[name]
         enabled = enabled_claim(source, vars_)
-        cred, gw = ids(rep.host_names.get(name), f"host {name}")
+        cred, gw, zone = ids(rep.host_names.get(name), f"host {name}")
         old = claimed.get(hid)
         if old is None:
             changes.hosts_added += 1
-        elif old != (vars_, address, port, enabled, cred, gw):
+        elif old != (vars_, address, port, enabled, cred, gw, zone):
             changes.hosts_changed += 1
         else:
             continue
@@ -671,6 +695,7 @@ def _apply(
                 "enabled": enabled,
                 "credential_id": cred,
                 "gateway_id": gw,
+                "zone_id": zone,
             }
         )
     if upserts:
@@ -685,6 +710,7 @@ def _apply(
                     "enabled": stmt.excluded.enabled,
                     "credential_id": stmt.excluded.credential_id,
                     "gateway_id": stmt.excluded.gateway_id,
+                    "zone_id": stmt.excluded.zone_id,
                 },
             )
         )
@@ -707,6 +733,7 @@ def _apply(
                 m.GroupSource.priority,
                 m.GroupSource.credential_id,
                 m.GroupSource.gateway_id,
+                m.GroupSource.zone_id,
             ).where(m.GroupSource.source_id == src_id)
         )
     }
@@ -722,11 +749,11 @@ def _apply(
     gupserts = []
     for name, (vars_, prio) in rep.groups.items():
         gid = group_ids[name]
-        cred, gw = ids(rep.group_names.get(name), f"group {name}")
+        cred, gw, zone = ids(rep.group_names.get(name), f"group {name}")
         before = gclaimed.get(gid)
         if before is None:
             changes.groups_added += 1
-        elif before != (vars_, prio, cred, gw):
+        elif before != (vars_, prio, cred, gw, zone):
             changes.groups_changed += 1
         else:
             continue
@@ -738,6 +765,7 @@ def _apply(
                 "priority": prio,
                 "credential_id": cred,
                 "gateway_id": gw,
+                "zone_id": zone,
             }
         )
     if gupserts:
@@ -750,6 +778,7 @@ def _apply(
                     "priority": stmt.excluded.priority,
                     "credential_id": stmt.excluded.credential_id,
                     "gateway_id": stmt.excluded.gateway_id,
+                    "zone_id": stmt.excluded.zone_id,
                 },
             )
         )

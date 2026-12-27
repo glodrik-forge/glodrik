@@ -48,17 +48,18 @@ import { hostGroups } from "../groups";
 import { hostState } from "../sources";
 import { EntryActivity, EntryJobsTab, EntryStatsTab, groupPage } from "./EntryTabs";
 import { HostFactsTab } from "./HostFacts";
+import { useZones, zoneName } from "./HostForm";
 import { HostRequestTokenModal } from "./HostRequestToken";
 import { HostGroupsTab, HostVariablesTab } from "./HostTabs";
 import { HostSwitch, LastResultBadge, Origin } from "./InventoryTabs";
 
 const TABS = ["details", "groups", "variables", "facts", "jobs", "stats"] as const; // the inventory's order, then the template's
 type TabKey = (typeof TABS)[number];
-type ConnectionKind = "credential" | "gateway";
+type ConnectionKind = "credential" | "gateway" | "zone";
 type SetOn = { id: string; source: SourceRef | null };
 type Picked = { id: string; via: React.ReactNode };
 
-/** A host's or group's own credential or gateway: a source's, else the one set by hand. */
+/** A host's or group's own credential, gateway or worker zone: a source's, else the one set by hand. */
 function setOn(x: Host | Group | undefined, k: ConnectionKind): SetOn | null {
   const sourced = x?.[`sourced_${k}`];
   if (sourced) return { id: sourced.id, source: sourced.source };
@@ -118,10 +119,11 @@ export function HostPage() {
       setToggleError(e instanceof Error ? e.message : String(e));
     }
   }
-  // The credential and gateway its jobs use, as the API and worker pick them (inventories.connections_in_effect,
-  // spec.resolve): its own (a source's beats the one set by hand), else the last of its groups' in Ansible's order,
-  // else its sources' default; a credential then falls back to the inventory's (a source's "all") or the job's (the
-  // template's or a default), a gateway to the inventory's.
+  // The credential, gateway and worker zone its jobs use, as the API and worker pick them
+  // (inventories.connections_in_effect, spec.resolve, zones.host_zones): its own (a source's beats the one set by
+  // hand), else the last of its groups' in Ansible's order, else its sources' default (not for zones: a source's
+  // zone is where its syncs run); a credential then falls back to the inventory's (a source's "all") or the job's
+  // (the template's or a default), a gateway and a zone to the inventory's.
   const pick = (k: ConnectionKind): Picked | null => {
     const own = setOn(h, k);
     if (own) return { ...own, via: own.source ? <>from source {own.source.name}</> : null };
@@ -136,21 +138,27 @@ export function HostPage() {
         ),
       };
     }
-    const d = [...(h?.sources ?? [])]
-      .reverse()
-      .map((r) => sources.data?.find((x) => x.id === r.id))
-      .find((x) => x?.[`${k}_id`]);
-    if (d) return { id: d[`${k}_id`] as string, via: <>default of source {d.name}</> };
+    const d =
+      k === "zone"
+        ? undefined
+        : [...(h?.sources ?? [])]
+            .reverse()
+            .map((r) => sources.data?.find((x) => x.id === r.id))
+            .find((x) => x?.[`${k}_id`]);
+    if (d && k !== "zone")
+      return { id: d[`${k}_id`] as string, via: <>default of source {d.name}</> };
     const whole = inventory.data;
     const sourced = whole?.[`sourced_${k}`];
     if (sourced)
       return { id: sourced.id, via: <>from the inventory, source {sourced.source.name}</> };
-    if (k === "gateway" && whole?.gateway_id)
-      return { id: whole.gateway_id, via: "from the inventory" };
+    const hand = k === "credential" ? null : whole?.[`${k}_id`];
+    if (hand) return { id: hand, via: "from the inventory" };
     return null;
   };
   const credPick = pick("credential"),
-    gwPick = pick("gateway");
+    gwPick = pick("gateway"),
+    zonePick = pick("zone");
+  const zones = useZones();
   const credId = credPick?.id ?? null,
     gwId = gwPick?.id ?? null;
   const cred = useLoad(
@@ -356,6 +364,12 @@ export function HostPage() {
                         noneBadge()
                       )}
                     </Row>
+                    {(zonePick || !!zones.data?.length) && (
+                      <Row term="Worker zone">
+                        {zoneName(zones.data, zonePick?.id)}
+                        {from(zonePick)}
+                      </Row>
+                    )}
                   </Card>
                 </div>
                 <History

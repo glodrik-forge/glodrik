@@ -21,7 +21,8 @@ and doesn't hold up the other pool; its queue entry stays unacknowledged, so a r
 Settings: GLODRIK_API_URL, GLODRIK_WORKER_TOKEN, GLODRIK_VALKEY_URL,
 GLODRIK_VALKEY_PREFIX (default "glodrik"), GLODRIK_WORKER_NAME (default the
 hostname; set it for several workers on one machine), GLODRIK_WORKER_JOBS
-("all", "syncs" or "playbooks", default "all"), GLODRIK_WORKER_PARALLEL_JOBS (job_capacity),
+("all", "syncs" or "playbooks", default "all"), GLODRIK_WORKER_ZONE (the worker zone it runs the jobs of, made at
+its first heartbeat; unset: the main zone), GLODRIK_WORKER_PARALLEL_JOBS (job_capacity),
 GLODRIK_WORKER_LIBRARY_JOBS and GLODRIK_WORKER_LIBRARY_THREADS (library_capacity; an admin may choose all three in
 the UI, the environment wins), plus the runner's container
 settings and, for git projects,
@@ -417,10 +418,11 @@ class Worker:
         if role not in ROLES:
             raise ValueError(f"GLODRIK_WORKER_JOBS: one of {list(ROLES)}, not {role!r}")
         self.api, self.v, self.prefix, self.name, self.role = api, v, prefix, name, role
+        self.env = env or {}
+        self.zone = self.env.get("GLODRIK_WORKER_ZONE", "").strip() or None
         self.queue = f"{prefix}:worker:{name}"
         self.events = f"{prefix}:events"
         self.stopping = False
-        self.env = env or {}
         self.library = library_capacity(self.env)
         self.capacity = job_capacity(self.env)
         self.jobs_pool = Pool(self.capacity.jobs, self._work)
@@ -449,6 +451,10 @@ class Worker:
         self.library = new
         self.library_pool.resize(new.jobs)
         return True
+
+    def zone_field(self) -> dict:
+        """The heartbeat's zone: only when set, so an API from before zones still takes it."""
+        return {"zone": self.zone} if self.zone else {}
 
     def _count(self, delta: int) -> None:
         with self.running_lock:
@@ -709,6 +715,7 @@ class Heartbeat(threading.Thread):
             running=w.running,
             capacity=asdict(w.capacity),
             **fields,
+            **w.zone_field(),
         )
         changed = w.configure_jobs(answer.get("parallel_jobs"))
         if w.role in LIBRARY_ROLES:
@@ -723,6 +730,7 @@ class Heartbeat(threading.Thread):
                 running=w.running,
                 capacity=asdict(w.capacity),
                 **({"library": asdict(w.library)} if w.role in LIBRARY_ROLES else {}),
+                **w.zone_field(),
             )
         telemetry.follow(answer.get("telemetry"))  # the settings page's OTLP endpoint
         self.checker.targets = answer.get("gateways") or []

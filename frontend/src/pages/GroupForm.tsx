@@ -14,7 +14,7 @@ import { KindTitle } from "../components/KindTitle";
 import { useLoad } from "../components/useLoad";
 import { parseVars, plainVars, VarsField, varsText } from "../components/VarsField";
 import { type Owners, useOwners } from "../owners";
-import { ConnectionFields, SourcedNote, useConnectionChoices } from "./HostForm";
+import { ConnectionFields, SourcedNote, useConnectionChoices, useZones } from "./HostForm";
 import "./project-form.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { failedLoad } from "../errorPages";
@@ -67,10 +67,12 @@ function GroupForm({
     vars: varsText(sourced ? plainVars(group?.vars) : group?.vars),
     credential_id: group?.credential_id ?? "",
     gateway_id: group?.gateway_id ?? "",
+    zone_id: group?.zone_id ?? "",
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const choices = useConnectionChoices(inventory.organization_id);
+  const zones = useZones();
 
   const vars = parseVars(form.vars, "inventory");
   const priorityOk = form.priority.trim() === "" || /^-?\d+$/.test(form.priority.trim());
@@ -91,6 +93,7 @@ function GroupForm({
     const connection = {
       credential_id: form.credential_id || null,
       gateway_id: form.gateway_id || null,
+      zone_id: form.zone_id || null,
     };
     const body = sourced
       ? connection
@@ -133,7 +136,7 @@ function GroupForm({
           {group && sourced && (
             <SourcedNote
               fromGit="name, priority and variables"
-              here="credential and gateway"
+              here="credential, gateway and worker zone"
               sources={group.sources}
             />
           )}
@@ -195,6 +198,12 @@ function GroupForm({
               owner={inventory.team_id}
               current={group}
               sourced={group}
+              zone={{
+                value: form.zone_id,
+                onChange: (v) => setForm((f) => ({ ...f, zone_id: v })),
+                zones: zones.data,
+                sourced: group?.sourced_zone,
+              }}
             />
           </Section>
 

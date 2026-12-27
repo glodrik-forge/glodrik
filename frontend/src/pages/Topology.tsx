@@ -22,6 +22,7 @@ import {
   Tab,
   Tabs,
   TabTitleText,
+  TextInput,
   Title,
   Toolbar,
   ToolbarContent,
@@ -37,6 +38,7 @@ import ExchangeAltIcon from "@patternfly/react-icons/dist/esm/icons/exchange-alt
 import ExclamationCircleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-circle-icon";
 import ExclamationTriangleIcon from "@patternfly/react-icons/dist/esm/icons/exclamation-triangle-icon";
 import GlobeIcon from "@patternfly/react-icons/dist/esm/icons/globe-icon";
+import NetworkWiredIcon from "@patternfly/react-icons/dist/esm/icons/network-wired-icon";
 import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
 import PlugIcon from "@patternfly/react-icons/dist/esm/icons/plug-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
@@ -46,7 +48,7 @@ import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { ExpandableRowContent, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { api, shortCommit } from "../api";
+import { api, shortCommit, type Zone } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
 import { CopyModal } from "../components/CopyModal";
 import { FilterSelect } from "../components/FilterSelect";
@@ -70,6 +72,7 @@ import {
 } from "../library";
 import { names, rollingUpdate, type VersionHost } from "../rollingUpdate";
 import { workerHealth, workerWhy, workerWord } from "../workerState";
+import { useZones, zoneName } from "./HostForm";
 import "./topology.css";
 import { useSort } from "../components/useSort";
 
@@ -91,6 +94,8 @@ interface Worker {
   id: string;
   name: string;
   role: "all" | "syncs" | "playbooks";
+  /** null: the main zone. Missing from an API older than the UI (during an upgrade). */
+  zone_id?: string | null;
   source: string | null;
   version: string | null;
   running: number;
@@ -164,7 +169,7 @@ export interface Topology {
 type Health = "ok" | "warning" | "down" | "off" | "idle";
 type GatewayHealth = Exclude<Health, "idle">;
 const REFRESH_MS = 5000;
-const TABS = ["services", "workers", "brokers", "gateways"] as const;
+const TABS = ["services", "workers", "zones", "brokers", "gateways"] as const;
 type TabKey = (typeof TABS)[number];
 const ROLE = { all: "Syncs and playbooks", syncs: "Syncs", playbooks: "Playbooks" };
 export const ICONS = {
@@ -175,6 +180,7 @@ export const ICONS = {
   worker: CogsIcon,
   broker: PlugIcon,
   gateway: KIND_ICONS.gateway,
+  zone: NetworkWiredIcon,
 };
 type Kind = keyof typeof ICONS;
 const LOOK: Record<Health, { tone: string; icon: React.ReactNode }> = {
@@ -688,6 +694,7 @@ export function TopologyPage() {
   const [error, setError] = useState<string | null>(null);
   useLiveRefresh(live, REFRESH_MS, topo.reload);
   const t = topo.data;
+  const zones = useZones();
   const svc = useMemo(() => (t ? services(t) : []), [t]);
   const title = (label: string) => <TabTitleText>{label}</TabTitleText>;
   // Where the metrics store has PostgreSQL's and Valkey's figures: the instance that reported last.
@@ -733,6 +740,7 @@ export function TopologyPage() {
           >
             <Tab eventKey="services" title={title("Services")} />
             <Tab eventKey="workers" title={title("Workers")} />
+            <Tab eventKey="zones" title={title("Zones")} />
             <Tab eventKey="brokers" title={title("Brokers")} />
             <Tab eventKey="gateways" title={title("Gateways")} />
           </Tabs>
@@ -755,7 +763,21 @@ export function TopologyPage() {
           />
         )}
         {t && tab === "workers" && (
-          <WorkersTab workers={t.workers} onChange={topo.reload} onError={setError} />
+          <WorkersTab
+            workers={t.workers}
+            zones={zones.data ?? []}
+            onChange={topo.reload}
+            onError={setError}
+          />
+        )}
+        {t && tab === "zones" && zones.data && (
+          <ZonesTab
+            zones={zones.data}
+            onChange={() => {
+              zones.reload();
+              topo.reload();
+            }}
+          />
         )}
         {t && tab === "brokers" && (
           <PerformanceCharts
@@ -898,10 +920,12 @@ function settingsText(w: Worker): [string, string] | null {
 
 function WorkersTab({
   workers,
+  zones,
   onChange,
   onError,
 }: {
   workers: Worker[];
+  zones: Zone[];
   onChange: () => void;
   onError: (e: string | null) => void;
 }) {
@@ -913,6 +937,7 @@ function WorkersTab({
     {
       name: (w) => w.name,
       takes: (w) => ROLE[w.role],
+      zone: (w) => zoneName(zones, w.zone_id),
       state: (w) => HEALTH_ORDER[workerHealth(w)],
       heartbeat: (w) => -new Date(w.last_seen_at).getTime(),
       running: (w) => w.running,
@@ -947,6 +972,7 @@ function WorkersTab({
                 Worker
               </Th>
               <Th sort={th("takes")}>Takes</Th>
+              <Th sort={th("zone")}>Zone</Th>
               <Th sort={th("state")} modifier="nowrap">
                 State
               </Th>
@@ -998,6 +1024,7 @@ function WorkersTab({
                     />
                   </Td>
                   <Td dataLabel="Takes">{ROLE[w.role]}</Td>
+                  <Td dataLabel="Zone">{zoneName(zones, w.zone_id)}</Td>
                   <Td dataLabel="State">
                     <HealthBadge health={workerHealth(w)} word={workerWord(w)} why={workerWhy(w)} />
                     {copying && (
@@ -1064,7 +1091,7 @@ function WorkersTab({
                 </Tr>
                 {w.copies.length > 0 && (
                   <Tr isExpanded={expanded}>
-                    <Td colSpan={9}>
+                    <Td colSpan={10}>
                       <ExpandableRowContent>
                         <CopiesTable w={w} />
                       </ExpandableRowContent>
@@ -1107,6 +1134,185 @@ function WorkersTab({
         </ConfirmModal>
       )}
     </>
+  );
+}
+
+/** Topology › Zones: worker zones, their workers and where they're used. */
+function ZonesTab({ zones, onChange }: { zones: Zone[]; onChange: () => void }) {
+  const [editing, setEditing] = useState<Zone | "new" | null>(null);
+  const [deleting, setDeleting] = useState<Zone | null>(null);
+  const { sorted, th } = useSort(
+    zones,
+    {
+      name: (z) => z.name,
+      workers: (z) => z.workers.length,
+      used: (z) => z.used,
+    },
+    { key: "name", dir: "asc" },
+  );
+  return (
+    <>
+      <div className="glodrik-panel">
+        <Toolbar>
+          <ToolbarContent>
+            <ToolbarItem align={{ default: "alignEnd" }}>
+              <Button variant="secondary" icon={<PlusIcon />} onClick={() => setEditing("new")}>
+                New zone
+              </Button>
+            </ToolbarItem>
+          </ToolbarContent>
+        </Toolbar>
+        {zones.length ? (
+          <Table aria-label="Zones" variant="compact">
+            <Thead>
+              <Tr>
+                <Th sort={th("name")}>Zone</Th>
+                <Th sort={th("workers")}>Workers</Th>
+                <Th sort={th("used")} className="glodrik-number" modifier="nowrap">
+                  Set on
+                </Th>
+                <Th screenReaderText="Actions" />
+              </Tr>
+            </Thead>
+            <Tbody>
+              {sorted.map((z) => (
+                <Tr key={z.id}>
+                  <Td dataLabel="Zone">
+                    <Identity kind="zone" name={z.name} sub={z.description || undefined} />
+                  </Td>
+                  <Td dataLabel="Workers">{z.workers.length ? z.workers.join(", ") : none()}</Td>
+                  <Td dataLabel="Set on" className="glodrik-number">
+                    {z.used}
+                  </Td>
+                  <Td dataLabel="Actions" isActionCell className="glodrik-row-action">
+                    <RowActions
+                      name={z.name}
+                      edit={() => setEditing(z)}
+                      remove={
+                        z.workers.length || z.used
+                          ? { disabled: "Workers are in it, or it's set on inventories or sources" }
+                          : () => setDeleting(z)
+                      }
+                    />
+                  </Td>
+                </Tr>
+              ))}
+            </Tbody>
+          </Table>
+        ) : (
+          <EmptyState titleText="No worker zones" headingLevel="h2" variant="sm">
+            Every worker is in the main zone.
+          </EmptyState>
+        )}
+      </div>
+      {editing && (
+        <ZoneModal
+          zone={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            onChange();
+          }}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal
+          title="Delete zone?"
+          confirm="Delete zone"
+          icon={<TrashIcon />}
+          action={() => api.delete(`/zones/${deleting.id}`)}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setDeleting(null);
+            onChange();
+          }}
+        >
+          <DialogObject
+            label="Zone"
+            icon={<NetworkWiredIcon className="glodrik-tone-admin" aria-hidden />}
+            name={deleting.name}
+          />
+        </ConfirmModal>
+      )}
+    </>
+  );
+}
+
+function ZoneModal({
+  zone,
+  onClose,
+  onDone,
+}: {
+  zone: Zone | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState(zone?.name ?? "");
+  const [description, setDescription] = useState(zone?.description ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const valid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(name.trim());
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!valid || busy) return;
+    setBusy(true);
+    setError(null);
+    const body = { name: name.trim(), description: description.trim() };
+    try {
+      if (zone) await api.patch(`/zones/${zone.id}`, body);
+      else await api.post("/zones", body);
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal variant="small" isOpen onClose={busy ? undefined : onClose} aria-labelledby="zone-title">
+      <ModalHeader title={zone ? `Edit ${zone.name}` : "New zone"} labelId="zone-title" />
+      <ModalBody className="glodrik-dialog-body">
+        <Form id="zone-form" onSubmit={save}>
+          {error && <Alert variant="danger" isInline title={error} />}
+          <FormGroup label="Name" isRequired fieldId="zone-name">
+            <TextInput
+              id="zone-name"
+              value={name}
+              onChange={(_e, v) => setName(v)}
+              isRequired
+              maxLength={63}
+              autoFocus
+              className="glodrik-mono"
+              validated={!name || valid ? "default" : "error"}
+            />
+            <Helper>
+              Its workers set <span className="glodrik-mono">GLODRIK_WORKER_ZONE</span> to it
+            </Helper>
+          </FormGroup>
+          <FormGroup label="Description" fieldId="zone-description">
+            <TextInput
+              id="zone-description"
+              value={description}
+              onChange={(_e, v) => setDescription(v)}
+              maxLength={1000}
+            />
+          </FormGroup>
+        </Form>
+      </ModalBody>
+      <ModalFooter className="glodrik-dialog-footer">
+        <Button variant="secondary" onClick={onClose} isDisabled={busy}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          form="zone-form"
+          icon={<CheckIcon />}
+          isLoading={busy}
+          isDisabled={busy || !valid}
+        >
+          {zone ? "Save" : "Add zone"}
+        </Button>
+      </ModalFooter>
+    </Modal>
   );
 }
 
