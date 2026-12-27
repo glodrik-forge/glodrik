@@ -65,17 +65,19 @@ class Host:
 
 
 def hosts(session, now: datetime | None = None) -> list[Host]:
-    """The API hosts and workers seen in the last LEVEL_DAYS, this API's own host first."""
+    """The API hosts and workers seen in the last LEVEL_DAYS, this API's own host first. Reads only the columns it
+    needs: check-update runs it before the migration, on a database without this release's new columns."""
     now = now or datetime.now(UTC)
     since = now - timedelta(days=LEVEL_DAYS)
     out = [Host("api", topology.HOST, topology.version(), own(), now)]
-    query = select(m.ApiHost).where(m.ApiHost.seen_at >= since, m.ApiHost.name != topology.HOST)
-    for a in session.scalars(query.order_by(m.ApiHost.name)):
-        if (r := release(a.version)) is not None:
-            out.append(Host("api", a.name, a.version, r, a.seen_at))
-    for w in session.scalars(select(m.Worker).where(m.Worker.last_seen_at >= since).order_by(m.Worker.name)):
-        if (r := release(w.version)) is not None:
-            out.append(Host("worker", w.name, w.version or "", r, w.last_seen_at))
+    apis = select(m.ApiHost.name, m.ApiHost.version, m.ApiHost.seen_at).where(
+        m.ApiHost.seen_at >= since, m.ApiHost.name != topology.HOST
+    )
+    workers = select(m.Worker.name, m.Worker.version, m.Worker.last_seen_at).where(m.Worker.last_seen_at >= since)
+    for kind, query in (("api", apis.order_by(m.ApiHost.name)), ("worker", workers.order_by(m.Worker.name))):
+        for name, version, seen_at in session.execute(query):
+            if (r := release(version)) is not None:
+                out.append(Host(kind, name, version, r, seen_at))
     return out
 
 
