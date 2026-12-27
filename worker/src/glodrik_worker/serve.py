@@ -34,7 +34,8 @@ The worker registers with the API and keeps a heartbeat (Heartbeat); the API
 assigns jobs to it on <prefix>:worker:<name>. A
 worker taking only playbooks copies the sync worker's clones (Copier): all of
 them at start, on resync and when self-healing, and each project right after
-its sync (<prefix>:synced).
+its sync (<prefix>:synced). A worker in a zone copies nothing: it gets each job's commit from the API, and the
+workers that sync projects make those archives when the heartbeat's answer asks for them (archives.py).
 
 A worker that runs playbooks also works out variable previews (Previewer, preview.py), from its own queue
 <prefix>:previews:<name>, beside its jobs.
@@ -45,6 +46,7 @@ environments to inspect in its answer (Inspector, images.py).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -66,7 +68,7 @@ from typing import Any
 
 import valkey
 
-from . import containers, gatecheck, images, metricpoints, preview, projects, runner, telemetry, valkeyurl
+from . import archives, containers, gatecheck, images, metricpoints, preview, projects, runner, telemetry, valkeyurl
 from .mask import Masker
 from .spec import InventorySyncSpec, JobSpec, LibraryImportSpec, LibrarySyncSpec, Registry, SyncSpec, parse_any
 
@@ -160,6 +162,44 @@ class Api:
             )
             try:
                 with urllib.request.urlopen(req, timeout=600) as r:  # noqa: S310
+                    r.read()
+            except urllib.error.HTTPError as e:
+                raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
+
+    def project_archive(self, project_id: str, revision: str, dest: Path) -> None:
+        """A commit's archive for a worker in a zone (archives.py), into dest, checked against its SHA-256."""
+        req = urllib.request.Request(  # noqa: S310
+            f"{self.url.rstrip('/')}/api/internal/projects/{project_id}/archives/{revision}",
+            headers={"Authorization": f"Bearer {self.token}"},
+        )
+        digest = hashlib.sha256()
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r, dest.open("xb") as f:  # noqa: S310
+                expected = r.headers.get("X-Glodrik-SHA256", "")
+                while chunk := r.read(1024 * 1024):
+                    digest.update(chunk)
+                    f.write(chunk)
+        except urllib.error.HTTPError as e:
+            raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
+        if digest.hexdigest() != expected:
+            raise archives.ArchiveError("the project's archive from the API doesn't match its SHA-256")
+
+    def put_project_archive(self, project_id: str, revision: str, sha256: str, path: Path) -> None:
+        """A commit's archive jobs in zones wait for (archives.py), for the API to keep."""
+        with path.open("rb") as f:
+            req = urllib.request.Request(  # noqa: S310
+                f"{self.url.rstrip('/')}/api/internal/projects/{project_id}/archives/{revision}",
+                method="PUT",
+                data=f,
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Content-Type": "application/gzip",
+                    "Content-Length": str(path.stat().st_size),
+                    "X-Glodrik-SHA256": sha256,
+                },
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=1800) as r:  # noqa: S310
                     r.read()
             except urllib.error.HTTPError as e:
                 raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
@@ -452,6 +492,10 @@ class Worker:
         self.library_pool.resize(new.jobs)
         return True
 
+    def archive(self) -> runner.Archive | None:
+        """How a worker in a zone gets a job's commit: from the API (archives.py); the others extract their own."""
+        return self.api.project_archive if self.zone else None
+
     def zone_field(self) -> dict:
         """The heartbeat's zone: only when set, so an API from before zones still takes it."""
         return {"zone": self.zone} if self.zone else {}
@@ -577,7 +621,12 @@ class Worker:
                 return
             if isinstance(spec, InventorySyncSpec):
                 synced = runner.run_inventory_sync(
-                    spec, on_event=on_event, on_copy=self.report_copy, canceled=canceled, on_step=on_step
+                    spec,
+                    on_event=on_event,
+                    on_copy=self.report_copy,
+                    canceled=canceled,
+                    on_step=on_step,
+                    archive=self.archive(),
                 )
                 status = outcome["status"] = STATUS.get(synced.status, "error")
                 self.api.finish(
@@ -609,6 +658,7 @@ class Worker:
                 on_scope=on_scope,
                 fetch_upload=lambda: self.api.upload(job_id),
                 on_step=on_step,
+                archive=self.archive(),
             )
             status = outcome["status"] = STATUS.get(result.status, "error")
             self.api.finish(
@@ -686,9 +736,10 @@ class Heartbeat(threading.Thread):
         copier: Copier | None,
         inspector: Inspector | None = None,
         checker: gatecheck.Checker | None = None,
+        maker: archives.Maker | None = None,
     ) -> None:
         super().__init__(name="glodrik-heartbeat", daemon=True)
-        self.worker, self.copier, self.inspector = worker, copier, inspector
+        self.worker, self.copier, self.inspector, self.maker = worker, copier, inspector, maker
         self.checker = checker if checker is not None else gatecheck.Checker()
         self.stopping = threading.Event()
         self.state: str | None = None
@@ -734,6 +785,8 @@ class Heartbeat(threading.Thread):
             )
         telemetry.follow(answer.get("telemetry"))  # the settings page's OTLP endpoint
         self.checker.targets = answer.get("gateways") or []
+        if self.maker is not None and answer.get("archives"):
+            self.maker.request(answer["archives"])
         if self.inspector is not None:
             for ee_id in answer.get("inspect") or []:
                 self.inspector.request(ee_id)
@@ -1092,14 +1145,17 @@ def main() -> None:
     metricpoints.set_sink(
         lambda batch: worker.v.xadd(metrics_stream, {"batch": json.dumps(batch)}, maxlen=200_000, approximate=True)
     )
-    copier = None
-    if worker.role == "playbooks":
+    copier = maker = None
+    if worker.role == "playbooks" and not worker.zone:  # a worker in a zone gets each commit from the API
         copier = Copier(worker, valkeyurl.connect(valkey_url), prefix)
         copier.request_all()  # everything, at start
+    if worker.role in LIBRARY_ROLES and not worker.zone:  # it syncs projects: it makes their archives for zones
+        maker = archives.Maker(runner.EE_UID, worker.api.put_project_archive)
+        maker.start()
     inspector = Inspector(worker) if worker.role in images_roles() else None
     # Variable previews run in a template's EE, so on the workers that run playbooks.
     previewer = Previewer(worker, valkeyurl.connect(valkey_url)) if worker.role in images_roles() else None
-    heartbeat = Heartbeat(worker, copier, inspector)
+    heartbeat = Heartbeat(worker, copier, inspector, maker=maker)
     try:
         heartbeat.beat()  # registered before copying and taking jobs
     except (ApiError, OSError) as e:

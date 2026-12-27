@@ -350,6 +350,10 @@ class Maintenance(threading.Thread):
                     from .library_jobs import delete_failed
 
                     delete_failed(self.sessions, self.retention_days, self.settings)
+                    if self.settings is not None:
+                        from .project_archives import prune_all
+
+                        prune_all(self.sessions, self.settings)
                     last_retention = now
             except Exception:  # noqa: BLE001 - keep the thread alive, retry
                 log.exception("maintenance failed, retrying")

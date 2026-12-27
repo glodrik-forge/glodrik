@@ -1584,6 +1584,19 @@ class ApiHost(Base):
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ProjectArchive(Base):
+    """A git project's commit as jobs get it (submodules and LFS files in), as a tar.gz in the Library's storage
+    (library_store.py, by SHA-256), for workers in zones, which can't copy the sync worker's clones
+    (project_archives.py). No foreign key: archives of a deleted project go with the retention."""
+
+    __tablename__ = "project_archives"
+    project_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    revision: Mapped[str] = mapped_column(String(64), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = _created()
+
+
 class Zone(Base):
     """A worker zone: workers in a network of their own (a DMZ) that run the jobs of the hosts set to it, and the syncs
     of the inventory sources and Library remote sources set to it. Global, made by system administrators or by the
