@@ -419,6 +419,39 @@ def test_source_limit_and_verbosity(page, ui, api, resources):
         api.call("DELETE", f"/inventories/{inv['id']}")
 
 
+def test_source_connection_defaults(page, ui, api, resources):
+    """A source's machine credential and gateway, for the hosts it reports that get none of their own."""
+    n = resources["n"]
+    team = resources["team_id"]
+    inv = api.call("POST", "/inventories", {"name": f"Defaults {n}", "team_id": team})
+    src = api.call(
+        "POST",
+        f"/inventories/{inv['id']}/sources",
+        {"name": f"defaults-{n}", "path": "hosts.yml", "project_id": resources["project_id"]},
+    )
+    cred = api.call(
+        "POST",
+        "/credentials",
+        {"name": f"dmz login {n}", "kind": "ssh", "username": "u", "password": "p", "team_id": team},
+    )
+    gw = api.call("POST", "/gateways", {"name": f"dmz gw {n}", "address": "192.0.2.80", "team_id": team})
+    try:
+        page.goto(f"{ui}/inventories/{inv['id']}/sources/{src['id']}/edit")
+        page.locator("#s-credential").click()
+        page.get_by_role("option", name=re.compile(f"dmz login {n}")).click()
+        page.locator("#s-gateway").click()
+        page.get_by_role("option", name=re.compile(f"dmz gw {n}")).click()
+        page.locator("#s-sync-after").uncheck()
+        page.get_by_role("button", name="Save changes").click()
+        page.wait_for_url(re.compile(rf"/inventories/{inv['id']}\?tab=sources$"))
+        got = api.call("GET", f"/inventories/{inv['id']}/sources/{src['id']}")
+        assert (got["credential_id"], got["gateway_id"]) == (cred["id"], gw["id"])
+    finally:
+        api.call("DELETE", f"/inventories/{inv['id']}")
+        api.call("DELETE", f"/gateways/{gw['id']}")
+        api.call("DELETE", f"/credentials/{cred['id']}")
+
+
 def test_fact_cache(page, ui, api, resources):
     """A template with the fact cache (on by default): its second job gets the facts the first stored; the host's
     Facts tab shows them, finds them, lists what changed and clears them."""

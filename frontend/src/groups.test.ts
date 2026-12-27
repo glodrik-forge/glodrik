@@ -13,6 +13,8 @@ const g = (name: string, o: Partial<Group> = {}): Group => ({
   priority: null,
   credential_id: null,
   gateway_id: null,
+  sourced_credential: null,
+  sourced_gateway: null,
   manual: true,
   sources: [],
   sourced_hosts: [],

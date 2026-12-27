@@ -24,7 +24,7 @@ from importlib import metadata
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 
-from . import frontends, gateway_checks, queue, versions
+from . import frontends, gateway_checks, inventories, queue, versions
 from . import models as m
 from . import schemas as s
 
@@ -228,38 +228,42 @@ def brokers(session) -> list[s.BrokerOut]:
 
 
 def _hosts_behind(session, gateways: list[m.Gateway]) -> dict[uuid.UUID, set[tuple[uuid.UUID, str]]]:
-    """Per gateway (or gateway group), the (inventory, host name) pairs set to it: on the host, or on one of its
-    groups or their parents when the host has none of its own (the job's own order picks between groups; close
-    enough here), else on its inventory."""
-    ids = [g.id for g in gateways]
+    """Per gateway (or gateway group), the (inventory, host name) pairs set to it, by hand or by a source: on the
+    host (or its sources' default), or on one of its groups or their parents when the host has none of its own (the
+    job's own order picks between groups; close enough here), else on its inventory."""
+    ids = {g.id for g in gateways}
     out: dict[uuid.UUID, set[tuple[uuid.UUID, str]]] = {i: set() for i in ids}
-    own = {}
-    for h in session.scalars(select(m.Host).where(m.Host.gateway_id.in_(ids))):
-        out[h.gateway_id].add((h.inventory_id, h.name))
-        own[h.id] = h.gateway_id
-    groups = session.scalars(select(m.Group).where(m.Group.gateway_id.in_(ids))).all()
-    children: dict[uuid.UUID, list[uuid.UUID]] = {}
-    for parent, child in session.execute(select(m.group_children.c.parent_id, m.group_children.c.child_id)):
-        children.setdefault(parent, []).append(child)
-    for g in groups:
-        todo, seen = [g.id], set()
-        while todo:
-            gid = todo.pop()
-            if gid in seen:
-                continue
-            seen.add(gid)
-            todo += children.get(gid, [])
-        rows = session.execute(
-            select(m.Host.id, m.Host.inventory_id, m.Host.name, m.Host.gateway_id)
-            .join(m.group_hosts, m.group_hosts.c.host_id == m.Host.id)
-            .where(m.group_hosts.c.group_id.in_(seen))
-        ).all()
-        out[g.gateway_id].update((inv, name) for _hid, inv, name, gw in rows if gw is None)
-    inventories = session.execute(select(m.Inventory.id, m.Inventory.gateway_id).where(m.Inventory.gateway_id.in_(ids)))
-    for inv, gw in inventories.all():
-        covered = {name for pairs in out.values() for i, name in pairs if i == inv}
-        names = session.scalars(select(m.Host.name).where(m.Host.inventory_id == inv))
-        out[gw].update((inv, name) for name in names if name not in covered)
+    if not ids:
+        return out
+    by_hand = [
+        select(m.Host.inventory_id).where(m.Host.gateway_id.in_(ids)),
+        select(m.Group.inventory_id).where(m.Group.gateway_id.in_(ids)),
+        select(m.Inventory.id).where(m.Inventory.gateway_id.in_(ids)),
+    ]
+    sourced = [
+        select(m.InventorySource.inventory_id)
+        .join(table, table.source_id == m.InventorySource.id)
+        .where(table.gateway_id.in_(ids))
+        for table in (m.HostSource, m.GroupSource)
+    ] + [
+        select(m.InventorySource.inventory_id).where(c.in_(ids))
+        for c in (m.InventorySource.gateway_id, m.InventorySource.all_gateway_id)
+    ]
+    for inv_id in set(session.scalars(by_hand[0].union(*by_hand[1:], *sourced))):
+        hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inv_id)).all()
+        groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inv_id)).all()
+        conns = inventories.connections_in_effect(session, inv_id, list(hosts), list(groups))
+        memberships = inventories.host_groups(session, inv_id)
+        for h in hosts:
+            own = conns.hosts[h.id].gateway_id
+            if own is not None:
+                chosen = {own}
+            else:
+                chosen = {x for g in memberships.get(h.id, ()) if (x := conns.groups[g].gateway_id) is not None}
+                if not chosen and conns.inventory.gateway_id is not None:
+                    chosen = {conns.inventory.gateway_id}
+            for gw in chosen & ids:
+                out[gw].add((inv_id, h.name))
     return out
 
 

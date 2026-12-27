@@ -72,24 +72,31 @@ def mask(out: dict, masker: Masker) -> dict:
     return out
 
 
+def _with_source(where: str, source: str | None) -> str:
+    return f"{where} ({source})" if source else where
+
+
 def connection(spec: JobSpec, host: str) -> dict:
     """The credential and gateway jobs give the host (spec.resolve), by id, and where they come from: "host",
-    "group <name>", for a gateway the inventory's ("inventory"), for a credential the job's default ("template",
-    "team", "organization")."""
+    "group <name>", for a gateway the inventory's ("inventory"), for a credential the job's default ("inventory",
+    "template", "team", "organization"); an inventory source's adds it: "host (source <name>)"."""
     out: dict = {"credential": None, "gateway": None}
     h = spec.hosts.get(host)
     if h is None:
         return out
     for kind in ("credential", "gateway"):
         if getattr(h, kind):
-            out[kind] = {"id": getattr(h, kind), "from": "host"}
+            out[kind] = {"id": getattr(h, kind), "from": _with_source("host", getattr(h, f"{kind}_from"))}
             continue
         for g in reversed(host_groups(spec, host)):  # the last in Ansible's order wins
             if getattr(g, kind):
-                out[kind] = {"id": getattr(g, kind), "from": f"group {g.name}"}
+                out[kind] = {
+                    "id": getattr(g, kind),
+                    "from": _with_source(f"group {g.name}", getattr(g, f"{kind}_from")),
+                }
                 break
     if out["gateway"] is None and spec.inventory_gateway:
-        out["gateway"] = {"id": spec.inventory_gateway, "from": "inventory"}
+        out["gateway"] = {"id": spec.inventory_gateway, "from": _with_source("inventory", spec.inventory_gateway_from)}
     if out["credential"] is None and spec.default_credential:
         out["credential"] = {"id": spec.default_credential, "from": spec.default_credential_from or "template"}
     return out

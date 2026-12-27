@@ -9,15 +9,26 @@ import {
   Button,
   Form,
   FormGroup,
+  FormHelperText,
+  HelperText,
+  HelperTextItem,
   PageSection,
   Switch,
   TextInput,
 } from "@patternfly/react-core";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { api, type Credential, type Gateway, type Host, type Inventory } from "../api";
+import {
+  api,
+  type Credential,
+  type Gateway,
+  type Host,
+  type Inventory,
+  type SourcedRef,
+  type SourceRef,
+} from "../api";
 import { useBreadcrumb } from "../breadcrumb";
-import { FieldHelp, MenuSelect, Section } from "../components/FormCard";
+import { FieldHelp, MenuSelect, Section, SmallTag } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { useLoad } from "../components/useLoad";
@@ -73,7 +84,9 @@ export function useConnectionChoices(organizationId: string) {
   return { creds, gateways, error: creds.error ?? gateways.error };
 }
 
-/** Credential and gateway selects; what's set now stays choosable even without use on it. */
+/** Credential and gateway selects; what's set now stays choosable even without use on it. One a source sets
+ * (glodrik_credential, glodrik_gateway) shows instead, fixed, with the source: it wins over the one set here, which
+ * stays for when the source no longer sets it. */
 export function ConnectionFields({
   prefix,
   credentialId,
@@ -84,6 +97,12 @@ export function ConnectionFields({
   owners,
   owner,
   current,
+  sourced,
+  help = {
+    credential:
+      "The first set wins: host, groups, its sources' defaults, inventory, template, team, organization.",
+    gateway: "The jump host jobs reach it through.",
+  },
 }: {
   prefix: string;
   credentialId: string;
@@ -95,47 +114,68 @@ export function ConnectionFields({
   current?: { credential_id: string | null; gateway_id: string | null };
   /** The inventory's team (null: the organization's): only what it may use is offered. */
   owner: string | null;
+  sourced?: { sourced_credential: SourcedRef | null; sourced_gateway: SourcedRef | null };
+  help?: { credential: string; gateway: string };
 }) {
-  const gws = choosableGateways(choices.gateways.data ?? [], owner, current?.gateway_id);
+  const fromCred = sourced?.sourced_credential;
+  const fromGw = sourced?.sourced_gateway;
+  const gws = choosableGateways(
+    choices.gateways.data ?? [],
+    owner,
+    fromGw?.id ?? current?.gateway_id,
+  );
   return (
     <div className="glodrik-form-grid">
       <FormGroup
         label="Machine credential"
         fieldId={`${prefix}-credential`}
-        labelHelp={
-          <FieldHelp label="Machine credential">
-            The first set wins: host, groups, template, team, organization.
-          </FieldHelp>
-        }
+        labelHelp={<FieldHelp label="Machine credential">{help.credential}</FieldHelp>}
       >
         <MachineCredentialSelect
           id={`${prefix}-credential`}
           creds={choices.creds.data}
-          value={credentialId}
-          current={current?.credential_id}
+          value={fromCred?.id ?? credentialId}
+          current={fromCred?.id ?? current?.credential_id}
           onChange={onCredential}
           owners={owners}
           owner={owner}
           none="None"
+          isDisabled={!!fromCred}
         />
+        {fromCred && <SourcedTag source={fromCred.source} />}
       </FormGroup>
       <FormGroup
         label="Gateway"
         fieldId={`${prefix}-gateway`}
-        labelHelp={<FieldHelp label="Gateway">The jump host jobs reach it through.</FieldHelp>}
+        labelHelp={<FieldHelp label="Gateway">{help.gateway}</FieldHelp>}
       >
         <MenuSelect
           id={`${prefix}-gateway`}
-          value={gatewayId}
+          value={fromGw?.id ?? gatewayId}
           onChange={onGateway}
           filter={gws.length > 10}
+          isDisabled={!!fromGw}
           options={[
             { value: "", label: "None" },
             ...gws.map((g) => gatewayOption(g, owners.ownerTag)),
           ]}
         />
+        {fromGw && <SourcedTag source={fromGw.source} />}
       </FormGroup>
     </div>
+  );
+}
+
+/** Below a credential or gateway a source sets: which source. */
+function SourcedTag({ source }: { source: SourceRef }) {
+  return (
+    <FormHelperText>
+      <HelperText>
+        <HelperTextItem>
+          <SmallTag>from {source.name}</SmallTag>
+        </HelperTextItem>
+      </HelperText>
+    </FormHelperText>
   );
 }
 
@@ -349,6 +389,7 @@ function HostForm({
               owners={owners}
               owner={inventory.team_id}
               current={host}
+              sourced={host}
             />
           </Section>
 

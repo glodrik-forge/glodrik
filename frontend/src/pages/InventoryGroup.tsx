@@ -28,6 +28,7 @@ import {
   type GroupJob,
   type Host,
   type Inventory,
+  type SourcedRef,
 } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { ChartTone } from "../charts";
@@ -112,8 +113,11 @@ export function InventoryGroupPage() {
   const members = useMemo(() => (g && all ? groupHosts(g, all) : []), [g, all]);
   const entry: Entry | undefined = g && { kind: "group", inventory: inv, group: g };
   const newest = last.data?.[0];
-  const credId = g?.credential_id,
-    gwId = g?.gateway_id;
+  // A source's (glodrik_credential, glodrik_gateway) beats the one set by hand.
+  const credId = g?.sourced_credential?.id ?? g?.credential_id,
+    gwId = g?.sourced_gateway?.id ?? g?.gateway_id;
+  const fromSource = (x: SourcedRef | null | undefined) =>
+    x && <span className="glodrik-muted"> · from source {x.source.name}</span>;
   const cred = useLoad(
     (s) =>
       credId
@@ -256,9 +260,15 @@ export function InventoryGroupPage() {
                   <Card title="Connection" onEdit={edit}>
                     <Row term="Machine credential">
                       {cred.data ? (
-                        <CredentialLink c={cred.data} />
+                        <>
+                          <CredentialLink c={cred.data} />
+                          {fromSource(g.sourced_credential)}
+                        </>
                       ) : cred.data === null ? (
-                        none("not visible to you")
+                        <>
+                          {none("not visible to you")}
+                          {fromSource(g.sourced_credential)}
+                        </>
                       ) : credId ? (
                         "…"
                       ) : (
@@ -278,9 +288,13 @@ export function InventoryGroupPage() {
                           >
                             {gw.data.kind === "group" ? gatewayTarget(gw.data) : gw.data.address}
                           </span>
+                          {fromSource(g.sourced_gateway)}
                         </span>
                       ) : gw.data === null ? (
-                        none("not visible to you")
+                        <>
+                          {none("not visible to you")}
+                          {fromSource(g.sourced_gateway)}
+                        </>
                       ) : gwId ? (
                         "…"
                       ) : (

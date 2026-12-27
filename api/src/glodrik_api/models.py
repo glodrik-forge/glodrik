@@ -649,6 +649,8 @@ class Inventory(Owned, Base):
         sources: list[Any]
         vars_in_effect: Any
         source_vars: list[Any]
+        sourced_credential: Any
+        sourced_gateway: Any
 
     __tablename__ = "inventories"
     __table_args__ = (Owned._owner_unique(),)
@@ -891,8 +893,18 @@ class InventorySource(Base):
     # (empty: a true value); "" for none (inventories.enabled_claim).
     enabled_var: Mapped[str] = mapped_column(String(255), default="", server_default="")
     enabled_value: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    # The machine credential and gateway (or group) of the hosts it reports that get none from themselves or their
+    # groups (inventories.source_defaults); glodrik_credential and glodrik_gateway in its variables win.
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    credential: Mapped[Credential | None] = relationship(foreign_keys=[credential_id])
+    gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
+    gateway: Mapped[Gateway | None] = relationship(foreign_keys=[gateway_id])
     # The source's variables for "all" (group_vars/all), a layer like its hosts' and groups'.
     all_vars: Mapped[dict] = mapped_column(Json, default=dict)
+    # glodrik_credential and glodrik_gateway in those variables, by the names resolved at its last sync: the whole
+    # inventory's, as Ansible reads "all" (inventories.inventory_connection).
+    all_credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    all_gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
     # The last successful sync: the project commit it read and when; the latest sync whatever its result.
     revision: Mapped[str | None] = mapped_column(String(64))
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -910,7 +922,8 @@ class InventorySource(Base):
 
 class HostSource(Base):
     """A source's claim on a host, with its layer: variables, and address and port if it set them
-    (ansible_host, ansible_port). enabled: what the source's enabled variable said, None without one."""
+    (ansible_host, ansible_port). enabled: what the source's enabled variable said, None without one. Its credential
+    and gateway beat those set by hand on the host (inventories.host_connections)."""
 
     __tablename__ = "host_sources"
     host_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("hosts.id", ondelete="CASCADE"), primary_key=True)
@@ -922,6 +935,9 @@ class HostSource(Base):
     address: Mapped[str | None] = mapped_column(String(253))
     port: Mapped[int | None] = mapped_column(Integer)
     enabled: Mapped[bool | None] = mapped_column()
+    # glodrik_credential and glodrik_gateway in its variables, by the names resolved at the sync.
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
 
 
 class GroupSource(Base):
@@ -935,6 +951,9 @@ class GroupSource(Base):
     source: Mapped[InventorySource] = relationship(lazy="joined")
     vars: Mapped[dict] = mapped_column(Json, default=dict)
     priority: Mapped[int | None] = mapped_column(Integer)
+    # As for hosts.
+    credential_id: Mapped[uuid.UUID | None] = _fk("credentials.id")
+    gateway_id: Mapped[uuid.UUID | None] = _fk("gateways.id")
 
 
 class Project(Owned, Base):

@@ -24,6 +24,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   api,
+  type Credential,
   can,
   type Gateway,
   type Group,
@@ -46,6 +47,7 @@ import { DeleteInventoryModal } from "./InventoryList";
 import { SourcesTab } from "./InventorySources";
 import { GroupsTab, HostsTab, VariablesTab } from "./InventoryTabs";
 import "./project-detail.css";
+import { CredentialLink } from "../components/CredentialIcon";
 import { ErrorPage } from "../components/ErrorPage";
 import { GatewayLink } from "../components/GatewayLink";
 import { KindTitle } from "../components/KindTitle";
@@ -361,8 +363,23 @@ function InventoryDetails({
           <Row term="Sources">
             <Link to="?tab=sources">{plural(inv.sources.length, "source", "sources")}</Link>
           </Row>
+          {inv.sourced_credential && (
+            <Row term="Machine credential">
+              <InventoryCredential id={inv.sourced_credential.id} />
+              <span className="glodrik-muted">
+                {" "}
+                · from source {inv.sourced_credential.source.name}
+              </span>
+            </Row>
+          )}
           <Row term="Gateway">
-            <InventoryGateway id={inv.gateway_id} />
+            <InventoryGateway id={inv.sourced_gateway?.id ?? inv.gateway_id} />
+            {inv.sourced_gateway && (
+              <span className="glodrik-muted">
+                {" "}
+                · from source {inv.sourced_gateway.source.name}
+              </span>
+            )}
           </Row>
         </Card>
         <UsedBy inventory={inv} now={now} />
@@ -437,6 +454,13 @@ function UsedBy({ inventory: inv, now }: { inventory: Inventory; now: number }) 
 }
 
 /** The inventory's gateway, for hosts that get none from themselves or their groups. */
+/** The inventory's machine credential, from a source's "all" variables. */
+function InventoryCredential({ id }: { id: string }) {
+  const cred = useLoad((s) => api.get<Credential>(`/credentials/${id}`, s).catch(() => null), [id]);
+  if (cred.data === null) return <span className="glodrik-muted">not visible to you</span>;
+  return cred.data ? <CredentialLink c={cred.data} /> : <>…</>;
+}
+
 function InventoryGateway({ id }: { id: string | null }) {
   const gw = useLoad(
     (s) =>

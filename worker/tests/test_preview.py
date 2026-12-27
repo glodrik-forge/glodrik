@@ -58,6 +58,27 @@ def test_connection_falls_back_to_the_inventorys_gateway():
     assert preview.connection(s, "b")["gateway"] == {"id": "outer", "from": "host"}
 
 
+def test_connection_names_the_source():
+    """A credential or gateway an inventory source set says so; the inventory's credential is a default too."""
+
+    def mutate(d):
+        d["inventory"]["groups"] = {}
+        d["inventory"]["hosts"]["b"]["gateway_from"] = "source netbox"
+        d["inventory"]["hosts"]["a"].pop("gateway", None)
+        d["inventory"]["hosts"]["a"].pop("credential", None)
+        d["inventory"]["gateway"] = "inner"
+        d["inventory"]["gateway_from"] = "source git"
+        d["default_credential"] = "group-cred"
+        d["default_credential_from"] = "inventory"
+
+    s = spec(mutate)
+    assert preview.connection(s, "b")["gateway"] == {"id": "outer", "from": "host (source netbox)"}
+    assert preview.connection(s, "a") == {
+        "credential": {"id": "group-cred", "from": "inventory"},
+        "gateway": {"id": "inner", "from": "inventory (source git)"},
+    }
+
+
 def test_mask_by_name_and_secret():
     out = {
         "plays": [
