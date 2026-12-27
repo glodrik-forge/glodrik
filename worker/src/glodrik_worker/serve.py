@@ -53,6 +53,7 @@ import os
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import threading
 import time
@@ -60,7 +61,7 @@ import urllib.error
 import urllib.request
 from collections import deque
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
@@ -97,6 +98,18 @@ def _detail(body: str) -> str:
 class Api:
     url: str
     token: str
+    _context: ssl.SSLContext | None = field(default=None, init=False, repr=False)
+
+    def _tls(self) -> ssl.SSLContext | None:
+        """For an API over HTTPS, such as a worker on another machine through the proxy's worker port: the system's
+        CAs and Glodrik's own certificate (GLODRIK_TRUSTED_CA), which the installer may have made itself."""
+        if not self.url.startswith("https:"):
+            return None
+        if self._context is None:
+            self._context = ssl.create_default_context()
+            if pem := projects.trusted_ca():
+                self._context.load_verify_locations(cadata=pem)
+        return self._context
 
     def _call(self, method: str, path: str, body: dict | None = None, timeout: float = 30) -> Any:
         req = urllib.request.Request(  # noqa: S310
@@ -106,7 +119,7 @@ class Api:
             headers=telemetry.inject({"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}),
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=timeout, context=self._tls()) as r:  # noqa: S310
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
@@ -130,7 +143,7 @@ class Api:
             headers={"Authorization": f"Bearer {self.token}"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=300) as r:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=300, context=self._tls()) as r:  # noqa: S310
                 return r.read()
         except urllib.error.HTTPError as e:
             raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
@@ -142,7 +155,7 @@ class Api:
             headers={"Authorization": f"Bearer {self.token}"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=300) as r, dest.open("xb") as f:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=300, context=self._tls()) as r, dest.open("xb") as f:  # noqa: S310
                 shutil.copyfileobj(r, f, 1024 * 1024)
         except urllib.error.HTTPError as e:
             raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
@@ -161,7 +174,7 @@ class Api:
                 },
             )
             try:
-                with urllib.request.urlopen(req, timeout=600) as r:  # noqa: S310
+                with urllib.request.urlopen(req, timeout=600, context=self._tls()) as r:  # noqa: S310
                     r.read()
             except urllib.error.HTTPError as e:
                 raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None
@@ -174,7 +187,7 @@ class Api:
         )
         digest = hashlib.sha256()
         try:
-            with urllib.request.urlopen(req, timeout=300) as r, dest.open("xb") as f:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=300, context=self._tls()) as r, dest.open("xb") as f:  # noqa: S310
                 expected = r.headers.get("X-Glodrik-SHA256", "")
                 while chunk := r.read(1024 * 1024):
                     digest.update(chunk)
@@ -199,7 +212,7 @@ class Api:
                 },
             )
             try:
-                with urllib.request.urlopen(req, timeout=1800) as r:  # noqa: S310
+                with urllib.request.urlopen(req, timeout=1800, context=self._tls()) as r:  # noqa: S310
                     r.read()
             except urllib.error.HTTPError as e:
                 raise ApiError(e.code, e.read().decode(errors="replace")[:2000]) from None

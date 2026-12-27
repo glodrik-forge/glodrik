@@ -71,6 +71,32 @@ glodrik_host_request_sources: []
 glodrik_host_request_url: >-
   {{ 'https://%s:%s' % (glodrik_name, glodrik_host_request_port) if glodrik_host_request_port | int > 0 else '' }}
 
+# title: HTTPS port for workers on other machines (0 for none)
+# required: false
+# description-lines:
+# The machines in the group glodrik_workers reach the API there. It serves only the workers' endpoints, so only their
+# networks need to reach it. Required with machines in glodrik_workers.
+# end
+glodrik_worker_port: 0
+
+# title: Addresses that may connect to the worker port
+# required: false
+# description: IPv4 or IPv6, with or without a prefix length. Defaults to the machines in glodrik_workers; empty for
+#   everyone.
+glodrik_worker_sources: "{{ glodrik_worker_addresses }}"
+
+# title: Address the machines in glodrik_workers reach the worker port by
+# required: false
+# description: Defaults to glodrik_url's host name on glodrik_worker_port, as the Glodrik machines have them, such as
+#   a load balancer that forwards that port too.
+glodrik_worker_api_url: ""
+
+# title: Worker zone of this machine's worker
+# required: false
+# description: Its GLODRIK_WORKER_ZONE, for a machine in glodrik_workers in another network, such as a DMZ. Empty for
+#   the main zone.
+glodrik_worker_zone: ""
+
 # title: External PostgreSQL database
 # required: false
 # description-lines:
@@ -254,7 +280,9 @@ glodrik_containers:
       Network: "{{ ['glodrik-db.network'] + glodrik_peer_network }}"
       PublishPort: "{{ ['5432:5432'] if glodrik_multi_host else [] }}"
       Exec: "{{ [glodrik_postgres_tls_command] if glodrik_multi_host else [] }}"
-      Volume: "{{ ['glodrik-postgres.volume:/var/lib/postgresql/data'] + glodrik_internal_tls_volumes }}"
+      Volume: >-
+        {{ ['glodrik-postgres.volume:/var/lib/postgresql/data']
+        + (glodrik_internal_tls_volumes if glodrik_multi_host else []) }}
       Environment:
         POSTGRES_USER: glodrik
         POSTGRES_DB: glodrik
@@ -274,16 +302,18 @@ glodrik_containers:
     container:
       Image: "{{ glodrik_image_valkey }}"
       # With several Glodrik machines, published on this machine's address with TLS: a primary and its replicas,
-      # which the Sentinels watch.
-      Network: "{{ ['glodrik-valkey.network'] + (glodrik_peer_network if glodrik_ha else []) }}"
-      PublishPort: "{{ ['6379:6379'] if glodrik_ha else [] }}"
+      # which the Sentinels watch. With one and workers on other machines, its TLS port for them.
+      Network: "{{ ['glodrik-valkey.network'] + (['glodrik-egress.network'] if glodrik_valkey_tls else []) }}"
+      PublishPort: >-
+        {{ ['6379:6379'] if glodrik_ha else ['%s:%s' % (glodrik_valkey_worker_port, glodrik_valkey_worker_port)]
+        if glodrik_remote_workers else [] }}
       AddHost: "{{ glodrik_machine_add_hosts if glodrik_ha else [] }}"
-      Volume: "{{ ['glodrik-valkey.volume:/data:U'] + (glodrik_internal_tls_volumes if glodrik_ha else []) }}"
+      Volume: "{{ ['glodrik-valkey.volume:/data:U'] + (glodrik_internal_tls_volumes if glodrik_valkey_tls else []) }}"
       # Valkey reads its password only from a configuration file: the secret is one, with requirepass (and the
       # replication's settings).
       Secret: >-
         {{ ['glodrik-valkey-auth']
-        + (['glodrik-valkey-tls-key,uid=65532,gid=65532,mode=0400'] if glodrik_ha else []) }}
+        + (['glodrik-valkey-tls-key,uid=65532,gid=65532,mode=0400'] if glodrik_valkey_tls else []) }}
       Exec: /run/secrets/glodrik-valkey-auth --dir /data --appendonly yes
 
   - name: glodrik-sentinel
@@ -397,9 +427,9 @@ glodrik_containers:
     unit:
       Requires: "{{ glodrik_local_backends | select('eq', 'glodrik-valkey.service') | join(' ') }}"
       After: >-
-        {{ (glodrik_local_backends | select('eq', 'glodrik-valkey.service') | list + ['glodrik-api.service'])
-        | join(' ') }}
-      Wants: glodrik-api.service
+        {{ (glodrik_local_backends | select('eq', 'glodrik-valkey.service') | list
+        + (['glodrik-api.service'] if glodrik_runs_app else [])) | join(' ') }}
+      Wants: "{{ 'glodrik-api.service' if glodrik_runs_app else '' }}"
     container:
       Image: "{{ glodrik_image_ghcr_registry }}/glodrik-worker:{{ glodrik_version }}"
       Network:
@@ -407,10 +437,12 @@ glodrik_containers:
         - glodrik-egress.network
       AddHost: >-
         {{ (glodrik_local_names | select | product(['host-gateway']) | map('join', ':') | list
-        + (glodrik_machine_add_hosts if glodrik_ha else [])) | unique }}
+        + (glodrik_machine_add_hosts if glodrik_ha or glodrik_runs_worker_only else [])) | unique }}
       Environment:
-        GLODRIK_API_URL: http://glodrik-api:8000
+        # On a machine of its own, through the proxy's worker port.
+        GLODRIK_API_URL: "{{ _glodrik_worker_api if glodrik_runs_worker_only else 'http://glodrik-api:8000' }}"
         GLODRIK_WORKER_NAME: "{{ glodrik_instance_name }}"
+        GLODRIK_WORKER_ZONE: "{{ glodrik_worker_zone }}"
         GLODRIK_BROKER_IMAGE: "{{ glodrik_image_broker }}"
         GLODRIK_MANAGEMENT_EE: "{{ glodrik_image_management_ee }}"
         # Logins for pulling Glodrik's own images (the role copies them from ~/.config/containers/auth.json).
@@ -430,7 +462,7 @@ glodrik_containers:
         {{ ['glodrik-worker.volume:/var/lib/glodrik',
         '%h/.config/glodrik/registry-auth.json:/etc/glodrik/registry-auth.json:ro,Z',
         '%h/.config/glodrik/trusted-ca.pem:/etc/glodrik/trusted-ca.pem:ro,Z']
-        + (glodrik_internal_ca_volumes if glodrik_ha else []) }}
+        + (glodrik_internal_ca_volumes if glodrik_ha or glodrik_runs_worker_only else []) }}
       # A stop lets the running job finish, for at most 5 minutes.
       StopTimeout: 300
     service:
@@ -455,7 +487,8 @@ glodrik_compose:
         POSTGRES_PASSWORD_FILE: /run/secrets/glodrik-postgres-password
         PGDATA: /var/lib/postgresql/data
       secrets: "{{ ['glodrik-postgres-password'] + (['glodrik-postgres-tls-key'] if glodrik_multi_host else []) }}"
-      volumes: "{{ ['postgres:/var/lib/postgresql'] + glodrik_compose_internal_tls_volumes }}"
+      volumes: >-
+        {{ ['postgres:/var/lib/postgresql'] + (glodrik_compose_internal_tls_volumes if glodrik_multi_host else []) }}
       healthcheck:
         test: [CMD, pg_isready, -q, -h, 127.0.0.1, -U, glodrik, -d, glodrik]
         interval: 5s
@@ -466,12 +499,12 @@ glodrik_compose:
       hostname: glodrik-valkey
       image: "{{ glodrik_image_valkey }}"
       restart: always
-      networks: "{{ ['valkey'] + (['egress'] if glodrik_ha else []) }}"
-      ports: "{{ ['6379:6379'] if glodrik_ha else [] }}"
+      networks: "{{ ['valkey'] + (['egress'] if glodrik_valkey_tls else []) }}"
+      ports: "{{ glodrik_valkey_container['container']['PublishPort'] }}"
       extra_hosts: "{{ glodrik_valkey_container['container']['AddHost'] }}"
-      secrets: "{{ ['glodrik-valkey-auth'] + (['glodrik-valkey-tls-key'] if glodrik_ha else []) }}"
+      secrets: "{{ ['glodrik-valkey-auth'] + (['glodrik-valkey-tls-key'] if glodrik_valkey_tls else []) }}"
       command: [/run/secrets/glodrik-valkey-auth, --dir, /data, --appendonly, "yes"]
-      volumes: "{{ ['valkey:/data'] + (glodrik_compose_internal_tls_volumes if glodrik_ha else []) }}"
+      volumes: "{{ ['valkey:/data'] + (glodrik_compose_internal_tls_volumes if glodrik_valkey_tls else []) }}"
 
     sentinel:
       container_name: glodrik-sentinel
@@ -538,7 +571,9 @@ glodrik_compose:
       hostname: glodrik-worker
       image: "{{ glodrik_image_ghcr_registry }}/glodrik-worker:{{ glodrik_version }}"
       restart: always
-      depends_on: "{{ (['valkey'] if 'glodrik-valkey.service' in glodrik_local_backends else []) + ['api'] }}"
+      depends_on: >-
+        {{ (['valkey'] if 'glodrik-valkey.service' in glodrik_local_backends else [])
+        + (['api'] if glodrik_runs_app else []) }}
       networks: [api, valkey, egress]
       extra_hosts: "{{ glodrik_worker_container['container']['AddHost'] }}"
       environment: "{{ glodrik_worker_container['container']['Environment'] | combine(glodrik_worker_secrets) }}"
@@ -551,7 +586,7 @@ glodrik_compose:
       volumes: >-
         {{ ['worker:/var/lib/glodrik', './registry-auth.json:/etc/glodrik/registry-auth.json:ro',
         './trusted-ca.pem:/etc/glodrik/trusted-ca.pem:ro']
-        + (glodrik_compose_internal_ca_volumes if glodrik_ha else []) }}
+        + (glodrik_compose_internal_ca_volumes if glodrik_ha or glodrik_runs_worker_only else []) }}
       # A stop lets the running job finish, for at most 5 minutes.
       stop_grace_period: 5m
 

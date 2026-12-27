@@ -32,5 +32,5 @@ COPY --from=build /app/version /opt/glodrik-frontend/version
 COPY --from=build /app/dist /usr/share/nginx/html
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 PYTHONUNBUFFERED=1
 USER 65532:65532
-EXPOSE 8080
+EXPOSE 8080 8082
 ENTRYPOINT ["python3.15", "/opt/glodrik-frontend/glodrik_frontend_reporter.py"]

@@ -84,7 +84,18 @@
     that: glodrik_name not in ['localhost', '127.0.0.1', '::1']
     fail_msg: "{{ inventory_hostname }}: with several machines, set glodrik_name to one the others reach it by."
     quiet: true
-  when: glodrik_multi_host
+  when: glodrik_multi_host or glodrik_remote_workers
+
+- name: Require the worker port for the machines that run only a worker
+  ansible.builtin.assert:
+    that: glodrik_worker_port | int > 0
+    fail_msg: >-
+      The group glodrik_workers has machines of its own ({{ glodrik_worker_hosts | join(', ') }}): set
+      glodrik_worker_port for the Glodrik machines, which those workers reach the API on.
+    quiet: true
+  when:
+    - glodrik_remote_workers
+    - glodrik_runs_app
 
 - name: Require both keys for the Library's bucket or neither
   ansible.builtin.assert:

@@ -83,7 +83,7 @@
   ansible.builtin.stat:
     path: "{{ glodrik_internal_dir }}/ca.crt"
   register: _glodrik_internal_ca
-  when: glodrik_multi_host
+  when: glodrik_internal_tls
 
 - name: Create the key of the CA for the connections between the machines
   community.crypto.openssl_privatekey:
@@ -95,7 +95,7 @@
     mode: "0600"
     state: present
   when:
-    - glodrik_multi_host
+    - glodrik_internal_tls
     - not _glodrik_internal_ca['stat']['exists']
 
 - name: Prepare the certificate of the CA for the connections between the machines
@@ -112,7 +112,7 @@
     key_usage_critical: true
   register: _glodrik_internal_ca_csr
   when:
-    - glodrik_multi_host
+    - glodrik_internal_tls
     - not _glodrik_internal_ca['stat']['exists']
 
 - name: Create the CA for the connections between the machines
@@ -127,7 +127,7 @@
     mode: "0644"
     state: present
   when:
-    - glodrik_multi_host
+    - glodrik_internal_tls
     - not _glodrik_internal_ca['stat']['exists']
 
 ...

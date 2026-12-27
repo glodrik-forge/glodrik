@@ -69,6 +69,22 @@ argument_specs:
         type: "str"
         required: false
         description: "Address hosts send their requests to"
+      glodrik_worker_port:
+        type: "int"
+        required: false
+        description: "HTTPS port for workers on other machines (0 for none)"
+      glodrik_worker_sources:
+        type: "str"
+        required: false
+        description: "Addresses that may connect to the worker port"
+      glodrik_worker_api_url:
+        type: "str"
+        required: false
+        description: "Address the machines in glodrik_workers reach the worker port by"
+      glodrik_worker_zone:
+        type: "str"
+        required: false
+        description: "Worker zone of this machine's worker"
       glodrik_database_url:
         type: "str"
         required: false
@@ -214,6 +230,34 @@ argument_specs:
         type: "str"
         required: false
         description: "This machine runs Glodrik"
+      glodrik_worker_hosts:
+        type: "str"
+        required: false
+        description: "Machines that run only a worker"
+      glodrik_runs_worker_only:
+        type: "str"
+        required: false
+        description: "This machine runs only a worker"
+      glodrik_remote_workers:
+        type: "str"
+        required: false
+        description: "Workers on other machines connect to Glodrik"
+      glodrik_internal_tls:
+        type: "str"
+        required: false
+        description: "Connections between the machines use the installer's CA"
+      glodrik_valkey_tls:
+        type: "str"
+        required: false
+        description: "The installer's Valkey talks TLS to other machines"
+      glodrik_valkey_worker_port:
+        type: "int"
+        required: false
+        description: "Valkey's TLS port for workers on other machines, with one Glodrik machine"
+      glodrik_worker_addresses:
+        type: "str"
+        required: false
+        description: "Addresses of the machines in glodrik_workers"
       glodrik_runs_postgres:
         type: "str"
         required: false
@@ -354,6 +398,14 @@ argument_specs:
         type: "str"
         required: false
         description: "Container images of this machine"
+      glodrik_worker_only_images:
+        type: "str"
+        required: false
+        description: "Container images of a machine that runs only a worker"
+      glodrik_app_only_keys:
+        type: "list"
+        required: false
+        description: "Keys and their directories that only the Glodrik and database machines keep"
       glodrik_host_shared_files:
         type: "str"
         required: false
@@ -374,10 +426,14 @@ argument_specs:
         type: "list"
         required: false
         description: "TLS settings of Valkey and the Sentinels between the machines"
+      glodrik_worker_only_secrets:
+        type: "list"
+        required: false
+        description: "Secrets of a machine that runs only a worker"
       glodrik_backend_secrets:
         type: "str"
         required: false
-        description: "Secrets of a machine that runs only the database or a Sentinel"
+        description: "Secrets of a machine that runs only the database, a Sentinel or a worker"
       glodrik_schema_newer_message:
         type: "str"
         required: false
@@ -390,6 +446,10 @@ argument_specs:
         type: "list"
         required: false
         description: "Glodrik service shutdown order"
+      glodrik_host_services:
+        type: "str"
+        required: false
+        description: "Glodrik services of this machine in shutdown order"
       glodrik_maintenance_flag:
         type: "str"
         required: false
@@ -406,6 +466,10 @@ argument_specs:
         type: "str"
         required: false
         description: "The host request port's firewall entry"
+      glodrik_worker_listener:
+        type: "str"
+        required: false
+        description: "The worker port's firewall entry"
       glodrik_web_ports:
         type: "str"
         required: false
@@ -478,6 +542,10 @@ argument_specs:
         type: "list"
         required: false
         description: "Glodrik services of the Compose project in shutdown order (Docker only)"
+      glodrik_compose_host_services:
+        type: "str"
+        required: false
+        description: "Glodrik services of this machine's Compose project in shutdown order (Docker only)"
       glodrik_api_secrets:
         type: "dict"
         required: false

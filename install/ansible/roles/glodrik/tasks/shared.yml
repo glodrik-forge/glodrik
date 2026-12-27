@@ -15,7 +15,7 @@
   delegate_to: "{{ item }}"
   delegate_facts: true
   run_once: true
-  loop: "{{ glodrik_hosts_all }}"
+  loop: "{{ glodrik_hosts_all + glodrik_worker_hosts }}"
   when: hostvars[item]['ansible_facts']['default_ipv4'] is not defined
 
 - name: Read the secrets of the existing installation
@@ -36,7 +36,10 @@
 - name: Collect the secrets from an older installation or a backup
   ansible.builtin.set_fact:
     _glodrik_secrets_old: "{{ dict(_glodrik_secrets_text | regex_findall('(?m)^(\\w+)=(.*)$')) }}"
-    _glodrik_has_secrets: "{{ _glodrik_secrets_found | length > 0 or _glodrik_secrets_text | length > 0 }}"
+    # Not those of a machine that ran only a worker: they don't make it one the others take secrets from.
+    _glodrik_has_secrets: >-
+      {{ _glodrik_secrets_found.keys() | difference(glodrik_worker_only_secrets) | length > 0
+      or _glodrik_secrets_text | length > 0 }}
   vars:
     _glodrik_secrets_text: "{{ _glodrik_secrets_file['content'] | default('') | b64decode }}"
   no_log: true
@@ -158,6 +161,28 @@
       | zip(_glodrik_shared_read['results'] | map(attribute='content'))) }}
   when: inventory_hostname == _glodrik_source
   no_log: true
+
+- name: Note the address of the worker port
+  ansible.builtin.set_fact:
+    _glodrik_worker_endpoint: >-
+      {{ 'https://%s:%s' % (glodrik_url_host, glodrik_worker_port) if glodrik_runs_app
+      and glodrik_worker_port | int > 0 else '' }}
+
+- name: Note the address the worker of a machine of its own reaches Glodrik by
+  ansible.builtin.set_fact:
+    _glodrik_worker_api: >-
+      {{ glodrik_worker_api_url if glodrik_worker_api_url | length > 0 else (glodrik_app_hosts
+      | select('in', ansible_play_hosts) | map('extract', hostvars) | map(attribute='_glodrik_worker_endpoint')
+      | select | list + ['']) | first }}
+
+- name: Require the worker port's address for a machine that runs only a worker
+  ansible.builtin.assert:
+    that: _glodrik_worker_api | length > 0
+    fail_msg: >-
+      {{ inventory_hostname }} runs only a worker, which reaches Glodrik on its worker port: set glodrik_worker_port
+      for the Glodrik machines and run the playbook with one of them, or set glodrik_worker_api_url.
+    quiet: true
+  when: glodrik_runs_worker_only
 
 - name: Check whether the initial admin account was already set up
   ansible.builtin.stat:

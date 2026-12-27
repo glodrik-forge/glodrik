@@ -7,7 +7,9 @@
   ansible.builtin.stat:
     path: "{{ glodrik_library_dir }}"
   register: _glodrik_library_dir
-  when: glodrik_library_dir | length > 0
+  when:
+    - glodrik_runs_app
+    - glodrik_library_dir | length > 0
 
 - name: Require the directory for the Library's collections, owned by the API's user
   ansible.builtin.assert:
@@ -20,7 +22,9 @@
       ({{ glodrik_user if glodrik_container_engine == 'podman' else "the API container's user" }}),
       the same on all machines.
     quiet: true
-  when: glodrik_library_dir | length > 0
+  when:
+    - glodrik_runs_app
+    - glodrik_library_dir | length > 0
 
 - name: Create the directory for the user units
   ansible.builtin.file:
@@ -59,7 +63,9 @@
     owner: "{{ glodrik_user }}"
     group: "{{ glodrik_user }}"
     mode: "0644"
-  when: glodrik_library_s3_ca | length > 0
+  when:
+    - glodrik_runs_app
+    - glodrik_library_s3_ca | length > 0
   register: _glodrik_library_s3_ca
 
 - name: Configure the API without CA certificates for the Library's S3 server
@@ -69,7 +75,9 @@
     owner: "{{ glodrik_user }}"
     group: "{{ glodrik_user }}"
     mode: "0644"
-  when: glodrik_library_s3_ca | length == 0
+  when:
+    - glodrik_runs_app
+    - glodrik_library_s3_ca | length == 0
   register: _glodrik_no_library_s3_ca
 
 - name: Check for container registry credentials
@@ -106,6 +114,7 @@
     group: "{{ glodrik_user }}"
     mode: "0644"
   register: _glodrik_proxy_settings
+  when: glodrik_runs_app
 
 - name: Configure how the web proxy reaches the API
   ansible.builtin.copy:
@@ -115,6 +124,7 @@
     group: "{{ glodrik_user }}"
     mode: "0644"
   register: _glodrik_proxy_upstream
+  when: glodrik_runs_app
 
 - name: Check whether the service configuration has changed
   ansible.builtin.set_fact:

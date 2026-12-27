@@ -61,10 +61,8 @@
     name: "{{ item }}"
     scope: user
     state: stopped
-  loop: "{{ glodrik_app_services }}"
-  when:
-    - glodrik_runs_app
-    - _glodrik_update | bool
+  loop: "{{ glodrik_host_services }}"
+  when: _glodrik_update | bool
 
 - name: Restart the database and job queue with their changes
   ansible.builtin.systemd_service:

@@ -57,10 +57,11 @@
 - name: Stop Glodrik services before applying the changes
   community.docker.docker_compose_v2:
     project_src: "{{ glodrik_home }}/.config/glodrik"
-    services: "{{ glodrik_compose_app_services }}"
+    services: "{{ glodrik_compose_host_services }}"
     state: stopped
+  # Without services, Compose would stop all of them.
   when:
-    - glodrik_runs_app
+    - glodrik_compose_host_services | length > 0
     - _glodrik_update | bool
 
 - name: Restart the database and job queue with their changes

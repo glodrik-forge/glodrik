@@ -43,7 +43,9 @@ podman run -d --name glodrik-frontend --network glodrik -p 8080:8080 localhost/g
 
 nginx serves the UI on port 8080 and forwards `/api/` to `glodrik-api:8000`. Mount a file at
 `/etc/nginx/glodrik/api-upstream.conf` to use a different upstream. The
-[Podman installation guide](../install/ansible/README.md) sets up the HTTPS reverse proxy.
+[Podman installation guide](../install/ansible/README.md) sets up the HTTPS reverse proxy. Port 8080 refuses the
+workers' endpoints (`/api/internal/`); port 8082 serves only those and `/api/health`, for workers on other machines,
+which the installer's proxy forwards there from its worker port.
 
 nginx's own errors (an unknown asset, a request that's too large, the API not answering) keep their status and get a
 page with an image for browsers and `{"detail": "..."}` for `/api/`; the API's own errors pass through. The build

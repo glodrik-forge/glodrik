@@ -27,11 +27,43 @@ glodrik_ha: "{{ glodrik_app_hosts | length > 1 }}"
 # required: false
 glodrik_runs_app: "{{ inventory_hostname in glodrik_app_hosts }}"
 
+# title: Machines that run only a worker
+# required: false
+glodrik_worker_hosts: "{{ groups['glodrik_workers'] | default([]) | difference(glodrik_app_hosts) }}"
+
+# title: This machine runs only a worker
+# required: false
+glodrik_runs_worker_only: "{{ inventory_hostname in glodrik_worker_hosts }}"
+
+# title: Workers on other machines connect to Glodrik
+# required: false
+glodrik_remote_workers: "{{ glodrik_worker_hosts | length > 0 }}"
+
+# title: Connections between the machines use the installer's CA
+# required: false
+glodrik_internal_tls: "{{ glodrik_multi_host or glodrik_remote_workers }}"
+
+# title: The installer's Valkey talks TLS to other machines
+# required: false
+# description: Its replicas and Sentinels with several Glodrik machines; workers on other machines with one.
+glodrik_valkey_tls: "{{ glodrik_ha or glodrik_remote_workers }}"
+
+# title: Valkey's TLS port for workers on other machines, with one Glodrik machine
+# required: false
+# description: Beside its own port, which only the containers on its machine reach, without TLS.
+glodrik_valkey_worker_port: 6380
+
+# title: Addresses of the machines in glodrik_workers
+# required: false
+glodrik_worker_addresses: >-
+  {{ glodrik_worker_hosts | map('extract', hostvars) | map(attribute='ansible_facts.default_ipv4.address', default='')
+  | select | list }}
+
 # title: This machine runs the installer's PostgreSQL
 # required: false
 glodrik_runs_postgres: >-
   {{ inventory_hostname == glodrik_database_host
-  or (glodrik_database_host | length == 0 and glodrik_database_url | length == 0) }}
+  or (glodrik_runs_app and glodrik_database_host | length == 0 and glodrik_database_url | length == 0) }}
 
 # title: This machine runs the installer's Valkey
 # required: false
@@ -74,7 +106,8 @@ glodrik_peer_addresses: >-
 glodrik_host_containers: >-
   {{ (['glodrik-postgres'] if glodrik_runs_postgres else []) + (['glodrik-valkey'] if glodrik_runs_valkey else [])
   + (['glodrik-sentinel'] if glodrik_runs_sentinel else [])
-  + (['glodrik-api', 'glodrik-frontend', 'glodrik-proxy', 'glodrik-worker'] if glodrik_runs_app else []) }}
+  + (['glodrik-api', 'glodrik-frontend', 'glodrik-proxy', 'glodrik-worker'] if glodrik_runs_app else [])
+  + (['glodrik-worker'] if glodrik_runs_worker_only else []) }}
 
 # title: Settings of the containers on this machine
 # required: false
@@ -99,8 +132,8 @@ glodrik_local_backends: >-
 
 # title: Name of the API and the worker in the topology
 # required: false
-# description: The machine's own with several, the container's with one.
-glodrik_instance_name: "{{ glodrik_name if glodrik_ha else '' }}"
+# description: The machine's own with several and on a machine that runs only a worker, the container's with one.
+glodrik_instance_name: "{{ glodrik_name if glodrik_ha or glodrik_runs_worker_only else '' }}"
 
 # title: This machine's name for its own containers
 # required: false
@@ -115,7 +148,7 @@ glodrik_machine_hosts: >-
   | zip(glodrik_named_hosts | reject('eq', inventory_hostname) | map('extract', hostvars)
   | map(attribute='ansible_facts.default_ipv4.address', default=''))
   | rejectattr('1', 'eq', '') | rejectattr('0', 'match', '^[0-9.]+$|.*:'))
-  | combine(dict(glodrik_own_host | map('split', ':'))) if glodrik_multi_host else {} }}
+  | combine(dict(glodrik_own_host | map('split', ':'))) if glodrik_multi_host or glodrik_runs_worker_only else {} }}
 
 # title: glodrik_machine_hosts as the containers' AddHost and extra_hosts
 # required: false
@@ -138,7 +171,7 @@ glodrik_internal_ca_volumes:
 # required: false
 glodrik_internal_tls_volumes: >-
   {{ glodrik_internal_ca_volumes + ['%h/.config/glodrik/internal/tls.crt:/etc/glodrik/internal/tls.crt:ro,z']
-  if glodrik_multi_host else [] }}
+  if glodrik_internal_tls else [] }}
 
 # title: The internal CA's certificate in the containers (Docker only)
 # required: false
@@ -149,7 +182,7 @@ glodrik_compose_internal_ca_volumes:
 # required: false
 glodrik_compose_internal_tls_volumes: >-
   {{ glodrik_compose_internal_ca_volumes + ['./internal/tls.crt:/etc/glodrik/internal/tls.crt:ro']
-  if glodrik_multi_host else [] }}
+  if glodrik_internal_tls else [] }}
 
 # title: The internal CA's certificate for the API's one-off containers (Podman only)
 # required: false
@@ -211,26 +244,46 @@ glodrik_shared_files: >-
   {{ [{'path': 'ca/user_ca', 'mode': '0600'}, {'path': 'ca/user_ca.pub', 'mode': '0600'},
   {'path': 'tls/tls.crt', 'mode': '0644'}, {'path': 'tls/tls.key', 'mode': '0644'}]
   + ([{'path': 'internal/ca.crt', 'mode': '0644'}, {'path': 'internal/private/ca.key', 'mode': '0600'}]
-  if glodrik_multi_host else []) }}
+  if glodrik_internal_tls else []) }}
 
 # title: Directories of the files that this machine shares with the others
 # required: false
 glodrik_shared_dirs: >-
-  {{ ([{'path': 'ca', 'mode': '0700'}, {'path': 'tls', 'mode': '0755'}] if glodrik_runs_app else [])
-  + ([{'path': 'internal', 'mode': '0755'}, {'path': 'internal/private', 'mode': '0700'}]
-  if glodrik_multi_host else []) }}
+  {{ ([{'path': 'ca', 'mode': '0700'}] if glodrik_runs_app else [])
+  + ([{'path': 'tls', 'mode': '0755'}] if glodrik_runs_app or glodrik_runs_worker_only else [])
+  + ([{'path': 'internal', 'mode': '0755'}] if glodrik_internal_tls else [])
+  + ([{'path': 'internal/private', 'mode': '0700'}] if glodrik_internal_tls and not glodrik_runs_worker_only
+  else []) }}
 
 # title: Container images of this machine
 # required: false
 glodrik_host_images: >-
-  {{ (glodrik_images if glodrik_runs_app else [glodrik_image_postgresql, glodrik_image_valkey, glodrik_image_debug])
+  {{ (glodrik_images if glodrik_runs_app else glodrik_worker_only_images if glodrik_runs_worker_only
+  else [glodrik_image_postgresql, glodrik_image_valkey, glodrik_image_debug])
   | reject('in', ([] if glodrik_runs_postgres else [glodrik_image_postgresql])
   + ([] if glodrik_runs_valkey or glodrik_runs_sentinel else [glodrik_image_valkey])) | list }}
 
+# title: Container images of a machine that runs only a worker
+# required: false
+glodrik_worker_only_images: >-
+  {{ glodrik_images | select('search', '/glodrik-worker:') | list + [glodrik_image_debug] }}
+
+# title: Keys and their directories that only the Glodrik and database machines keep
+# required: false
+# description: The gateways' signing key, Glodrik's HTTPS key and the installer's CA key.
+glodrik_app_only_keys:
+  - ca
+  - user_ca
+  - tls/tls.key
+  - internal/private
+
 # title: Files that this machine shares with the others
 # required: false
+# description: A machine that runs only a worker gets Glodrik's certificate and the installer's CA, to trust them.
 glodrik_host_shared_files: >-
-  {{ glodrik_shared_files if glodrik_runs_app else glodrik_shared_files | selectattr('path', 'match', 'internal/') }}
+  {{ glodrik_shared_files if glodrik_runs_app
+  else glodrik_shared_files | selectattr('path', 'in', ['tls/tls.crt', 'internal/ca.crt']) if glodrik_runs_worker_only
+  else glodrik_shared_files | selectattr('path', 'match', 'internal/') }}
 
 # title: valkey-cli in the Sentinel container, reading AUTH and its commands from stdin
 # required: false
@@ -256,11 +309,18 @@ glodrik_valkey_tls_settings:
   - tls-replication yes
   - tls-auth-clients no
 
-# title: Secrets of a machine that runs only the database or a Sentinel
+# title: Secrets of a machine that runs only a worker
+# required: false
+glodrik_worker_only_secrets:
+  - glodrik-valkey-url
+  - glodrik-worker-token
+
+# title: Secrets of a machine that runs only the database, a Sentinel or a worker
 # required: false
 glodrik_backend_secrets: >-
   {{ (['glodrik-postgres-password', 'glodrik-postgres-tls-key'] if glodrik_runs_postgres else [])
-  + (['glodrik-valkey-password', 'glodrik-valkey-tls-key', 'glodrik-sentinel-conf'] if glodrik_runs_sentinel else []) }}
+  + (['glodrik-valkey-password', 'glodrik-valkey-tls-key', 'glodrik-sentinel-conf'] if glodrik_runs_sentinel else [])
+  + (glodrik_worker_only_secrets if glodrik_runs_worker_only else []) }}
 
 # title: What alembic says about a database that a newer release updated
 # required: false
@@ -279,6 +339,11 @@ glodrik_app_services:
   - glodrik-worker
   - glodrik-frontend
   - glodrik-api
+
+# title: Glodrik services of this machine in shutdown order
+# required: false
+glodrik_host_services: >-
+  {{ glodrik_app_services if glodrik_runs_app else ['glodrik-worker'] if glodrik_runs_worker_only else [] }}
 
 # title: File that makes the proxy show the maintenance page
 # required: false
@@ -301,17 +366,29 @@ glodrik_host_request_listener: >-
   {{ {'port': glodrik_host_request_port, 'sources': glodrik_host_request_sources}
   if glodrik_host_request_sources | length > 0 else {'port': glodrik_host_request_port} }}
 
+# title: The worker port's firewall entry
+# required: false
+glodrik_worker_listener: >-
+  {{ {'port': glodrik_worker_port, 'sources': glodrik_worker_sources}
+  if glodrik_worker_sources | length > 0 else {'port': glodrik_worker_port} }}
+
 # title: Ports the proxy opens, with the addresses that may connect
 # required: false
 glodrik_web_ports: >-
-  {{ [{'port': glodrik_port}] + ([glodrik_host_request_listener] if glodrik_host_request_port | int > 0 else []) }}
+  {{ [{'port': glodrik_port}] + ([glodrik_host_request_listener] if glodrik_host_request_port | int > 0 else [])
+  + ([glodrik_worker_listener] if glodrik_worker_port | int > 0 else []) }}
 
 # title: Ports of the database, Valkey and the Sentinel for the other machines
 # required: false
+# description: Valkey and the Sentinels for the machines in glodrik_workers too.
 glodrik_internal_ports: >-
   {{ ([{'port': 5432, 'sources': glodrik_peer_addresses}] if glodrik_multi_host and glodrik_runs_postgres else [])
-  + ([{'port': 6379, 'sources': glodrik_peer_addresses}] if glodrik_ha and glodrik_runs_valkey else [])
-  + ([{'port': 26379, 'sources': glodrik_peer_addresses}] if glodrik_runs_sentinel else []) }}
+  + ([{'port': 6379, 'sources': glodrik_peer_addresses + glodrik_worker_addresses}]
+  if glodrik_ha and glodrik_runs_valkey else [])
+  + ([{'port': glodrik_valkey_worker_port, 'sources': glodrik_worker_addresses}]
+  if glodrik_remote_workers and not glodrik_ha and glodrik_runs_valkey else [])
+  + ([{'port': 26379, 'sources': glodrik_peer_addresses + glodrik_worker_addresses}]
+  if glodrik_runs_sentinel else []) }}
 
 # title: Ports to open on this machine
 # required: false
@@ -392,6 +469,11 @@ glodrik_compose_app_services:
   - worker
   - frontend
   - api
+
+# title: Glodrik services of this machine's Compose project in shutdown order (Docker only)
+# required: false
+glodrik_compose_host_services: >-
+  {{ glodrik_compose_app_services if glodrik_runs_app else ['worker'] if glodrik_runs_worker_only else [] }}
 
 # title: Environment settings of the API with its secret files (Docker only)
 # required: false
