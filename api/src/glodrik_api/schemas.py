@@ -195,8 +195,15 @@ def _limit(v: str) -> str:
     return v
 
 
+# A machine credential and a gateway by name, which inventory sources' variables may set; same names as
+# inventories.CONNECTION_VARS. Hosts, groups and inventories made by hand have fields for them.
+SOURCED_CONNECTION_VARS = ("glodrik_credential", "glodrik_gateway")
+
+
 def _vars(of: VarsOf):
     def check(v: dict[str, Any]) -> dict[str, Any]:
+        if of != "job" and (named := [k for k in SOURCED_CONNECTION_VARS if k in v]):
+            raise ValueError(f"{', '.join(named)}: only for inventory sources; set the credential and gateway fields")
         if reserved := managed(v, of):
             raise ValueError(
                 f"variables managed by Glodrik can't be set: {', '.join(reserved)}{allowed_hint(reserved, of)}"
@@ -1273,7 +1280,10 @@ class InventoryOut(OwnerOut):
     disabled_host_count: int = 0  # left out of jobs: switched off, or disabled by a source
     sources: list[SourceSummary] = []
     vars: dict[str, Any] = {}  # its own, hand-made
-    gateway_id: uuid.UUID | None = None
+    gateway_id: uuid.UUID | None = None  # set by hand
+    # glodrik_credential and glodrik_gateway in a source's "all" variables, for hosts that get none otherwise.
+    sourced_credential: SourcedRef | None = None
+    sourced_gateway: SourcedRef | None = None
     vars_in_effect: dict[str, Any] | None = None  # with the sources' layers; only for one inventory
     source_vars: list[SourceVars] | None = None  # the sources' layers that set any, in order; only for one inventory
 
@@ -1310,6 +1320,14 @@ class SourceRef(BaseModel):
     name: str
 
 
+class SourcedRef(BaseModel):
+    """A credential or gateway an inventory source sets (glodrik_credential, glodrik_gateway): it beats the one set
+    by hand, which stays for when the source no longer sets it."""
+
+    id: uuid.UUID
+    source: SourceRef
+
+
 class HostOut(Out):
     """Address, port and vars as in effect, from all layers. manual: made
     by hand; sources: the sources reporting it, in order. While a source reports it, only credential_id,
@@ -1321,8 +1339,10 @@ class HostOut(Out):
     address: str
     port: int | None  # None: its groups' or credential's, or its connection's default
     vars: dict[str, Any]
-    credential_id: uuid.UUID | None
+    credential_id: uuid.UUID | None  # set by hand
     gateway_id: uuid.UUID | None
+    sourced_credential: SourcedRef | None = None
+    sourced_gateway: SourcedRef | None = None
     manual: bool = True
     sources: list[SourceRef] = []
     enabled: bool = True
@@ -1360,8 +1380,10 @@ class GroupOut(Out):
     children: list[str]
     vars: dict[str, Any]
     priority: int | None
-    credential_id: uuid.UUID | None
+    credential_id: uuid.UUID | None  # set by hand
     gateway_id: uuid.UUID | None
+    sourced_credential: SourcedRef | None = None
+    sourced_gateway: SourcedRef | None = None
     manual: bool = True
     sources: list[SourceRef] = []
     sourced_hosts: list[str] = []
@@ -1420,6 +1442,10 @@ class InventorySourceIn(In):
     timeout_seconds: int = Field(default=300, ge=0, le=86400)
     enabled_var: EnabledVar = ""
     enabled_value: EnabledValue = ""
+    # For the hosts it reports that get none from themselves or their groups; glodrik_credential and glodrik_gateway
+    # in its variables win.
+    credential_id: uuid.UUID | None = None
+    gateway_id: uuid.UUID | None = None
 
 
 class InventorySourcePatch(Patch):
@@ -1443,6 +1469,8 @@ class InventorySourcePatch(Patch):
     timeout_seconds: int | None = Field(default=None, ge=0, le=86400)
     enabled_var: EnabledVar | None = None
     enabled_value: EnabledValue | None = None
+    credential_id: uuid.UUID | None = None
+    gateway_id: uuid.UUID | None = None
 
 
 class InventorySourceOut(Out):
@@ -1472,6 +1500,8 @@ class InventorySourceOut(Out):
     timeout_seconds: int
     enabled_var: str
     enabled_value: str
+    credential_id: uuid.UUID | None = None
+    gateway_id: uuid.UUID | None = None
     revision: str | None
     synced_at: datetime | None
     sync_job_id: uuid.UUID | None

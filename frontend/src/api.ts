@@ -1012,8 +1012,19 @@ export interface Inventory extends Owned {
   source_vars?:
     | { id: string; name: string; position: number; vars: Record<string, unknown> }[]
     | null;
-  /** For hosts that get no gateway from themselves or their groups. */
+  /** For hosts that get no gateway from themselves or their groups; set by hand. */
   gateway_id: string | null;
+  /** glodrik_credential and glodrik_gateway in a source's "all" variables: the whole inventory's, beating the
+   * gateway set by hand (one inventory only). */
+  sourced_credential?: SourcedRef | null;
+  sourced_gateway?: SourcedRef | null;
+}
+
+/** A credential or gateway an inventory source sets by name (glodrik_credential, glodrik_gateway). It beats the one
+ * set by hand, which stays for when the source no longer sets it. */
+export interface SourcedRef {
+  id: string;
+  source: SourceRef;
 }
 
 /** An inventory source in the inventories list; sync_started_at: when its latest sync started. */
@@ -1049,8 +1060,11 @@ export interface Group {
   children: string[];
   vars: Record<string, unknown>;
   priority: number | null;
+  /** Set by hand; sourced_*: set by a source, which wins. */
   credential_id: string | null;
   gateway_id: string | null;
+  sourced_credential: SourcedRef | null;
+  sourced_gateway: SourcedRef | null;
   manual: boolean;
   sources: SourceRef[];
   sourced_hosts: string[];
@@ -1107,8 +1121,11 @@ export interface Host {
   /** null: its groups' or credential's, else the connection's default. */
   port: number | null;
   vars: Record<string, unknown>;
+  /** Set by hand; sourced_*: set by a source, which wins. */
   credential_id: string | null;
   gateway_id: string | null;
+  sourced_credential: SourcedRef | null;
+  sourced_gateway: SourcedRef | null;
   /** Direct (also when sources report it too). */
   manual: boolean;
   /** The sources reporting it, in their order; while any does, only credential, gateway and enabled change. */
@@ -1166,6 +1183,10 @@ export interface InventorySource {
    * (empty: a true value); "" for none. */
   enabled_var: string;
   enabled_value: string;
+  /** For the hosts it reports that get none from themselves or their groups; glodrik_credential and
+   * glodrik_gateway in its variables win. */
+  credential_id: string | null;
+  gateway_id: string | null;
   /** The project commit its last successful sync read, and when that was. */
   revision: string | null;
   synced_at: string | null;

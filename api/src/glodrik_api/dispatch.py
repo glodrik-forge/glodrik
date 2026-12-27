@@ -257,13 +257,24 @@ def _template_state(session, template_id: uuid.UUID, live: list[m.Worker]) -> st
 
 
 def _inventory_gateways(session, inventory_id, cache: dict) -> set:
-    """The gateways (or gateway groups) an inventory, its hosts and groups are set to (cached per dispatch run)."""
+    """The gateways (or gateway groups) an inventory, its hosts and groups are set to, by hand or by its sources
+    (cached per dispatch run)."""
     key = ("gateways", inventory_id)
     if key not in cache:
         hosts = select(m.Host.gateway_id).where(m.Host.inventory_id == inventory_id, m.Host.gateway_id.is_not(None))
         groups = select(m.Group.gateway_id).where(m.Group.inventory_id == inventory_id, m.Group.gateway_id.is_not(None))
         own = select(m.Inventory.gateway_id).where(m.Inventory.id == inventory_id, m.Inventory.gateway_id.is_not(None))
-        cache[key] = set(session.scalars(hosts.union(groups, own)))
+        # The sources' too: glodrik_gateway on hosts, groups and in "all", and their default fields.
+        sourced = [
+            select(c)
+            .join(m.InventorySource, m.InventorySource.id == table.source_id)
+            .where(m.InventorySource.inventory_id == inventory_id, c.is_not(None))
+            for table, c in ((m.HostSource, m.HostSource.gateway_id), (m.GroupSource, m.GroupSource.gateway_id))
+        ] + [
+            select(c).where(m.InventorySource.inventory_id == inventory_id, c.is_not(None))
+            for c in (m.InventorySource.gateway_id, m.InventorySource.all_gateway_id)
+        ]
+        cache[key] = set(session.scalars(hosts.union(groups, own, *sourced)))
     return cache[key]
 
 

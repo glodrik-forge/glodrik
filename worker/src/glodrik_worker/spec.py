@@ -166,6 +166,10 @@ class Host:
     vars: dict
     credential: str | None = None
     gateway: str | None = None
+    # Where a credential or gateway from an inventory source comes from ("source <name>", "default of source
+    # <name>"), for the variable preview; None: set on the host by hand.
+    credential_from: str | None = None
+    gateway_from: str | None = None
 
 
 @dataclass
@@ -177,6 +181,8 @@ class Group:
     priority: int | None
     credential: str | None
     gateway: str | None
+    credential_from: str | None = None
+    gateway_from: str | None = None
 
 
 @dataclass(frozen=True)
@@ -260,6 +266,7 @@ class JobSpec:
     inventory_vars: dict = field(default_factory=dict)
     # For hosts that get no gateway from their host or groups.
     inventory_gateway: str | None = None
+    inventory_gateway_from: str | None = None  # "source <name>" when a source's "all" variables set it
     delegate_hosts: list[str] = field(default_factory=list)
     extra_vars: dict = field(default_factory=dict)
     # Secret survey answers: extra variables too, and masked in the output like credentials' secrets.
@@ -294,8 +301,8 @@ class JobSpec:
     # A test run's requirements files, installed before it runs (requirements.py), from the organization's servers.
     install_requirements: bool = False
     galaxy: list[GalaxyServer] = field(default_factory=list)
-    # For hosts that get no credential from their host or groups: the template's, the team's or the
-    # organization's default (default_credential_from says which).
+    # For hosts that get no credential from their host or groups: glodrik_credential in an inventory source's "all"
+    # variables, the template's, the team's or the organization's default (default_credential_from says which).
     default_credential: str | None = None
     default_credential_from: str | None = None
     # "inventory": every host of the inventory and hosts added at run time, connected on demand; "strict":
@@ -514,6 +521,12 @@ def _username(c: dict, platform: str, where: str) -> str:
     if not username and c.get("client_certificate"):
         return ""  # Windows maps the certificate to the user
     return _name(username, f"{where} username", WINDOWS_USER_RE)
+
+
+def _label(d: dict, key: str) -> str | None:
+    """A label for people (where a credential comes from): text, shortened; anything else is left out."""
+    value = d.get(key)
+    return value[:300] if isinstance(value, str) else None
 
 
 def _optional_str(d: dict, key: str, where: str) -> str | None:
@@ -1144,6 +1157,8 @@ def parse(data: dict) -> JobSpec:
             vars=_vars(h, where, "host"),
             credential=cred_ref(h.get("credential"), where),
             gateway=gw_ref(h.get("gateway"), where),
+            credential_from=_label(h, "credential_from"),
+            gateway_from=_label(h, "gateway_from"),
         )
 
     groups = {}
@@ -1165,6 +1180,8 @@ def parse(data: dict) -> JobSpec:
             priority=priority,
             credential=cred_ref(g.get("credential"), where),
             gateway=gw_ref(g.get("gateway"), where),
+            credential_from=_label(g, "credential_from"),
+            gateway_from=_label(g, "gateway_from"),
         )
     for g in groups.values():
         for child in g.children:
@@ -1173,6 +1190,7 @@ def parse(data: dict) -> JobSpec:
     _group_depths(groups)  # rejects cycles
     inventory_vars = _vars(inv, "inventory", "inventory")
     inventory_gateway = gw_ref(inv.get("gateway"), "inventory")
+    inventory_gateway_from = _label(inv, "gateway_from")
 
     project_dir = _optional_str(data, "project_dir", "spec")
     # A template of Glodrik's (Run commands): its playbook comes with the worker, as a local project.
@@ -1247,6 +1265,7 @@ def parse(data: dict) -> JobSpec:
         groups=groups,
         inventory_vars=inventory_vars,
         inventory_gateway=inventory_gateway,
+        inventory_gateway_from=inventory_gateway_from,
         delegate_hosts=delegate_hosts,
         extra_vars=extra_vars,
         secret_vars=secret_vars,
@@ -1351,7 +1370,7 @@ def parse_vaults(value) -> list[Vault]:
 
 
 # Where a job's default credential comes from.
-DEFAULT_FROM = ("template", "team", "organization")
+DEFAULT_FROM = ("inventory", "template", "team", "organization")
 
 
 def _check_gateway_cycles(gateways: dict[str, Gateway]) -> None:

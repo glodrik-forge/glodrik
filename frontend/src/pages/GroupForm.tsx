@@ -194,6 +194,7 @@ function GroupForm({
               owners={owners}
               owner={inventory.team_id}
               current={group}
+              sourced={group}
             />
           </Section>
 

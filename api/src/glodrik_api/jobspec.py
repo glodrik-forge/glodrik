@@ -114,7 +114,11 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
     in_effect = inventories.effective_hosts(session, list(hosts))
     shared = [inventories.inventory_vars(session, inventory_id)] if inventory_id else []
     shared += [g.vars for g in inventories.effective_groups(session, list(groups)).values()]
-    creds = [*(h.credential for h in hosts), *(g.credential for g in groups), default_credential(planned)[0]]
+    conns = inventories.connections_in_effect(session, inventory_id, list(hosts), list(groups))
+    creds = [
+        *_load(session, m.Credential, conns.credential_ids()).values(),
+        job_default_credential(session, planned)[0],
+    ]
     ports = {22, 5985, 5986, *(p for v in shared for p in _ports(v))}
     ports |= {p for c in creds if c is not None and (p := (c.connection or {}).get("port"))}
     reported = requested_address(job)
@@ -126,11 +130,7 @@ def allowed_destinations(session, job: m.Job) -> set[str]:
         | _ports(e.vars)
     }
     resolver = Gateways(session, job, pick=False)
-    chains = [
-        resolver.chain(gw)
-        for gw in {*(h.gateway for h in hosts), *(g.gateway for g in groups), planned.inventory.gateway}
-        if gw is not None
-    ]
+    chains = [resolver.chain(gw) for gw in _load(session, m.Gateway, conns.gateway_ids()).values()]
     if chains:
         controllers = {dc for c in creds if c is not None for dc in (c.connection or {}).get("domain_controllers", ())}
         allowed |= {f"{dc}:88" for dc in controllers}
@@ -511,6 +511,19 @@ def plan(session, job: m.Job) -> Plan:
     return Plan(inv.id, inv, t.team, cred, vaults, apps, list(t.delegate_hosts), job.ee_image or t.ee_image, t.playbook)
 
 
+def _load(session, model, ids: set[uuid.UUID]) -> dict[uuid.UUID, Any]:
+    return {o.id: o for o in session.scalars(select(model).where(model.id.in_(ids)))} if ids else {}
+
+
+def job_default_credential(session, t: m.Template | Plan) -> tuple[m.Credential | None, str | None]:
+    """The credential for hosts that get none from themselves, their groups or their sources: glodrik_credential in a
+    source's "all" variables ("inventory"), else the template's, team's or organization's default."""
+    inv = inventories.inventory_connection(session, t.inventory_id) if t.inventory_id else None
+    if inv is not None and inv.credential_id is not None and (c := session.get(m.Credential, inv.credential_id)):
+        return c, "inventory"
+    return default_credential(t)
+
+
 def default_credential(t: m.Template | Plan) -> tuple[m.Credential | None, str | None]:
     """The credential for a template's hosts that get none from their host or groups, and where it comes
     from: "template", "team" or "organization"."""
@@ -580,13 +593,12 @@ def asking_credentials(session, inventory_id: uuid.UUID, default: m.Credential |
     """The machine credentials a job on the inventory may use that ask secrets at launch, by name: its enabled hosts',
     its groups', and default, for hosts with none of their own. The whole inventory: hosts outside the limit may be
     delegated to or added at run time."""
-    hosts = select(m.Host.credential_id).where(
-        m.Host.inventory_id == inventory_id, inventories.active_hosts(), m.Host.credential_id.is_not(None)
-    )
-    groups = select(m.Group.credential_id).where(
-        m.Group.inventory_id == inventory_id, m.Group.credential_id.is_not(None)
-    )
-    ids = {*session.scalars(hosts), *session.scalars(groups), *([default.id] if default is not None else [])}
+    hosts = session.scalars(select(m.Host).where(m.Host.inventory_id == inventory_id, inventories.active_hosts())).all()
+    groups = session.scalars(select(m.Group).where(m.Group.inventory_id == inventory_id)).all()
+    conns = inventories.connections_in_effect(session, inventory_id, list(hosts), list(groups))
+    if conns.inventory.credential_id is not None:
+        default = session.get(m.Credential, conns.inventory.credential_id)
+    ids = conns.credential_ids() | ({default.id} if default is not None else set())
     found = session.scalars(select(m.Credential).where(m.Credential.id.in_(ids))).all() if ids else []
     return sorted((c for c in found if c.ask_at_launch), key=lambda c: (c.name.casefold(), str(c.id)))
 
@@ -654,9 +666,30 @@ def build(
         gateways.update((str(x.id), x) for x in chain)
         return str(chain[0].id) if chain else None
 
-    # Variables, address, port and priority as in effect, from every layer.
+    # Variables, address, port and priority as in effect, from every layer; credentials and gateways too, with the
+    # sources' (glodrik_credential, glodrik_gateway and their defaults).
     hosts_in_effect = inventories.effective_hosts(session, list(hosts))
     groups_in_effect = inventories.effective_groups(session, list(groups))
+    conns = inventories.connections_in_effect(session, inv.id, list(hosts), list(groups))
+    cred_of = _load(session, m.Credential, conns.credential_ids())
+    gw_of = _load(session, m.Gateway, conns.gateway_ids())
+    source_names = {src.id: src.name for src in inventories.ordered_sources(session, inv.id)}
+
+    def came_from(c: inventories.Connection, kind: str, host_id: uuid.UUID | None = None) -> dict:
+        """Where a sourced credential or gateway comes from, for the variable preview: "source <name>", "default of
+        source <name>"; nothing when set by hand."""
+        src = getattr(c, f"{kind}_source")
+        if src is None:
+            return {}
+        what = "default of source" if host_id is not None and kind in conns.defaulted.get(host_id, ()) else "source"
+        return {f"{kind}_from": f"{what} {source_names.get(src, '')}".strip()}
+
+    def cred(c: inventories.Connection) -> m.Credential | None:
+        return cred_of.get(c.credential_id) if c.credential_id else None
+
+    def gw(c: inventories.Connection) -> m.Gateway | None:
+        return gw_of.get(c.gateway_id) if c.gateway_id else None
+
     reported = requested_address(job)
     tokens = host_request_tokens(session, job.template, list(hosts), secret_key) if with_host_requests else {}
     spec_hosts = {
@@ -665,8 +698,10 @@ def build(
             "port": hosts_in_effect[h.id].port,
             "vars": hosts_in_effect[h.id].vars
             | ({"glodrik_host_request_token": tokens[h.name]} if h.name in tokens else {}),
-            "credential": use_cred(h.credential),
-            "gateway": use_gateway(h.gateway),
+            "credential": use_cred(cred(conns.hosts[h.id])),
+            "gateway": use_gateway(gw(conns.hosts[h.id])),
+            **came_from(conns.hosts[h.id], "credential", h.id),
+            **came_from(conns.hosts[h.id], "gateway", h.id),
         }
         for h in hosts
     }
@@ -676,13 +711,15 @@ def build(
             "children": sorted(c.name for c in g.children),
             "vars": groups_in_effect[g.id].vars,
             "priority": groups_in_effect[g.id].priority,
-            "credential": use_cred(g.credential),
-            "gateway": use_gateway(g.gateway),
+            "credential": use_cred(cred(conns.groups[g.id])),
+            "gateway": use_gateway(gw(conns.groups[g.id])),
+            **came_from(conns.groups[g.id], "credential"),
+            **came_from(conns.groups[g.id], "gateway"),
         }
         for g in groups
     }
 
-    inventory_gateway = use_gateway(inv.gateway)
+    inventory_gateway = use_gateway(gw(conns.inventory))
     resolver.save()
 
     # The commit recorded at launch, from the project the job was launched with; a test run's uploaded copy.
@@ -706,7 +743,7 @@ def build(
 
     # For hosts that get no credential from their host or groups: the template's, the team's default or the
     # organization's default.
-    default, default_from = default_credential(t)
+    default, default_from = job_default_credential(session, t)
     default_name = use_cred(default)
 
     try:
@@ -772,6 +809,7 @@ def build(
             "vars": inventories.inventory_vars(session, inv.id),
             # For hosts that get no gateway from their host or groups.
             "gateway": inventory_gateway,
+            **came_from(conns.inventory, "gateway"),
         },
     }
 

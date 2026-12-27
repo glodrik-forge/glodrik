@@ -94,7 +94,17 @@ SPECS: dict[type, Spec] = {
         collections=("credentials", "vault_credentials"),
         parent=("inventory", "inventory_id"),
         ignore=frozenset(
-            {"all_vars", "revision", "synced_at", "sync_job_id", "sync_status", "sync_error", "sync_again"}
+            {
+                "all_vars",
+                "all_credential_id",
+                "all_gateway_id",
+                "revision",
+                "synced_at",
+                "sync_job_id",
+                "sync_status",
+                "sync_error",
+                "sync_again",
+            }
         ),
     ),
     m.Group: Spec(

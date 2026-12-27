@@ -56,6 +56,7 @@ import { validEnabledVar } from "../sources";
 import "./project-form.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { failedLoad } from "../errorPages";
+import { ConnectionFields, useConnectionChoices } from "./HostForm";
 
 /** What the plugin options are and the ones used most. */
 const OPTIONS_HELP: Partial<Record<SourceKind, string>> = {
@@ -131,7 +132,10 @@ function SourceForm({
     ca_credential_id: source?.ca_credential_id ?? "",
     enabled_var: source?.enabled_var ?? "",
     enabled_value: source?.enabled_value ?? "",
+    machine_credential_id: source?.credential_id ?? "",
+    gateway_id: source?.gateway_id ?? "",
   });
+  const connections = useConnectionChoices(inventory.organization_id);
   const [credentialIds, setCredentialIds] = useState<string[]>(source?.credential_ids ?? []);
   const [vaultIds, setVaultIds] = useState<string[]>(source?.vault_credential_ids ?? []);
   const [flags, setFlags] = useState({
@@ -236,6 +240,8 @@ function SourceForm({
       timeout_seconds: Number(timeout),
       enabled_var: form.enabled_var.trim(),
       enabled_value: form.enabled_var.trim() ? form.enabled_value.trim() : "",
+      credential_id: form.machine_credential_id || null,
+      gateway_id: form.gateway_id || null,
     };
     setBusy(true);
     setError(null);
@@ -557,6 +563,28 @@ function SourceForm({
                 </div>
               </MoreOptions>
             </div>
+          </Section>
+
+          <Section title="Connection">
+            <ConnectionFields
+              prefix="s"
+              credentialId={form.machine_credential_id}
+              gatewayId={form.gateway_id}
+              onCredential={(v) => setForm((f) => ({ ...f, machine_credential_id: v }))}
+              onGateway={(v) => setForm((f) => ({ ...f, gateway_id: v }))}
+              choices={connections}
+              owners={owners}
+              owner={inventory.team_id}
+              current={
+                source && { credential_id: source.credential_id, gateway_id: source.gateway_id }
+              }
+              help={{
+                credential:
+                  "For the hosts it reports that get none from themselves or their groups. glodrik_credential in its variables wins.",
+                gateway:
+                  "For the hosts it reports that get none from themselves or their groups. glodrik_gateway in its variables wins.",
+              }}
+            />
           </Section>
 
           <Section title="Sync behavior">

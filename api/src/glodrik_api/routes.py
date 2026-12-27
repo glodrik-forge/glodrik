@@ -1895,8 +1895,12 @@ def _credential_use_counts(session, ids: list[uuid.UUID]) -> dict[uuid.UUID, int
         m.Template.credential_id,
         m.InventorySource.proxy_credential_id,
         m.InventorySource.ca_credential_id,
+        m.InventorySource.credential_id,
+        m.InventorySource.all_credential_id,
         m.Host.credential_id,
         m.Group.credential_id,
+        m.HostSource.credential_id,
+        m.GroupSource.credential_id,
         m.ExecutionEnvironment.registry_credential_id,
         m.Notifier.credential_id,
         m.template_vault_credentials.c.credential_id,
@@ -2107,8 +2111,23 @@ def credential_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
         return inventories[inv_id]
 
     sources = {
-        x.id: (x, "proxy" if x.proxy_credential_id == cred.id else "certificate authorities")
-        for x in where(m.InventorySource, m.InventorySource.proxy_credential_id, m.InventorySource.ca_credential_id)
+        x.id: (
+            x,
+            "proxy"
+            if x.proxy_credential_id == cred.id
+            else "certificate authorities"
+            if x.ca_credential_id == cred.id
+            else "default machine credential"
+            if x.credential_id == cred.id
+            else "machine credential of the inventory (glodrik_credential in all)",
+        )
+        for x in where(
+            m.InventorySource,
+            m.InventorySource.proxy_credential_id,
+            m.InventorySource.ca_credential_id,
+            m.InventorySource.credential_id,
+            m.InventorySource.all_credential_id,
+        )
     }
     for table, role in (
         (m.inventory_source_credentials, "source credential"),
@@ -2125,6 +2144,21 @@ def credential_usage(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     for model, kind in ((m.Host, "host"), (m.Group, "group")):
         for x in where(model, model.credential_id):
             add(kind, x, "machine credential", sees_inventory(x.inventory_id), x.inventory_id)
+    claims: tuple[tuple[Any, Any, Any, str], ...] = (
+        (m.Host, m.HostSource, m.HostSource.host_id, "host"),
+        (m.Group, m.GroupSource, m.GroupSource.group_id, "group"),
+    )
+    for model, claim, key, kind in claims:
+        rows = session.execute(
+            select(model, m.InventorySource.name)
+            .join(claim, key == model.id)
+            .join(m.InventorySource, m.InventorySource.id == claim.source_id)
+            .where(claim.credential_id == cred.id)
+            .order_by(model.name)
+        ).all()
+        for entry, source_name in rows:
+            inv_id = entry.inventory_id
+            add(kind, entry, f"machine credential from {source_name}", sees_inventory(inv_id), inv_id)
     for e in where(m.ExecutionEnvironment, m.ExecutionEnvironment.registry_credential_id):
         add("execution_environment", e, "registry login", VIEW in acc.owned("execution_environment", e))
     for n in where(m.Notifier, m.Notifier.credential_id):
@@ -2255,7 +2289,8 @@ def delete_gateway(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     return delete(
         session,
         _owned(session, acc, "gateway", id, EDIT),
-        "hosts, groups, inventories or other gateways connect through it, or it's in a gateway group",
+        "hosts, groups, inventories, inventory sources or other gateways connect through it, or it's in a gateway"
+        " group",
     )
 
 
@@ -2338,7 +2373,8 @@ def reserved_variables(_: AccessDep, of: s.VarsOf = "job"):
     """The variables Glodrik sets itself (connections through credentials and gateways), which a job (templates,
     launches), an inventory and its groups, or a host can't set, except with their allowed values; the UI flags them
     while they're typed."""
-    return s.ReservedVarsOut(names=sorted(s.reserved_names(of)), allowed=s.allowed_values(of))
+    names = set(s.reserved_names(of)) | (set() if of == "job" else set(s.SOURCED_CONNECTION_VARS))
+    return s.ReservedVarsOut(names=sorted(names), allowed=s.allowed_values(of))
 
 
 @admin.get("/inventories", response_model=list[s.InventoryOut])
@@ -2388,6 +2424,9 @@ def create_inventory(body: s.InventoryIn, session: SessionDep, acc: AccessDep):
 def get_inventory(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     inv = _counted(session, [_owned(session, acc, "inventory", id, VIEW)])[0]
     inv.vars_in_effect = inventories.inventory_vars(session, inv.id)
+    conn = inventories.inventory_connection(session, inv.id)
+    inv.sourced_credential = _sourced(session, conn, "credential")
+    inv.sourced_gateway = _sourced(session, conn, "gateway")
     inv.source_vars = [
         s.SourceVars(id=x.id, name=x.name, position=n, vars=x.all_vars)
         for n, x in enumerate(inventories.ordered_sources(session, inv.id), start=1)
@@ -2457,8 +2496,26 @@ def copy_inventory(id: uuid.UUID, body: s.ObjectCopyIn, session: SessionDep, acc
             ("execution_environment", src.execution_environment_id, "execution_environment_id"),
             ("credential", src.proxy_credential_id, "proxy_credential_id"),
             ("credential", src.ca_credential_id, "ca_credential_id"),
+            ("credential", src.credential_id, "credential_id"),
+            ("gateway", src.gateway_id, "gateway_id"),
+            ("credential", src.all_credential_id, "credential_id"),
+            ("gateway", src.all_gateway_id, "gateway_id"),
             *(("credential", c.id, "credential_ids") for c in (*src.credentials, *src.vault_credentials)),
         ]
+    claimed = [
+        *session.execute(
+            select(m.HostSource.credential_id, m.HostSource.gateway_id).where(
+                m.HostSource.host_id.in_([x.id for x in hosts])
+            )
+        ),
+        *session.execute(
+            select(m.GroupSource.credential_id, m.GroupSource.gateway_id).where(
+                m.GroupSource.group_id.in_([x.id for x in groups])
+            )
+        ),
+    ]
+    for cred_id, gw_id in claimed:
+        refs += [("credential", cred_id, "credential_id"), ("gateway", gw_id, "gateway_id")]
     with session.no_autoflush:
         for kind, ref_id, field in dict.fromkeys(refs):
             use_ref(session, acc, kind, ref_id, field, org)
@@ -2570,9 +2627,18 @@ def _source_refs(session, ids: list[uuid.UUID]) -> list[s.SourceRef]:
     return [s.SourceRef(id=i, name=names[i]) for i in ids if i in names]
 
 
+def _sourced(session, c: inventories.Connection, kind: str) -> s.SourcedRef | None:
+    """The credential or gateway a source sets on a host, group or inventory, with that source."""
+    src_id = getattr(c, f"{kind}_source")
+    if src_id is None:
+        return None
+    return s.SourcedRef(id=getattr(c, f"{kind}_id"), source=_source_refs(session, [src_id])[0])
+
+
 def _hosts_out(session, hosts: list[m.Host]) -> list[s.HostOut]:
-    """As in effect, from every layer (inventories.effective_hosts)."""
+    """As in effect, from every layer (inventories.effective_hosts, host_connections)."""
     eff = inventories.effective_hosts(session, hosts)
+    conns = inventories.host_connections(session, hosts)
     return [
         s.HostOut(
             id=h.id,
@@ -2582,6 +2648,8 @@ def _hosts_out(session, hosts: list[m.Host]) -> list[s.HostOut]:
             vars=eff[h.id].vars,
             credential_id=h.credential_id,
             gateway_id=h.gateway_id,
+            sourced_credential=_sourced(session, conns[h.id], "credential"),
+            sourced_gateway=_sourced(session, conns[h.id], "gateway"),
             manual=h.manual,
             sources=_source_refs(session, eff[h.id].sources),
             enabled=h.enabled,
@@ -2785,6 +2853,7 @@ def delete_host(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Acce
 
 def _groups_out(session, groups: list[m.Group]) -> list[s.GroupOut]:
     eff = inventories.effective_groups(session, groups)
+    conns = inventories.group_connections(session, groups)
     out = []
     for g in groups:
         sourced_hosts, sourced_children = inventories.sourced_members(session, g.id)
@@ -2798,6 +2867,8 @@ def _groups_out(session, groups: list[m.Group]) -> list[s.GroupOut]:
                 priority=eff[g.id].priority,
                 credential_id=g.credential_id,
                 gateway_id=g.gateway_id,
+                sourced_credential=_sourced(session, conns[g.id], "credential"),
+                sourced_gateway=_sourced(session, conns[g.id], "gateway"),
                 manual=g.manual,
                 sources=_source_refs(session, eff[g.id].sources),
                 sourced_hosts=sorted(h.name for h in g.hosts if h.id in sourced_hosts),
@@ -3086,10 +3157,24 @@ def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, 
             inv.organization_id,
             current=old.get("execution_environment_id"),
         )
+        machine = use_ref(
+            session,
+            acc,
+            "credential",
+            src.credential_id,
+            "credential_id",
+            inv.organization_id,
+            current=old.get("credential_id"),
+        )
+        use_ref(
+            session, acc, "gateway", src.gateway_id, "gateway_id", inv.organization_id, current=old.get("gateway_id")
+        )
     if proxy is not None and proxy.kind != "proxy":
         refuse("proxy_credential_id: not a proxy credential")
     if ca is not None and ca.kind != "ca":
         refuse("ca_credential_id: not a CA credential")
+    if machine is not None and machine.kind != "ssh":
+        refuse("credential_id: not a machine credential")
     if body.credential_ids is not None and ("credential_ids" in body.model_fields_set or isinstance(body, s.In)):
         src.credentials = environment_credentials(
             session, acc, body.credential_ids, inv.organization_id, "credential_ids", set(old.get("credential_ids", ()))
@@ -3149,6 +3234,8 @@ def update_source(inv_id: uuid.UUID, id: uuid.UUID, body: s.InventorySourcePatch
         "project_id": src.project_id,
         "proxy_credential_id": src.proxy_credential_id,
         "ca_credential_id": src.ca_credential_id,
+        "credential_id": src.credential_id,
+        "gateway_id": src.gateway_id,
         "credential_ids": {c.id for c in src.credentials},
         "vault_credential_ids": set(src.vault_credential_ids),
         "execution_environment_id": src.execution_environment_id,

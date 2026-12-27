@@ -876,6 +876,7 @@ def test_reserved_variables_are_listed(api):
     assert "ansible_port" not in inventory["names"] and "ansible_user" in inventory["names"]
     assert inventory["allowed"] == {"ansible_connection": ["ssh", "local", "psrp", "winrm"]}
     assert "ansible_port" in api.get("/variables/reserved?of=host")["names"]  # it has a field
+    assert "glodrik_gateway" in inventory["names"] and "glodrik_gateway" not in names  # sources set it by name
 
 
 def test_sync_keeps_a_local_connection(api, inv, db):
@@ -1035,3 +1036,132 @@ def test_application_credentials_validation(api):
     add("checkmk", url="https://cmk.example.com")
     add("checkmk", url="https://cmk.example.com/")
     add("checkmk", url="https://cmk.example.com/a/site", expect=201)
+
+
+def _machine(api, name):
+    return api.post("/credentials", {"name": name, "kind": "ssh", "username": "u", "password": "p"})
+
+
+def _template(api, inv):
+    return api.post(
+        "/templates",
+        {
+            "name": f"tmpl-{uid()}",
+            "project_id": inv["project"]["id"],
+            "playbook": "site.yml",
+            "limit": "all",
+            "inventory_id": inv["id"],
+            "execution_environment_id": ee_for(api, inv["id"]),
+        },
+    )
+
+
+def test_credentials_and_gateways_by_name(api, inv, db, client, worker):
+    """glodrik_credential and glodrik_gateway name Glodrik's objects: fields, not variables. A source's beat the ones
+    set by hand, which come back when it no longer sets them; "all" is the whole inventory's."""
+    tag = uid()
+    cred, other = _machine(api, f"linux-{tag}"), _machine(api, f"admin-{tag}")
+    dmz = api.post("/gateways", {"name": f"dmz-{tag}", "address": "192.0.2.60"})
+    site = api.post("/gateways", {"name": f"site-{tag}", "address": "192.0.2.61"})
+    src = add_source(api, inv, "git")
+    data = export(
+        {
+            "web1": {"glodrik_gateway": f"dmz-{tag}", "role": "web"},
+            "db1": {"role": "db"},
+            "lone": {"glodrik_credential": "missing"},
+        },
+        {"dbs": {"hosts": ["db1"], "vars": {"glodrik_credential": f"admin-{tag}"}}},
+        {"glodrik_gateway": f"site-{tag}", "glodrik_credential": f"linux-{tag}"},
+    )
+    changes = sync(db, src["id"], data)
+    assert any("glodrik_credential 'missing'" in w and "host lone" in w for w in changes.warnings), changes.warnings
+    hosts = hosts_by_name(api, inv)
+    assert hosts["web1"]["vars"] == {"role": "web"}
+    assert hosts["web1"]["sourced_gateway"] == {"id": dmz["id"], "source": {"id": src["id"], "name": "git"}}
+    assert hosts["lone"]["sourced_credential"] is None
+    assert groups_by_name(api, inv)["dbs"]["sourced_credential"]["id"] == other["id"]
+    whole = api.get(f"/inventories/{inv['id']}")
+    assert (whole["sourced_gateway"]["id"], whole["sourced_credential"]["id"]) == (site["id"], cred["id"])
+    assert "glodrik_gateway" not in whole["vars_in_effect"]
+    assert sync(db, src["id"], data).hosts_changed == 0
+
+    # Set by hand too: the source's wins.
+    api.patch(f"/inventories/{inv['id']}/hosts/{hosts['web1']['id']}", {"gateway_id": site["id"]})
+    spec = client.get(
+        f"/api/internal/jobs/{api.post(f'/templates/{_template(api, inv)["id"]}/launch', {})['id']}/spec",
+        headers=worker,
+    ).json()
+    web, db1 = spec["inventory"]["hosts"]["web1"], spec["inventory"]["hosts"]["db1"]
+    assert (web["gateway"], web["gateway_from"]) == (dmz["id"], "source git")
+    assert db1["gateway"] is None and db1["credential"] is None
+    assert spec["inventory"]["groups"]["dbs"]["credential"] == other["id"]
+    assert (spec["inventory"]["gateway"], spec["inventory"]["gateway_from"]) == (site["id"], "source git")
+    assert (spec["default_credential"], spec["default_credential_from"]) == (cred["id"], "inventory")
+    parsed = _worker_spec().parse(spec)
+    assert (parsed.hosts["web1"].gateway_from, parsed.inventory_gateway_from) == ("source git", "source git")
+
+    # The variable gone: the hand-set gateway is back.
+    sync(db, src["id"], export({"web1": {"role": "web"}}))
+    web = hosts_by_name(api, inv)["web1"]
+    assert web["sourced_gateway"] is None and web["gateway_id"] == site["id"]
+    assert api.get(f"/inventories/{inv['id']}")["sourced_gateway"] is None
+
+
+def test_source_defaults(api, inv, db, client, worker):
+    """A source's credential and gateway fields: for its hosts that get none from themselves or their groups."""
+    tag = uid()
+    cred = _machine(api, f"m-{tag}")
+    gw = api.post("/gateways", {"name": f"gw-{tag}", "address": "192.0.2.70"})
+    group_gw = api.post("/gateways", {"name": f"g-{tag}", "address": "192.0.2.71"})
+    src = add_source(api, inv, "netbox", credential_id=cred["id"], gateway_id=gw["id"])
+    assert (src["credential_id"], src["gateway_id"]) == (cred["id"], gw["id"])
+    sync(db, src["id"], export({"a": {}, "b": {}}, {"parent": {"children": ["kids"]}, "kids": {"hosts": ["b"]}}))
+    parent = groups_by_name(api, inv)["parent"]
+    api.patch(f"/inventories/{inv['id']}/groups/{parent['id']}", {"gateway_id": group_gw["id"]})
+    spec = client.get(
+        f"/api/internal/jobs/{api.post(f'/templates/{_template(api, inv)["id"]}/launch', {})['id']}/spec",
+        headers=worker,
+    ).json()
+    a, b = spec["inventory"]["hosts"]["a"], spec["inventory"]["hosts"]["b"]
+    assert (a["gateway"], a["gateway_from"], a["credential"]) == (gw["id"], "default of source netbox", cred["id"])
+    assert b["gateway"] is None and b["credential"] == cred["id"]  # its parent group's gateway beats the default
+
+    gateway = api.get(f"/credentials/{cred['id']}/usage")
+    assert any(u["role"] == "default machine credential" for u in gateway["uses"]), gateway
+    api.delete(f"/gateways/{gw['id']}", expect=409)
+
+    machine = api.post("/credentials", {"name": f"scm-{tag}", "kind": "scm", "username": "u", "password": "p"})
+    api.patch(f"/inventories/{inv['id']}/sources/{src['id']}", {"credential_id": machine["id"]}, expect=422)
+
+
+def test_connection_names_only_from_sources(api, inv):
+    host = {"name": f"h{uid()}", "address": "10.0.0.5", "vars": {"glodrik_gateway": "dmz"}}
+    r = api.post(f"/inventories/{inv['id']}/hosts", host, expect=422)
+    assert "only for inventory sources" in json.dumps(r)
+    api.patch(f"/inventories/{inv['id']}", {"vars": {"glodrik_credential": "x"}}, expect=422)
+
+
+def test_names_resolve_for_the_inventorys_owner(api, inv, db, client, admin):
+    """Only what the inventory's owner may use: another team's credential isn't found unless shared."""
+    tag = uid()
+    org = api.get(f"/inventories/{inv['id']}")["organization_id"]
+    r = client.post("/api/teams", json={"name": f"other-{tag}", "organization_id": org}, headers=admin)
+    assert r.status_code == 201, r.text
+    other = r.json()
+    r = client.post(
+        "/api/credentials",
+        json={
+            "name": f"theirs-{tag}",
+            "kind": "ssh",
+            "username": "u",
+            "password": "p",
+            "team_id": other["id"],
+            "organization_id": org,
+        },
+        headers=admin,
+    )
+    assert r.status_code == 201, r.text
+    src = add_source(api, inv, "git")
+    changes = sync(db, src["id"], export({"x": {"glodrik_credential": f"theirs-{tag}"}}))
+    assert any(f"theirs-{tag}" in w for w in changes.warnings)
+    assert hosts_by_name(api, inv)["x"]["sourced_credential"] is None

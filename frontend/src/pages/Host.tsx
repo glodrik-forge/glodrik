@@ -26,6 +26,8 @@ import {
   type Host,
   type HostJob,
   type Inventory,
+  type InventorySource,
+  type SourceRef,
 } from "../api";
 import { CredentialLink } from "../components/CredentialIcon";
 import { Card, Row } from "../components/DetailCard";
@@ -52,6 +54,18 @@ import { HostSwitch, LastResultBadge, Origin } from "./InventoryTabs";
 
 const TABS = ["details", "groups", "variables", "facts", "jobs", "stats"] as const; // the inventory's order, then the template's
 type TabKey = (typeof TABS)[number];
+type ConnectionKind = "credential" | "gateway";
+type SetOn = { id: string; source: SourceRef | null };
+type Picked = { id: string; via: React.ReactNode };
+
+/** A host's or group's own credential or gateway: a source's, else the one set by hand. */
+function setOn(x: Host | Group | undefined, k: ConnectionKind): SetOn | null {
+  const sourced = x?.[`sourced_${k}`];
+  if (sourced) return { id: sourced.id, source: sourced.source };
+  const hand = x?.[`${k}_id`];
+  return hand ? { id: hand, source: null } : null;
+}
+
 /** Where jobs connect to, with the port if the host sets one. */
 const hostAddress = (h: Host) => (h.port ? `${h.address}:${h.port}` : h.address);
 
@@ -70,6 +84,10 @@ export function HostPage() {
     [inv, id],
   );
   const groups = useLoad((s) => api.get<Group[]>(`/inventories/${inv}/groups`, s), [inv]);
+  const sources = useLoad(
+    (s) => api.get<InventorySource[]>(`/inventories/${inv}/sources`, s),
+    [inv],
+  );
   const navigate = useNavigate();
   const [now] = useState(Date.now);
   const [toggleError, setToggleError] = useState<string | null>(null);
@@ -100,28 +118,41 @@ export function HostPage() {
       setToggleError(e instanceof Error ? e.message : String(e));
     }
   }
-  // The credential and gateway its jobs use, as the worker picks them (spec.resolve): its own, else the last of its
-  // groups' in Ansible's order; a credential then falls back to the job's (the template's or a default), a gateway
-  // to the inventory's.
-  const group = (k: "credential_id" | "gateway_id") =>
-    [...inGroups].reverse().find((g) => g.group[k])?.group;
-  // A group's: which one, opening its page. The host's own needs no note.
-  const fromInventory = !h?.gateway_id && !group("gateway_id") && !!inventory.data?.gateway_id;
-  const via = (k: "credential_id" | "gateway_id") => {
-    const g = group(k);
-    if (!g && k === "gateway_id" && fromInventory) return "from the inventory";
-    return (
-      g && (
-        <>
-          from group <Link to={groupPage(inv, g)}>{g.name}</Link>
-        </>
-      )
-    );
+  // The credential and gateway its jobs use, as the API and worker pick them (inventories.connections_in_effect,
+  // spec.resolve): its own (a source's beats the one set by hand), else the last of its groups' in Ansible's order,
+  // else its sources' default; a credential then falls back to the inventory's (a source's "all") or the job's (the
+  // template's or a default), a gateway to the inventory's.
+  const pick = (k: ConnectionKind): Picked | null => {
+    const own = setOn(h, k);
+    if (own) return { ...own, via: own.source ? <>from source {own.source.name}</> : null };
+    const g = [...inGroups].reverse().find((x) => setOn(x.group, k));
+    if (g) {
+      return {
+        id: (setOn(g.group, k) as SetOn).id,
+        via: (
+          <>
+            from group <Link to={groupPage(inv, g.group)}>{g.group.name}</Link>
+          </>
+        ),
+      };
+    }
+    const d = [...(h?.sources ?? [])]
+      .reverse()
+      .map((r) => sources.data?.find((x) => x.id === r.id))
+      .find((x) => x?.[`${k}_id`]);
+    if (d) return { id: d[`${k}_id`] as string, via: <>default of source {d.name}</> };
+    const whole = inventory.data;
+    const sourced = whole?.[`sourced_${k}`];
+    if (sourced)
+      return { id: sourced.id, via: <>from the inventory, source {sourced.source.name}</> };
+    if (k === "gateway" && whole?.gateway_id)
+      return { id: whole.gateway_id, via: "from the inventory" };
+    return null;
   };
-  const pick = (k: "credential_id" | "gateway_id") =>
-    h?.[k] ?? group(k)?.[k] ?? (k === "gateway_id" ? inventory.data?.gateway_id : null) ?? null;
-  const credId = pick("credential_id"),
-    gwId = pick("gateway_id");
+  const credPick = pick("credential"),
+    gwPick = pick("gateway");
+  const credId = credPick?.id ?? null,
+    gwId = gwPick?.id ?? null;
   const cred = useLoad(
     (s) =>
       credId
@@ -142,8 +173,7 @@ export function HostPage() {
       None
     </span>
   );
-  const from = (k: "credential_id" | "gateway_id") =>
-    !h?.[k] && <span className="glodrik-muted"> · {via(k)}</span>;
+  const from = (p: Picked | null) => p?.via && <span className="glodrik-muted"> · {p.via}</span>;
   const edit =
     h && can(inventory.data, "edit")
       ? () => navigate(`/inventories/${inv}/hosts/${h.id}/edit`)
@@ -285,12 +315,12 @@ export function HostPage() {
                       {cred.data ? (
                         <>
                           <CredentialLink c={cred.data} />
-                          {from("credential_id")}
+                          {from(credPick)}
                         </>
                       ) : cred.data === null ? (
                         <>
                           {none("not visible to you")}
-                          {from("credential_id")}
+                          {from(credPick)}
                         </>
                       ) : credId ? (
                         "…"
@@ -313,12 +343,12 @@ export function HostPage() {
                           >
                             {gw.data.kind === "group" ? gatewayTarget(gw.data) : gw.data.address}
                           </span>
-                          {from("gateway_id")}
+                          {from(gwPick)}
                         </span>
                       ) : gw.data === null ? (
                         <>
                           {none("not visible to you")}
-                          {from("gateway_id")}
+                          {from(gwPick)}
                         </>
                       ) : gwId ? (
                         "…"
