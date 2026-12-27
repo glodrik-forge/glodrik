@@ -419,6 +419,16 @@ def test_heartbeat_resync_and_self_heal(monkeypatch):
     assert copier.all_requested.is_set()
 
 
+def test_heartbeat_sends_the_zone_when_set():
+    """GLODRIK_WORKER_ZONE; unset, no zone field at all, so an API from before zones takes the heartbeat."""
+    from glodrik_worker.serve import Heartbeat, Worker
+
+    api = FakeApi({"state": "online"})
+    Heartbeat(Worker(api, None, "p", "w2", "playbooks", {"GLODRIK_WORKER_ZONE": " dmz "}), None).beat()
+    Heartbeat(Worker(api, None, "p", "w3", "playbooks", {"GLODRIK_WORKER_ZONE": ""}), None).beat()
+    assert api.beats[0][1]["zone"] == "dmz" and "zone" not in api.beats[1][1]
+
+
 def test_heartbeat_names_another_api_version(caplog):
     """During a rolling update the API may run another version: the worker says so once, and warns when the API
     finds it too old to get jobs."""

@@ -56,7 +56,7 @@ import { validEnabledVar } from "../sources";
 import "./project-form.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { failedLoad } from "../errorPages";
-import { ConnectionFields, useConnectionChoices } from "./HostForm";
+import { ConnectionFields, useConnectionChoices, useZones, ZoneField } from "./HostForm";
 
 /** What the plugin options are and the ones used most. */
 const OPTIONS_HELP: Partial<Record<SourceKind, string>> = {
@@ -134,8 +134,10 @@ function SourceForm({
     enabled_value: source?.enabled_value ?? "",
     machine_credential_id: source?.credential_id ?? "",
     gateway_id: source?.gateway_id ?? "",
+    zone_id: source?.zone_id ?? "",
   });
   const connections = useConnectionChoices(inventory.organization_id);
+  const zones = useZones();
   const [credentialIds, setCredentialIds] = useState<string[]>(source?.credential_ids ?? []);
   const [vaultIds, setVaultIds] = useState<string[]>(source?.vault_credential_ids ?? []);
   const [flags, setFlags] = useState({
@@ -242,6 +244,7 @@ function SourceForm({
       enabled_value: form.enabled_var.trim() ? form.enabled_value.trim() : "",
       credential_id: form.machine_credential_id || null,
       gateway_id: form.gateway_id || null,
+      zone_id: form.zone_id || null,
     };
     setBusy(true);
     setError(null);
@@ -585,6 +588,16 @@ function SourceForm({
                   "For the hosts it reports that get none from themselves or their groups. glodrik_gateway in its variables wins.",
               }}
             />
+            <div className="glodrik-form-grid">
+              <ZoneField
+                id="s-zone"
+                value={form.zone_id}
+                onChange={(v) => setForm((f) => ({ ...f, zone_id: v }))}
+                zones={zones.data}
+                none="Main zone"
+                help="The workers that run its syncs, for a server only that zone reaches. Its hosts' zones come from glodrik_zone in its variables."
+              />
+            </div>
           </Section>
 
           <Section title="Sync behavior">

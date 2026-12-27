@@ -26,6 +26,7 @@ import {
   type Inventory,
   type SourcedRef,
   type SourceRef,
+  type Zone,
 } from "../api";
 import { useBreadcrumb } from "../breadcrumb";
 import { FieldHelp, MenuSelect, Section, SmallTag } from "../components/FormCard";
@@ -84,6 +85,59 @@ export function useConnectionChoices(organizationId: string) {
   return { creds, gateways, error: creds.error ?? gateways.error };
 }
 
+/** The worker zones (Topology › Zones), global: any inventory may use any of them. */
+export function useZones() {
+  return useLoad((s) => api.get<Zone[]>("/zones", s), []);
+}
+
+/** A worker zone's name; none: the main zone. */
+export const zoneName = (zones: Zone[] | undefined, id: string | null | undefined) =>
+  id ? (zones?.find((z) => z.id === id)?.name ?? "…") : "Main";
+
+/** A worker zone select; none while there are no zones (and none is set). One a source sets (glodrik_zone) shows
+ * instead, fixed, with the source, as for gateways. */
+export function ZoneField({
+  id,
+  value,
+  onChange,
+  zones,
+  sourced,
+  none,
+  help,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  zones: Zone[] | undefined;
+  sourced?: SourcedRef | null;
+  /** What no zone means here. */
+  none: string;
+  help: string;
+}) {
+  const list = zones ?? [];
+  if (!list.length && !value && !sourced) return null;
+  return (
+    <FormGroup
+      label="Worker zone"
+      fieldId={id}
+      labelHelp={<FieldHelp label="Worker zone">{help}</FieldHelp>}
+    >
+      <MenuSelect
+        id={id}
+        value={sourced?.id ?? value}
+        onChange={onChange}
+        filter={list.length > 10}
+        isDisabled={!!sourced}
+        options={[{ value: "", label: none }, ...list.map((z) => ({ value: z.id, label: z.name }))]}
+      />
+      {sourced && <SourcedTag source={sourced.source} />}
+    </FormGroup>
+  );
+}
+
+const ZONE_HELP =
+  "The workers that run its jobs. The first set wins: host, groups, inventory, else the main zone. A job's hosts must all be in one zone.";
+
 /** Credential and gateway selects; what's set now stays choosable even without use on it. One a source sets
  * (glodrik_credential, glodrik_gateway) shows instead, fixed, with the source: it wins over the one set here, which
  * stays for when the source no longer sets it. */
@@ -98,6 +152,7 @@ export function ConnectionFields({
   owner,
   current,
   sourced,
+  zone,
   help = {
     credential:
       "The first set wins: host, groups, its sources' defaults, inventory, template, team, organization.",
@@ -115,6 +170,13 @@ export function ConnectionFields({
   /** The inventory's team (null: the organization's): only what it may use is offered. */
   owner: string | null;
   sourced?: { sourced_credential: SourcedRef | null; sourced_gateway: SourcedRef | null };
+  /** A host's or group's worker zone. */
+  zone?: {
+    value: string;
+    onChange: (v: string) => void;
+    zones: Zone[] | undefined;
+    sourced?: SourcedRef | null;
+  };
   help?: { credential: string; gateway: string };
 }) {
   const fromCred = sourced?.sourced_credential;
@@ -162,6 +224,7 @@ export function ConnectionFields({
         />
         {fromGw && <SourcedTag source={fromGw.source} />}
       </FormGroup>
+      {zone && <ZoneField id={`${prefix}-zone`} none="None" help={ZONE_HELP} {...zone} />}
     </div>
   );
 }
@@ -220,11 +283,13 @@ function HostForm({
     vars: varsText(sourced ? plainVars(host?.vars) : host?.vars),
     credential_id: host?.credential_id ?? "",
     gateway_id: host?.gateway_id ?? "",
+    zone_id: host?.zone_id ?? "",
     enabled: host?.enabled ?? true,
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const choices = useConnectionChoices(inventory.organization_id);
+  const zones = useZones();
 
   const vars = parseVars(form.vars, "host");
   const portOk = !form.port.trim() || validPort(form.port);
@@ -246,6 +311,7 @@ function HostForm({
     const connection = {
       credential_id: form.credential_id || null,
       gateway_id: form.gateway_id || null,
+      zone_id: form.zone_id || null,
       enabled: form.enabled,
     };
     const body = sourced
@@ -289,7 +355,7 @@ function HostForm({
           {host && sourced && (
             <SourcedNote
               fromGit="name, address, port and variables"
-              here="credential, gateway and whether it's enabled"
+              here="credential, gateway, worker zone and whether it's enabled"
               sources={host.sources}
             />
           )}
@@ -390,6 +456,12 @@ function HostForm({
               owner={inventory.team_id}
               current={host}
               sourced={host}
+              zone={{
+                value: form.zone_id,
+                onChange: (v) => setForm((f) => ({ ...f, zone_id: v })),
+                zones: zones.data,
+                sourced: host?.sourced_zone,
+              }}
             />
           </Section>
 

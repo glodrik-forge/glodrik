@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Worker zones: workers in a network of their own, such as a DMZ, run the jobs of the hosts there. Admins make
+     zones under Topology, Zones; a worker joins one with ``GLODRIK_WORKER_ZONE`` (its first heartbeat makes the
+     zone if it's new). Inventories, hosts and groups are set to a zone, or sources set it by name with
+     ``glodrik_zone``, like ``glodrik_gateway``. A job runs in the zone of the hosts its limit picks and fails at
+     the start when they're in several zones; gateways can mix networks in one job, zones can't."
+  - "Inventory sources and Library remote sources can sync in a worker zone, for a server only that zone reaches."
+...

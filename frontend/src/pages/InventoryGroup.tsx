@@ -63,6 +63,7 @@ import { LastResultBadge, Origin } from "./InventoryTabs";
 import "./project-detail.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { failedLoad } from "../errorPages";
+import { useZones, zoneName } from "./HostForm";
 
 const TABS = ["details", "hosts", "groups", "variables", "jobs", "stats"] as const; // the inventory's order, then the template's
 type TabKey = (typeof TABS)[number];
@@ -113,9 +114,11 @@ export function InventoryGroupPage() {
   const members = useMemo(() => (g && all ? groupHosts(g, all) : []), [g, all]);
   const entry: Entry | undefined = g && { kind: "group", inventory: inv, group: g };
   const newest = last.data?.[0];
-  // A source's (glodrik_credential, glodrik_gateway) beats the one set by hand.
+  // A source's (glodrik_credential, glodrik_gateway, glodrik_zone) beats the one set by hand.
   const credId = g?.sourced_credential?.id ?? g?.credential_id,
-    gwId = g?.sourced_gateway?.id ?? g?.gateway_id;
+    gwId = g?.sourced_gateway?.id ?? g?.gateway_id,
+    zoneId = g?.sourced_zone?.id ?? g?.zone_id;
+  const zones = useZones();
   const fromSource = (x: SourcedRef | null | undefined) =>
     x && <span className="glodrik-muted"> · from source {x.source.name}</span>;
   const cred = useLoad(
@@ -301,6 +304,18 @@ export function InventoryGroupPage() {
                         noneBadge
                       )}
                     </Row>
+                    {(zoneId || !!zones.data?.length) && (
+                      <Row term="Worker zone">
+                        {zoneId ? (
+                          <>
+                            {zoneName(zones.data, zoneId)}
+                            {fromSource(g.sourced_zone)}
+                          </>
+                        ) : (
+                          noneBadge
+                        )}
+                      </Row>
+                    )}
                   </Card>
                 </div>
                 <History

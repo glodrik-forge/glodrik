@@ -452,6 +452,70 @@ def test_source_connection_defaults(page, ui, api, resources):
         api.call("DELETE", f"/credentials/{cred['id']}")
 
 
+def test_worker_zones(page, ui, api, resources):
+    """Topology › Zones: an admin makes, renames and deletes a zone; hosts, inventories and sources are set to it."""
+    n = resources["n"]
+    inv = api.call("POST", "/inventories", {"name": f"Zoned {n}", "team_id": resources["team_id"]})
+    host = api.call("POST", f"/inventories/{inv['id']}/hosts", {"name": f"dmz-{n}", "address": "192.0.2.90"})
+    src = api.call(
+        "POST",
+        f"/inventories/{inv['id']}/sources",
+        {"name": f"zoned-{n}", "path": "hosts.yml", "project_id": resources["project_id"]},
+    )
+    zone = f"dmz-{n}"
+    try:
+        page.goto(f"{ui}/topology?tab=zones")
+        page.get_by_role("button", name="New zone").click()
+        page.locator("#zone-name").fill(zone)
+        page.locator("#zone-description").fill("The DMZ")
+        page.get_by_role("button", name="Add zone").click()
+        row = page.get_by_role("row").filter(has_text=zone)
+        expect(row).to_contain_text("The DMZ")
+        row.get_by_role("button", name=f"Edit {zone}").click()
+        page.locator("#zone-description").fill("The DMZ segment")
+        page.get_by_role("button", name="Save").click()
+        expect(row).to_contain_text("The DMZ segment")
+
+        page.goto(f"{ui}/inventories/{inv['id']}/hosts/{host['id']}/edit")
+        page.locator("#h-zone").click()
+        page.get_by_role("option", name=zone).click()
+        page.get_by_role("button", name="Save changes").click()
+        page.wait_for_url(re.compile(rf"/hosts/{host['id']}$"))
+        expect(page.get_by_text("Worker zone")).to_be_visible()
+
+        page.goto(f"{ui}/inventories/{inv['id']}/edit")
+        page.locator("#i-zone").click()
+        page.get_by_role("option", name=zone).click()
+        page.get_by_role("button", name="Save changes").click()
+        page.wait_for_url(re.compile(rf"/inventories/{inv['id']}$"))
+
+        page.goto(f"{ui}/inventories/{inv['id']}/sources/{src['id']}/edit")
+        page.locator("#s-zone").click()
+        page.get_by_role("option", name=zone).click()
+        page.locator("#s-sync-after").uncheck()
+        page.get_by_role("button", name="Save changes").click()
+        page.wait_for_url(re.compile(rf"/inventories/{inv['id']}\?tab=sources$"))
+        zone_id = next(z["id"] for z in api.call("GET", "/zones") if z["name"] == zone)
+        assert api.call("GET", f"/inventories/{inv['id']}/hosts/{host['id']}")["zone_id"] == zone_id
+        assert api.call("GET", f"/inventories/{inv['id']}")["zone_id"] == zone_id
+        assert api.call("GET", f"/inventories/{inv['id']}/sources/{src['id']}")["zone_id"] == zone_id
+
+        api.call("DELETE", f"/inventories/{inv['id']}")
+        page.goto(f"{ui}/topology?tab=zones")
+        row.get_by_role("button", name=f"More actions for {zone}").click()
+        page.get_by_role("menuitem", name="Delete").click()
+        page.get_by_role("button", name="Delete zone").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        expect(row).to_have_count(0)
+        assert all(z["name"] != zone for z in api.call("GET", "/zones"))
+    finally:
+        if any(i["id"] == inv["id"] for i in api.call("GET", "/inventories")):
+            api.call("DELETE", f"/inventories/{inv['id']}")
+        for z in api.call("GET", "/zones"):
+            if z["name"] == zone:
+                api.call("DELETE", f"/zones/{z['id']}")
+
+
 def test_fact_cache(page, ui, api, resources):
     """A template with the fact cache (on by default): its second job gets the facts the first stored; the host's
     Facts tab shows them, finds them, lists what changed and clears them."""

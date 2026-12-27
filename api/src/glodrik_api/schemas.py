@@ -689,6 +689,7 @@ class RemoteSourceIn(OwnerIn, In):
     url: RemoteUrl = ""
     credential_id: uuid.UUID | None = None
     proxy_credential_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None  # the worker zone its syncs run in; None: the main zone
     ca_credential_id: uuid.UUID | None = None
     skip_tls_verify: bool = False
     proxy_direct: bool = False
@@ -712,6 +713,7 @@ class RemoteSourcePatch(OwnerPatch, Patch):
     url: RemoteUrl | None = None
     credential_id: uuid.UUID | None = None
     proxy_credential_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None  # the worker zone its syncs run in; None: the main zone
     ca_credential_id: uuid.UUID | None = None
     skip_tls_verify: bool | None = None
     proxy_direct: bool | None = None
@@ -744,6 +746,7 @@ class RemoteSourceOut(OwnerOut):
     server_url: str  # where its syncs go: the project's or the Galaxy credential's, else url
     credential_id: uuid.UUID | None
     proxy_credential_id: uuid.UUID | None
+    zone_id: uuid.UUID | None = None
     ca_credential_id: uuid.UUID | None
     skip_tls_verify: bool
     proxy_direct: bool
@@ -1235,6 +1238,7 @@ class InventoryIn(OwnerIn, In):
     description: str = ""
     vars: InventoryVars = {}  # the hand-made layer for "all"
     gateway_id: uuid.UUID | None = None  # for hosts that get none from themselves or their groups
+    zone_id: uuid.UUID | None = None  # a worker zone (admins make them under Topology)
 
 
 class InventoryPatch(OwnerPatch, Patch):
@@ -1242,6 +1246,7 @@ class InventoryPatch(OwnerPatch, Patch):
     description: str | None = None
     vars: InventoryVars | None = None
     gateway_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None  # a worker zone (admins make them under Topology)
 
 
 class SourceSummary(BaseModel):
@@ -1281,9 +1286,11 @@ class InventoryOut(OwnerOut):
     sources: list[SourceSummary] = []
     vars: dict[str, Any] = {}  # its own, hand-made
     gateway_id: uuid.UUID | None = None  # set by hand
+    zone_id: uuid.UUID | None = None  # set by hand
     # glodrik_credential and glodrik_gateway in a source's "all" variables, for hosts that get none otherwise.
     sourced_credential: SourcedRef | None = None
     sourced_gateway: SourcedRef | None = None
+    sourced_zone: SourcedRef | None = None
     vars_in_effect: dict[str, Any] | None = None  # with the sources' layers; only for one inventory
     source_vars: list[SourceVars] | None = None  # the sources' layers that set any, in order; only for one inventory
 
@@ -1295,6 +1302,7 @@ class HostIn(In):
     vars: HostVars = {}
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None  # a worker zone (admins make them under Topology)
     enabled: bool = True
 
 
@@ -1305,6 +1313,7 @@ class HostPatch(Patch):
     vars: HostVars | None = None
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None  # a worker zone (admins make them under Topology)
     enabled: bool | None = None
 
 
@@ -1341,8 +1350,10 @@ class HostOut(Out):
     vars: dict[str, Any]
     credential_id: uuid.UUID | None  # set by hand
     gateway_id: uuid.UUID | None
+    zone_id: uuid.UUID | None
     sourced_credential: SourcedRef | None = None
     sourced_gateway: SourcedRef | None = None
+    sourced_zone: SourcedRef | None = None
     manual: bool = True
     sources: list[SourceRef] = []
     enabled: bool = True
@@ -1358,6 +1369,7 @@ class GroupIn(In):
     priority: int | None = None
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None  # a worker zone (admins make them under Topology)
 
 
 class GroupPatch(Patch):
@@ -1368,6 +1380,7 @@ class GroupPatch(Patch):
     priority: int | None = None
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None  # a worker zone (admins make them under Topology)
 
 
 class GroupOut(Out):
@@ -1382,8 +1395,10 @@ class GroupOut(Out):
     priority: int | None
     credential_id: uuid.UUID | None  # set by hand
     gateway_id: uuid.UUID | None
+    zone_id: uuid.UUID | None
     sourced_credential: SourcedRef | None = None
     sourced_gateway: SourcedRef | None = None
+    sourced_zone: SourcedRef | None = None
     manual: bool = True
     sources: list[SourceRef] = []
     sourced_hosts: list[str] = []
@@ -1446,6 +1461,7 @@ class InventorySourceIn(In):
     # in its variables win.
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None  # the worker zone its syncs run in; None: the main zone
 
 
 class InventorySourcePatch(Patch):
@@ -1471,6 +1487,7 @@ class InventorySourcePatch(Patch):
     enabled_value: EnabledValue | None = None
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None  # the worker zone its syncs run in; None: the main zone
 
 
 class InventorySourceOut(Out):
@@ -1502,6 +1519,7 @@ class InventorySourceOut(Out):
     enabled_value: str
     credential_id: uuid.UUID | None = None
     gateway_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None
     revision: str | None
     synced_at: datetime | None
     sync_job_id: uuid.UUID | None
@@ -2611,6 +2629,31 @@ class ScopeIn(In):
 
 WORKER_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,126}$")
 WorkerName = Annotated[str, AfterValidator(_match(WORKER_NAME_RE, "worker name"))]
+ZONE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
+ZoneName = Annotated[str, AfterValidator(_match(ZONE_RE, "zone name"))]
+
+
+class ZoneIn(In):
+    name: ZoneName
+    description: str = Field(default="", max_length=1000)
+
+
+class ZonePatch(Patch):
+    name: ZoneName | None = None
+    description: str | None = Field(default=None, max_length=1000)
+
+
+class ZoneOut(Out):
+    """workers: those in it now (online or not); used: the inventories, hosts, groups and sources set to it."""
+
+    id: uuid.UUID
+    name: str
+    description: str
+    workers: list[str] = []
+    used: int = 0
+    created_at: datetime
+
+
 WorkerSource = Annotated[str, Field(max_length=1024, pattern=r"^(/|ssh://)[^\s]+$")]
 
 
@@ -2649,6 +2692,7 @@ class HeartbeatIn(In):
     gateway_checks: list[GatewayCheckIn] | None = Field(default=None, max_length=1000)
     capacity: WorkerCapacity | None = None
     library: WorkerLibrary | None = None  # a worker taking syncs
+    zone: ZoneName | None = None  # GLODRIK_WORKER_ZONE; None: the main zone
 
 
 class HeartbeatOut(Out):
@@ -2984,6 +3028,7 @@ class WorkerOut(Out):
     id: uuid.UUID
     name: str
     role: str
+    zone_id: uuid.UUID | None = None
     source: str | None
     version: str | None
     running: int

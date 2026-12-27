@@ -47,6 +47,7 @@ import { type Owners, useOwners } from "../owners";
 import "./project-form.css";
 import { ErrorPage } from "../components/ErrorPage";
 import { failedLoad } from "../errorPages";
+import { useZones, ZoneField } from "./HostForm";
 
 export function RemoteSourceFormPage() {
   const { id } = useParams();
@@ -81,6 +82,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
   const [owner, setOwner] = useOwner(owners, src);
   const [kind, setKind] = useState<Kind>(src?.kind ?? "galaxy");
   const git = kind === "git";
+  const zones = useZones();
   const [form, setForm] = useState({
     project_id: src?.project_id ?? "",
     git_mode: src?.git_mode ?? "tags",
@@ -92,6 +94,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
     credential_id: src?.credential_id ?? "",
     proxy_credential_id: src?.proxy_credential_id ?? "",
     ca_credential_id: src?.ca_credential_id ?? "",
+    zone_id: src?.zone_id ?? "",
     collections: collectionsText(src?.collections ?? []),
     roles: src?.kind === "git" ? gitRolesText(src.roles) : collectionsText(src?.roles ?? []),
     version_regex: src?.version_regex ?? "",
@@ -208,6 +211,7 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
       credential_id: (!ofProject && form.credential_id) || null,
       proxy_credential_id: (!ofProject && form.proxy_credential_id) || null,
       ca_credential_id: (!ofProject && form.ca_credential_id) || null,
+      zone_id: form.zone_id || null,
       collections: parsed.collections,
       roles: parsedRoles.roles,
       version_regex: (!branch && form.version_regex) || null,
@@ -375,6 +379,14 @@ function RemoteSourceForm({ src, owners }: { src?: RemoteSource; owners: Owners 
                   rows={2}
                 />
               </FormGroup>
+              <ZoneField
+                id="rs-zone"
+                value={form.zone_id}
+                onChange={(v) => setForm((f) => ({ ...f, zone_id: v }))}
+                zones={zones.data}
+                none="Main zone"
+                help="The workers that run its syncs, for a server only that zone reaches."
+              />
             </div>
           </Section>
           <Section

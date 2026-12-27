@@ -58,6 +58,7 @@ import { LIVE_REFRESH_MS, SYNC_REFRESH_MS, useLiveRefresh } from "../components/
 import { failedLoad } from "../errorPages";
 import { INVENTORY_STATE_LABELS, inventorySyncState } from "../sources";
 import { DetailsActivity } from "./DetailsActivity";
+import { useZones, zoneName } from "./HostForm";
 import { JOBS_LIVE_MS, JobRunsTab } from "./JobRuns";
 import { StatsTab } from "./ProjectStats";
 
@@ -334,6 +335,8 @@ function InventoryDetails({
 }) {
   const vars = Object.keys(inv.vars).length;
   const sourced = inv.host_count - inv.manual_host_count;
+  const zones = useZones();
+  const zoneId = inv.sourced_zone?.id ?? inv.zone_id;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   return (
     <div className="glodrik-project-details">
@@ -381,6 +384,14 @@ function InventoryDetails({
               </span>
             )}
           </Row>
+          {(zoneId || !!zones.data?.length) && (
+            <Row term="Worker zone">
+              {zoneName(zones.data, zoneId)}
+              {inv.sourced_zone && (
+                <span className="glodrik-muted"> · from source {inv.sourced_zone.source.name}</span>
+              )}
+            </Row>
+          )}
         </Card>
         <UsedBy inventory={inv} now={now} />
       </div>

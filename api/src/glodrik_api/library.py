@@ -696,6 +696,10 @@ def _remote_refs(session, acc, src: m.LibraryRemoteSource, body, current: m.Libr
         if cred is not None and cred.kind != kind:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field}: not a {kind} credential")
         setattr(src, field, cid)
+    if "zone_id" in body.model_fields_set:
+        from .routes import _zone_ref
+
+        _zone_ref(session, body.zone_id)
 
 
 def _role_entries(roles: list[dict]) -> list[dict]:

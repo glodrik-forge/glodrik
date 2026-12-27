@@ -702,6 +702,99 @@ def delete_worker(id: uuid.UUID, session: SessionDep, request: Request, _: Admin
     return Response(status_code=204)
 
 
+# --- worker zones (zones.py) ---------------------------------------------------------------------
+
+_ZONED = (
+    m.Inventory,
+    m.Host,
+    m.Group,
+    m.InventorySource,
+    m.HostSource,
+    m.GroupSource,
+    m.LibraryRemoteSource,
+)
+
+
+def _zones_out(session, zones: list[m.Zone]) -> list[s.ZoneOut]:
+    ids = [z.id for z in zones]
+    workers: dict[uuid.UUID, list[str]] = {}
+    used: dict[uuid.UUID, int] = {}
+    if ids:
+        for zid, name in session.execute(
+            select(m.Worker.zone_id, m.Worker.name).where(m.Worker.zone_id.in_(ids)).order_by(m.Worker.name)
+        ):
+            workers.setdefault(zid, []).append(name)
+        for model in _ZONED:
+            for zid, n in session.execute(
+                select(model.zone_id, func.count()).where(model.zone_id.in_(ids)).group_by(model.zone_id)
+            ):
+                used[zid] = used.get(zid, 0) + n
+        for zid, n in session.execute(
+            select(m.InventorySource.all_zone_id, func.count())
+            .where(m.InventorySource.all_zone_id.in_(ids))
+            .group_by(m.InventorySource.all_zone_id)
+        ):
+            used[zid] = used.get(zid, 0) + n
+    return [
+        s.ZoneOut(
+            id=z.id,
+            name=z.name,
+            description=z.description,
+            workers=workers.get(z.id, []),
+            used=used.get(z.id, 0),
+            created_at=z.created_at,
+        )
+        for z in zones
+    ]
+
+
+@admin.get("/zones", response_model=list[s.ZoneOut])
+def list_zones(session: SessionDep, _: CurrentSession):
+    """For everyone signed in: any inventory may be set to any zone."""
+    return _zones_out(session, list(session.scalars(select(m.Zone).order_by(m.Zone.name))))
+
+
+@admin.post("/zones", response_model=s.ZoneOut, status_code=201)
+def create_zone(body: s.ZoneIn, session: SessionDep, _: AdminUser):
+    zone = m.Zone(id=uuid.uuid4(), **body.model_dump())
+    session.add(zone)
+    commit(session, unique="a zone of this name already exists")
+    return _zones_out(session, [zone])[0]
+
+
+@admin.patch("/zones/{id}", response_model=s.ZoneOut)
+def update_zone(id: uuid.UUID, body: s.ZonePatch, session: SessionDep, request: Request, _: AdminUser):
+    """A new name: its workers' GLODRIK_WORKER_ZONE must follow, or their next heartbeat makes the old one again."""
+    zone = get_or_404(session, m.Zone, id)
+    _no_nulls(body, "name", "description")
+    apply(zone, body)
+    commit(session, unique="a zone of this name already exists")
+    return _zones_out(session, [zone])[0]
+
+
+@admin.delete("/zones/{id}", status_code=204)
+def delete_zone(id: uuid.UUID, session: SessionDep, _: AdminUser):
+    """Only a zone nothing is set to and no worker is in."""
+    return delete(
+        session,
+        get_or_404(session, m.Zone, id),
+        "workers are in it, or inventories, hosts, groups or sources are set to it",
+    )
+
+
+def zone_for_worker(session, name: str | None) -> uuid.UUID | None:
+    """The zone a worker's heartbeat names, made if it's new (a worker set up before an admin made it)."""
+    if name is None:
+        return None
+    found = session.scalar(select(m.Zone.id).where(m.Zone.name == name))
+    if found is None:
+        session.execute(
+            pg_insert(m.Zone).values(id=uuid.uuid4(), name=name).on_conflict_do_nothing(index_elements=["name"])
+        )
+        found = session.scalar(select(m.Zone.id).where(m.Zone.name == name))
+    return found
+
+
 @admin.delete("/api-hosts/{name}", status_code=204)
 def delete_api_host(name: str, session: SessionDep, _: AdminUser):
     """Forgets an API host that's gone for good, so its version no longer holds Glodrik's level back; it's known
@@ -2414,6 +2507,7 @@ def inventories_sync_activity(
 def create_inventory(body: s.InventoryIn, session: SessionDep, acc: AccessDep):
     owner = _owner(session, acc, body)
     use_ref(session, acc, "gateway", body.gateway_id, "gateway_id", owner["organization_id"])
+    _zone_ref(session, body.zone_id)
     inv = m.Inventory(**{**body.model_dump(), **owner})
     session.add(inv)
     commit(session)
@@ -2427,6 +2521,7 @@ def get_inventory(id: uuid.UUID, session: SessionDep, acc: AccessDep):
     conn = inventories.inventory_connection(session, inv.id)
     inv.sourced_credential = _sourced(session, conn, "credential")
     inv.sourced_gateway = _sourced(session, conn, "gateway")
+    inv.sourced_zone = _sourced(session, conn, "zone")
     inv.source_vars = [
         s.SourceVars(id=x.id, name=x.name, position=n, vars=x.all_vars)
         for n, x in enumerate(inventories.ordered_sources(session, inv.id), start=1)
@@ -2440,6 +2535,8 @@ def update_inventory(id: uuid.UUID, body: s.InventoryPatch, session: SessionDep,
     inv = _owned(session, acc, "inventory", id, EDIT)
     if "gateway_id" in body.model_fields_set:
         use_ref(session, acc, "gateway", body.gateway_id, "gateway_id", inv.organization_id, current=inv.gateway_id)
+    if "zone_id" in body.model_fields_set:
+        _zone_ref(session, body.zone_id)
     _move_owner(session, acc, inv, body)
     apply(inv, body, skip=("team_id",))
     commit(session)
@@ -2521,7 +2618,13 @@ def copy_inventory(id: uuid.UUID, body: s.ObjectCopyIn, session: SessionDep, acc
             use_ref(session, acc, kind, ref_id, field, org)
 
     inv = m.Inventory(
-        id=uuid.uuid4(), name=body.name, description=old.description, vars=old.vars, gateway_id=old.gateway_id, **owner
+        id=uuid.uuid4(),
+        name=body.name,
+        description=old.description,
+        vars=old.vars,
+        gateway_id=old.gateway_id,
+        zone_id=old.zone_id,
+        **owner,
     )
     session.add(inv)
     source_ids: dict = {}
@@ -2589,7 +2692,10 @@ def _in_inventory(session, acc, model: type[T], inv_id: uuid.UUID, id: uuid.UUID
 
 
 def _check_refs(session, acc, inv: m.Inventory, body, current=None) -> None:
-    """A host's or group's credential and gateway: in the inventory's organization, with use on them."""
+    """A host's or group's credential and gateway: in the inventory's organization, with use on them; its zone: one
+    that exists."""
+    if "zone_id" in body.model_fields_set:
+        _zone_ref(session, body.zone_id)
     if "credential_id" in body.model_fields_set or isinstance(body, s.In):
         cred = use_ref(
             session,
@@ -2614,6 +2720,12 @@ def _check_refs(session, acc, inv: m.Inventory, body, current=None) -> None:
         )
 
 
+def _zone_ref(session, zone_id: uuid.UUID | None) -> None:
+    """Zones are global: any inventory, source or Library remote source may be set to any of them."""
+    if zone_id is not None and session.get(m.Zone, zone_id) is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "zone_id: no such zone")
+
+
 def _source_refs(session, ids: list[uuid.UUID]) -> list[s.SourceRef]:
     names = (
         dict(
@@ -2628,7 +2740,7 @@ def _source_refs(session, ids: list[uuid.UUID]) -> list[s.SourceRef]:
 
 
 def _sourced(session, c: inventories.Connection, kind: str) -> s.SourcedRef | None:
-    """The credential or gateway a source sets on a host, group or inventory, with that source."""
+    """The credential, gateway or zone a source sets on a host, group or inventory, with that source."""
     src_id = getattr(c, f"{kind}_source")
     if src_id is None:
         return None
@@ -2648,8 +2760,10 @@ def _hosts_out(session, hosts: list[m.Host]) -> list[s.HostOut]:
             vars=eff[h.id].vars,
             credential_id=h.credential_id,
             gateway_id=h.gateway_id,
+            zone_id=h.zone_id,
             sourced_credential=_sourced(session, conns[h.id], "credential"),
             sourced_gateway=_sourced(session, conns[h.id], "gateway"),
+            sourced_zone=_sourced(session, conns[h.id], "zone"),
             manual=h.manual,
             sources=_source_refs(session, eff[h.id].sources),
             enabled=h.enabled,
@@ -2660,7 +2774,7 @@ def _hosts_out(session, hosts: list[m.Host]) -> list[s.HostOut]:
     ]
 
 
-SOURCED_ONLY = "comes from an inventory source: only credential_id, gateway_id and enabled can change"
+SOURCED_ONLY = "comes from an inventory source: only credential_id, gateway_id, zone_id and enabled can change"
 
 
 @admin.get("/inventories/{inv_id}/hosts", response_model=list[s.HostOut])
@@ -2714,7 +2828,7 @@ def get_host(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: AccessD
 @admin.patch("/inventories/{inv_id}/hosts/{id}", response_model=s.HostOut)
 def update_host(inv_id: uuid.UUID, id: uuid.UUID, body: s.HostPatch, session: SessionDep, acc: AccessDep):
     host = _in_inventory(session, acc, m.Host, inv_id, id, EDIT)
-    if host.claims and body.model_fields_set - {"credential_id", "gateway_id", "enabled"}:
+    if host.claims and body.model_fields_set - {"credential_id", "gateway_id", "zone_id", "enabled"}:
         raise HTTPException(status.HTTP_409_CONFLICT, SOURCED_ONLY)
     if "enabled" in body.model_fields_set and body.enabled is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "enabled: true or false")
@@ -2867,8 +2981,10 @@ def _groups_out(session, groups: list[m.Group]) -> list[s.GroupOut]:
                 priority=eff[g.id].priority,
                 credential_id=g.credential_id,
                 gateway_id=g.gateway_id,
+                zone_id=g.zone_id,
                 sourced_credential=_sourced(session, conns[g.id], "credential"),
                 sourced_gateway=_sourced(session, conns[g.id], "gateway"),
+                sourced_zone=_sourced(session, conns[g.id], "zone"),
                 manual=g.manual,
                 sources=_source_refs(session, eff[g.id].sources),
                 sourced_hosts=sorted(h.name for h in g.hosts if h.id in sourced_hosts),
@@ -2951,13 +3067,13 @@ def get_group(inv_id: uuid.UUID, id: uuid.UUID, session: SessionDep, acc: Access
 
 @admin.patch("/inventories/{inv_id}/groups/{id}", response_model=s.GroupOut)
 def update_group(inv_id: uuid.UUID, id: uuid.UUID, body: s.GroupPatch, session: SessionDep, acc: AccessDep):
-    """On a group a source reports, the hand-made memberships, credential_id and gateway_id can change."""
+    """On a group a source reports, the hand-made memberships, credential_id, gateway_id and zone_id can change."""
     group = _in_inventory(session, acc, m.Group, inv_id, id, EDIT)
-    if group.claims and body.model_fields_set - {"credential_id", "gateway_id", "hosts", "children"}:
+    if group.claims and body.model_fields_set - {"credential_id", "gateway_id", "zone_id", "hosts", "children"}:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "comes from an inventory source: only its hand-made hosts and children, "
-            "credential_id and gateway_id can change",
+            "credential_id, gateway_id and zone_id can change",
         )
     _check_refs(session, acc, group.inventory, body, current=group)
     apply(group, body, skip=("hosts", "children"))
@@ -3169,6 +3285,7 @@ def _check_source(session, acc, inv: m.Inventory, src: m.InventorySource, body, 
         use_ref(
             session, acc, "gateway", src.gateway_id, "gateway_id", inv.organization_id, current=old.get("gateway_id")
         )
+    _zone_ref(session, src.zone_id)
     if proxy is not None and proxy.kind != "proxy":
         refuse("proxy_credential_id: not a proxy credential")
     if ca is not None and ca.kind != "ca":
@@ -7511,6 +7628,10 @@ def worker_heartbeat(name: s.WorkerName, body: s.HeartbeatIn, session: SessionDe
         not new and (now - worker.last_seen_at).total_seconds() > request.app.state.settings.worker_offline_seconds
     )
     worker.role, worker.source, worker.version = body.role, body.source, body.version
+    zone_id = zone_for_worker(session, body.zone)
+    if zone_id != worker.zone_id:
+        worker.zone_id = zone_id
+        came_back = True  # wakes the dispatcher: the zone's jobs may wait for it
     worker.running, worker.last_seen_at = body.running, now
     if body.images is not None:
         worker.images = [i.model_dump() for i in body.images]
