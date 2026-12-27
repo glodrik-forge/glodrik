@@ -12,6 +12,8 @@ import os
 import subprocess
 import threading
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -38,8 +40,9 @@ def dev_env() -> dict[str, str]:
     return dict(line.split("=", 1) for line in DEV_ENV.read_text().splitlines() if "=" in line)
 
 
-@pytest.fixture(scope="session")
-def database_url() -> str:
+@contextmanager
+def throwaway_database(revision: str = "head") -> Iterator[str]:
+    """The URL of a new database, migrated to the revision and dropped afterwards."""
     base = make_url(dev_env()["GLODRIK_DATABASE_URL"])
     name = f"glodrik_test_{uuid.uuid4().hex[:8]}"
     admin = create_engine(base, isolation_level="AUTOCOMMIT")
@@ -53,13 +56,19 @@ def database_url() -> str:
     with admin.connect() as c:
         c.execute(text("SELECT pg_advisory_lock(hashtext('glodrik.test_migrations'))"))
         try:
-            command.upgrade(cfg, "head")
+            command.upgrade(cfg, revision)
         finally:
             c.execute(text("SELECT pg_advisory_unlock(hashtext('glodrik.test_migrations'))"))
     yield url
     with admin.connect() as c:
         c.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
     admin.dispose()
+
+
+@pytest.fixture(scope="session")
+def database_url() -> Iterator[str]:
+    with throwaway_database() as url:
+        yield url
 
 
 @pytest.fixture(scope="session")

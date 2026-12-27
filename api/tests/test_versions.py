@@ -10,8 +10,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import create_engine, text
 
-from conftest import VERSION
+from conftest import VERSION, throwaway_database
 from glodrik_api import dispatch, queue, topology, versions
 from glodrik_api import models as m
 from test_resources import api, setup, uid  # noqa: F401 - fixtures
@@ -98,6 +99,29 @@ def test_an_update_waits_for_hosts_too_old(client, old_host, monkeypatch):  # no
     monkeypatch.setattr(versions, "COMPATIBLE_FROM", older)
     with client.app.state.sessions() as s:
         assert name not in {h.name for h in versions.incompatible(s, set())}
+
+
+def test_check_update_before_the_migration(settings, monkeypatch):
+    """The installer runs the new release's check-update before its migration: on the oldest schema with API hosts."""
+    from glodrik_api.__main__ import check_update
+
+    with throwaway_database("7d2f4b9c1e63") as url:
+        engine = create_engine(url)
+        with engine.begin() as c:
+            c.execute(text("INSERT INTO api_hosts (name, version, seen_at) VALUES ('other', '0.0.1', now())"))
+            c.execute(
+                text(
+                    "INSERT INTO workers (id, name, role, version, self_heal, self_heal_minutes, running, state, "
+                    "last_seen_at) "
+                    "VALUES (gen_random_uuid(), 'other-worker', 'all', '0.0.1', false, 5, 0, 'online', now())"
+                )
+            )
+        engine.dispose()
+        monkeypatch.setenv("GLODRIK_DATABASE_URL", url)
+        check_update(["other", "other-worker"])
+        with pytest.raises(SystemExit) as e:
+            check_update([])
+        assert "other (0.0.1), other-worker (0.0.1)" in str(e.value)
 
 
 def test_this_hosts_version_is_recorded(client):
