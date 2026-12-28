@@ -32,7 +32,9 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "glodrik.labels" $ctx | nindent 8 }}
+        {{- /* Without Glodrik's version: an update would replace the pod for it. */}}
+        {{- include "glodrik.selector" $ctx | nindent 8 }}
+        app.kubernetes.io/part-of: glodrik
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false

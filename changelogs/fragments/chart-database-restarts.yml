@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+bugfixes:
+  - "Helm chart: updates no longer restart the chart's own PostgreSQL and Valkey if nothing changes for them. The
+     update to this release restarts them once more."
+
+...
