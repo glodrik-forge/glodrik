@@ -10,13 +10,16 @@ the worker sends the worker token. What a user may do comes from their grants
 from __future__ import annotations
 
 import hmac
+import logging
 import uuid
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import (
@@ -38,6 +41,8 @@ from .access import Access
 from .auth import find_session
 from .models import User, UserSession
 from .settings import Settings
+
+log = logging.getLogger("glodrik.api")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -164,10 +169,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(project_archives.router)
     app.include_router(galaxy.router)
     app.add_exception_handler(galaxy.GalaxyProblem, galaxy.problem_response)
+    app.add_exception_handler(DBAPIError, database_error)
     app.include_router(search.router)
     app.include_router(settings_routes.router)
     app.include_router(updates.router)
     return app
+
+
+def database_away(exc: DBAPIError) -> bool:
+    """Whether the database couldn't be reached or ended the connection, as while another server becomes the primary:
+    no SQLSTATE (no connection), or one of the classes 08 (connection) and 57P (shutdown, starting up). Or it only
+    reads (25006): it has just become a replica."""
+    state = getattr(exc.orig, "sqlstate", None)
+    if state is None:
+        return exc.connection_invalidated or isinstance(exc, OperationalError)
+    return state.startswith(("08", "57P")) or state == "25006"
+
+
+def database_error(_request: Request, exc: Exception) -> JSONResponse:
+    """503 while the database is away: clients and workers try again, and a load balancer asks another host."""
+    if not isinstance(exc, DBAPIError) or not database_away(exc):
+        raise exc
+    log.warning("the database can't be reached: %s", str(exc.orig).strip().splitlines()[0] if exc.orig else exc)
+    return JSONResponse({"detail": "The database can't be reached at the moment"}, status_code=503)
 
 
 # --- dependencies ------------------------------------------------------------

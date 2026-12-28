@@ -86,8 +86,27 @@ class ApiError(RuntimeError):
         self.status = status
 
 
-# How long a running job waits for Valkey or the API to come back, longer than the update of their machine takes.
+# How long a running job waits for Valkey, the API or its database to come back, longer than the update of their
+# machine takes.
 AWAY_SECONDS = 600
+
+
+def _away(e: ApiError | OSError) -> bool:
+    """Whether the API can't be reached or answers that it's being updated or misses its database."""
+    return e.status in (502, 503, 504) if isinstance(e, ApiError) else True
+
+
+def _patiently[T](job_id: str, what: str, call: Callable[[], T]) -> T:
+    """The call's result, a few seconds later if the API is away: the job would fail otherwise."""
+    deadline = time.monotonic() + AWAY_SECONDS
+    while True:
+        try:
+            return call()
+        except (ApiError, OSError) as e:
+            if not _away(e) or time.monotonic() > deadline:
+                raise
+            log.warning("job %s: couldn't %s: %s; trying again in 5 s", job_id, what, e)
+            time.sleep(5)
 
 
 def _detail(body: str) -> str:
@@ -141,7 +160,7 @@ class Api:
             raise
 
     def spec(self, job_id: str) -> dict:
-        return self._call("GET", f"/jobs/{job_id}/spec")
+        return _patiently(job_id, "get what it runs", lambda: self._call("GET", f"/jobs/{job_id}/spec"))
 
     def upload(self, job_id: str) -> bytes:
         """A test run's working copy (tar.gz)."""
@@ -240,8 +259,7 @@ class Api:
             except (ApiError, OSError) as e:
                 if again and isinstance(e, ApiError) and e.status == 409:
                     return  # it had arrived, only the answer was lost
-                away = e.status in (502, 503, 504) if isinstance(e, ApiError) else True
-                if not away or time.monotonic() > deadline:
+                if not _away(e) or time.monotonic() > deadline:
                     raise
                 log.warning("job %s: couldn't report its result: %s; trying again in 5 s", job_id, e)
                 again = True
@@ -256,14 +274,13 @@ class Api:
     def certificate(
         self, job_id: str, public_key: str, destinations: list[str], runtime_host: str | None = None
     ) -> str:
-        return self._call(
-            "POST",
-            f"/jobs/{job_id}/certificate",
-            {
-                "public_key": public_key,
-                "destinations": destinations,
-                **({"runtime_host": runtime_host} if runtime_host else {}),
-            },
+        body = {
+            "public_key": public_key,
+            "destinations": destinations,
+            **({"runtime_host": runtime_host} if runtime_host else {}),
+        }
+        return _patiently(
+            job_id, "get its certificate", lambda: self._call("POST", f"/jobs/{job_id}/certificate", body)
         )["certificate"]
 
     def heartbeat(self, name: str, **fields) -> dict:
@@ -746,7 +763,7 @@ class Worker:
             log.error("job %s: %s", job_id, error)
             try:
                 self.api.finish(job_id, status="error", error=error[:10000], event_count=sent)
-            except ApiError:
+            except ApiError, OSError:
                 log.exception("job %s: could not report the error", job_id)
 
     def serve(self) -> None:

@@ -1072,6 +1072,12 @@ def test_a_job_outlives_a_restart_of_valkey_and_the_api(monkeypatch):
     answers += [OSError("reset"), serve.ApiError(409, "job is already successful")]
     api.finish("j", status="successful")  # it had arrived
     assert answers == []
+    answers += [serve.ApiError(503, "the database can't be reached"), OSError("refused"), None]
+    api.spec("j")
+    assert answers == []
+    answers += [serve.ApiError(404, "no such job")]
+    with pytest.raises(serve.ApiError):
+        api.spec("j")
     answers += [serve.ApiError(409, "job is already canceled")]
     with pytest.raises(serve.ApiError):
         api.finish("j", status="successful")
