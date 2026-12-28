@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** A template's dynamic survey as a wizard: one step per page whose condition holds,
  * questions and choices appearing as earlier answers allow (src/survey.ts walks it as the API does), then a review
- * of the variables the job gets. For launching, and as the template form's preview, which launches nothing.
+ * of the variables the job gets. For launching, and as a preview (the template form's, with its unsaved values, and
+ * the survey's), which launches nothing.
  * A launch's prompts (LaunchPrompts.tsx) come first, as a step of their own.
  * useLaunch is the one way to launch a template: at once without a survey or prompts, through the wizard with them. */
 
@@ -30,9 +31,16 @@ import {
 import ArrowRightIcon from "@patternfly/react-icons/dist/esm/icons/arrow-right-icon";
 import CheckIcon from "@patternfly/react-icons/dist/esm/icons/check-icon";
 import PlayIcon from "@patternfly/react-icons/dist/esm/icons/play-icon";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { type AskedCredential, api, type Job, type Named, type Template } from "../api";
+import {
+  type AskedCredential,
+  api,
+  type Job,
+  type LaunchChoices,
+  type Named,
+  type Template,
+} from "../api";
 import { capital, launchSurvey, type ShownQuestion, type Survey, summary, walk } from "../survey";
 import {
   CredentialSecretFields,
@@ -84,8 +92,9 @@ export function SurveyWizard({
   onClose: () => void;
   settings?: SettingsStep;
   /** Before the review: machine credentials' secrets asked at launch; hidden while none are asked. It's the first
-   * step only when they made the wizard open, so it's never hidden then (but while they load). */
-  secrets?: SettingsStep & { hidden: boolean };
+   * step only when they made the wizard open, so it's never hidden then (but while they load). loading: it isn't
+   * known yet which are asked with the current settings; Next waits for it, so it can't go past them. */
+  secrets?: SettingsStep & { hidden: boolean; loading: boolean };
   /** Launches with the answers (by variable); without it, the wizard is a preview. */
   onLaunch?: (answers: Answers) => Promise<void>;
   /** Collects the answers for later (a schedule's): its final button instead of Launch. */
@@ -110,6 +119,8 @@ export function SurveyWizard({
     [pages, answers, initial],
   );
   const shown = new Map(w.pages.map((p) => [p.index, p]));
+  // A preview of a template that asks nothing: past the hidden secrets, which PatternFly would open.
+  const onlyReview = !onLaunch && !settings && !pages.pages.length && secrets?.hidden;
   const secretsIssue = secrets && !secrets.hidden ? secrets.problem : null;
   const set = (page: number, index: number, v: unknown) => {
     setAnswers((a) => ({ ...a, [key(page, index)]: v }));
@@ -142,6 +153,7 @@ export function SurveyWizard({
           height="min(35rem, 65dvh)"
           isPlain
           isVisitRequired
+          startIndex={onlyReview ? 2 : 1}
           onClose={onClose}
           className="glodrik-panel"
           navAriaLabel="Survey steps"
@@ -157,6 +169,7 @@ export function SurveyWizard({
               onTried={(page) => setTried((t) => new Set(t).add(page))}
               onLaunch={() => void launch()}
               busy={busy}
+              loading={Boolean(secrets?.loading)}
               canLaunch={
                 (w.problems.length === 0 && !settings?.problem && !secretsIssue) || !onLaunch
               }
@@ -232,6 +245,11 @@ export function SurveyWizard({
                   className="pf-v6-u-mb-md"
                 />
               )}
+              {!onLaunch && !collect && !settings && !survey && (!secrets || secrets.hidden) && (
+                <Content component="p">
+                  A launch starts at once: the template has no prompts and no survey.
+                </Content>
+              )}
               {settings?.review}
               {secrets && !secrets.hidden && secrets.review}
               {!survey ? null : w.problems.length > 0 ? (
@@ -275,6 +293,7 @@ function SurveyFooter({
   onTried,
   onLaunch,
   busy,
+  loading,
   canLaunch,
   preview,
   launchText,
@@ -284,6 +303,7 @@ function SurveyFooter({
   onTried: (page: number | string) => void;
   onLaunch: () => void;
   busy: boolean;
+  loading: boolean;
   canLaunch: boolean;
   preview: boolean;
   launchText: string;
@@ -292,15 +312,27 @@ function SurveyFooter({
   const { activeStep, goToNextStep, goToPrevStep, close, steps } = useWizardContext();
   const review = activeStep.id === REVIEW;
   const first = steps.find((s) => !s.isHidden)?.id === activeStep.id;
+  const [waiting, setWaiting] = useState(false);
   const next = () => {
     const page = activeStep.id;
     if (problems(page)) onTried(page);
+    else if (loading) setWaiting(true);
     else void goToNextStep();
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: goes on once, when the loading ends
+  useEffect(() => {
+    if (!waiting || loading) return;
+    setWaiting(false);
+    next();
+  }, [waiting, loading]);
   return (
     <WizardFooterWrapper>
       <div className="glodrik-form-actions">
-        <Button variant="secondary" onClick={() => void goToPrevStep()} isDisabled={first || busy}>
+        <Button
+          variant="secondary"
+          onClick={() => void goToPrevStep()}
+          isDisabled={first || busy || waiting}
+        >
           Back
         </Button>
         {(!preview || !review) && (
@@ -318,7 +350,13 @@ function SurveyFooter({
             {launchText}
           </Button>
         ) : (
-          <Button icon={<ArrowRightIcon />} iconPosition="end" onClick={next}>
+          <Button
+            icon={<ArrowRightIcon />}
+            iconPosition="end"
+            onClick={next}
+            isLoading={waiting}
+            isDisabled={waiting}
+          >
             Next
           </Button>
         )}
@@ -478,13 +516,16 @@ export function useLaunch(onError: (t: Template, message: string) => void) {
   return { launch, dialog };
 }
 
-/** The launch's wizard. initial: prompted values to start from (Run commands' limit). inventories: launch once on each
+/** The launch's wizard; without onLaunch a preview, whose template may be unsaved: ask then says which machine
+ * credentials ask secrets with these choices (the saved template's otherwise). initial: prompted values to start from (Run commands' limit). inventories: launch once on each
  * of these (Run commands on several inventories), the inventory field hidden; onLaunch gets a body per inventory,
  * each with the secrets its own machine credentials ask. before: fields above the prompts (Run commands' team). */
 export function LaunchWizard({
   template: t,
   onClose,
   onLaunch,
+  ask = (choices, s) =>
+    api.post<AskedCredential[]>(`/templates/${t.id}/asked-credentials`, choices, s),
   initial,
   inventories,
   before,
@@ -492,7 +533,8 @@ export function LaunchWizard({
 }: {
   template: Template;
   onClose: () => void;
-  onLaunch: (bodies: object[]) => Promise<void>;
+  onLaunch?: (bodies: object[]) => Promise<void>;
+  ask?: (choices: LaunchChoices, signal: AbortSignal) => Promise<AskedCredential[]>;
   initial?: Partial<PromptValues>;
   inventories?: Named[];
   before?: React.ReactNode;
@@ -511,24 +553,30 @@ export function LaunchWizard({
   const choices = JSON.stringify(body.choices);
   const targets = several.length ? several.map((i) => i.id) : [null];
   const settingsOk = !promptProblem(t, values);
+  const wanted = JSON.stringify([choices, settingsOk, targets]);
+  // An answer keeps what it's for: useLoad shows the last one while the next loads. A failed one asks nothing (the
+  // launch says what's missing).
   const asked = useLoad(
-    (s) =>
-      Promise.all(
+    async (s) => {
+      const each = await Promise.all(
         targets.map((inventory) =>
           settingsOk
-            ? api.post<AskedCredential[]>(
-                `/templates/${t.id}/asked-credentials`,
-                { ...JSON.parse(choices), ...(inventory ? { inventory_id: inventory } : {}) },
-                s,
-              )
+            ? ask({ ...JSON.parse(choices), ...(inventory ? { inventory_id: inventory } : {}) }, s)
             : Promise.resolve([] as AskedCredential[]),
         ),
-      ),
-    [t.id, choices, settingsOk, targets.join()],
+      ).catch((e) => {
+        if (s.aborted) throw e;
+        return [];
+      });
+      return { wanted, each };
+    },
+    [t.id, wanted],
   );
-  const askedEach = asked.data ?? [];
+  const askedEach = asked.data?.each ?? [];
   // Each credential once, though several inventories may ask for it.
   const askedNow = [...new Map(askedEach.flat().map((c) => [c.id, c] as const)).values()];
+  // A preview with neither prompts nor a survey starts with the secrets, if any are asked.
+  if (!onLaunch && !survey && !t.prompts.length && !asked.data) return null;
   return (
     <SurveyWizard
       survey={survey}
@@ -584,6 +632,7 @@ export function LaunchWizard({
       }
       secrets={{
         hidden: askedNow.length === 0,
+        loading: asked.data?.wanted !== wanted,
         content: (
           <Form className="glodrik-form-full" onSubmit={(e) => e.preventDefault()}>
             <CredentialSecretFields
@@ -594,23 +643,25 @@ export function LaunchWizard({
             />
           </Form>
         ),
-        problem: secretsProblem(askedNow, secretValues),
+        problem: onLaunch ? secretsProblem(askedNow, secretValues) : null,
         review: null,
       }}
-      onLaunch={(answers) =>
-        onLaunch(
-          targets.map((inventory, i) => {
-            const own = askedEach[i] ?? [];
-            return {
-              ...body.choices,
-              ...(inventory ? { inventory_id: inventory } : {}),
-              ...(body.limit !== undefined ? { limit: body.limit } : {}),
-              extra_vars: body.extra_vars,
-              ...(own.length ? { credential_secrets: secretsBody(own, secretValues) } : {}),
-              ...(survey ? { survey: answers } : {}),
-            };
-          }),
-        )
+      onLaunch={
+        onLaunch &&
+        ((answers) =>
+          onLaunch(
+            targets.map((inventory, i) => {
+              const own = askedEach[i] ?? [];
+              return {
+                ...body.choices,
+                ...(inventory ? { inventory_id: inventory } : {}),
+                ...(body.limit !== undefined ? { limit: body.limit } : {}),
+                extra_vars: body.extra_vars,
+                ...(own.length ? { credential_secrets: secretsBody(own, secretValues) } : {}),
+                ...(survey ? { survey: answers } : {}),
+              };
+            }),
+          ))
       }
     />
   );

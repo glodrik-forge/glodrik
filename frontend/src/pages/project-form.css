@@ -146,6 +146,16 @@
   align-items: baseline;
   gap: 1rem;
 }
+.glodrik-form-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 0.75rem;
+}
+/* Beside the heading while there's room, else below it. */
+.glodrik-form-head:has(> .glodrik-form-head-actions) {
+  flex-wrap: wrap;
+}
 .pf-v6-c-form.glodrik-form-main:is(.glodrik-form-narrow, .glodrik-form-full) {
   gap: 1.25rem;
 }

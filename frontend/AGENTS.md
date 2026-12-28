@@ -238,7 +238,8 @@ only layout and padding.
   owner are in the header. What a sync or run found (commit, submodules) follows the options. A new form field
   comes with its row.
 - **Launching a template** is always `useLaunch` (`SurveyWizard.tsx`): at once without a survey, through the survey's
-  wizard with one. The same wizard is the survey's preview.
+  wizard with one. The same wizard (`LaunchWizard` without `onLaunch`) is "Preview launch" everywhere: on the
+  template form with its unsaved values (`templateDraft.ts`), on the Survey tab and in the survey editor.
 - **Every details page has Recent changes** (`History`, at the end of Details; `useAuditLink` for its link): projects,
   templates, inventories (with their hosts, groups and sources), hosts, inventory groups, credentials and execution environments. Their Permissions,
   Schedules and Notifications tabs end with Recent changes, too, limited to the tab (`?topic=access`, `schedules`,

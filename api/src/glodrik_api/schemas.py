@@ -1927,6 +1927,16 @@ class AskedCredential(Out):
     ask_at_launch: list[str]
 
 
+class AskedPreviewIn(In):
+    """What of an unsaved template decides which machine credentials ask secrets at launch."""
+
+    template_id: uuid.UUID | None = None
+    team_id: uuid.UUID | None = None
+    folder_id: uuid.UUID | None = None
+    inventory_id: uuid.UUID
+    credential_id: uuid.UUID | None = None
+
+
 class LaunchIn(Choices):
     """limit and extra_vars only if the template prompts for them; survey: the answers if it has a survey (they
     win over extra_vars)."""

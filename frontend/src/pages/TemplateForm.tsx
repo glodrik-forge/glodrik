@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
+  type AskedCredential,
   api,
   CREDENTIAL_KINDS,
   type Credential,
@@ -53,6 +54,7 @@ import {
 } from "../components/LaunchPrompts";
 import { MachineCredentialSelect } from "../components/MachineCredentialSelect";
 import { PickList } from "../components/PickList";
+import { LaunchWizard } from "../components/SurveyWizard";
 import { TagInput } from "../components/TagInput";
 import { useLoad } from "../components/useLoad";
 import { parseVars, VarsField, varsText } from "../components/VarsField";
@@ -63,6 +65,7 @@ import { checkHostPattern, IMPLICIT_GROUPS, isHostPattern } from "../hostPattern
 import { type Owners, useOwners } from "../owners";
 import { branchLabel } from "../projects";
 import { useTeamsShown } from "../teamsShown";
+import { templateDraft } from "../templateDraft";
 import { type Location, LocationSelect } from "./FolderModals";
 import { placeUrl } from "./Template";
 import "./project-form.css";
@@ -216,6 +219,7 @@ function TemplateForm({
   const [appIds, setAppIds] = useState<string[]>(template?.application_credential_ids ?? []);
   const [prompts, setPrompts] = useState<Prompt[]>(template?.prompts ?? []);
   const [promptsShown, setPromptsShown] = useState(false);
+  const [preview, setPreview] = useState<Template | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (field: keyof typeof form) => (_e: unknown, v: string) =>
@@ -319,10 +323,9 @@ function TemplateForm({
     template ? undefined : { label: "Templates", to: back },
   );
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (!valid || busy) return;
-    const body: TemplateInput = {
+  /** What's saved, and what the preview of the launch shows. */
+  function input() {
+    return {
       name: form.name.trim(),
       description: form.description.trim(),
       team_id: place!.team_id,
@@ -354,7 +357,13 @@ function TemplateForm({
       start_at_task: form.start_at_task.trim(),
       force_handlers: form.force_handlers,
       become: form.become,
-    };
+    } satisfies TemplateInput;
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!valid || busy) return;
+    const body = input();
     setBusy(true);
     setError(null);
     try {
@@ -423,11 +432,20 @@ function TemplateForm({
       <PageSection className="glodrik-form-page-head">
         <div className="glodrik-form-narrow glodrik-form-head">
           <KindTitle kind="template">{template ? "Edit template" : "New template"}</KindTitle>
-          <PromptCount
-            count={prompts.length}
-            shown={promptsShown}
-            onToggle={() => setPromptsShown((x) => !x)}
-          />
+          <div className="glodrik-form-head-actions">
+            <PromptCount
+              count={prompts.length}
+              shown={promptsShown}
+              onToggle={() => setPromptsShown((x) => !x)}
+            />
+            <Button
+              variant="secondary"
+              isDisabled={!place || extraVars === null || !timeoutValid || !forksValid}
+              onClick={() => setPreview(templateDraft(input(), eeId ?? null, template))}
+            >
+              Preview launch
+            </Button>
+          </div>
         </div>
       </PageSection>
       <PageSection isFilled className="glodrik-form-page-body">
@@ -1133,6 +1151,29 @@ function TemplateForm({
           </div>
         </Form>
       </PageSection>
+      {preview && (
+        <LaunchWizard
+          template={preview}
+          title={preview.name || "new template"}
+          onClose={() => setPreview(null)}
+          ask={(choices, s) => {
+            const inventory = choices.inventory_id ?? preview.inventory_id;
+            return inventory
+              ? api.post<AskedCredential[]>(
+                  "/templates/asked-credentials",
+                  {
+                    template_id: template?.id ?? null,
+                    team_id: preview.team_id,
+                    folder_id: preview.folder_id,
+                    inventory_id: inventory,
+                    credential_id: choices.credential_id ?? preview.credential_id,
+                  },
+                  s,
+                )
+              : Promise.resolve([]);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -27,10 +27,10 @@ import { Link, useSearchParams } from "react-router";
 import { api, can, type Template } from "../api";
 import { Card, SettingStatus } from "../components/DetailCard";
 import { DetailsPanel } from "../components/DetailsPanel";
-import { SurveyWizard } from "../components/SurveyWizard";
+import { LaunchWizard } from "../components/SurveyWizard";
 import { TableFooter, usePaging } from "../components/TableFooter";
 import { useListKeys } from "../components/useListKeys";
-import { launchSurvey, type SurveyQuestion } from "../survey";
+import type { SurveyQuestion } from "../survey";
 import {
   QUESTION_TYPES,
   type QuestionEntry,
@@ -194,8 +194,8 @@ export function SurveyOverview({
         )}
       </div>
       {preview && (
-        <SurveyWizard
-          survey={launchSurvey({ ...t, survey_enabled: true })}
+        <LaunchWizard
+          template={{ ...t, survey_enabled: true }}
           title={name}
           onClose={() => setPreview(false)}
         />
