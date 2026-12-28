@@ -123,6 +123,9 @@ export function formatStart(iso: string, now = new Date()): string {
   return `${date}, ${time}`;
 }
 
+/** What a waiting run waits for: a test run for the CLI's upload, others for their syncs. */
+const waitsFor = (j: Job) => (j.trigger === "cli" ? "the upload" : "its syncs");
+
 /** A run's status: the badge, as on the Overview (StatusLabel); why it waits or failed on hover. */
 function RunStatusCell({ j }: { j: Job }) {
   const body = (
@@ -131,7 +134,7 @@ function RunStatusCell({ j }: { j: Job }) {
       label={j.status === "running" && j.cancel_requested_at ? "canceling" : undefined}
     />
   );
-  const why = j.error ?? (j.status === "waiting" ? "Waits for its syncs" : null);
+  const why = j.error ?? (j.status === "waiting" ? `Waits for ${waitsFor(j)}` : null);
   return why ? (
     <Tooltip content={why}>
       <span tabIndex={0}>{body}</span>
@@ -146,7 +149,7 @@ function StartedCell({ j, now }: { j: Job; now: number }) {
   if (!j.started_at) {
     const what =
       j.status === "waiting"
-        ? "Waiting for its syncs"
+        ? `Waiting for ${waitsFor(j)}`
         : j.status === "canceled"
           ? "Canceled before it ran"
           : FINISHED.includes(j.status)

@@ -12,11 +12,12 @@ import zipfile
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import sessionmaker
 
 from conftest import sign_in
-from glodrik_api import lifecycle
+from glodrik_api import lifecycle, testruns
 from glodrik_api import models as m
 from test_users import PASSWORD, make_user  # noqa: F401 - a fixture
 
@@ -268,10 +269,46 @@ def test_bad_test_runs(client, admin, inventory, default_team):
         job = client.post("/api/test-runs", json=body(inventory, data=data), headers=admin).json()
         r = client.put(f"/api/test-runs/{job['id']}/upload", content=data, headers=admin)
         assert r.status_code == 422 and "outside" in r.json()["detail"], r.text
+        # That copy never gets better: the run ends at once, with the reason.
+        out = client.get(f"/api/jobs/{job['id']}", headers=admin).json()
+        assert out["status"] == "error" and "outside" in out["error"]
+        assert client.put(f"/api/test-runs/{job['id']}/upload", content=data, headers=admin).status_code == 409
     not_tar = b"plain text"
     job = client.post("/api/test-runs", json=body(inventory, data=not_tar), headers=admin).json()
     r = client.put(f"/api/test-runs/{job['id']}/upload", content=not_tar, headers=admin)
     assert r.status_code == 422 and "tar.gz" in r.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("name", "target", "inside"),
+    [
+        ("tests/roles/web", "../..", True),  # the copy itself, as role repositories have it
+        ("roles/web", "../shared/web", True),
+        ("link", "site.yml", True),
+        ("tests/roles/web", "../../..", False),
+        ("tests/roles/web", "../../../wc/x", False),
+        ("link", "/etc/passwd", False),
+    ],
+)
+def test_links_in_the_copy(name, target, inside):
+    data = tarball({"site.yml": b"x"}, {name: target})
+    if inside:
+        assert testruns.check_tarball(data, 1000) == 1
+    else:
+        with pytest.raises(HTTPException, match="link pointing outside"):
+            testruns.check_tarball(data, 1000)
+
+
+def test_content_paths(client, admin, inventory, worker):
+    """The copy's directories for Ansible's roles and collections paths reach the worker."""
+    paths = {"roles_path": ["tests/roles", "./more/"], "collections_path": ["."]}
+    job = client.post("/api/test-runs", json=body(inventory, **paths), headers=admin).json()
+    assert client.put(f"/api/test-runs/{job['id']}/upload", content=COPY, headers=admin).status_code == 200
+    spec = client.get(f"/api/internal/jobs/{job['id']}/spec", headers=worker).json()
+    assert spec["roles_path"] == ["tests/roles", "more"] and spec["collections_path"] == ["."]
+    for bad in ("../x", "/etc", "a:b", "a\nb", ""):
+        r = client.post("/api/test-runs", json=body(inventory, roles_path=[bad]), headers=admin)
+        assert r.status_code == 422, bad
 
 
 def test_uploads_that_never_come_end(client, admin, inventory, database_url):

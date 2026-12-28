@@ -101,5 +101,12 @@ def test_own_images_come_back_when_missing_execution_environments_keep_their_pol
     Source.ee_image = "quay.io/example/ee:1"
     assert not inventory.own_image(Source())  # type: ignore[arg-type]
     assert "--pull=never" in containers.run_args(
-        runner._in_ee(type("J", (), {"ee_image": "ee", "ee_pull": "never", "ee_registry": None})(), tmp_path)
+        runner._in_ee(
+            type(
+                "J",
+                (),
+                {"ee_image": "ee", "ee_pull": "never", "ee_registry": None, "roles_path": [], "collections_path": []},
+            )(),
+            tmp_path,
+        )
     )  # type: ignore[arg-type]

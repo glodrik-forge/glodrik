@@ -50,8 +50,8 @@ import os
 import shlex
 import shutil
 import subprocess
-from collections.abc import Callable
-from pathlib import Path
+from collections.abc import Callable, Sequence
+from pathlib import Path, PurePosixPath
 
 from . import connection
 from . import facts as facts_mod
@@ -385,7 +385,7 @@ def render_ee(spec: JobSpec, eedir: Path, fill_project: Callable[[Path], None] |
                 **app_env,
                 **EE_ENVVARS,
                 **cache_env,
-                **content_paths(eedir / "project"),
+                **content_paths(eedir / "project", spec.roles_path, spec.collections_path),
                 **INSTALLER_ENV.get(spec.built_in or "", {}),
                 **callbacks_env(eedir / "project"),
             }
@@ -460,12 +460,18 @@ INSTALLER_ENV = {
 }
 
 
-def content_paths(project: Path) -> dict[str, str]:
+def content_paths(project: Path, roles: Sequence[str] = (), collections: Sequence[str] = ()) -> dict[str, str]:
+    """Ansible's paths: the project's directories a test run names, what its requirements files installed, then the
+    default places. None without the first two: Ansible's defaults and the project's ansible.cfg count."""
     env = {}
-    if (project / CONTENT_DIR / "collections").is_dir():
-        env["ANSIBLE_COLLECTIONS_PATH"] = f"{EE_ROOT}/project/{CONTENT_DIR}/collections:{DEFAULT_COLLECTIONS}"
-    if (project / CONTENT_DIR / "roles").is_dir():
-        env["ANSIBLE_ROLES_PATH"] = f"{EE_ROOT}/project/{CONTENT_DIR}/roles:{DEFAULT_ROLES}"
+    root = PurePosixPath(EE_ROOT, "project")
+    for kind, name, own, default in (
+        ("collections", "ANSIBLE_COLLECTIONS_PATH", collections, DEFAULT_COLLECTIONS),
+        ("roles", "ANSIBLE_ROLES_PATH", roles, DEFAULT_ROLES),
+    ):
+        installed = [f"{CONTENT_DIR}/{kind}"] if (project / CONTENT_DIR / kind).is_dir() else []
+        if dirs := [*own, *installed]:
+            env[name] = ":".join([*(str(root / d) for d in dirs), default])
     return env
 
 

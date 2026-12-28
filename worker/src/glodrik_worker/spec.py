@@ -302,6 +302,9 @@ class JobSpec:
     # A test run's requirements files, installed before it runs (requirements.py), from the organization's servers.
     install_requirements: bool = False
     galaxy: list[GalaxyServer] = field(default_factory=list)
+    # A test run's directories in its copy, first on Ansible's paths (jobdir.content_paths).
+    roles_path: list[str] = field(default_factory=list)
+    collections_path: list[str] = field(default_factory=list)
     # For hosts that get no credential from their host or groups: glodrik_credential in an inventory source's "all"
     # variables, the template's, the team's or the organization's default (default_credential_from says which).
     default_credential: str | None = None
@@ -532,6 +535,15 @@ def _label(d: dict, key: str) -> str | None:
 
 def _optional_str(d: dict, key: str, where: str) -> str | None:
     return None if d.get(key) is None else _str(d, key, where)
+
+
+def _content_dirs(d: dict, key: str) -> list[str]:
+    dirs = d.get(key) or []
+    if not isinstance(dirs, list) or not all(
+        isinstance(p, str) and p and not p.startswith("/") and ".." not in p.split("/") and ":" not in p for p in dirs
+    ):
+        raise SpecError(f"spec: {key} is a list of relative paths inside the project")
+    return dirs
 
 
 def _str(d: dict, key: str, where: str) -> str:
@@ -1287,6 +1299,8 @@ def parse(data: dict) -> JobSpec:
         upload_size=upload["size"] if upload else None,
         install_requirements=_bool(data, "install_requirements", "spec") if upload else False,
         galaxy=_galaxy(data.get("galaxy"), "spec") if upload else [],
+        roles_path=_content_dirs(data, "roles_path") if upload else [],
+        collections_path=_content_dirs(data, "collections_path") if upload else [],
         timeout=_timeout(data),
         options=_options(data.get("options", {})),
         mask_patterns=_mask_patterns(data),

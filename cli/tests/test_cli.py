@@ -67,6 +67,60 @@ def test_without_git(tmp_path):
     assert p.files == ["site.yml"] and p.git is None
 
 
+def test_links_to_directories(repo, tmp_path):
+    """A role repository's tests find the role through a link to the repository, with and without git."""
+    plain = tmp_path / "plain"
+    for d in (repo, plain):
+        (d / "tests/roles").mkdir(parents=True)
+        os.symlink("../..", d / "tests/roles/web")
+        p = pack(d)
+        assert "tests/roles/web" in p.files and "tests/roles/web" in names(p.data) and not p.skipped
+
+
+def test_content_dirs(repo, monkeypatch):
+    (repo / "tests").mkdir()
+    (repo / "roles/outside").symlink_to("/etc")
+    monkeypatch.chdir(repo / "roles")
+    found = cli._content_dirs(repo, ["web", "roles", "."], [], "roles_path")  # from here, else in the copy
+    assert found == ["roles/web", "roles", "roles"]
+    assert cli._content_dirs(repo, None, ["roles", "."], "roles_path") == ["roles", "."]
+    for bad in ("missing", "..", "roles/outside", "/etc", "site.yml"):
+        with pytest.raises(cli.Fail, match="isn't a directory"):
+            cli._content_dirs(repo, None, [bad], "roles_path")
+    files = pack(repo).files
+    assert cli._uploaded(repo, "roles", files) and cli._uploaded(repo, ".", files)
+    assert not cli._uploaded(repo, "tests", files)  # empty: nothing goes up
+
+
+@pytest.mark.parametrize("error", [cli.ApiError(422, "the working copy has a link"), KeyboardInterrupt()])
+def test_a_broken_upload_ends_the_run(repo, monkeypatch, capsys, error):
+    calls = []
+
+    class Api:
+        url = "https://glodrik.example.com"
+
+        def get(self, path):
+            return {
+                "/teams": [],
+                "/inventories": [{"id": "i", "name": "lab"}],
+                "/execution-environments": [{"id": "e", "name": "ee", "image": "x", "access": ["use"]}],
+                "/credentials": [],
+            }[path]
+
+        def call(self, method, path, body=None):
+            calls.append((path, body))
+            return {"id": "j", "number": 1}
+
+        def upload(self, path, data):
+            raise error
+
+    monkeypatch.setattr(cli, "client", lambda args: Api())
+    rc = cli.main(["run", "site.yml", "-i", "lab", "--ee", "ee", "-C", str(repo), "--roles-path", "roles"])
+    assert rc == (130 if isinstance(error, KeyboardInterrupt) else 1)
+    assert [path for path, _ in calls] == ["/test-runs", "/jobs/j/cancel"]
+    assert calls[0][1]["roles_path"] == ["roles"] and "collections_path" not in calls[0][1]
+
+
 def test_excludes_and_links(repo, tmp_path):
     (repo / "big").mkdir()
     (repo / "big/blob.bin").write_bytes(b"0" * 100)
