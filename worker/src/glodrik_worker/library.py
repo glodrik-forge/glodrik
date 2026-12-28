@@ -11,12 +11,13 @@ scripts/library_sync.py with network (the source's proxy and CAs as a project sy
 (a git source's roles are packed right away). Then, batch after batch (run_sync), it downloads them with network,
 imports them in a container without network (several at once: the worker's GLODRIK_WORKER_LIBRARY_THREADS,
 serve.py), sends each tarball to the API (PUT /api/internal/jobs/{id}/library-artifacts/{sha256}) and removes
-them; at the end it reports the versions with their imports. Each run's events follow the last's in the job's
-output.
+them; at the end it reports the versions with their imports. The runs are one play in the job's output, with the
+sending as a task of it (steps.py).
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shutil
 import time
@@ -32,6 +33,7 @@ from .jobdir import EE_ROOT
 from .mask import Masker
 from .projects import _write, proxy_url
 from .spec import LibraryImportSpec, LibrarySyncSpec
+from .steps import Output
 
 PLAYBOOK = resources.files(__package__).joinpath("playbooks", "library.yml")
 SCRIPTS = ("library_import.py", "library_sync.py")
@@ -248,22 +250,6 @@ def sync_environment(spec: LibrarySyncSpec) -> dict[str, str]:
     return env
 
 
-class _Relay:
-    """The job's events from several runs, one after another: each run's counters follow the last run's."""
-
-    def __init__(self, on_event) -> None:
-        self.on_event, self.base, self.top = on_event, 0, 0
-
-    def __call__(self, ev: dict) -> None:
-        counter = int(ev.get("counter") or 0) + self.base
-        self.top = max(self.top, counter)
-        if self.on_event:
-            self.on_event({**ev, "counter": counter})
-
-    def next(self) -> None:
-        self.base = self.top
-
-
 def batches(planned: list[dict]) -> list[list[dict]]:
     """The planned versions in order, cut into batches of at most BATCH_BYTES (by the server's sizes) and
     BATCH_VERSIONS."""
@@ -301,10 +287,25 @@ def run_sync(
     ends the sync; what came before stays in the Library (the API removes nothing then)."""
 
     masker = Masker(spec.secrets(), spec.mask_patterns)
+    with contextlib.closing(Output(on_event, masker)) as output:
+        return _run_sync(spec, jobdir, ee_uid, send, report, stream, output, masker, canceled, threads)
+
+
+def _run_sync(
+    spec: LibrarySyncSpec,
+    jobdir: Path,
+    ee_uid: int,
+    send: Callable[[str, Path], None],
+    report: Callable[[list[dict]], None],
+    stream,
+    output: Output,
+    masker: Masker,
+    canceled,
+    threads: int,
+) -> LibraryResult:
     digest = images.digest(projects.management_ee())
     started = time.monotonic()
     loading = min(max(threads, DOWNLOADS[0]), DOWNLOADS[1])
-    relay = _Relay(on_event)
     name = f"glodrik-job-{spec.job_id}-library"
     source = {
         k: getattr(spec, k)
@@ -358,7 +359,7 @@ def run_sync(
                 command(spec.job_id, eedir, ee_uid, name, network=network, proxy_direct=spec.proxy_direct),
                 name,
                 spec.timeout,
-                relay,
+                output,
                 masker,
                 canceled,
                 stream,
@@ -366,7 +367,6 @@ def run_sync(
             )
         finally:
             containers.remove(name)
-            relay.next()
 
     plan = jobdir / "plan"
     online(plan, "sync")
@@ -448,12 +448,12 @@ def run_sync(
                     brought.append(v["name"])
                 v.clear()  # its import's documentation: megabytes
 
-            with ThreadPoolExecutor(max_workers=loading) as pool:
-                list(pool.map(one, range(len(got))))
+            with output.task("Send the versions to the Library") as task:
+                with ThreadPoolExecutor(max_workers=loading) as pool:
+                    list(pool.map(one, range(len(got))))
+                task.changed = True
+                task.lines = [f"Sent {len(got)} version{'' if len(got) == 1 else 's'}"]
             shutil.rmtree(imp, ignore_errors=True)
-            sent = f"Sent {len(got)} version{'' if len(got) == 1 else 's'} to the Library"
-            relay({"counter": 1, "event": "verbose", "stdout": sent})
-            relay.next()
         if wanted:
             shutil.rmtree(jobdir / f"download-{n}", ignore_errors=True)
     if planned and not brought:

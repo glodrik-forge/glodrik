@@ -248,7 +248,14 @@ def test_ssh_project_and_exact_commits(api, git, inventory):
     )
     p = api.call("GET", f"/projects/{project['id']}")
     assert (p["revision"], p["sync_status"], p["playbooks"]) == (first, "successful", ["version.yml"])
-    assert PASSPHRASE not in output(api, done["id"]) and "PRIVATE KEY" not in output(api, done["id"])
+    out = output(api, done["id"])
+    assert PASSPHRASE not in out and "PRIVATE KEY" not in out
+    # What the worker does after the playbook is part of the output, before its one recap.
+    read, listed, recap = (
+        out.index(x) for x in ("TASK [Read the project's", "TASK [List the playbooks' tags]", "RECAP")
+    )
+    assert out.index("TASK [Report the commit]") < read < listed < recap and out.count("PLAY RECAP") == 1
+    assert "1 playbook" in out[read:listed] and "Tags listed for 1 of 1 playbook" in out[listed:recap]
     # The worker's clone keeps every synced commit.
     repo = api.project_cache / project["id"] / "repo"
     assert (repo / ".git" / "refs" / "glodrik" / first).exists()

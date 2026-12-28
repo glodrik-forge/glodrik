@@ -138,12 +138,12 @@ def _run(c: Container, timeout: int) -> tuple[int | None, str, str]:
             return None, out, err
 
 
-def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, installed: bool, job_id: str) -> None:
+def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, installed: bool, job_id: str) -> str | None:
     """Sets each catalog playbook's "tags" ([{"play", "tags"}]) or "tags_error"; neither for those the budget
-    didn't reach. Never fails the sync."""
+    didn't reach. Never fails the sync: returns why none could be listed."""
     paths = [pb["path"] for pb in playbooks]
     if not paths:
-        return
+        return None
     name = f"glodrik-job-{job_id}-tags"
     try:
         rc, out, err = _run(
@@ -166,8 +166,12 @@ def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, installed: 
                 ONE_BY_ONE_BUDGET + 60,
             )
             results = parse_one_by_one(out)
-    except OSError:
-        return
+            if not results:
+                return containers.message(err) or (
+                    "It took too long" if rc is None else f"The container stopped without a result (exit status {rc})"
+                )
+    except (OSError, containers.PodmanError) as e:
+        return str(e)
     for pb in playbooks:
         r = results.get(pb["path"])
         if r is None:
@@ -176,3 +180,4 @@ def add(playbooks: list[dict], cache: Path, ee_uid: int, image: str, installed: 
             pb["tags_error"] = r["error"]
         else:
             pb["tags"] = r["tags"][:50]
+    return None

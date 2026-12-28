@@ -48,6 +48,7 @@ from . import catalog, containers, images, tags
 from .containers import Container, Mount
 from .mask import Masker
 from .spec import REF_RE, UUID_RE, SpecError, Submodule, SyncSpec, submodule_path
+from .steps import Output
 
 REVISION_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 CACHE_MOUNT = "/cache"  # playbooks/sync.yml uses it as is
@@ -78,6 +79,7 @@ SKIP_DIRS = {
 }
 MAX_PLAYBOOK_SIZE = 512 * 1024
 MAX_PLAYBOOKS = 1000
+SHOWN = 20  # playbooks whose tags couldn't be listed, in the sync's output
 PLAY_KEYS = {"hosts", "import_playbook", "ansible.builtin.import_playbook"}
 
 
@@ -323,7 +325,8 @@ def _run_sync(
     if spec.proxy is not None and spec.proxy.password:
         secrets.append(quote(spec.proxy.password, safe=""))  # as it appears in the proxy URL
     masker = Masker(secrets, spec.mask_patterns)
-    follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
+    output = Output(on_event, masker)
+    follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", output, masker)
     proc = containers.start(sync_command(spec, eedir, cache, ee_uid), jobdir, stream)
     copier = None
     if stream is not None:
@@ -368,13 +371,16 @@ def _run_sync(
             status, rc = "failed", rc or 1
             error = "The sync didn't report its commit"
         else:
-            found = catalog.scan(cache / "repo", cache / ".install" if content else None)
-            tags.add(found["playbooks"], cache, ee_uid, management_ee(), bool(content), spec.job_id)
+            try:
+                found = read_content(output, cache, ee_uid, bool(content), spec.job_id)
+            finally:
+                output.close()
             playbooks = [pb["path"] for pb in found["playbooks"]]
     elif status_file.exists():
         error = sync_failure_reason(follower.events)
     else:
         error = containers.failure(jobdir, proc.returncode, masker)
+    output.close()
     shutil.rmtree(cache / ".install", ignore_errors=True)  # listed above; the content commit has it
     ok = status == "successful"
     return SyncResult(
@@ -390,6 +396,32 @@ def _run_sync(
         catalog=found if ok else None,
         branch=branch if ok else None,
     )
+
+
+def read_content(output: Output, cache: Path, ee_uid: int, installed: bool, job_id: str) -> dict:
+    """What the synced commit offers (catalog.py) with its playbooks' tags (tags.py), as tasks of the sync."""
+
+    def count(n: int, what: str) -> str:
+        return f"{n} {what}{'' if n == 1 else 's'}"
+
+    with output.task("Read the project's playbooks, roles and collections") as task:
+        found = catalog.scan(cache / "repo", cache / ".install" if installed else None)
+        task.lines = [count(len(found[k]), k.removesuffix("s")) for k in ("playbooks", "roles", "collections")]
+    books = found["playbooks"]
+    if books:
+        with output.task("List the playbooks' tags") as task:
+            if error := tags.add(books, cache, ee_uid, management_ee(), installed, job_id):
+                task.failed, task.lines = True, [error]
+            else:
+                failed = [f"{pb['path']}: {pb['tags_error']}" for pb in books if "tags_error" in pb]
+                late = [pb["path"] for pb in books if "tags" not in pb and "tags_error" not in pb]
+                listed = len(books) - len(failed) - len(late)
+                task.lines = [f"Tags listed for {listed} of {count(len(books), 'playbook')}", *failed[:SHOWN]]
+                if len(failed) > SHOWN:
+                    task.lines.append(f"and {len(failed) - SHOWN} more with errors")
+                if late:
+                    task.lines.append(f"{count(len(late), 'playbook')} not listed in time")
+    return found
 
 
 # git's (and ssh's, curl's, git-lfs's, ansible-galaxy's) messages, first match wins: the reason a failed sync
