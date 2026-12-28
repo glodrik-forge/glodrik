@@ -5811,6 +5811,22 @@ def launch(
     )
 
 
+@admin.post("/templates/asked-credentials", response_model=list[s.AskedCredential])
+def preview_asked_credentials(body: s.AskedPreviewIn, session: SessionDep, acc: AccessDep):
+    """The same for a template that isn't saved yet, or with changes that aren't (template_id): for the form's preview
+    of the launch. Needs what saving it would: edit on its place, use on a new inventory and credential."""
+    t = _template(session, acc, body.template_id, EDIT) if body.template_id else None
+    folder = ref(session, m.Folder, body.folder_id, "folder_id")
+    team = get_or_404(session, m.Team, _place(session, body.team_id, folder, "folder_id"))
+    if t is None or (t.team_id, t.folder_id) != (team.id, body.folder_id):
+        _need_place(acc, team.id, body.folder_id, EDIT)
+    org = team.organization_id
+    use_ref(session, acc, "inventory", body.inventory_id, "inventory_id", org, current=t.inventory_id if t else None)
+    _machine_credential(session, acc, body.credential_id, "credential_id", org, t.credential_id if t else None)
+    own = session.get(m.Credential, body.credential_id) if body.credential_id else None
+    return jobspec.asking_credentials(session, body.inventory_id, _credential_without(team, own))
+
+
 @admin.post("/templates/{id}/asked-credentials", response_model=list[s.AskedCredential])
 def asked_credentials(id: uuid.UUID, body: s.Choices, session: SessionDep, acc: AccessDep):
     """The machine credentials whose secrets a launch with these choices must enter (credential_secrets): those the
@@ -5820,17 +5836,17 @@ def asked_credentials(id: uuid.UUID, body: s.Choices, session: SessionDep, acc: 
     return _asking(session, t, launch_choices(session, acc, t, body.model_dump()))
 
 
+def _credential_without(team: m.Team, own: m.Credential | None) -> m.Credential | None:
+    """The machine credential for hosts without any: the launch's or the template's own, else the team's or the
+    organization's default."""
+    return own or team.default_credential or team.organization.default_credential
+
+
 def _asking(session, t: m.Template, choices: Choices) -> list[m.Credential]:
-    """The machine credentials of a launch with choices that ask secrets at launch (jobspec.asking_credentials); the
-    one for hosts without any is the launch's, else the template's, the team's or the organization's default."""
-    team = t.team
+    """The machine credentials of a launch with choices that ask secrets at launch (jobspec.asking_credentials)."""
     chosen = choices.run_settings.get("credential_id")
-    default = (
-        (session.get(m.Credential, uuid.UUID(chosen)) if chosen else t.credential)
-        or team.default_credential
-        or team.organization.default_credential
-    )
-    return jobspec.asking_credentials(session, choices.inventory_id, default)
+    own = session.get(m.Credential, uuid.UUID(chosen)) if chosen else t.credential
+    return jobspec.asking_credentials(session, choices.inventory_id, _credential_without(t.team, own))
 
 
 def _asked_secrets(

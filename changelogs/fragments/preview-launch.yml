@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Template form: Preview launch shows the launch dialog with the form's values, before they're saved: the prompted
+     settings, the survey and the secrets asked at launch. It launches nothing. The survey's previews show the
+     template's prompts and secrets, too."
+
+...

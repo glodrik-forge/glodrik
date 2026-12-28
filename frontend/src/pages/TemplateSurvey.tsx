@@ -21,7 +21,7 @@ import { Section } from "../components/FormCard";
 import { KindTitle } from "../components/KindTitle";
 import { type PasswordDefaults, SurveyEditorVisual } from "../components/SurveyEditorVisual";
 import { EXAMPLE, SurveyFeedback, SurveyField, useSurveyCheck } from "../components/SurveyField";
-import { SurveyWizard } from "../components/SurveyWizard";
+import { LaunchWizard } from "../components/SurveyWizard";
 import { useLoad } from "../components/useLoad";
 import { failedLoad } from "../errorPages";
 import type { Survey } from "../survey";
@@ -68,7 +68,7 @@ function TemplateSurveyEditor({ t, onDone }: { t: Template; onDone: () => void }
   };
   return (
     <SurveyEditor
-      name={t.name}
+      template={t}
       source={templateSurveySource(t)}
       submitLabel="Save changes"
       passwordDefaults={passwordDefaults}
@@ -93,14 +93,14 @@ function TemplateSurveyEditor({ t, onDone }: { t: Template; onDone: () => void }
 }
 
 function SurveyEditor({
-  name,
+  template,
   source,
   onSubmit,
   onCancel,
   submitLabel,
   passwordDefaults,
 }: {
-  name: string;
+  template: Template;
   source: string;
   passwordDefaults: PasswordDefaults;
   onSubmit: (draft: SurveyDraft) => void | Promise<void>;
@@ -198,9 +198,8 @@ function SurveyEditor({
         </Form>
       </PageSection>
       {preview && check.survey && (
-        <SurveyWizard
-          survey={check.survey}
-          title={name || "New template"}
+        <LaunchWizard
+          template={{ ...template, survey: check.survey, survey_enabled: true }}
           onClose={() => setPreview(false)}
         />
       )}

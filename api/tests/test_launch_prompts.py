@@ -88,6 +88,14 @@ def test_secrets_asked_at_launch(world, api, client, worker):
         ("asks", ["become_password", "password"]),
         ("stored", ["become_password"]),
     ]
+    # The same before saving, for the form's preview of the launch: a new template, or changes to this one.
+    draft = {"team_id": linux, "inventory_id": world["linux_inv"], "credential_id": asks["id"]}
+    assert api.post("/templates/asked-credentials", draft, expect=200) == asked
+    unsaved = api.post("/templates/asked-credentials", {**draft, "template_id": t, "credential_id": None}, expect=200)
+    assert [c["name"] for c in unsaved] == ["stored"]
+    vault_id = api.post("/credentials", {"name": "v", "kind": "vault", "password": "x", "team_id": linux})["id"]
+    api.post("/templates/asked-credentials", {**draft, "credential_id": vault_id}, expect=422)
+
     out = api.post(f"/templates/{t}/launch", {}, expect=422)
     assert (
         out["detail"]
@@ -120,3 +128,20 @@ def test_secrets_asked_at_launch(world, api, client, worker):
     run_due(client.app.state, datetime(2030, 1, 1, 3, 0, 5, tzinfo=UTC))
     error = api.get(f"/schedules/{sch['id']}")["last_error"]
     assert error == "machine credentials ask for secrets at launch, so launch it by hand: asks, stored"
+
+
+def test_the_preview_of_an_unsaved_template_needs_what_saving_needs(world, api):  # noqa: F811
+    """POST /templates/asked-credentials: edit on its place, use on a new inventory and credential."""
+    url = "/templates/asked-credentials"
+    own = {"team_id": world["linux"], "inventory_id": world["linux_inv"], "credential_id": world["linux_cred"]}
+    users = world["as"]
+    assert users["rw"]("POST", url, own) == (200, [])
+    for user in ("ro", "op", "netrw", "outsider"):
+        assert users[user]("POST", url, own)[0] in (403, 404), user
+    for theirs in ({"inventory_id": world["network_inv"]}, {"credential_id": world["network_cred"]}):
+        assert users["rw"]("POST", url, {**own, **theirs})[0] in (403, 422)
+    # A folder's editor: in that folder only, and the template's own inventory needs no use on it, a new one does.
+    kept = {"folder_id": world["patching"], "inventory_id": world["linux_inv"], "template_id": world["t_patch"]}
+    assert users["patcher"]("POST", url, kept) == (200, [])
+    assert users["patcher"]("POST", url, {**kept, "template_id": None})[0] in (403, 422)
+    assert users["patcher"]("POST", url, {**kept, "folder_id": world["hardening"]})[0] in (403, 404)
