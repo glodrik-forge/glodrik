@@ -20,6 +20,9 @@ from valkey.connection import SSLConnection, parse_url
 from valkey.sentinel import Sentinel
 
 SENTINEL_PORT = 26379
+# Seconds until the next Sentinel is asked. valkey-py waits as long as the system does, which is minutes for a machine
+# that is off or cut off.
+SENTINEL_TIMEOUT = 3.0
 # A Sentinel URL's scheme: that of one Valkey, for its options.
 SCHEMES = {
     "valkey+sentinel": "valkey",
@@ -61,6 +64,7 @@ def parse(url: str) -> tuple[list[tuple[str, int]], str, dict, dict]:
     if kwargs.pop("connection_class", None) is SSLConnection:
         kwargs["ssl"] = True
     sentinel_kwargs = {k: v for k, v in kwargs.items() if k.startswith(("socket_", "ssl"))}
+    sentinel_kwargs.setdefault("socket_timeout", SENTINEL_TIMEOUT)
     for key in ("username", "password"):
         value = sentinel_auth.get(key, kwargs.get(key))
         if value:

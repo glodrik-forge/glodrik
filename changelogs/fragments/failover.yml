@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+bugfixes:
+  - "While the database can't be reached, as during a failover of PostgreSQL, the API answers 503 instead of 500, and
+     jobs that start or end meanwhile wait for it. Before, their results could get lost."
+...

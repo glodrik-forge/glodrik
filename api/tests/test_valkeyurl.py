@@ -61,6 +61,14 @@ def test_sentinels_without_a_password():
     assert "password" not in sentinel_kwargs
 
 
+def test_a_sentinel_that_does_not_answer():
+    """A machine that is off: connecting gives up after a few seconds, so that the next Sentinel is asked."""
+    v = valkeyurl.connect("valkey+sentinel://s1,s2/glodrik")
+    for sentinel in v.connection_pool.sentinel_manager.sentinels:
+        connection = sentinel.connection_pool.make_connection()
+        assert connection.socket_timeout == connection.socket_connect_timeout == valkeyurl.SENTINEL_TIMEOUT
+
+
 @pytest.mark.parametrize(
     ("url", "error"),
     [
