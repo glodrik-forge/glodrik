@@ -529,6 +529,13 @@ def test_content_commit_and_paths(tmp_path):
     assert env["ANSIBLE_COLLECTIONS_PATH"].startswith("/runner/project/.glodrik/collections:")
     assert env["ANSIBLE_ROLES_PATH"].startswith("/runner/project/.glodrik/roles:")
     assert "/usr/share/ansible/collections" in env["ANSIBLE_COLLECTIONS_PATH"]  # the EE's own still count
+    # A test run's directories come first, with or without installed ones.
+    env = content_paths(tmp_path, ["tests/roles", "."])
+    assert env["ANSIBLE_ROLES_PATH"].startswith("/runner/project/tests/roles:/runner/project:/runner/project/.glodrik/")
+    assert env["ANSIBLE_COLLECTIONS_PATH"].startswith("/runner/project/.glodrik/collections:")
+    only = content_paths(tmp_path / "none", collections=["vendor"])
+    assert list(only) == ["ANSIBLE_COLLECTIONS_PATH"]
+    assert only["ANSIBLE_COLLECTIONS_PATH"].startswith("/runner/project/vendor:~/.ansible/collections:")
 
 
 def _git(cwd, *args, **kw) -> str:

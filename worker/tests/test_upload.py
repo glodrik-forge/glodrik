@@ -77,5 +77,9 @@ def test_spec_with_an_upload():
     for bad in ({"sha256": "nope", "size": 10}, {"sha256": "a" * 64}):
         with pytest.raises(SpecError, match="upload"):
             parse({**data, "upload": bad})
+    assert parse({**data, "roles_path": ["tests/roles"]}).roles_path == ["tests/roles"]
+    for bad in ("tests/roles", ["../x"], ["/etc"], ["a:b"], [1]):
+        with pytest.raises(SpecError, match="roles_path"):
+            parse({**data, "roles_path": bad})
     with pytest.raises(SpecError, match="upload"):
         parse({**data, "project_dir": "/srv/p"})

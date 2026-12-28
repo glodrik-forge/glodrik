@@ -724,10 +724,12 @@ def build(
 
     # The commit recorded at launch, from the project the job was launched with; a test run's uploaded copy.
     if job.trigger == "cli" and job.template_id is None:
-        up = (job.external or {}).get("upload") or {}
+        external = job.external or {}
+        up = external.get("upload") or {}
         project: dict[str, Any] = {"upload": {"sha256": up.get("sha256"), "size": up.get("size")}}
+        project |= {k: external[k] for k in ("roles_path", "collections_path") if external.get(k)}
         # Its requirements files, installed before it runs (a template's job has them in the content commit).
-        if (job.external or {}).get("install_requirements"):
+        if external.get("install_requirements"):
             project |= {
                 "install_requirements": True,
                 "galaxy": galaxy_servers(session, job, secret_key, used, public_url),

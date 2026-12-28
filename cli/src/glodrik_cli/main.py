@@ -12,13 +12,13 @@
 
 Settings come from flags, then the environment (GLODRIK_URL, GLODRIK_TOKEN, GLODRIK_CA_FILE), then the
 nearest .glodrik.toml ([run]: inventory, team, ee, credential, vault_credentials, limit, exclude, timeout,
-strict, requirements) for run, then
-~/.config/glodrik/config.json (login).
+strict, requirements, roles_path, collections_path) for run, then ~/.config/glodrik/config.json (login).
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import json
 import os
@@ -202,6 +202,27 @@ def _extra_vars(values: list[str]) -> dict:
     return out
 
 
+def _content_dirs(root: Path, given: list[str] | None, saved: list[str], what: str) -> list[str]:
+    """Directories in the working copy, relative to it: a flag's as given (from here) or in --dir, the settings
+    file's in the working copy."""
+    out = []
+    for value in given or saved:
+        for base in (Path.cwd(), root) if given else (root,):
+            p = Path(os.path.normpath(base / value))
+            if p.is_dir() and p.is_relative_to(root) and p.resolve().is_relative_to(root):
+                out.append(p.relative_to(root).as_posix())
+                break
+        else:
+            raise Fail(f"{what}: {value} isn't a directory in {root}")
+    return out
+
+
+def _uploaded(root: Path, directory: str, files: list[str]) -> bool:
+    """Whether something of the directory goes up."""
+    real = (root / directory).resolve().relative_to(root).as_posix()
+    return bool(files) if real == "." else any(f.startswith(real + "/") for f in files)
+
+
 def cmd_run(args) -> int:
     root = Path(args.dir).resolve()
     settings, where = project_settings(root)
@@ -219,6 +240,10 @@ def cmd_run(args) -> int:
             break
     if rel is None:
         raise Fail(f"{args.playbook} isn't a file in {root}")
+    paths = {
+        key: _content_dirs(root, getattr(args, key), _names(settings.get(key, [])), key)
+        for key in ("roles_path", "collections_path")
+    }
     c = client(args)
     teams = _teams(c)
     team_name = args.team or settings.get("team")
@@ -245,6 +270,10 @@ def cmd_run(args) -> int:
         raise Fail(str(e)) from None
     for s in packed.skipped:
         say(f"left out {s}")
+    for key, dirs in paths.items():
+        for d in dirs:
+            if not _uploaded(root, d, packed.files):
+                raise Fail(f"{key}: nothing in {d} is uploaded (ignored by git, or excluded)")
     if args.list_files:
         print("\n".join(packed.files))
         return 0
@@ -261,6 +290,7 @@ def cmd_run(args) -> int:
         "strict_scope": bool(args.strict or settings.get("strict", False)),
         "install_requirements": not args.no_requirements and bool(settings.get("requirements", True)),
         "timeout_seconds": int(args.timeout if args.timeout is not None else settings.get("timeout", 0)),
+        **{key: dirs for key, dirs in paths.items() if dirs},
         "upload": {"sha256": packed.sha256, "size": len(packed.data), "files": len(packed.files)},
         "external": {
             "controller": socket.gethostname(),
@@ -281,7 +311,12 @@ def cmd_run(args) -> int:
         f"test run #{job['number']} of {rel} on {inv['name']}: {len(packed.files)} files, {size}"
         + (f" (settings from {where})" if where else "")
     )
-    c.upload(f"/test-runs/{job['id']}/upload", packed.data)
+    try:
+        c.upload(f"/test-runs/{job['id']}/upload", packed.data)
+    except (ApiError, OSError, KeyboardInterrupt):
+        with contextlib.suppress(ApiError):  # ended already if Glodrik refused the copy
+            c.call("POST", f"/jobs/{job['id']}/cancel")
+        raise
     say(url)
     if args.no_follow:
         return 0
@@ -368,6 +403,18 @@ def parser() -> argparse.ArgumentParser:
         "--no-requirements",
         action="store_true",
         help="don't install collections/requirements.yml and roles/requirements.yml before the run",
+    )
+    run.add_argument(
+        "--roles-path",
+        action="append",
+        metavar="DIR",
+        help="a directory of the working copy with roles, first on Ansible's roles path (repeatable)",
+    )
+    run.add_argument(
+        "--collections-path",
+        action="append",
+        metavar="DIR",
+        help="a directory of the working copy with ansible_collections, first on its collections path (repeatable)",
     )
     run.add_argument("-C", "--dir", default=".", help="the working copy (default: here)")
     run.add_argument("--list-files", action="store_true", help="only list what would be uploaded")

@@ -166,7 +166,7 @@ def _label() -> str:
 def _in_ee(spec: JobSpec, eedir: Path, stdin: bool = False, command: tuple[str, ...] = ()) -> Container:
     """A run in the job's EE without network, with the project's installed collections and roles first on
     Ansible's paths, as the job itself has them. It only reads the EE directory."""
-    paths = content_paths(eedir / "project")
+    paths = content_paths(eedir / "project", spec.roles_path, spec.collections_path)
     return Container(
         spec.ee_image,
         command,

@@ -119,6 +119,19 @@ def test_a_test_run(cli, api, working_copy, inventory):
     assert stdout["data"]["event_data"]["res"]["stdout"] == "uncommitted-change"  # the working copy, not the commit
 
 
+def test_a_role_repository(cli, api, working_copy):
+    """The repository is the role; its tests find it through a link in tests/roles."""
+    (working_copy / "tasks").mkdir()
+    (working_copy / "tasks/main.yml").write_text("- ansible.builtin.debug:\n    msg: from-the-role\n")
+    (working_copy / "tests/roles").mkdir(parents=True)
+    (working_copy / "tests/roles/web").symlink_to("../..")
+    (working_copy / "play.yml").write_text("- hosts: localhost\n  gather_facts: false\n  roles: [web]\n")
+    r = cli("run", "play.yml", "--roles-path", "tests/roles", cwd=working_copy)
+    assert r.returncode == 0 and "from-the-role" in r.stdout, r.stdout + r.stderr
+    job = api.call("GET", f"/jobs/{r.stderr.strip().rsplit('/jobs/', 1)[1]}")
+    assert job["external"]["roles_path"] == ["tests/roles"]
+
+
 def test_a_failed_run(cli, working_copy):
     (working_copy / "fail.yml").write_text(
         "- hosts: localhost\n  gather_facts: false\n  tasks:\n"

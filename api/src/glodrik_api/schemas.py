@@ -17,6 +17,7 @@ import posixpath
 import re
 import uuid
 from datetime import date, datetime
+from pathlib import PurePosixPath
 from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
@@ -265,7 +266,18 @@ def _task_name(v: str) -> str:
     return v
 
 
+def _content_dir(v: str) -> str:
+    """A directory in a working copy, for Ansible's roles or collections path."""
+    path = PurePosixPath(v)
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError("a relative path in the working copy")
+    if ":" in v or any(ord(c) < 32 or ord(c) == 127 for c in v):
+        raise ValueError("a path without colons and control characters")
+    return str(path)
+
+
 Name = Annotated[str, Field(min_length=1, max_length=127), AfterValidator(_free_name)]
+ContentDir = Annotated[str, Field(min_length=1, max_length=1024), AfterValidator(_content_dir)]
 HostName = Annotated[str, AfterValidator(_host_name)]
 HostPattern = Annotated[str, AfterValidator(_host_pattern)]
 SurveySource = Annotated[str, Field(max_length=100_000)]
@@ -2194,6 +2206,9 @@ class TestRunIn(In):
     timeout_seconds: Annotated[int, Field(ge=0, le=86400)] = 0
     # The copy's collections/requirements.yml and roles/requirements.yml, installed before it runs.
     install_requirements: bool = True
+    # Directories in the copy, first on ANSIBLE_ROLES_PATH and ANSIBLE_COLLECTIONS_PATH.
+    roles_path: Annotated[list[ContentDir], Field(max_length=20)] = []
+    collections_path: Annotated[list[ContentDir], Field(max_length=20)] = []
     upload: UploadInfo
     # Where it comes from: controller, user, cwd, git {commit, branch, remote, dirty}, cli_version.
     external: dict[str, Any] = {}

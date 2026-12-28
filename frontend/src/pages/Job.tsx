@@ -660,6 +660,16 @@ function ExternalRows({ j, inventory }: { j: Job; inventory?: Inventory | null }
               <SettingStatus enabled={x.install_requirements} />
             </Row>
           )}
+          {x.roles_path && (
+            <Row term="Roles path">
+              <span className="glodrik-mono">{x.roles_path.join(", ")}</span>
+            </Row>
+          )}
+          {x.collections_path && (
+            <Row term="Collections path">
+              <span className="glodrik-mono">{x.collections_path.join(", ")}</span>
+            </Row>
+          )}
         </>
       ) : (
         <Row term="Reported by">

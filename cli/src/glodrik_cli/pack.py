@@ -62,7 +62,8 @@ def file_list(root: Path, exclude: list[str]) -> list[str]:
         names = []
         for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
-            for f in sorted(filenames):
+            links = [d for d in dirnames if (Path(dirpath) / d).is_symlink()]  # to directories: not walked into
+            for f in sorted([*filenames, *links]):
                 names.append((Path(dirpath) / f).relative_to(root).as_posix())
     return sorted(
         n

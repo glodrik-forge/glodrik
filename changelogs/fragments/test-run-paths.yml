@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "CLI: ``glodrik run --roles-path`` and ``--collections-path``, or ``roles_path`` and ``collections_path`` in
+     ``.glodrik.toml``, put directories of the working copy first on Ansible's paths."
+bugfixes:
+  - "Test runs: a working copy with links like ``tests/roles/web -> ../..`` is no longer refused, as long as they
+     point into the copy."
+  - "CLI: outside git, links to directories are uploaded too."
+  - "Test runs: a run whose upload is refused or breaks off ends right away, instead of waiting for 10 minutes. While
+     it waits for the upload, the web UI says so."
+
+...

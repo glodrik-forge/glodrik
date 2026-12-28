@@ -12,7 +12,8 @@ goes in (the Tester or Admin role) and use on the inventory (and the credential,
 
 1. POST /api/test-runs: the job, "waiting" for its upload, with the upload's SHA-256 and size.
 2. PUT /api/test-runs/{id}/upload: the working copy (tar.gz), checked (size, hash, a tarball of plain files and
-   directories with relative paths), stored in job_uploads; the job is pending and dispatched.
+   directories with relative paths), stored in job_uploads; the job is pending and dispatched. A copy that isn't
+   one ends the run with the reason.
 3. The worker gets it from GET /api/internal/jobs/{id}/upload and runs it like a local project. The upload is
    deleted when the job ends (lifecycle.finish); its hash, size and file count stay on the job and in the
    audit log. A run whose upload never comes ends after UPLOAD_WAIT.
@@ -27,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import posixpath
 import tarfile
 import uuid
 import zipfile
@@ -37,7 +39,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
-from . import audit, auth, jobspec
+from . import audit, auth, jobspec, lifecycle
 from . import models as m
 from . import schemas as s
 from .access import TEST, USE
@@ -158,6 +160,7 @@ def create_test_run(body: s.TestRunIn, request: Request, found: CurrentSession, 
     external = {k: v for k, v in body.external.items() if k in ("controller", "user", "cwd", "git", "cli_version")}
     external["upload"] = body.upload.model_dump()
     external["install_requirements"] = body.install_requirements
+    external |= {k: v for k in ("roles_path", "collections_path") if (v := getattr(body, k))}
     job = m.Job(
         id=uuid.uuid4(),
         kind="playbook",
@@ -204,8 +207,9 @@ def check_tarball(data: bytes, max_unpacked: int) -> int:
                 if path.is_absolute() or ".." in path.parts:
                     raise bad(f"has a path outside it: {member.name!r}")
                 if member.issym() or member.islnk():
-                    target = PurePosixPath(member.linkname)
-                    if target.is_absolute() or ".." in (path.parent / target).parts:
+                    # A symlink's target starts at its directory, a hard link's at the copy's.
+                    target = posixpath.normpath(path.parent / member.linkname if member.issym() else member.linkname)
+                    if PurePosixPath(target).is_absolute() or PurePosixPath(target).parts[:1] == ("..",):
                         raise bad(f"has a link pointing outside it: {member.name!r}")
                 elif not (member.isfile() or member.isdir()):
                     raise bad(f"has something that isn't a file or directory: {member.name!r}")
@@ -231,7 +235,13 @@ def _store_upload(request: Request, id: uuid.UUID, data: bytes, user_id: uuid.UU
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "the working copy isn't the one announced (size or SHA-256 differ)"
         )
-    files = check_tarball(data, 4 * max_upload(request))
+    try:
+        files = check_tarball(data, 4 * max_upload(request))
+    except HTTPException as e:  # the announced copy, which can't get better: the run ends
+        done = lifecycle.finish(session, job, "error", error=str(e.detail))
+        session.commit()
+        lifecycle.publish(request.app.state.valkey, request.app.state.keys, done)
+        raise
     session.add(m.JobUpload(job_id=job.id, data=data))
     job.external = {**job.external, "upload": {**want, "files": files}}
     job.status, job.pending_reason = "pending", None

@@ -745,6 +745,8 @@ export interface ExternalInfo {
   cli_version?: string;
   upload?: { sha256: string; size: number; files?: number };
   install_requirements?: boolean;
+  roles_path?: string[];
+  collections_path?: string[];
 }
 
 /** A team's token for reporting external runs; the value only when it's created. */
