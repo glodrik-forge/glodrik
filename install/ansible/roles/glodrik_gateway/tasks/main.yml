@@ -58,12 +58,26 @@
       become_user: "{{ glodrik_gateway_user }}"
       environment: "{{ glodrik_gateway_environment }}"
 
+- name: Save the settings for updates without the inventory
+  ansible.builtin.include_role:
+    name: glodrik_runtime
+    tasks_from: settings
+  vars:
+    glodrik_runtime_component: glodrik-gateway
+    glodrik_runtime_settings_pattern: glodrik_(gateway|runtime)_
+    glodrik_runtime_settings_skipped: [glodrik_gateway_uid]
+    glodrik_runtime_settings_versioned: "{{ glodrik_gateway_settings_versioned }}"
+    glodrik_runtime_settings_machines: "{{ glodrik_gateway_machines }}"
+  when: not glodrik_gateway_update_only
+
 - name: Find the Glodrik account on the Glodrik host
   ansible.builtin.getent:
     database: passwd
     key: "{{ glodrik_gateway_glodrik_user }}"
   delegate_to: "{{ glodrik_gateway_glodrik_host }}"
-  when: glodrik_gateway_register | bool
+  when:
+    - glodrik_gateway_register | bool
+    - not glodrik_gateway_update_only
 
 - name: Register the gateway in Glodrik
   ansible.builtin.include_tasks:
@@ -79,6 +93,8 @@
     _glodrik_gateway_glodrik_environment:
       XDG_RUNTIME_DIR: "{{ _glodrik_gateway_glodrik_runtime_dir }}"
       DOCKER_HOST: unix://{{ _glodrik_gateway_glodrik_runtime_dir }}/docker.sock
-  when: glodrik_gateway_register | bool
+  when:
+    - glodrik_gateway_register | bool
+    - not glodrik_gateway_update_only
 
 ...

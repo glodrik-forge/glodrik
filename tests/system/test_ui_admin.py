@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from conftest import EE, HERE, dev_env
+from conftest import EE, HERE, MANAGEMENT_EE, dev_env
 from ui_helpers import choose, expect, row, row_action, sign_in
 
 
@@ -2066,6 +2066,83 @@ def test_overview(page, ui):
     page.keyboard.press("Escape")
     page.get_by_role("region", name="Recent jobs").get_by_role("link", name="Open the jobs list").click()
     expect(page).to_have_url(re.compile(r"/jobs$"))
+
+
+def test_machines(page, ui, api, stack, tmp_path):
+    """Topology › Machines: a machine the installer registered is updated from the UI. The job runs on another worker,
+    with the new version's management EE (here with a stand-in for the installer), and the machine counts as updated
+    once its own worker reports that version. Near the end: the team Glodrik stays afterwards."""
+    name, version, image = f"vm-{uuid.uuid4().hex[:6]}", "99.1.0", MANAGEMENT_EE.rpartition(":")[0] + ":99.1.0"
+    (tmp_path / "update.yml").write_text(
+        "- hosts: all\n  gather_facts: false\n  connection: local\n  tasks:\n"
+        "    - ansible.builtin.command: cat /usr/share/glodrik/installer/VERSION\n"
+    )
+    (tmp_path / "Containerfile").write_text(
+        f"FROM {MANAGEMENT_EE}\nCOPY update.yml /usr/share/glodrik/installer/update.yml\n"
+    )
+    subprocess.run(["podman", "build", "-q", "-t", image, str(tmp_path)], check=True, capture_output=True)
+    if api.podman != ["podman"]:  # the worker's image has a podman of its own
+        save = subprocess.Popen(["podman", "save", "-q", image], stdout=subprocess.PIPE)
+        load = [*api.podman[:2], "-i", *api.podman[2:], "load", "-q"]
+        subprocess.run(load, stdin=save.stdout, check=True, capture_output=True)
+        assert save.wait() == 0
+
+    def beat(version: str) -> None:
+        req = urllib.request.Request(
+            f"{api.url}/api/internal/workers/{name}/heartbeat",
+            method="POST",
+            data=json.dumps({"role": "playbooks", "version": version}).encode(),
+            headers={"Authorization": f"Bearer {api.env['GLODRIK_WORKER_TOKEN']}", "Content-Type": "application/json"},
+        )
+        urllib.request.urlopen(req, timeout=10).close()
+
+    now = next(w["version"] for w in api.call("GET", "/topology")["workers"] if w["name"] == "system-test")
+    machine = {"name": name, "instance": name, "address": "192.0.2.91", "port": 22, "version": now}
+    register = [*stack["command"]("api", "python3.15", "-m", "glodrik_api", "ensure-machines")]
+    subprocess.run(
+        [*register, json.dumps([{**machine, "services": ["glodrik_workers"]}])],
+        env=api.env,
+        check=True,
+        capture_output=True,
+    )
+    beat(now)
+    page.goto(f"{ui}/topology")
+    page.get_by_role("tab", name="Machines").click()
+    machines = page.locator('table[aria-label="Machines"]')
+    line = machines.get_by_role("row").filter(has_text=name)
+    expect(line).to_contain_text("It has no machine credential.")
+    expect(page.get_by_role("button", name="Update all")).to_be_disabled()
+
+    template = next(t for t in api.call("GET", "/templates") if t["built_in"] == "update_glodrik")
+    credential = api.call(
+        "POST",
+        "/credentials",
+        {"name": f"update-{name}", "team_id": template["team_id"], "username": "admin", "password": "x"},
+    )
+    api.call("PATCH", f"/templates/{template['id']}", {"credential_id": credential["id"]})
+    expect(line).to_contain_text(f"update-{name}")
+    page.get_by_role("button", name=f"Update {name}").click()
+    dialog = page.get_by_role("dialog", name=f"Update {name}")
+    dialog.get_by_label("Another version").check()
+    dialog.get_by_role("textbox", name="Version").fill(version)
+    beat(now)
+    dialog.get_by_role("button", name="Update", exact=True).click()
+    expect(dialog).to_have_count(0)
+    step = page.locator(f'table[aria-label="Update to Glodrik {version}"] tbody tr').filter(has_text=name)
+    expect(step).to_contain_text("checking", timeout=90_000)
+    beat(version)
+    expect(step).to_contain_text("successful", timeout=20_000)
+    expect(line).to_contain_text(version)
+    run = api.call("GET", "/machines")["run"]
+    assert run["status"] == "successful"
+    job = api.call("GET", f"/jobs/{run['steps'][0]['job_id']}")
+    assert job["ee_image"] == image and job["worker"] == "system-test"
+
+    page.get_by_role("button", name=f"More actions for {name}").click()
+    page.get_by_role("menuitem", name="Forget").click()
+    page.get_by_role("dialog", name="Forget machine?").get_by_role("button", name="Forget machine").click()
+    expect(page.get_by_role("tab", name="Machines")).to_have_count(0)
+    subprocess.run(["podman", "rmi", image], capture_output=True)
 
 
 def test_sign_out(page, ui):

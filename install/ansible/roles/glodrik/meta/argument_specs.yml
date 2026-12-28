@@ -45,6 +45,10 @@ argument_specs:
         type: "int"
         required: false
         description: "HTTPS port for Glodrik"
+      glodrik_update_only:
+        type: "bool"
+        required: false
+        description: "Only update an installed machine"
       glodrik_url:
         type: "str"
         required: false
@@ -558,4 +562,44 @@ argument_specs:
         type: "str"
         required: false
         description: "Environment settings used to create the initial admin account"
+      glodrik_machines:
+        type: "str"
+        required: false
+        description: "The installation's machines, saved for updates of one of them"
+      glodrik_settings_skipped:
+        type: "list"
+        required: false
+        description: "Variables that aren't saved for updates"
+      glodrik_settings_secret:
+        type: "list"
+        required: false
+        description: "Variables with secrets, which an update reads from the installation's"
+      glodrik_settings_versioned:
+        type: "list"
+        required: false
+        description: "Variables that follow the release"
+      glodrik_register_host:
+        type: "str"
+        required: false
+        description: "Glodrik machine that the installation's machines are registered on"
+      glodrik_register_engine:
+        type: "str"
+        required: false
+        description: "Container engine of glodrik_register_host"
+      glodrik_register_user:
+        type: "str"
+        required: false
+        description: "Glodrik account on glodrik_register_host"
+      glodrik_register_command:
+        type: "list"
+        required: false
+        description: "Command that registers the installation's machines, for the topology and updates from the UI"
+      glodrik_registered_machines:
+        type: "str"
+        required: false
+        description: "The installation's machines with their gateways, as Glodrik shows them"
+      glodrik_gateway_versioned:
+        type: "list"
+        required: false
+        description: "Variables of the gateways that follow the release"
 ...

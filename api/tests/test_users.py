@@ -211,6 +211,8 @@ def test_users_without_grants_get_nothing(client, make_user, admin, default_team
                     assert len(r.text.strip().splitlines()) == 1, r.text  # the header only
                 elif r.status_code == 200 and method == "get" and template == "/api/variables/reserved":
                     assert "ansible_user" in r.json()["names"], r.text  # Glodrik's fixed list, the same for everyone
+                elif r.status_code == 200 and method == "get" and template == "/api/zones":
+                    assert isinstance(r.json(), list), r.text  # for everyone signed in, with other tests' zones
                 elif r.status_code == 200 and method == "get":
                     assert r.json() == [], (method, path, r.text)  # a list, and empty
                 else:

@@ -224,8 +224,11 @@ function TemplateForm({
   const forksValid = validCount(form.forks, MAX_FORKS);
 
   const project = projects.data?.find((p) => p.id === form.project_id);
-  // Run commands: its name, project, playbook and survey come with Glodrik; the inventory and limit are always asked.
+  // Run commands, Update Glodrik: the name, project, playbook and survey come with Glodrik, as do the prompts for
+  // inventory and limit.
   const builtIn = Boolean(template?.built_in);
+  // Update Glodrik: also its inventory (Glodrik's machines) and its prompts.
+  const updates = template?.built_in === "update_glodrik";
   // A branch of the template's own, if the project allows it (or to take away one it no longer allows).
   const branchField =
     project?.kind === "git" && (project.allow_branch_override || Boolean(form.branch));
@@ -576,7 +579,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="check_mode" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="check_mode"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={updates}
+                >
                   <MenuSelect
                     id="t-job-type"
                     value={jobType(form.check_mode)}
@@ -595,7 +603,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="verbosity" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="verbosity"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={updates}
+                >
                   <MenuSelect
                     id="t-verbosity"
                     value={form.verbosity}
@@ -667,7 +680,7 @@ function TemplateForm({
                     onChange={choose("inventory_id")}
                     options={inventoryOptions}
                     filter={inventoryOptions.length > 10}
-                    isDisabled={!place}
+                    isDisabled={!place || updates}
                     placeholder={place ? "Select an inventory" : "Choose the folder first"}
                   />
                 </PromptField>
@@ -757,7 +770,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="execution_environment" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="execution_environment"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={updates}
+                >
                   <MenuSelect
                     id="t-ee"
                     value={form.execution_environment_id}
@@ -780,7 +798,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="timeout" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="timeout"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={updates}
+                >
                   <Seconds
                     id="t-timeout"
                     value={form.timeout}
@@ -849,7 +872,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="job_tags" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="job_tags"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={updates}
+                >
                   <TagInput
                     id="t-tags"
                     label={RUN_OPTION_LABELS.job_tags}
@@ -870,7 +898,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="skip_tags" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="skip_tags"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={updates}
+                >
                   <TagInput
                     id="t-skip-tags"
                     label={RUN_OPTION_LABELS.skip_tags}
@@ -892,7 +925,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="forks" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="forks"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={updates}
+                >
                   <TextInput
                     id="t-forks"
                     value={form.forks}
@@ -913,7 +951,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="start_at_task" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="start_at_task"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={updates}
+                >
                   <TextInput
                     id="t-start-at-task"
                     value={form.start_at_task}
@@ -978,7 +1021,12 @@ function TemplateForm({
                   </FieldHelp>
                 }
               >
-                <PromptField prompt="credential" prompts={prompts} onChange={setPrompts}>
+                <PromptField
+                  prompt="credential"
+                  prompts={prompts}
+                  onChange={setPrompts}
+                  isDisabled={updates}
+                >
                   <MachineCredentialSelect
                     id="t-credential"
                     creds={creds.data}
@@ -1057,7 +1105,12 @@ function TemplateForm({
           </Section>
 
           <Section title="Extra variables">
-            <PromptField prompt="extra_vars" prompts={prompts} onChange={setPrompts}>
+            <PromptField
+              prompt="extra_vars"
+              prompts={prompts}
+              onChange={setPrompts}
+              isDisabled={updates}
+            >
               <VarsField
                 id="t-vars"
                 label="Extra variables"

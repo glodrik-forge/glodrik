@@ -47,5 +47,7 @@ exclude_paths:
   - changelogs/
   - docs/
   - install/ansible/collections/
+  # Imports a playbook that is only in the management EE.
+  - worker/src/glodrik_worker/built_in/update_glodrik/
 
 ...

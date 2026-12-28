@@ -29,6 +29,10 @@ argument_specs:
         type: "str"
         required: false
         description: "Glodrik machine (inventory name) that registers the gateway and has the key it trusts"
+      glodrik_gateway_update_only:
+        type: "bool"
+        required: false
+        description: "Only update an installed gateway"
       glodrik_gateway_allow_from:
         type: "list"
         required: false
@@ -114,4 +118,12 @@ argument_specs:
         type: "list"
         required: false
         description: "Command that registers the gateway in Glodrik"
+      glodrik_gateway_machines:
+        type: "str"
+        required: false
+        description: "The Glodrik machines and this one, saved for updates of the gateway"
+      glodrik_gateway_settings_versioned:
+        type: "list"
+        required: false
+        description: "Variables that follow the release"
 ...

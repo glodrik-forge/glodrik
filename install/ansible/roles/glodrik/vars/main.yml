@@ -496,4 +496,97 @@ glodrik_admin_environment: >-
   {{ glodrik_api_container['container']['Environment']
   | combine({'GLODRIK_ADMIN_PASSWORD': glodrik_admin_password}) }}
 
+# title: The installation's machines, saved for updates of one of them
+# required: false
+glodrik_machines: |-
+  {% set machines = [] %}
+  {% for name in glodrik_hosts_all + glodrik_worker_hosts %}
+  {% set _ = machines.append({
+  'name': name,
+  'groups': ['glodrik', 'glodrik_database', 'glodrik_workers'] | select('in', hostvars[name]['group_names']) | list,
+  'glodrik_name': hostvars[name]['glodrik_name'] | default(name),
+  'address': hostvars[name]['ansible_facts']['default_ipv4']['address'] | default(''),
+  }) %}
+  {% endfor %}
+  {{ machines }}
+
+# title: Variables that aren't saved for updates
+# required: false
+# description: The first admin's password, and what the playbook passes to the role.
+glodrik_settings_skipped:
+  - glodrik_admin_password
+  - glodrik_uid
+  - glodrik_first_subuid
+  - glodrik_run_on
+
+# title: Variables with secrets, which an update reads from the installation's
+# required: false
+glodrik_settings_secret:
+  - glodrik_database_url
+  - glodrik_valkey_url
+  - glodrik_library_s3_access_key
+  - glodrik_library_s3_secret_key
+
+# title: Variables that follow the release
+# required: false
+glodrik_settings_versioned:
+  - glodrik_version
+  - glodrik_image_debug
+  - glodrik_images
+  - glodrik_image_broker
+  - glodrik_image_management_ee
+  - glodrik_images_worker
+  - glodrik_containers
+  - glodrik_compose
+
+# title: Glodrik machine that the installation's machines are registered on
+# required: false
+glodrik_register_host: "{{ (glodrik_app_hosts | select('in', ansible_play_hosts) | list + glodrik_app_hosts) | first }}"
+
+# title: Container engine of glodrik_register_host
+# required: false
+glodrik_register_engine: "{{ hostvars[glodrik_register_host]['glodrik_container_engine'] | default('podman') }}"
+
+# title: Glodrik account on glodrik_register_host
+# required: false
+glodrik_register_user: "{{ hostvars[glodrik_register_host]['glodrik_user'] | default('glodrik') }}"
+
+# title: Command that registers the installation's machines, for the topology and updates from the UI
+# required: false
+glodrik_register_command:
+  - python3.15
+  - -m
+  - glodrik_api
+  - ensure-machines
+  - "{{ glodrik_registered_machines | to_json }}"
+
+# title: The installation's machines with their gateways, as Glodrik shows them
+# required: false
+# description: The version only of those in this run. fixed has the variables that hold a machine back from updates.
+glodrik_registered_machines: |-
+  {% set machines = [] %}
+  {% for name in glodrik_hosts_all + glodrik_worker_hosts + groups['glodrik_gateways'] | default([]) %}
+  {% set host = hostvars[name] %}
+  {% set _ = machines.append({
+  'name': name,
+  'instance': host['glodrik_name'] | default(name),
+  'address': host['ansible_facts']['default_ipv4']['address'] | default(''),
+  'port': host['ansible_port'] | default(22) | int,
+  'local': host['ansible_connection'] | default('') == 'local',
+  'services': ['glodrik', 'glodrik_database', 'glodrik_workers', 'glodrik_gateways']
+  | select('in', host['group_names']) | list,
+  'gateway': host['glodrik_gateway_name'] | default(name),
+  'version': host['glodrik_version'] | default(glodrik_version) if name in ansible_play_hosts else '',
+  'fixed': (glodrik_settings_versioned + glodrik_gateway_versioned) | select('in', host) | list,
+  }) %}
+  {% endfor %}
+  {{ machines }}
+
+# title: Variables of the gateways that follow the release
+# required: false
+glodrik_gateway_versioned:
+  - glodrik_gateway_version
+  - glodrik_gateway_image
+  - glodrik_gateway_debug_image
+
 ...

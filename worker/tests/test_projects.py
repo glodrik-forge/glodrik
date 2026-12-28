@@ -972,6 +972,8 @@ def test_jobs_run_at_the_same_time(serving):
     assert "d" not in jobs.started and q.acked == [b"4"]
     worker.jobs_pool.resize(3)  # an admin's choice applies at once
     jobs.wait("d")
+    q.new.append(entry(7, "u", "update"))  # an update of Glodrik doesn't wait for the jobs
+    jobs.wait("u")
     jobs.end("lib-a")
     jobs.wait("lib-b")
 
@@ -992,17 +994,21 @@ def test_stopping_leaves_waiting_jobs_for_the_next_start(serving):
 
     again = Queue(left=[entry(2, "b"), entry(3, "c")], new=[entry(4, "d")])
     jobs = Jobs()
-    serving(again, jobs, parallel=3)
+    worker, _ = serving(again, jobs, parallel=3)
     jobs.wait("b", "c", "d")
+    assert worker.left_over == {"b", "c"}
 
 
 def test_a_job_starts_once_the_api_answers(monkeypatch):
     from glodrik_worker import serve
 
+    asked = []
+
     class Api:
         answers = [OSError("refused"), serve.ApiError(502, "bad gateway"), True]
 
-        def start(self, job_id, name):
+        def start(self, job_id, name, restarted):
+            asked.append((job_id, restarted))
             answer = Api.answers.pop(0)
             if isinstance(answer, Exception):
                 raise answer
@@ -1015,3 +1021,50 @@ def test_a_job_starts_once_the_api_answers(monkeypatch):
     worker.stopping = True
     with pytest.raises(OSError):  # not acknowledged: it runs after the restart
         worker._start("j")
+    assert not any(restarted for _, restarted in asked)
+    worker.left_over.add("k")  # read before a restart: the API ends it if it was running
+    Api.answers = [False]
+    assert worker._start("k") is False and asked[-1] == ("k", True)
+
+
+def test_a_job_outlives_a_restart_of_valkey_and_the_api(monkeypatch):
+    """As when another machine is updated: its events and its result wait until they are back."""
+    import valkey
+
+    from glodrik_worker import serve
+
+    monkeypatch.setattr(serve.time, "sleep", lambda s: None)
+    errors = [valkey.exceptions.BusyLoadingError("loading"), valkey.exceptions.ReadOnlyError("replica"), None]
+
+    class Stream:
+        sent = []
+
+        def xadd(self, stream, fields, **options):
+            if error := errors.pop(0):
+                raise error
+            self.sent.append(json.loads(fields["event"]))
+
+    worker = serve.Worker(None, Stream(), "p", "w")
+    worker._send_event("j", {"counter": 1})
+    assert Stream.sent == [{"counter": 1}] and errors == []
+    errors = [valkey.exceptions.ConnectionError("gone")] * 2
+    monkeypatch.setattr(serve, "AWAY_SECONDS", -1)
+    with pytest.raises(valkey.exceptions.ConnectionError):
+        worker._send_event("j", {"counter": 2})
+    monkeypatch.setattr(serve, "AWAY_SECONDS", 600)
+
+    api, answers = serve.Api("http://api", "t"), []
+
+    def call(self, *a, **k):
+        if error := answers.pop(0):
+            raise error
+
+    monkeypatch.setattr(serve.Api, "_call", call)
+    answers += [OSError("refused"), serve.ApiError(503, "updating"), None]
+    api.finish("j", status="successful")
+    answers += [OSError("reset"), serve.ApiError(409, "job is already successful")]
+    api.finish("j", status="successful")  # it had arrived
+    assert answers == []
+    answers += [serve.ApiError(409, "job is already canceled")]
+    with pytest.raises(serve.ApiError):
+        api.finish("j", status="successful")

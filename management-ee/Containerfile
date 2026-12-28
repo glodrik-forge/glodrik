@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Glodrik's management EE: runs project syncs, commit extraction and inventory syncs.
+# Glodrik's management EE: runs project syncs, commit extraction, inventory syncs and Glodrik's updates.
+#
+#   podman build -f management-ee/Containerfile .    from the repository's root
 #
 # Configured as ansible-builder configures AAP's EEs (entrypoint, command, user, home, /runner, label), so
 # it runs like any EE in Glodrik, AAP and AWX, and existing EEs and this one are interchangeable there.
@@ -24,18 +26,23 @@ RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 
       install git-lfs \
  && dnf --installroot=/rootfs clean all \
  && rm -rf /rootfs/var/cache/* /rootfs/var/log/dnf*
-COPY rootfs/ /rootfs/
-COPY requirements.txt requirements.yml /tmp/
+COPY management-ee/rootfs/ /rootfs/
+COPY management-ee/requirements.txt management-ee/requirements.yml /tmp/
+# This release's installer with its collections, for updates from Glodrik's UI.
+ARG GLODRIK_VERSION=latest
+COPY install/ansible/ /rootfs/usr/share/glodrik/installer/
 # Hummingbird ships ca-certificates-bundle, not ca-certificates, so the CA file OpenSSL and Python name
 # (/etc/pki/tls/cert.pem) is missing; the links are those ca-certificates has. The syncs add a project's
 # CAs to that file.
 # netbox.netbox before 4.0 and checkmk.general import Ansible's deprecated copy of six, which warns at every sync;
 # the standard library has the same.
-RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
+RUN dnf -y -q install git-core \
+ && python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
       -r /tmp/requirements.txt \
  && PYTHONPATH=/rootfs/usr/local/lib/python3.15/site-packages:/rootfs/usr/local/lib64/python3.15/site-packages \
     python3.15 -m ansible galaxy collection install \
       --no-deps -p /rootfs/usr/share/ansible/collections -r /tmp/requirements.yml \
+ && echo "${GLODRIK_VERSION}" > /rootfs/usr/share/glodrik/installer/VERSION \
  && sed -i 's/^from ansible\.module_utils\.six\.moves\.urllib/from urllib/' \
       /rootfs/usr/local/lib/python3.15/site-packages/ansible_collections/netbox/netbox/plugins/inventory/nb_inventory.py \
       /rootfs/usr/share/ansible/collections/ansible_collections/checkmk/general/plugins/module_utils/lookup_api.py \

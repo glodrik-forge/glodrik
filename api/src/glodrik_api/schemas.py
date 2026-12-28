@@ -466,6 +466,7 @@ class TeamOut(Out):
     default_credential_id: uuid.UUID | None = None
     default_vault_credential_ids: list[uuid.UUID] = []
     default_execution_environment_id: uuid.UUID | None = None
+    system: bool = False  # Glodrik's own, for system administrators only (updates.py)
     created_at: datetime
     access: Access = []
 
@@ -2614,7 +2615,10 @@ class CertificateOut(BaseModel):
 
 
 class StartIn(In):
+    """restarted: the worker had read the job's queue entry before it was restarted."""
+
     worker: str = Field(min_length=1, max_length=127)
+    restarted: bool = False
 
 
 class StepIn(In):
@@ -2702,6 +2706,14 @@ class WantedArchive(Out):
     lfs: bool = False
 
 
+class ReleaseTagsIn(In):
+    """An image's tags in its registry, or why a worker couldn't list them (updates.py)."""
+
+    image: str = Field(max_length=500)
+    tags: list[Annotated[str, Field(max_length=128)]] = Field(default=[], max_length=10_000)
+    error: str | None = Field(default=None, max_length=10_000)
+
+
 class HeartbeatOut(Out):
     """inspect: the execution environments this worker should inspect now (it was given them)."""
 
@@ -2724,6 +2736,8 @@ class HeartbeatOut(Out):
     compatible: bool = True
     # Commits this worker synced that other workers need: to send as archives (project_archives.py).
     archives: list[WantedArchive] = []
+    # An image whose tags in its registry to list and send (updates.py).
+    release_tags: str | None = None
 
 
 class CopyTarget(Out):
@@ -3142,6 +3156,96 @@ class TopologyOut(Out):
     # wait for the last host.
     level: str = ""
     hosts: list[VersionHostOut] = []
+
+
+# --- the installation's machines and their updates (updates.py) ---------------------------
+
+
+class MachineIn(In):
+    """A machine as the installer registers it. version: only if its run installed it."""
+
+    name: HostName
+    instance: str = Field(min_length=1, max_length=253)
+    address: Address | Literal[""] = ""
+    port: Port | None = None
+    local: bool = False
+    services: list[Literal["glodrik", "glodrik_database", "glodrik_workers", "glodrik_gateways"]]
+    gateway: str = ""  # the gateway's name in Glodrik
+    version: str = Field(default="", max_length=63)
+    fixed: list[str] = []
+
+
+class MachineOut(Out):
+    id: uuid.UUID
+    name: str
+    services: list[str]
+    address: str | None
+    port: int | None
+    version: str
+    online: bool | None  # its API and worker report; None for a machine without them
+    zone_id: uuid.UUID | None
+    gateway_id: uuid.UUID | None
+    host_id: uuid.UUID | None  # in the built-in inventory
+    credential_id: uuid.UUID | None  # its own; None: the template's, or a default
+    credential_name: str | None  # the one its update uses
+    obstacle: str | None  # why it can't be updated from the UI
+
+
+class ReleasesOut(Out):
+    installed: str
+    newest: str | None = None  # newer than the installed one
+    newest_minor: str | None = None  # of the installed minor version
+    checked_at: datetime | None = None
+    checking: bool = False
+    error: str | None = None
+
+
+class UpdateStepOut(Out):
+    id: uuid.UUID
+    machine_id: uuid.UUID | None
+    name: str
+    from_version: str
+    status: str
+    job_id: uuid.UUID | None
+    job_number: int | None = None
+    job_status: str | None = None
+    pending_reason: str | None = None
+    assigned_worker: str | None = None  # a pending job's: it waits for a free slot there
+    error: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class UpdateRunOut(Out):
+    id: uuid.UUID
+    version: str
+    status: str
+    stop_requested: bool
+    trigger: str
+    launched_by: str | None
+    error: str | None
+    created_at: datetime
+    finished_at: datetime | None
+    steps: list[UpdateStepOut]
+
+
+class MachinesOut(Out):
+    machines: list[MachineOut]
+    releases: ReleasesOut
+    run: UpdateRunOut | None  # the running update, else the last one
+    template_id: uuid.UUID | None
+    inventory_id: uuid.UUID | None
+    organization_id: uuid.UUID | None
+    team_id: uuid.UUID | None
+    credential_id: uuid.UUID | None  # the template's, for machines without one of their own
+
+
+class UpdateIn(In):
+    """machine_ids: null for every machine that can be updated from the UI."""
+
+    machine_ids: list[uuid.UUID] | None = Field(default=None, min_length=1, max_length=1000)
+    update_to: Literal["minor", "newest", "version"] = "minor"
+    version: str | None = Field(default=None, max_length=63)
 
 
 class FrontendPointIn(BaseModel):

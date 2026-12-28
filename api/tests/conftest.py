@@ -82,6 +82,8 @@ def settings(database_url, monkeypatch_session, tmp_path_factory) -> Settings:
     monkeypatch_session.setenv("GLODRIK_VALKEY_PREFIX", f"glodrik-test-{uuid.uuid4().hex[:8]}")
     # Tests summarize and expire jobs themselves, without a background thread racing them.
     monkeypatch_session.setenv("GLODRIK_MAINTENANCE_INTERVAL", "0")
+    # Tests move updates on themselves (updates.tick).
+    monkeypatch_session.setenv("GLODRIK_UPDATE_INTERVAL", "0")
     # The test worker "w" (below) heartbeats once and stays online for the whole session.
     monkeypatch_session.setenv("GLODRIK_WORKER_OFFLINE_SECONDS", "86400")
     # A throwaway CA for gateway certificates.

@@ -202,7 +202,7 @@ def stack(tmp_path_factory):
         }
     )
     full_env = {**os.environ, **env}
-    build_image(MANAGEMENT_EE, str(REPOS / "management-ee"))
+    build_image(MANAGEMENT_EE, "-f", "management-ee/Containerfile", ".", cwd=REPOS)
     build_image("localhost/glodrik-broker:latest", str(BROKER))
     images = Images(env, tmp_path_factory.mktemp("images")) if IN_IMAGES else None
 
@@ -253,6 +253,7 @@ def stack(tmp_path_factory):
             "db": db,
             "project_cache": Path(env["GLODRIK_PROJECT_CACHE"]),
             "podman": images.podman() if images is not None else ["podman"],
+            "command": command,
             "worker": worker,
             "env": full_env,
             "rsync_port": rsync_port,

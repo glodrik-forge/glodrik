@@ -21,6 +21,7 @@ export const OBJECT_TYPES: Record<string, string> = {
   folder: "Folder",
   template: "Template",
   worker: "Worker",
+  update: "Update of Glodrik",
   job: "Job",
   schedule: "Schedule",
   notifier: "Notifier",
@@ -47,6 +48,9 @@ const VERBS: Record<string, string> = {
   synced: "Synced",
   canceled: "Canceled",
   certificate_issued: "Certificate issued",
+  started: "Started",
+  stopped: "Stop requested",
+  finished: "Finished",
   member_added: "Member added",
   member_removed: "Member removed",
 };

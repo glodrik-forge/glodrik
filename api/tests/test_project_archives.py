@@ -100,9 +100,18 @@ def test_one_worker_needs_no_archive(api, client, worker, setup, git_project):  
         _cancel(client, [job])
 
 
-def test_any_worker_of_the_main_zone_runs_the_jobs(api, client, worker, setup, git_project):  # noqa: F811
+def test_any_worker_of_the_main_zone_runs_the_jobs(  # noqa: F811
+    api,
+    client,
+    worker,
+    setup,
+    git_project,
+    monkeypatch,
+):
     """With a second worker, the one that synced the project sends the commit right away; then the least busy one
     gets the project's jobs, and the second one also when the first is down."""
+    # A heartbeat asks for a random few: with other tests' projects, this one's may not be among them.
+    monkeypatch.setattr(project_archives, "WANTED_PER_BEAT", 100_000)
     p, t = git_project["project"], git_project["template"]
     api.patch(f"/templates/{t['id']}", {"allow_simultaneous": True})
     tag = uid()

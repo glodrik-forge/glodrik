@@ -42,11 +42,12 @@ import NetworkWiredIcon from "@patternfly/react-icons/dist/esm/icons/network-wir
 import CircleIcon from "@patternfly/react-icons/dist/esm/icons/outlined-circle-icon";
 import PlugIcon from "@patternfly/react-icons/dist/esm/icons/plug-icon";
 import PlusIcon from "@patternfly/react-icons/dist/esm/icons/plus-icon";
+import ServerIcon from "@patternfly/react-icons/dist/esm/icons/server-icon";
 import StreamIcon from "@patternfly/react-icons/dist/esm/icons/stream-icon";
 import SyncIcon from "@patternfly/react-icons/dist/esm/icons/sync-alt-icon";
 import TrashIcon from "@patternfly/react-icons/dist/esm/icons/trash-icon";
 import { ExpandableRowContent, Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, shortCommit, type Zone } from "../api";
 import { ConfirmModal, DialogObject } from "../components/ConfirmModal";
@@ -71,8 +72,10 @@ import {
   type WorkerLibrary,
 } from "../library";
 import { names, rollingUpdate, type VersionHost } from "../rollingUpdate";
+import type { Machine, Machines } from "../updates";
 import { workerHealth, workerWhy, workerWord } from "../workerState";
 import { useZones, zoneName } from "./HostForm";
+import { MachinesTab } from "./Machines";
 import "./topology.css";
 import { useSort } from "../components/useSort";
 
@@ -169,7 +172,7 @@ export interface Topology {
 type Health = "ok" | "warning" | "down" | "off" | "idle";
 type GatewayHealth = Exclude<Health, "idle">;
 const REFRESH_MS = 5000;
-const TABS = ["services", "workers", "zones", "brokers", "gateways"] as const;
+const TABS = ["services", "machines", "workers", "zones", "brokers", "gateways"] as const;
 type TabKey = (typeof TABS)[number];
 const ROLE = { all: "Syncs and playbooks", syncs: "Syncs", playbooks: "Playbooks" };
 export const ICONS = {
@@ -181,6 +184,7 @@ export const ICONS = {
   broker: PlugIcon,
   gateway: KIND_ICONS.gateway,
   zone: NetworkWiredIcon,
+  machine: ServerIcon,
 };
 type Kind = keyof typeof ICONS;
 const LOOK: Record<Health, { tone: string; icon: React.ReactNode }> = {
@@ -633,7 +637,16 @@ function Diagram({
 }
 
 /** Hosts on different releases: the newest release's features wait for the last of them. */
-function RollingUpdateNotice({ hosts, onChange }: { hosts: VersionHost[]; onChange: () => void }) {
+function RollingUpdateNotice({
+  hosts,
+  onChange,
+  onMachines,
+}: {
+  hosts: VersionHost[];
+  onChange: () => void;
+  /** Opens the Machines tab; missing where the installer registered none (Kubernetes). */
+  onMachines?: () => void;
+}) {
   const [forgetting, setForgetting] = useState<VersionHost | null>(null);
   const update = rollingUpdate(hosts);
   if (!update) return null;
@@ -649,6 +662,14 @@ function RollingUpdateNotice({ hosts, onChange }: { hosts: VersionHost[]; onChan
         <p>
           The features of {update.newest} are available once {names(update.behind)}{" "}
           {update.behind.length > 1 ? "run" : "runs"} it.
+          {onMachines && (
+            <>
+              {" "}
+              <Button variant="link" isInline onClick={onMachines}>
+                Show machines
+              </Button>
+            </>
+          )}
         </p>
         {update.forgettable.map((h) => (
           <p key={h.name}>
@@ -692,7 +713,14 @@ export function TopologyPage() {
   const setTab = (k: TabKey) => setParams(k === "services" ? {} : { tab: k }, { replace: true });
   const [live, setLive] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  useLiveRefresh(live, REFRESH_MS, topo.reload);
+  // The machines the installer registered, for system admins; none on Kubernetes or from an API older than the UI.
+  const machines = useLoad((s) => api.get<Machines>("/machines", s), []);
+  const reload = useCallback(() => {
+    topo.reload();
+    machines.reload();
+  }, [topo.reload, machines.reload]);
+  useLiveRefresh(live, REFRESH_MS, reload);
+  const installed = machines.data?.machines.length ? machines.data : null;
   const t = topo.data;
   const zones = useZones();
   const svc = useMemo(() => (t ? services(t) : []), [t]);
@@ -725,7 +753,13 @@ export function TopologyPage() {
         {(topo.error || error) && (
           <Alert variant="danger" isInline title={topo.error ?? error} className="pf-v6-u-mt-md" />
         )}
-        {t && <RollingUpdateNotice hosts={t.hosts ?? []} onChange={topo.reload} />}
+        {t && (
+          <RollingUpdateNotice
+            hosts={t.hosts ?? []}
+            onChange={topo.reload}
+            onMachines={installed ? () => setTab("machines") : undefined}
+          />
+        )}
         {t && (
           <div className="glodrik-panel glodrik-topology-panel">
             <Diagram t={t} svc={svc} onOpen={setTab} />
@@ -739,6 +773,7 @@ export function TopologyPage() {
             className="pf-v6-u-mt-md"
           >
             <Tab eventKey="services" title={title("Services")} />
+            {installed && <Tab eventKey="machines" title={title("Machines")} />}
             <Tab eventKey="workers" title={title("Workers")} />
             <Tab eventKey="zones" title={title("Zones")} />
             <Tab eventKey="brokers" title={title("Brokers")} />
@@ -751,6 +786,29 @@ export function TopologyPage() {
           <PerformanceCharts live={live} choices={serviceChoices(t, stores.data)} />
         )}
         {t && tab === "services" && <ServicesTab rows={svc} />}
+        {t && tab === "machines" && installed && (
+          <MachinesTab
+            data={installed}
+            zones={zones.data ?? []}
+            state={(m) => <MachineState m={m} gateways={t.gateways} />}
+            identity={(m, note) => (
+              <Identity
+                kind="machine"
+                name={m.name}
+                sub={
+                  <>
+                    {m.address && (
+                      <div>{`${m.address}${m.port && m.port !== 22 ? `:${m.port}` : ""}`}</div>
+                    )}
+                    {note && <div>{note}</div>}
+                  </>
+                }
+              />
+            )}
+            onChange={reload}
+            onError={setError}
+          />
+        )}
         {t && tab === "workers" && (
           <PerformanceCharts
             live={live}
@@ -862,6 +920,14 @@ function Identity({
       </div>
     </div>
   );
+}
+
+/** By its API and worker, or for a machine without them by its gateway's checks. */
+function MachineState({ m, gateways }: { m: Machine; gateways: Gateway[] }) {
+  if (m.online !== null)
+    return <HealthBadge health={m.online ? "ok" : "down"} word={m.online ? "online" : "offline"} />;
+  const status = gateways.find((g) => g.id === m.gateway_id)?.status ?? "off";
+  return <HealthBadge health={status} word={GATEWAY_WORDS[status]} />;
 }
 
 const HEALTH_ORDER: Record<Health, number> = { ok: 0, warning: 1, down: 2, idle: 3, off: 4 };

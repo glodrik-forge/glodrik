@@ -12,6 +12,10 @@ python -m glodrik_api ensure-gateway <name> --address ADDRESS [--port 2222] [--o
 create that gateway, owned by the team or else the organization, or give an existing one of that name and owner
 this address and port. For the installer, which registers the gateways it sets up.
 
+python -m glodrik_api ensure-machines JSON: register the installation's machines ([{"name", "instance", "address",
+"port", "services", …}], schemas.MachineIn), and forget the others. For the topology and updates from the UI
+(updates.py); the installer runs it at the end of its run.
+
 python -m glodrik_api ca-public-key: print the public key of the SSH user CA (GLODRIK_CA_KEY), which gateways
 trust.
 
@@ -149,6 +153,33 @@ def ensure_gateway(name: str, address: str, port: int, organization: str, team: 
         engine.dispose()
 
 
+def ensure_machines(given: str) -> None:
+    from pydantic import TypeAdapter, ValidationError
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from . import audit, updates
+    from . import schemas as s
+    from .settings import Settings
+
+    try:
+        machines = TypeAdapter(list[s.MachineIn]).validate_json(given)
+    except ValidationError as e:
+        where = ".".join(map(str, e.errors()[0]["loc"]))
+        sys.exit(f"ensure-machines: {where}: {e.errors()[0]['msg']}")
+
+    audit.install()
+    engine = create_engine(Settings.from_env().database_url)
+    try:
+        with Session(engine) as db:
+            db.info["reason"] = "installer"
+            changed = updates.register(db, machines)
+            db.commit()
+    finally:
+        engine.dispose()
+    print(f"registered {len(machines)} machines" if changed else "the machines are already set up")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="glodrik_api")
     sub = p.add_subparsers(dest="command")
@@ -160,6 +191,8 @@ def main() -> None:
     g.add_argument("--port", type=int, default=2222)
     g.add_argument("--organization", default="Default")
     g.add_argument("--team", help="the owning team; without it, the organization")
+    e = sub.add_parser("ensure-machines", help="register the installation's machines")
+    e.add_argument("machines", help="JSON: a list of machines")
     sub.add_parser("ca-public-key", help="print the gateway CA's public key")
     c = sub.add_parser("check-update", help="refuse an update while another host runs a release this one can't")
     c.add_argument("replaced", nargs="*", help="the names of the host being updated, its API's and its worker's")
@@ -175,6 +208,9 @@ def main() -> None:
         return
     if args.command == "ensure-gateway":
         ensure_gateway(args.name, args.address, args.port, args.organization, args.team)
+        return
+    if args.command == "ensure-machines":
+        ensure_machines(args.machines)
         return
     if args.command == "check-update":
         check_update(args.replaced)

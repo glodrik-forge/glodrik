@@ -98,7 +98,7 @@ jobs:
           path: ~/images/management-ee.tar.zst
           key: >-
             image-management-ee-${{ steps.week.outputs.week }}-${{ hashFiles('management-ee/**',
-            '!management-ee/*.md') }}
+            '!management-ee/*.md', 'install/ansible/**', '.containerignore') }}
       - name: Cached broker
         id: broker
         if: inputs.cache

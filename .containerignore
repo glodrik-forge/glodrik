@@ -1,4 +1,4 @@
-# For the images built from the repository's root (api/, worker/): only what they copy.
+# For the images built from the repository's root (api/, worker/, management-ee/): only what they copy.
 *
 !LICENSE
 !api/pyproject.toml
@@ -12,5 +12,12 @@
 !worker/containers.conf
 !worker/storage.conf
 !cli/src
+!management-ee/requirements.txt
+!management-ee/requirements.yml
+!management-ee/rootfs
+!install/ansible/playbook.yml
+!install/ansible/update.yml
+!install/ansible/roles
+!install/ansible/collections
 **/__pycache__
 **/*.egg-info

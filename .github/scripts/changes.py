@@ -23,7 +23,7 @@ AREAS = {
     "cli": (r"^cli/", LINT),
     "frontend": (r"^frontend/",),
     "reporter": (r"^frontend/reporter/",),
-    "management_ee": (r"^management-ee/",),
+    "management_ee": (r"^management-ee/", r"^install/ansible/", r"^\.containerignore$"),
     "gateway": (r"^gateway/",),
     "debug": (r"^debug/",),
     "python": (r"\.py$", r"^ruff\.toml$", r"pyproject\.toml$", LINT),

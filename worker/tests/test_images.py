@@ -30,6 +30,9 @@ case "$1 $2" in
   "images --format") cat "$STATE/images.json" ;;
   "create --pull=never") echo c0ffee ;;
   "run --rm") cat "$STATE/inspect.out" ;;
+  "search --list-tags")
+    [ -e "$STATE/search-fails" ] && { echo "Error: denied" >&2; exit 125; }
+    printf '0.3.0\nlatest\n' ;;
 esac
 """
 
@@ -175,3 +178,27 @@ def test_spec(tmp_path):
     ):
         with pytest.raises(SpecError, match="ee_"):
             spec(lambda d, bad=bad: d.update(bad))
+
+
+def test_tags(podman):
+    """Glodrik's releases are the management EE's tags (the API's updates.py)."""
+    assert images.tags("ghcr.io/x/ee") == ["0.3.0", "latest"]
+    assert podman.calls().rstrip().endswith("ghcr.io/x/ee")
+    podman.has("search-fails")
+    with pytest.raises(images.TagsError, match="denied"):
+        images.tags("ghcr.io/x/ee")
+
+
+def test_the_heartbeat_reports_the_tags(podman):
+    from glodrik_worker.serve import Heartbeat, Worker
+    from test_projects import FakeApi
+
+    sent = []
+    api = FakeApi({"state": "online"})
+    api.release_tags = lambda image, tags, error=None: sent.append((image, tags, error))
+    hb = Heartbeat(Worker(api, None, "p", "w2", "all"), None)
+    hb.list_tags("ghcr.io/x/ee")
+    podman.has("search-fails")
+    hb.list_tags("ghcr.io/x/ee")
+    assert sent[0] == ("ghcr.io/x/ee", ["0.3.0", "latest"], None)
+    assert sent[1][1] == [] and "denied" in sent[1][2]

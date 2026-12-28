@@ -49,7 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     commit_status.install()
     engine = create_engine(settings.database_url, pool_pre_ping=True)
 
-    from . import commands, environments, galaxy, library
+    from . import commands, environments, galaxy, library, updates
     from .dispatch import Dispatcher
     from .events import EventStore
     from .lifecycle import Reaper
@@ -84,6 +84,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.scheduler_interval > 0:
             threads.append(app.state.scheduler)
             app.state.scheduler.start()
+        if settings.update_interval > 0:
+            threads.append(updates.Updater(app.state, settings.update_interval))
+            threads[-1].start()
         if settings.notification_interval > 0:
             threads.append(app.state.sender)
             app.state.sender.start()
@@ -163,6 +166,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(galaxy.GalaxyProblem, galaxy.problem_response)
     app.include_router(search.router)
     app.include_router(settings_routes.router)
+    app.include_router(updates.router)
     return app
 
 

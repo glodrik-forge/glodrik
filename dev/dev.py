@@ -571,7 +571,10 @@ def start_app() -> None:
     if environ["GLODRIK_MANAGEMENT_EE"] == MANAGEMENT_EE:
         log(f"building {MANAGEMENT_EE}")
         r = subprocess.run(
-            ["podman", "build", "-q", "-t", MANAGEMENT_EE, str(REPOS / "management-ee")], text=True, capture_output=True
+            ["podman", "build", "-q", "-t", MANAGEMENT_EE, "-f", "management-ee/Containerfile", "."],
+            cwd=REPOS,
+            text=True,
+            capture_output=True,
         )
         if r.returncode != 0:
             sys.exit(f"dev: building the management EE failed:\n{r.stdout}{r.stderr}")

@@ -81,6 +81,30 @@ argument_specs:
         type: "bool"
         required: false
         description: "Other user units of the component changed and need loading too"
+      glodrik_runtime_settings_pattern:
+        type: "str"
+        required: false
+        description: "Variables to save for updates"
+      glodrik_runtime_settings_skipped:
+        type: "list"
+        required: false
+        description: "Variables not to save for updates"
+      glodrik_runtime_settings_secret:
+        type: "list"
+        required: false
+        description: "Variables with secrets, whose names are saved without the values"
+      glodrik_runtime_settings_versioned:
+        type: "list"
+        required: false
+        description: "Variables that follow the release"
+      glodrik_runtime_settings_extra:
+        type: "dict"
+        required: false
+        description: "More settings to save for updates"
+      glodrik_runtime_settings_machines:
+        type: "list"
+        required: false
+        description: "The installation's machines, to save for updates"
       # vars/main.yml
       glodrik_runtime_home:
         type: "str"
@@ -138,4 +162,8 @@ argument_specs:
         type: "str"
         required: false
         description: "File with the image IDs of the last successful run"
+      glodrik_runtime_settings_dir:
+        type: "str"
+        required: false
+        description: "Directory of the settings saved for updates"
 ...

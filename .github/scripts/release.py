@@ -172,7 +172,10 @@ def pinned(kind: str, path: str, ref: str | None) -> dict[str, str]:
     if kind == "pip":
         return {name.lower().replace("_", "-"): v for name, v in PIN.findall(text)}
     if kind == "galaxy":
-        return dict(GALAXY.findall(text))
+        # A collection from its Git repository has the repository as its name and a tag as its version.
+        return {
+            re.sub(r"^.*/ansible-collection-|\.git$", "", name): v.removeprefix("v") for name, v in GALAXY.findall(text)
+        }
     if kind == "collection":
         found = COLLECTION.search(text)
         return {"glodrik.report": found[1]} if found else {}

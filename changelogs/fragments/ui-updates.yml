@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Topology: the new tab Machines lists the machines Glodrik is installed on, and updates them one after the other,
+     with a click or by a schedule of the template \"Update Glodrik\". It needs several machines and a machine
+     credential, and shows the available versions. The database's machine is still updated with the installer."
+  - "Installer: saves each machine's settings in ``/etc/glodrik-installer``, readable by root only, for updates from
+     the UI. Run the installer once to register the machines."
+  - "Management execution environment: contains the installer of its version, and is built from the repository's root."
+
+bugfixes:
+  - "Jobs that were killed with their worker, as in an update after 5 minutes, end with an error once the worker is
+     back. Without a timeout, they stayed running forever."
+  - "On several machines, running jobs no longer fail when another machine's Valkey or API restarts, as in its
+     update: their output and result wait until it's back."
+
+...

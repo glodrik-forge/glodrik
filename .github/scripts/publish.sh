@@ -14,7 +14,9 @@ command=$1 version=$2
 build_one() {
   local name=$1 image=localhost/glodrik-$1
   case $name in
-    api | worker) podman build --pull=always -t "$image:base" -f "$name/Containerfile" . ;;
+    api | worker | management-ee)
+      podman build --pull=always -t "$image:base" --build-arg "GLODRIK_VERSION=$version" -f "$name/Containerfile" .
+      ;;
     *) podman build --pull=always -t "$image:base" "$name" ;;
   esac
   # Every image has Glodrik's license and says where it's from.
@@ -57,6 +59,7 @@ case $command in
     try debug "$i-debug:release" sh -c 'ps --version && ss --version && strace -V && tcpdump --version && psql --version'
     try management-ee "$i-management-ee:release" ansible-playbook --version
     try management-ee "$i-management-ee:release" git lfs version
+    test "$(podman run --rm --network none "$i-management-ee:release" cat /usr/share/glodrik/installer/VERSION)" = "$version"
     ;;
   push)
     for name in "${IMAGES[@]}"; do

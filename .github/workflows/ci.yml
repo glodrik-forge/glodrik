@@ -411,7 +411,7 @@ jobs:
       - name: Install
         run: pip install --quiet --require-hashes -r broker/requirements-dev.txt
       - name: Build
-        run: podman build -t localhost/glodrik-management-ee:test management-ee
+        run: podman build -t localhost/glodrik-management-ee:test -f management-ee/Containerfile .
       - name: pytest
         run: GLODRIK_MANAGEMENT_EE=localhost/glodrik-management-ee:test pytest management-ee/tests
 
