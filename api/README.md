@@ -62,7 +62,7 @@ both a variable and its file is an error.
 
 | Variable | Meaning |
 |---|---|
-| `GLODRIK_DATABASE_URL` | `postgresql+psycopg://...` |
+| `GLODRIK_DATABASE_URL` | `postgresql+psycopg://...`. Several servers, of which libpq picks the one that takes writes: `postgresql+psycopg://user:password@/glodrik?host=db1:5432&host=db2:5432&target_session_attrs=read-write`. libpq reads its own variables too, such as `PGSSLROOTCERT` for the server's CA |
 | `GLODRIK_VALKEY_URL` | `redis://:<password>@host:port/0`, or with Sentinel `valkey+sentinel://:<password>@host:port,host:port/<primary name>/0` (`valkeyurl.py`) |
 | `GLODRIK_WORKER_TOKEN` | Bearer token for the worker's internal endpoints, at least 32 characters |
 | `GLODRIK_SECRET_KEY` | 32 bytes, base64: encrypts stored credentials (AES-256-GCM) |

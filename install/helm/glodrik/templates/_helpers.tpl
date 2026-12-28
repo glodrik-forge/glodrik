@@ -79,6 +79,9 @@ storageClassName: {{ . }}
 - {name: GLODRIK_LIBRARY_DIR, value: /var/lib/glodrik/library}
 - name: GLODRIK_DATABASE_URL
   valueFrom: {secretKeyRef: {name: {{ include "glodrik.databaseSecret" . }}, key: database-url}}
+{{- if and (not .Values.postgresql.enabled) .Values.postgresql.ca }}
+- {name: PGSSLROOTCERT, value: /etc/glodrik/database-ca/ca.crt}
+{{- end }}
 - name: GLODRIK_VALKEY_URL
   valueFrom: {secretKeyRef: {name: {{ include "glodrik.valkeySecret" . }}, key: valkey-url}}
 - name: GLODRIK_WORKER_TOKEN
@@ -118,6 +121,9 @@ storageClassName: {{ . }}
 {{- define "glodrik.apiMounts" -}}
 - {name: ca, mountPath: /etc/glodrik/ca, readOnly: true}
 - {name: library, mountPath: /var/lib/glodrik/library}
+{{- if and (not .Values.postgresql.enabled) .Values.postgresql.ca }}
+- {name: database-ca, mountPath: /etc/glodrik/database-ca, readOnly: true}
+{{- end }}
 {{- if and .Values.library.s3.bucket .Values.library.s3.ca }}
 - {name: library-ca, mountPath: /etc/glodrik/library-ca, readOnly: true}
 {{- end }}
@@ -130,6 +136,11 @@ storageClassName: {{ . }}
     defaultMode: 0440
     items:
       - {key: ca-key, path: user_ca}
+{{- if and (not .Values.postgresql.enabled) .Values.postgresql.ca }}
+- name: database-ca
+  configMap:
+    name: glodrik-database-ca
+{{- end }}
 {{- if .Values.library.s3.bucket }}
 # Only uploads in progress: the collections are in the bucket.
 - name: library
