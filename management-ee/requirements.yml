@@ -1,8 +1,10 @@
 # SPDX-FileCopyrightText: 2026 René Koch
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Collections the "ansible" package (requirements.txt) doesn't have.
+# Collections the "ansible" package (requirements.txt) doesn't have, from their Git repositories: Ansible Galaxy
+# isn't always available.
 ---
 collections:
-  - name: checkmk.general
-    version: 8.6.2
+  - name: https://github.com/Checkmk/ansible-collection-checkmk.general.git
+    version: v8.6.2
+    type: git
 ...

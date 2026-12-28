@@ -28,7 +28,7 @@ RUN dnf -y --installroot=/rootfs --use-host-config --setopt=install_weak_deps=0 
  && rm -rf /rootfs/var/cache/* /rootfs/var/log/dnf*
 COPY management-ee/rootfs/ /rootfs/
 COPY management-ee/requirements.txt management-ee/requirements.yml /tmp/
-# This release's installer, for updates from Glodrik's UI, with the collections it is tested with.
+# This release's installer with its collections, for updates from Glodrik's UI.
 ARG GLODRIK_VERSION=latest
 COPY install/ansible/ /rootfs/usr/share/glodrik/installer/
 # Hummingbird ships ca-certificates-bundle, not ca-certificates, so the CA file OpenSSL and Python name
@@ -36,15 +36,12 @@ COPY install/ansible/ /rootfs/usr/share/glodrik/installer/
 # CAs to that file.
 # netbox.netbox before 4.0 and checkmk.general import Ansible's deprecated copy of six, which warns at every sync;
 # the standard library has the same.
-RUN python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
+RUN dnf -y -q install git-core \
+ && python3.15 -m pip install --no-cache-dir --root=/rootfs --prefix=/usr/local --root-user-action=ignore \
       -r /tmp/requirements.txt \
  && PYTHONPATH=/rootfs/usr/local/lib/python3.15/site-packages:/rootfs/usr/local/lib64/python3.15/site-packages \
     python3.15 -m ansible galaxy collection install \
       --no-deps -p /rootfs/usr/share/ansible/collections -r /tmp/requirements.yml \
- && PYTHONPATH=/rootfs/usr/local/lib/python3.15/site-packages:/rootfs/usr/local/lib64/python3.15/site-packages \
-    python3.15 -m ansible galaxy collection install \
-      --no-deps -p /rootfs/usr/share/glodrik/installer/collections \
-      -r /rootfs/usr/share/glodrik/installer/collections/requirements.yml \
  && echo "${GLODRIK_VERSION}" > /rootfs/usr/share/glodrik/installer/VERSION \
  && sed -i 's/^from ansible\.module_utils\.six\.moves\.urllib/from urllib/' \
       /rootfs/usr/local/lib/python3.15/site-packages/ansible_collections/netbox/netbox/plugins/inventory/nb_inventory.py \

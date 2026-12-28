@@ -18,6 +18,6 @@
 !install/ansible/playbook.yml
 !install/ansible/update.yml
 !install/ansible/roles
-!install/ansible/collections/requirements.yml
+!install/ansible/collections
 **/__pycache__
 **/*.egg-info
