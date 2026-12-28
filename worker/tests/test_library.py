@@ -324,8 +324,14 @@ def test_sync_in_the_management_ee(tmp_path, monkeypatch):
     assert sorted(sent) == sorted(hashlib.sha256(b).hexdigest() for b in bodies.values())
     assert held == [2, 2, 2]  # a batch's download and import directories, none of the batch before
     assert sorted(d.name for d in jobdir.iterdir() if d.is_dir()) == ["plan"]
-    said = [e["stdout"] for e in events if e.get("stdout", "").startswith("Sent ")]
-    assert said == ["Sent 2 versions to the Library", "Sent 1 version to the Library"]
+    said = [e["event_data"]["res"]["msg"] for e in events if e["event"] == "runner_on_ok" and "Send the" in str(e)]
+    assert said == ["Sent 2 versions", "Sent 1 version"]
+    # Five runs (a listing, two downloads and two imports), one play with one recap at the end.
+    kinds = [e["event"] for e in events]
+    assert [kinds.count(f"playbook_on_{x}") for x in ("start", "play_start", "stats")] == [1, 1, 1]
+    assert kinds[-1] == "playbook_on_stats"
+    ok = sum(e["event"] == "runner_on_ok" for e in events)
+    assert f" ok={ok} " in events[-1]["stdout"] and events[-1]["event_data"]["ok"] == {"localhost": ok}
     counters = [e["counter"] for e in events]
     assert counters == sorted(counters) and len(counters) == len(set(counters))
 
@@ -889,20 +895,6 @@ def test_sync_batches():
     many = [{"name": str(i), "size": 0} for i in range(library.BATCH_VERSIONS + 1)]
     assert [len(b) for b in library.batches(many)] == [library.BATCH_VERSIONS, 1]
     assert library.batches([]) == []
-
-
-def test_sync_events_follow_each_other():
-    """Each run's event counters follow the last run's, so the job's output stays in order."""
-    seen: list[int] = []
-    relay = library._Relay(lambda ev: seen.append(ev["counter"]))
-    for c in (1, 2, 3):
-        relay({"counter": c})
-    relay.next()
-    for c in (1, 2):
-        relay({"counter": c})
-    relay.next()
-    relay({"counter": 1})
-    assert seen == [1, 2, 3, 4, 5, 6]
 
 
 def test_sync_token_stays_with_the_server(monkeypatch):

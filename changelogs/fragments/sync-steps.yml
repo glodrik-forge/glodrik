@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Project syncs: reading the project and listing its playbooks' tags are tasks in the output, before the recap,
+     with their result and duration. Playbooks whose tags can't be listed are named with the reason."
+  - "Library syncs: one play with one recap in the output instead of one per batch, and sending the versions to the
+     Library is a task of it."
+
+bugfixes:
+  - "Library syncs: the job's counts per host cover the whole sync, not only its last batch."
+  - "Project syncs on Kubernetes: a pod for listing the playbooks' tags that can't start no longer fails the sync."
+
+...

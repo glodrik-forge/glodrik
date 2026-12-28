@@ -63,7 +63,7 @@ def test_add_sets_tags_or_errors(monkeypatch, tmp_path):
 
     monkeypatch.setattr(tags, "_run", run)
     playbooks = [{"path": "site.yml"}, {"path": "broken.yml"}, {"path": "late.yml"}]
-    tags.add(playbooks, tmp_path, 1000, "ee", False, "j1")
+    assert tags.add(playbooks, tmp_path, 1000, "ee", False, "j1") is None
     assert playbooks[0]["tags"][0] == {
         "play": "Provision instances",
         "tags": ["dynamic", "imported", "provision", "setup", "web"],
@@ -74,6 +74,19 @@ def test_add_sets_tags_or_errors(monkeypatch, tmp_path):
     cmd = calls[0]
     assert "--network" in cmd and cmd[cmd.index("--network") + 1] == "none"
     assert f"{tmp_path}:/cache:ro,z" in cmd and "ANSIBLE_ROLES_PATH=/cache/repo/roles:" + tags.DEFAULT_ROLES in cmd
+
+
+def test_add_says_why_nothing_was_listed(monkeypatch, tmp_path):
+    monkeypatch.setattr(tags, "_run", lambda c, timeout: (125, "", "trying\nError: no space left on device\n"))
+    playbooks = [{"path": "site.yml"}]
+    assert tags.add(playbooks, tmp_path, 1000, "ee", False, "j1") == "Error: no space left on device"
+
+    def no_pod(c, timeout):
+        raise containers.PodmanError("the pod didn't start")
+
+    monkeypatch.setattr(tags, "_run", no_pod)
+    assert tags.add(playbooks, tmp_path, 1000, "ee", False, "j1") == "the pod didn't start"
+    assert playbooks == [{"path": "site.yml"}]
 
 
 @pytest.mark.skipif(not shutil.which("ansible-playbook"), reason="needs ansible-playbook")
