@@ -374,9 +374,18 @@ def test_inventory_and_secrets_at_launch(page, ui, api, resources):
     expect(page.get_by_role("region", name="Job", exact=True)).to_contain_text("chosen at launch")
     page.get_by_role("button", name="Launch", exact=True).click()
     wizard = page.get_by_role("dialog")
+    asked = re.compile(r"/asked-credentials$")
+    held = []
+    page.route(asked, lambda route: held.append(route))
     wizard.locator("#launch-inventory").click()
-    page.get_by_role("option", name=re.compile(rf"^{re.escape(resources['inventory'])}\b")).click()
+    with page.expect_request(asked):
+        page.get_by_role("option", name=re.compile(rf"^{re.escape(resources['inventory'])}\b")).click()
+    # Next before it's known which secrets this inventory asks: it goes on once they are, not past them.
     wizard.get_by_role("button", name="Next").click()
+    expect(wizard.get_by_role("button", name="Launch", exact=True)).to_have_count(0)
+    for route in held:
+        route.continue_()
+    page.unroute(asked)
     secret = wizard.locator(f"#launch-secret-{cred['id']}-password")
     expect(secret).to_be_visible()
     wizard.get_by_role("button", name="Next").click()  # refused while empty
