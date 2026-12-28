@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Test runs: before the playbook starts, the output names the hosts Glodrik can't connect to, each with its
+     address, credential and gateway, and the reason."
+
+...

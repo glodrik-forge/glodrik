@@ -12,6 +12,7 @@ import socket
 import sys
 import textwrap
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -149,6 +150,31 @@ def test_says_why_there_is_no_connection(windows, login):
     assert "over SSH, not WinRM" in post(r, "linux/wsman")[1]
     assert "scope (strict scope)" in post(r, "other/wsman")[1]
     assert figures == [(None, "unreachable"), (None, "failed")] and not windows.seen
+
+
+def test_checks_the_logins_at_once(windows, login, monkeypatch):
+    """For a test run: which of the planned Windows hosts don't take the login."""
+    hosts = {
+        "win": host(windows, login),
+        "odd": host(windows, login),
+        "wrong <1>": host(windows, login, "wrong"),
+        "later": host(windows, login, "wrong"),
+    }
+    broker, r, _ = relay(hosts, prewarm=["win", "wrong <1>"], check_winrm=True)
+    shared = login / "cp"
+    (shared / "err").mkdir(parents=True)
+    monkeypatch.setattr(sys.modules[Broker.__module__], "SHARED", shared)
+    broker.winrm_port = r.port
+    assert broker.checked == {"win": "connecting", "wrong <1>": "connecting"}
+    broker.check_winrm()
+    deadline = time.monotonic() + 10
+    while "connecting" in broker.checked.values() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert broker.checked == {"win": "up", "wrong <1>": "failed"}
+    assert (shared / "err" / "wrong <1>").read_text().startswith("login refused (basic)")
+    # A host that answers with a fault of its own was reached.
+    windows.status, windows.answer = 500, b"<fault/>"
+    assert winrm.login_error(r.port, "odd") is None
 
 
 def test_hosts_added_at_run_time(windows, login):

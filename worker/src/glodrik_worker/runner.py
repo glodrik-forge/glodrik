@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import archives, containers, gatecheck, projects, telemetry
+from . import archives, containers, gatecheck, hostcheck, projects, telemetry
 from . import facts as facts_mod
 from . import images as images_mod
 from . import requirements as requirements_mod
@@ -129,10 +129,13 @@ class Stopper:
             log.warning("couldn't check for a cancel: %s", e)
             return False
 
+    def overdue(self) -> bool:
+        return bool(self.timeout) and time.monotonic() - self.started > (self.timeout or 0)
+
     def check(self) -> None:
         now = time.monotonic()
         if self.reason is None:
-            if self.timeout and now - self.started > self.timeout:
+            if self.overdue():
                 self.reason = "timeout"
             elif now - self.last_check >= self.CHECK_SECONDS:
                 self.last_check = now
@@ -218,6 +221,18 @@ class EventFollower:
         self.masker = masker or Masker([])
         self.seen: set[str] = set()
         self.events: list[dict] = []
+        self.said = 0
+
+    def say(self, text: str) -> None:
+        """Output of Glodrik's own, before the playbook's: its events are counted on from there."""
+        self.said += 1
+        self._pass_on({"counter": self.said, "event": "verbose", "stdout": text})
+
+    def _pass_on(self, ev: dict) -> None:
+        ev = self.masker.event(ev)
+        self.events.append(ev)
+        if self.on_event:
+            self.on_event(ev)
 
     def poll(self) -> None:
         if not self.dir.is_dir():
@@ -235,10 +250,9 @@ class EventFollower:
             except OSError, ValueError:
                 continue
             self.seen.add(path.name)
-            ev = self.masker.event(ev)
-            self.events.append(ev)
-            if self.on_event:
-                self.on_event(ev)
+            if self.said:
+                ev["counter"] = int(ev.get("counter") or 0) + self.said
+            self._pass_on(ev)
 
 
 def _copy_masked(src, dst, masker: Masker) -> None:
@@ -617,6 +631,15 @@ def run(
         masker = Masker(spec.secrets() + vaulted.values, spec.mask_patterns)
         follower = EventFollower(eedir / "artifacts" / spec.job_id / "job_events", on_event, masker)
         stopper = Stopper(ee, spec.timeout, canceled, started=started)
+        if spec.upload_sha256 is not None and (hosts := {h for h in planned if hostcheck.connects(spec, h)}):
+            if on_step:
+                on_step("Connecting to the hosts")
+            failed = hostcheck.refused(spec, hosts)
+            failed |= hostcheck.wait(shared, hosts - failed.keys(), lambda: stopper.asked() or stopper.overdue())
+            if failed:
+                follower.say(hostcheck.message(spec, failed, len(hosts)))
+            if on_step:
+                on_step("Starting the playbook")
         if stopper.asked():  # canceled while the project was extracted or the broker started
             return JobResult(
                 rc=1,
