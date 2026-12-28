@@ -760,6 +760,7 @@ def render_broker(
                 "prewarm": sorted(scope if prewarm is None else prewarm & scope),
                 "runtime": runtime,
                 **({"winrm_port": connection.RELAY_PORT} if uses_winrm(spec) else {}),
+                **({"check_winrm": True} if uses_winrm(spec) and spec.upload_sha256 is not None else {}),
             },
             indent=2,
         ),

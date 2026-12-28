@@ -16,7 +16,8 @@ Input, /broker/broker.json:
      "hosts": {"target9": {}, "delegate": {"password_file": "/broker/pw/ops"}},
      "prewarm": ["target9"],
      "runtime": {...},                      # hosts added at run time, see Runtime
-     "winrm_port": 5985}                    # run the WinRM relay here
+     "winrm_port": 5985,                    # run the WinRM relay here
+     "check_winrm": true}                   # log in to the prewarm hosts over WinRM too (test runs)
 
 "hosts" are the inventory hosts the job may reach: every host of the
 inventory, or with strict scope only the hosts the plays match and the
@@ -63,6 +64,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -240,6 +242,12 @@ class Broker:
             if host in self.allowed and not {"winrm", "error"} & self.allowed[host].keys():
                 self.masters[host] = self.inventory_master(host)
         self.winrm_port: int | None = config.get("winrm_port")
+        # The Windows hosts to log in to at once, only to say whether it works: the relay keeps no connection open.
+        self.checked: dict[str, str] = {
+            h: "connecting"
+            for h in (config.get("prewarm") or [] if config.get("check_winrm") else [])
+            if "winrm" in self.allowed.get(h, {})
+        }
         self.targets: dict[str, Target] = {}  # the relay's hosts, as they're first asked for
         self.targets_lock = threading.Lock()
         if self.winrm_port is not None:
@@ -280,7 +288,7 @@ class Broker:
     def write_status(self) -> None:
         status = {
             "ready": self.listener is not None,
-            "hosts": {h: m.state for h, m in sorted(self.masters.items())},
+            "hosts": dict(sorted({**self.checked, **{h: m.state for h, m in self.masters.items()}}.items())),
         }
         if status != self._last_status:
             self._write(SHARED / "status.json", json.dumps(status))
@@ -586,6 +594,27 @@ class Broker:
         self.kerberos.install(KRB5_CONFIG)
         Relay(self.target, self.winrm_port, self.record_connection).start()
 
+    def check_winrm(self) -> None:
+        """Logs in to the hosts to check through the relay, as Ansible will."""
+        if not self.checked or self.winrm_port is None:
+            return
+        from .winrm import login_error
+
+        port = self.winrm_port
+
+        def check(host: str) -> None:
+            why = login_error(port, host)
+            if why is not None:
+                self._write(SHARED / "err" / host, why + "\n")
+                log(f"{host}: failed ({why})")
+            self.checked[host] = "up" if why is None else "failed"
+
+        def run() -> None:
+            with ThreadPoolExecutor(max_workers=MAX_CONNECTING) as pool:
+                list(pool.map(check, list(self.checked)))
+
+        threading.Thread(target=run, name="winrm-check", daemon=True).start()
+
     def target(self, host: str, query: dict[str, str]) -> Target:
         """The relay's question: how a host is logged in to. query: what the EE says of a host added at run time."""
         from .winrm import Refused
@@ -658,6 +687,7 @@ class Broker:
     def run(self) -> None:
         self.start_relay()
         self.prepare_shared()
+        self.check_winrm()
         log(
             f"{len(self.allowed)} inventory hosts allowed, {len(self.masters)} opened at once"
             + (", strict scope" if self.strict else ", hosts added at run time allowed" if self.runtime else "")

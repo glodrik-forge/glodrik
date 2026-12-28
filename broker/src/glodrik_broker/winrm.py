@@ -25,11 +25,13 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import parse_qs, unquote
-from xml.sax.saxutils import escape
+from urllib.parse import parse_qs, quote, unquote
+from xml.sax.saxutils import escape, unescape
 
 import requests
 import urllib3
@@ -66,6 +68,13 @@ OPTIONS = (
 FAULT = (
     '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body><s:Fault><s:Code><s:Value>s:Receiver'
     '</s:Value></s:Code><s:Reason><s:Text xml:lang="en-US">{}</s:Text></s:Reason></s:Fault></s:Body></s:Envelope>'
+)
+
+# WS-Management's question who is there, which does nothing on the host.
+IDENTIFY = (
+    '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" '
+    'xmlns:i="http://schemas.dmtf.org/wbem/wsman/identity/1/wsmanidentity.xsd"><s:Header/><s:Body><i:Identify/>'
+    "</s:Body></s:Envelope>"
 )
 
 
@@ -381,6 +390,20 @@ class Relay(http.server.ThreadingHTTPServer):
 
     def start(self) -> None:
         threading.Thread(target=self.serve_forever, name="winrm-relay", daemon=True).start()
+
+
+def login_error(port: int, host: str) -> str | None:
+    """Why the relay on this port can't log in to the host; None if the host answers, whatever it says."""
+    url = f"http://127.0.0.1:{port}/{quote(host, safe='')}/wsman"
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, IDENTIFY.encode(), timeout=60):
+            return None
+    except urllib.error.HTTPError as e:
+        text = unescape(e.read().decode(errors="replace"))
+        ours = re.search(rf"glodrik: no connection to {re.escape(host)}: (.*?)</s:Text>", text, re.DOTALL)
+        return ours[1] if ours else None
+    except OSError as e:
+        return f"the relay didn't answer: {e}"
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

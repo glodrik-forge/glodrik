@@ -132,6 +132,32 @@ def test_a_role_repository(cli, api, working_copy):
     assert job["external"]["roles_path"] == ["tests/roles"]
 
 
+def test_hosts_that_cannot_be_reached(cli, api, working_copy):
+    """Said at the top of the output; the playbook runs anyway."""
+    n = uuid.uuid4().hex[:6]
+    cred = api.call("POST", "/credentials", {"name": f"cli-{n}", "username": "deploy", "password": "not-shown-here"})
+    inv = api.call("POST", "/inventories", {"name": f"cli-gone-{n}"})
+    api.call(
+        "POST",
+        f"/inventories/{inv['id']}/hosts",
+        {"name": "gone", "address": "127.0.0.1", "port": 2, "credential_id": cred["id"]},
+    )
+    api.call(
+        "POST",
+        f"/inventories/{inv['id']}/hosts",
+        {"name": "here", "address": "127.0.0.1", "vars": {"ansible_connection": "local"}},
+    )
+    (working_copy / "all.yml").write_text(
+        "- hosts: all\n  gather_facts: false\n  tasks:\n    - ansible.builtin.debug:\n        msg: still-runs\n"
+    )
+    r = cli("run", "all.yml", "-i", inv["name"], cwd=working_copy)
+    assert r.returncode == 0, r.stdout + r.stderr
+    before, _, after = r.stdout.partition("PLAY [all]")
+    assert "Glodrik can't connect to 1 of 1 host:" in before
+    assert f"gone (127.0.0.1:2, credential cli-{n}): " in before and "Connection refused" in before
+    assert "here (" not in before and after.count("still-runs") == 2
+
+
 def test_a_failed_run(cli, working_copy):
     (working_copy / "fail.yml").write_text(
         "- hosts: localhost\n  gather_facts: false\n  tasks:\n"
