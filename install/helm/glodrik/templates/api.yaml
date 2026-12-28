@@ -18,6 +18,17 @@ spec:
     - name: http
       port: 8000
 ---
+{{- if and (not .Values.postgresql.enabled) .Values.postgresql.ca }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: glodrik-database-ca
+  labels:
+    {{- include "glodrik.labels" $ctx | nindent 4 }}
+data:
+  ca.crt: {{ .Values.postgresql.ca | quote }}
+---
+{{- end }}
 {{- if .Values.library.s3.bucket }}
 {{- with .Values.library.s3.ca }}
 apiVersion: v1

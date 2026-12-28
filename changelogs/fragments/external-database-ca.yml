@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 René Koch
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+
+minor_changes:
+  - "Installer and Helm chart: ``glodrik_database_ca`` and ``postgresql.ca`` take the CA certificates of an external
+     PostgreSQL, for ``sslmode=verify-full`` in its URL."
+...

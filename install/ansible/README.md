@@ -151,6 +151,7 @@ glodrik_database:
 | Variable | Default | Meaning |
 |---|---|---|
 | `glodrik_database_url` | empty | Your own PostgreSQL, as `GLODRIK_DATABASE_URL` (`api/README.md`), instead of a machine in `glodrik_database`; on one machine too |
+| `glodrik_database_ca` | empty | A PEM file on the machine with the CA of your own PostgreSQL, for `sslmode=verify-full` in its URL |
 | `glodrik_valkey_url` | empty | Your own Valkey or Sentinels, as `GLODRIK_VALKEY_URL`; the installer then runs neither; on one machine too |
 | `glodrik_library_dir` | empty | The directory for the Library's collections on each machine, instead of the volume `glodrik-library` |
 

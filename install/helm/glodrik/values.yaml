@@ -71,6 +71,8 @@ postgresql:
   size: 10Gi
   storageClass: ""
   existingSecret: ""
+  # A PEM file's content: the external PostgreSQL's CA, for sslmode=verify-full.
+  ca: ""
 
 # Glodrik's own Valkey. External: enabled false, and a Secret with the key valkey-url (rediss://... for one Valkey,
 # valkeys+sentinel://:password@sentinel-1,sentinel-2,sentinel-3/mymaster with Sentinel).

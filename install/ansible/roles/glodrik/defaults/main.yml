@@ -107,11 +107,16 @@ glodrik_worker_zone: ""
 # description-lines:
 # A SQLAlchemy URL, such as postgresql+psycopg://glodrik:<password>@db.example.com:5432/glodrik?sslmode=verify-full.
 # Several servers with failover, the one that takes writes:
-# postgresql+psycopg://glodrik:<password>@/glodrik?host=db1:5432,db2:5432&target_session_attrs=read-write.
+# postgresql+psycopg://glodrik:<password>@/glodrik?host=db1:5432&host=db2:5432&target_session_attrs=read-write.
 # Empty for the installer's own PostgreSQL, on this machine or the one in the group glodrik_database. Required with
 # several Glodrik machines and no glodrik_database.
 # end
 glodrik_database_url: ""
+
+# title: CA certificates for the external PostgreSQL database
+# required: false
+# description: A PEM file on this machine, for sslmode=verify-full in glodrik_database_url.
+glodrik_database_ca: ""
 
 # title: External Valkey or Sentinels
 # required: false
@@ -354,6 +359,8 @@ glodrik_containers:
         GLODRIK_URL: "{{ glodrik_url }}"
         # With several Glodrik machines, the topology knows each by its name.
         GLODRIK_API_NAME: "{{ glodrik_instance_name }}"
+        # libpq's name: for a glodrik_database_url without sslrootcert.
+        PGSSLROOTCERT: "{{ '/etc/glodrik/database-ca.pem' if glodrik_database_ca | length > 0 else '' }}"
         GLODRIK_CA_KEY: /etc/glodrik/ca/user_ca
         GLODRIK_MANAGEMENT_EE: "{{ glodrik_image_management_ee }}"
         GLODRIK_LIBRARY_DIR: /var/lib/glodrik/library
@@ -378,7 +385,8 @@ glodrik_containers:
         - glodrik-host-request-secret,uid=65532,gid=65532,mode=0400
       Volume: >-
         {{ ['%h/.config/glodrik/ca:/etc/glodrik/ca:ro,Z', glodrik_library_volume,
-        '%h/.config/glodrik/library-s3-ca.pem:/etc/glodrik/library-s3-ca.pem:ro,Z']
+        '%h/.config/glodrik/library-s3-ca.pem:/etc/glodrik/library-s3-ca.pem:ro,Z',
+        '%h/.config/glodrik/database-ca.pem:/etc/glodrik/database-ca.pem:ro,z']
         + (glodrik_internal_ca_volumes if glodrik_multi_host else []) }}
     service:
       # The first start with a new image has podman copy it for the user mapping, without syncing each file
@@ -542,7 +550,8 @@ glodrik_compose:
         - glodrik-host-request-secret
       volumes: >-
         {{ [glodrik_library_dir ~ ':/var/lib/glodrik/library' if glodrik_library_dir | length > 0
-        else 'library:/var/lib/glodrik/library', './library-s3-ca.pem:/etc/glodrik/library-s3-ca.pem:ro']
+        else 'library:/var/lib/glodrik/library', './library-s3-ca.pem:/etc/glodrik/library-s3-ca.pem:ro',
+        './database-ca.pem:/etc/glodrik/database-ca.pem:ro']
         + (glodrik_compose_internal_ca_volumes if glodrik_multi_host else []) }}
 
     frontend:

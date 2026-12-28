@@ -187,7 +187,8 @@ glodrik_compose_internal_tls_volumes: >-
 # title: The internal CA's certificate for the API's one-off containers (Podman only)
 # required: false
 glodrik_api_task_volumes: >-
-  {{ [glodrik_internal_dir ~ '/ca.crt:/etc/glodrik/internal/ca.crt:ro,z'] if glodrik_multi_host else [] }}
+  {{ [glodrik_home ~ '/.config/glodrik/database-ca.pem:/etc/glodrik/database-ca.pem:ro,z']
+  + ([glodrik_internal_dir ~ '/ca.crt:/etc/glodrik/internal/ca.crt:ro,z'] if glodrik_multi_host else []) }}
 
 # title: Owner of glodrik_library_dir on the machine
 # required: false
