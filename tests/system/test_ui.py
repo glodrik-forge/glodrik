@@ -1608,7 +1608,7 @@ def test_git_remote_source(page, ui, api):
         page.goto(f"{ui}/library/remote-sources/new")
         page.get_by_label("Name").fill(name)
         page.get_by_label("Owner").click()
-        page.get_by_role("option").filter(has_text="Default").first.click()
+        page.get_by_role("option", name="Default", exact=True).click()  # the team, not the organization
         page.get_by_label("Type").click()
         page.get_by_role("option", name="Git repository").click()
         expect(page.get_by_role("region", name="Git repository")).to_be_visible()
@@ -1680,7 +1680,7 @@ def test_galaxy_source_of_a_credential(page, ui, api):
         page.goto(f"{ui}/library/remote-sources/new")
         page.get_by_label("Name").fill(name)
         page.get_by_label("Owner").click()
-        page.get_by_role("option").filter(has_text="Default").first.click()
+        page.get_by_role("option", name="Default", exact=True).click()  # the team, not the organization
         expect(page.locator("#rs-url")).to_be_visible()
         page.locator("#rs-credential").click()
         page.get_by_role("option", name=re.compile(cred["name"])).click()
